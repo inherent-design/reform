@@ -343,6 +343,7 @@ final class MountedUiTree implements AutoCloseable {
     private boolean lifecycleActive;
     private boolean toggleValue;
     private PreviewController<?, ?>.Slot previewSlot;
+    private design.inherent.reform.presentation.UiLayout.Offer viewportHeight;
     private Optional<design.inherent.reform.presentation.UiHostEnvironment> environmentValue =
         Optional.empty();
     private long environmentRevision = 1;
@@ -463,6 +464,11 @@ final class MountedUiTree implements AutoCloseable {
               loadingValue = null;
             });
         switch (spec) {
+          case ViewSpec.Viewport viewport -> {
+            var leaf = new Node(viewport.content(), scope);
+            leaf.viewportHeight = viewport.height();
+            children.add(leaf);
+          }
           case ViewSpec.Managed managed -> children.add(new Node(managed.content(), scope));
           case ViewSpec.FieldSurface surface ->
               children.add(new Node(surface.surface().content(), scope));
@@ -2004,6 +2010,7 @@ final class MountedUiTree implements AutoCloseable {
           if (node.lastResult instanceof UiActionResult.Refused refused)
             join(help, report(refused.report()));
           panel.blockField(node.id, row.label(), help, widget);
+          if (node.viewportHeight != null) panel.viewportHeight(widget, node.viewportHeight);
         }
         case TOGGLE -> {
           var node = row.node();
@@ -2052,6 +2059,8 @@ final class MountedUiTree implements AutoCloseable {
                     ControlSizing.offer(
                         widget, size, Math.max(1, Math.min(size, panel.visibleRowHeight())));
                     panel.anchorRow(row.node().id, Component.empty(), Component.empty(), widget);
+                    if (row.node().viewportHeight != null)
+                      panel.viewportHeight(widget, row.node().viewportHeight);
                   });
         }
         case QUERY_INPUT -> {

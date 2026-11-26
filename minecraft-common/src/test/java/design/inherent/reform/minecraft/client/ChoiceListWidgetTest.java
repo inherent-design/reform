@@ -123,6 +123,35 @@ class ChoiceListWidgetTest {
     widget.clear();
   }
 
+  @Test
+  void finalViewportResizePinsFocusedRowAndKeepsBoundedCellsWithoutDispatch() {
+    var widget = new ChoiceListWidget(Component.literal("Choices"));
+    widget.prepare(
+        data("same", 100),
+        Optional.of("id:20"),
+        Set.of("id:2"),
+        4,
+        2,
+        ClientTheme.standard(),
+        key -> fail("Layout cannot navigate"),
+        (String key) -> fail("Layout cannot accept"));
+    widget.viewport(Optional.of("id:18"), () -> fail("Layout cannot write the anchor"));
+    widget.setFocused(true);
+    widget.setHeight(40);
+    widget.assignedViewportHeight();
+    assertEquals(19, widget.firstVisibleIndex());
+    assertEquals(Optional.of("id:20"), widget.observedActive());
+    assertTrue(widget.preparedRowCount() <= 6);
+    widget.setHeight(160);
+    widget.assignedViewportHeight();
+    assertEquals(19, widget.firstVisibleIndex());
+    assertTrue(widget.preparedRowCount() <= 12);
+    widget.setHeight(10000);
+    widget.assignedViewportHeight();
+    assertTrue(widget.preparedRowCount() <= 16);
+    widget.clear();
+  }
+
   private static ChoiceListData data(String generation, int size) {
     var items = new ArrayList<ChoiceListData.Item>();
     for (int i = 0; i < size; i++)

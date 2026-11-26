@@ -10,6 +10,12 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  /** Allocate remaining column height after required text/actions; overflow remains scrollable. */
+  public static ViewSpec viewport(
+      String key, design.inherent.reform.presentation.UiLayout.Offer height, ViewSpec content) {
+    return new ViewSpec.Viewport(key, height, content);
+  }
+
   public static ViewSpec hostEnvironment(String key, ViewSpec.HostFactory factory) {
     return new ViewSpec.HostEnvironment(key, factory);
   }

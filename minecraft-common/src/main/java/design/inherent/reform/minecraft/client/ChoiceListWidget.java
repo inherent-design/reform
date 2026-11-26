@@ -139,6 +139,30 @@ final class ChoiceListWidget extends NativeChoiceWidget {
     cells = List.copyOf(next);
   }
 
+  int minimumViewportHeight() {
+    return rowHeight;
+  }
+
+  int maximumViewportHeight() {
+    return 12 * rowHeight;
+  }
+
+  /** Commit only the final placed viewport; tentative measurement never moves the row anchor. */
+  void assignedViewportHeight() {
+    int next = Math.clamp(getHeight() / rowHeight, 1, 12);
+    if (shown == next) return;
+    shown = next;
+    clamp();
+    if (isFocused())
+      selected.ifPresent(
+          key -> {
+            int index = indexOf(data, key);
+            if (index >= 0) first = Math.clamp(first, Math.max(0, index - shown + 1), index);
+          });
+    clamp();
+    prepareCells();
+  }
+
   int preparedRowCount() {
     return cells.size();
   }

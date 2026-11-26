@@ -49,6 +49,26 @@ public final class ReferencePickerView {
       ReferencePicker<T, V> picker,
       Presentation<T> presentation,
       Optional<PickerRole<T>> fixedRole) {
+    return build(parent, picker, presentation, fixedRole, Optional.empty());
+  }
+
+  /** Same picker/roles with an explicit adaptive list viewport; compact callers keep four rows. */
+  public static <T, V> ViewSpec build(
+      UiScope parent,
+      ReferencePicker<T, V> picker,
+      Presentation<T> presentation,
+      Optional<PickerRole<T>> fixedRole,
+      design.inherent.reform.presentation.UiLayout.Offer height) {
+    return build(
+        parent, picker, presentation, fixedRole, Optional.of(Objects.requireNonNull(height)));
+  }
+
+  private static <T, V> ViewSpec build(
+      UiScope parent,
+      ReferencePicker<T, V> picker,
+      Presentation<T> presentation,
+      Optional<PickerRole<T>> fixedRole,
+      Optional<design.inherent.reform.presentation.UiLayout.Offer> height) {
     Objects.requireNonNull(picker);
     Objects.requireNonNull(presentation);
     Objects.requireNonNull(fixedRole);
@@ -205,7 +225,7 @@ public final class ReferencePickerView {
             "status",
             UiText.of(Component.empty()),
             UiText.from(state, ReferencePickerView::status)));
-    children.add(
+    var list =
         Views.choiceList(
             "choices",
             new ChoiceListParts(
@@ -218,7 +238,9 @@ public final class ReferencePickerView {
                     presentation.visibleRows(),
                     presentation.overscan(),
                     Optional.of(paging))
-                .withViewport(viewport)));
+                .withViewport(viewport));
+    children.add(
+        height.<ViewSpec>map(offer -> Views.viewport("list-height", offer, list)).orElse(list));
     children.add(
         Views.queryInput(
             "search",

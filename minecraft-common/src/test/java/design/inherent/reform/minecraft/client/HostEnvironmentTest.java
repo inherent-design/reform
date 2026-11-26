@@ -15,6 +15,19 @@ import org.junit.jupiter.api.Test;
 
 class HostEnvironmentTest {
   @Test
+  void viewportOfferCannotAdmitAnArbitraryControlOrNestedGeometry() {
+    var text = Views.text("text", Component.literal("Not a viewport"), Component.empty());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Views.viewport("bad", UiLayout.Offer.flexible(20, 80), text));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            Views.viewport(
+                "bad", UiLayout.Offer.flexible(20, 80), Views.column("column", List.of(text))));
+  }
+
+  @Test
   void explicitReadKeepsOneLifetimeAndWithdrawsOnHideWithoutPollingOtherSources() {
     try (var owner =
         new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {

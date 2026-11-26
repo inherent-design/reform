@@ -7,7 +7,10 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 
-/** Capture cached native facts only at attachment/reflow, outside paint and source discovery. */
+/**
+ * Capture cached native facts at attachment/reflow and host updates, outside paint and source
+ * discovery.
+ */
 final class NativeHostEnvironment {
   private UiHostEnvironment cached;
 

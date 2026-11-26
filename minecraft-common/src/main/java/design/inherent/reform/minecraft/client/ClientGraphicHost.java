@@ -215,6 +215,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     private final OperationDescriptor<S, Result> descriptor;
     private Request<T, S> latest;
     private PreparedGraphic nativeGraphic;
+    private long rasterPixels;
     private Result displayed;
     private GraphicCamera camera = GraphicCamera.STANDARD, defaultCamera = GraphicCamera.STANDARD;
     private boolean cameraEdited;
@@ -486,9 +487,28 @@ public final class ClientGraphicHost implements AutoCloseable {
     public AbstractWidget widget(Component description) {
       ClientSettingsRuntime.requireClientThread();
       return new NativeGraphicWidget(description) {
+        private GraphicRasterViewport raster;
+        private int rasterWidth, rasterHeight;
+        private double rasterScale;
+        private long rasterAllowance = -1;
+        private boolean rasterRendered;
+
         @Override
         protected Component graphicNarration() {
-          return getMessage().copy().append("\n").append(statusNarration());
+          var message = getMessage().copy().append("\n").append(statusNarration());
+          if (hasFlexibleRaster()
+              && rasterRendered
+              && raster != null
+              && nativeGraphic != null
+              && state == State.READY
+              && (raster.width() < rasterWidth || raster.height() < rasterHeight))
+            message
+                .append("\n")
+                .append(
+                    Component.translatableWithFallback(
+                        "reform.preview.image_fitted",
+                        "The preview uses a smaller draw area to stay within its image allowance."));
+          return message;
         }
 
         @Override
@@ -500,9 +520,34 @@ public final class ClientGraphicHost implements AutoCloseable {
           }
           if (nativeGraphic != null && state == State.READY && latest != null && latest.current()) {
             try {
-              var outcome =
-                  nativeGraphic.draw(canvas, getX(), getY(), getWidth(), getHeight(), camera);
-              if (outcome == ClientMeshGraphic.DrawOutcome.RENDERED) return;
+              int x = getX(), y = getY(), width = getWidth(), height = getHeight();
+              if (hasFlexibleRaster()) {
+                double scale = Minecraft.getInstance().getWindow().getGuiScale();
+                if (raster == null
+                    || rasterWidth != width
+                    || rasterHeight != height
+                    || rasterScale != scale
+                    || rasterAllowance != rasterPixels) {
+                  raster =
+                      GraphicRasterViewport.fit(width, height, scale, rasterPixels)
+                          .orElseThrow(
+                              () ->
+                                  new PolicyRefusal(
+                                      "preview.budget",
+                                      "This preview has no usable native image allowance"));
+                  rasterWidth = width;
+                  rasterHeight = height;
+                  rasterScale = scale;
+                  rasterAllowance = rasterPixels;
+                }
+                x += raster.x();
+                y += raster.y();
+                width = raster.width();
+                height = raster.height();
+              }
+              var outcome = nativeGraphic.draw(canvas, x, y, width, height, camera);
+              rasterRendered = outcome == ClientMeshGraphic.DrawOutcome.RENDERED;
+              if (rasterRendered) return;
               feedback(
                   canvas,
                   outcome == ClientMeshGraphic.DrawOutcome.EMPTY
@@ -960,6 +1005,10 @@ public final class ClientGraphicHost implements AutoCloseable {
       if (current && result.state() == State.READY) {
         view.displayed = result;
         view.nativeGraphic = nativeResult;
+        // Stable allowance at native admission excludes already charged geometry/resources.
+        // Later aggregate contention remains subject to the actual ledger and renderer guards.
+        view.rasterPixels =
+            Math.max(0, view.ledger.limits().nativeBytes() - view.ledger.state().bytes()) / 8;
         view.defaultCamera = result.camera().orElse(GraphicCamera.STANDARD);
         if (!view.cameraEdited) view.camera = view.defaultCamera;
         view.state = State.READY;

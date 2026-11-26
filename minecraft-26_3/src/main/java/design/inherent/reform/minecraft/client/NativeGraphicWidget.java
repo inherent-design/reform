@@ -8,6 +8,15 @@ import net.minecraft.network.chat.Component;
 
 abstract class NativeGraphicWidget extends AbstractWidget {
   private ClientTheme theme = ClientTheme.standard();
+  private boolean flexibleRaster;
+
+  void flexibleRaster() {
+    flexibleRaster = true;
+  }
+
+  protected boolean hasFlexibleRaster() {
+    return flexibleRaster;
+  }
 
   void theme(ClientTheme theme) {
     this.theme = theme;

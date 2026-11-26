@@ -102,6 +102,49 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         driver -> new PlatformSubjectPreviewChecks(driver, false, true, true, false, true));
   }
 
+  private UiScope componentScope;
+  private boolean observingRevocation, immediateRevocationRecorded;
+  private long revocationFrame;
+  private int revocationUpdates;
+  private final JsonArray revocationSamples = new JsonArray();
+  private String revocationObserverFailure;
+
+  public static void observedHostUpdate(UiScope root, boolean observed) {
+    var active = observing;
+    if (active != null && active.observingRevocation && root == active.componentScope && observed)
+      active.revocationUpdates++;
+  }
+
+  public static void observedOverviewRender(Object rendered) {
+    var active = observing;
+    if (active == null
+        || !active.observingRevocation
+        || active.workflow == null
+        || rendered != active.workflow.screen()) return;
+    try {
+      active.sampleRevocation("rendered");
+    } catch (RuntimeException | AssertionError failed) {
+      active.revocationObserverFailure = failed.toString();
+    }
+  }
+
+  private void sampleRevocation(String kind) {
+    if (revocationSamples.size() >= 64) return;
+    var sample = new JsonObject();
+    sample.addProperty("kind", kind);
+    sample.addProperty("loop", PlatformFrameObservations.sequence());
+    sample.addProperty("hostUpdates", revocationUpdates);
+    sample.addProperty(
+        "privateSummary",
+        workflow.screen().getNarrationMessage().getString().contains("Private inherited"));
+    sample.addProperty(
+        "previewAvailable", preview.state().snapshot() instanceof UiObservation.Available<?>);
+    sample.addProperty("pickerSource", picker.state().snapshot().value().source().name());
+    sample.addProperty("inspection", picker.state().snapshot().value().inspection().isPresent());
+    sample.addProperty("choices", picker.state().snapshot().value().window().choices().size());
+    revocationSamples.add(sample);
+  }
+
   private final boolean basisMode, inlineMode, layoutMode, gridMode, sectionMode;
   private ClientSectionParts<PlatformAuditionChecks.Profile> sectionParts;
   private int sectionFactories;
@@ -115,6 +158,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private design.inherent.reform.presentation.ui.UiLocal<Boolean> modelVisible;
   private AbstractWidget originalList, originalViewport;
   private final int[] originalWidth = {0}, originalHeight = {0};
+  private final int[] startingWidth = {0}, startingHeight = {0};
+  private int startingScale;
+  private boolean viewportJourney;
+  private int widePreviewHeight, wideListHeight;
   private boolean wideLayout, compactLayout, returnedLayout, retiredSelection;
   private final JsonObject layoutObservations = new JsonObject();
   private final AtomicBoolean sourceRead = new AtomicBoolean(true);
@@ -301,6 +348,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   private ViewSpec component(UiScope scope, ClientEditor<PlatformAuditionChecks.Profile> admitted) {
     editor = admitted;
+    componentScope = scope;
     subjects =
         SubjectForms.of(
             scope,
@@ -461,7 +509,6 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             scope.local(
                 new ViewStateKey<>(DocumentId.parse("fixture:model_visible"), ValueTypes.bool()),
                 true);
-        var offers = new design.inherent.reform.presentation.UiLayout.Row(12, 16);
         var left =
             new design.inherent.reform.presentation.UiLayout.Frame(
                 design.inherent.reform.presentation.UiLayout.Offer.flexible(180, 280),
@@ -514,32 +561,22 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                           selectionView(scope, artworkPicker, ARTWORK_ROLE, "Artwork profiles"))),
                   Views.cell(0, 1, 2, 1, Views.frame("preview", right, preview.content()))));
         }
-        return Views.row(
+        return Browsers.withPreview(
             "browser-preview",
-            offers,
-            List.of(
-                Views.frame(
-                    "choices",
-                    left,
-                    Views.column(
-                        "selectors",
-                        List.of(
-                            sectionMode
-                                ? selectionView(scope, picker, MODELS_ROLE, "Model profiles")
-                                : Views.show(
-                                    "models",
-                                    modelVisible,
-                                    branch ->
-                                        selectionView(
-                                            branch, picker, MODELS_ROLE, "Model profiles"),
-                                    branch ->
-                                        Views.text(
-                                            "closed",
-                                            text("Model choices closed"),
-                                            Component.empty())),
-                            selectionView(
-                                scope, artworkPicker, ARTWORK_ROLE, "Artwork profiles")))),
-                Views.frame("preview", right, preview.content())));
+            Views.column(
+                "selectors",
+                List.of(
+                    sectionMode
+                        ? selectionView(scope, picker, MODELS_ROLE, "Model profiles")
+                        : Views.show(
+                            "models",
+                            modelVisible,
+                            branch -> selectionView(branch, picker, MODELS_ROLE, "Model profiles"),
+                            branch ->
+                                Views.text(
+                                    "closed", text("Model choices closed"), Component.empty())),
+                    selectionView(scope, artworkPicker, ARTWORK_ROLE, "Artwork profiles"))),
+            preview);
       }
       return Views.column(
           "inline-selections",
@@ -562,25 +599,24 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         "shared follow binding does not stage or admit a source",
         preview.follow(picker, MODELS_ROLE, text("Models")) instanceof UiActionResult.Applied
             && entries.isEmpty());
-    return Views.column(
-        "profile-with-preview",
-        List.of(
-            ReferencePickerView.build(
-                scope,
-                picker,
-                new ReferencePickerView.Presentation<>(
-                    label("Profiles"),
-                    label("Try a profile without editing settings."),
-                    label("Available profiles"),
-                    label("Search profiles"),
-                    List.of(
-                        new ReferencePickerView.RoleAction<>(MODELS_ROLE, label("Use for Models")),
-                        new ReferencePickerView.RoleAction<>(
-                            ARTWORK_ROLE, label("Use for Artwork"))),
-                    4,
-                    2),
-                Optional.empty()),
-            preview.content()));
+    return Browsers.profileTask(
+        scope,
+        picker,
+        new ReferencePickerView.Presentation<>(
+            label("Profiles"),
+            label("Try a profile without editing settings."),
+            label("Available profiles"),
+            label("Search profiles"),
+            List.of(
+                new ReferencePickerView.RoleAction<>(MODELS_ROLE, label("Use for Models")),
+                new ReferencePickerView.RoleAction<>(ARTWORK_ROLE, label("Use for Artwork"))),
+            4,
+            2),
+        Views.text(
+            "purpose",
+            text("Preview role"),
+            text("The inspected model profile is auditioned without editing the draft.")),
+        preview);
   }
 
   private ViewSpec selectionView(
@@ -629,7 +665,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     List.of(new ReferencePickerView.RoleAction<>(role, label("Use selection"))),
                     4,
                     2),
-                Optional.of(role))));
+                Optional.of(role),
+                new UiLayout.Offer(40, 80, 240, 1, 1))));
   }
 
   private void bindSource() {
@@ -659,6 +696,13 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (basisMode && stage > 0) return tickBasis();
     switch (stage) {
       case 0 -> {
+        if (layoutMode && !gridMode && !sectionMode) {
+          viewportJourney = true;
+          NativeClientProbe.size(client, startingWidth, startingHeight);
+          startingScale = client.options.guiScale().get();
+          client.options.guiScale().set(1);
+          NativeClientProbe.resize(client, 1280, 1000);
+        }
         var form =
             sectionMode
                 ? PlatformAuditionChecks.settings.form(text("Preview settings"), sectionOptions())
@@ -939,6 +983,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       box.addProperty("height", pair.getValue().getHeight());
       item.add(pair.getKey(), box);
     }
+    item.addProperty("previewNarration", NativeNarrationProbe.read(viewport));
     layoutObservations.add(key, item);
   }
 
@@ -960,6 +1005,18 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         wideLayout =
             originalList.getRight() <= originalViewport.getX() && originalList.getWidth() > 0;
         check("measured wide row places choices and preview in nonoverlapping columns", wideLayout);
+        widePreviewHeight = originalViewport.getHeight();
+        wideListHeight = originalList.getHeight();
+        check(
+            "standard browser allocates spare height to actual list and preview",
+            !viewportJourney || (widePreviewHeight > 120 && wideListHeight > 40));
+        check(
+            "explicit flexible preview fills its measured column width",
+            !viewportJourney || originalViewport.getWidth() > 220);
+        check(
+            "constrained actual native preview narration explains the smaller draw area",
+            !viewportJourney
+                || NativeNarrationProbe.read(originalViewport).contains("smaller draw area"));
         observeLayout("wide");
         driver.capture(
             "preview-layout-wide.png",
@@ -988,6 +1045,26 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && entries.size() == 4
                 && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
         focusPreview();
+        check(
+            "short host shrinks flexible viewport but keeps usable minima",
+            !viewportJourney
+                || (viewport.getHeight() >= 120
+                    && viewport.getHeight() < widePreviewHeight
+                    && list.getHeight() >= 20
+                    && list.getHeight() <= wideListHeight));
+        frames = PlatformFrameObservations.sequence();
+        stage = 720;
+      }
+      case 720 -> {
+        var viewport = namedControl("Subject preview");
+        if (PlatformFrameObservations.sequence() - frames < 4
+            || viewportWidth > viewport.getWidth()
+            || viewportHeight > viewport.getHeight()
+            || viewportX < viewport.getX()
+            || viewportY < viewport.getY()) return false;
+        check(
+            "unconstrained compact native narration does not claim reduced draw area",
+            !viewportJourney || !NativeNarrationProbe.read(viewport).contains("smaller draw area"));
         observeLayout("compact");
         driver.capture(
             "preview-layout-compact.png",
@@ -1017,6 +1094,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check(
             "real window return restores adjacency, camera and exact retained owner state",
             returnedLayout);
+        check(
+            "return restores exact offered viewport heights without new preparation",
+            !viewportJourney
+                || (viewport.getHeight() == widePreviewHeight
+                    && list.getHeight() == wideListHeight));
+        check(
+            "returned constrained native narration preserves the sizing explanation",
+            !viewportJourney || NativeNarrationProbe.read(viewport).contains("smaller draw area"));
         observeLayout("returned");
         driver.capture("preview-layout-returned.png", () -> stage = 8);
         stage = -1;
@@ -1522,10 +1607,31 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     .equals("Trying Private inherited for Artwork")
                 && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
         sourceRead.set(false);
+        observingRevocation = true;
+        revocationFrame = PlatformFrameObservations.sequence();
         stage++;
       }
       case 5 -> {
         if (!empty()) return false;
+        if (!immediateRevocationRecorded) {
+          sampleRevocation("first-empty");
+          immediateRevocationRecorded = true;
+        }
+        long paints =
+            java.util.stream.StreamSupport.stream(revocationSamples.spliterator(), false)
+                .filter(x -> x.getAsJsonObject().get("kind").getAsString().equals("rendered"))
+                .count();
+        if (PlatformFrameObservations.sequence() - revocationFrame < 4
+            || revocationUpdates == 0
+            || paints < 4) return false;
+        check(
+            "passive READ observer stays outside product behavior",
+            revocationObserverFailure == null);
+        check(
+            "first and later completed Overview renders withdraw private cached source text",
+            java.util.stream.StreamSupport.stream(revocationSamples.spliterator(), false)
+                .filter(x -> x.getAsJsonObject().get("kind").getAsString().equals("rendered"))
+                .noneMatch(x -> x.getAsJsonObject().get("privateSummary").getAsBoolean()));
         privateWithdrawn = preview.state().snapshot() instanceof UiObservation.Unavailable<?>;
         check(
             "READ revocation withdraws cached audition title, native output and source facts",
@@ -1534,6 +1640,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && picker.state().snapshot().value().inspection().isEmpty()
                 && picker.state().snapshot().value().window().choices().isEmpty()
                 && entries.size() == 2);
+        observingRevocation = false;
         sourceRead.set(true);
         picker.refresh().invoke(null);
         stage++;
@@ -1817,6 +1924,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.addProperty("sameValueActivated", sameValueActivated);
     result.addProperty("restored", restored);
     result.addProperty("privateWithdrawn", privateWithdrawn);
+    result.add("revocationSamples", revocationSamples.deepCopy());
+    result.addProperty("revocationObserverFailure", revocationObserverFailure);
     result.addProperty("explicitRecovery", explicitRecovery);
     result.addProperty("noReturnPrepare", noReturnPrepare);
     result.addProperty("draws", draws);
@@ -1825,6 +1934,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.addProperty("visiblePixels", visiblePixels);
     result.addProperty("viewportWidth", viewportWidth);
     result.addProperty("viewportHeight", viewportHeight);
+    result.addProperty("rasterScale", client.getWindow().getGuiScale());
+    if (host != null) {
+      result.addProperty("nativePeakBytes", host.nativeOwnership().peakBytes());
+      result.addProperty("nativeAllowance", host.limits().nativeBytes());
+    }
     result.addProperty("inputBytes", host == null ? 0 : host.retainedInput().bytes());
     result.addProperty("nativeBytes", host == null ? 0 : host.nativeOwnership().bytes());
     result.addProperty("sceneBytes", host == null ? 0 : host.retainedOutput().bytes());
@@ -1855,9 +1969,16 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public void close() {
+    // Restore a live parent before GLFW can synchronously resize a just-retired workflow.
+    if (viewportJourney) NativeScreens.open(client, parent);
     observing = null;
     if (drain != null) drain.complete(null);
     if (workflow != null && workflow.isOpen()) workflow.close();
     if (sourceContext != null) sourceContext.close();
+    if (viewportJourney) {
+      client.options.guiScale().set(startingScale);
+      NativeClientProbe.resize(client, startingWidth[0], startingHeight[0]);
+      NativeClientProbe.reflow(client);
+    }
   }
 }

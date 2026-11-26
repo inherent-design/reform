@@ -107,6 +107,29 @@ class UiLayoutTest {
   }
 
   @Test
+  void verticalViewportsShareRemainingHeightAndPreserveUsableMinimaInOverflow() {
+    var offers =
+        List.of(new UiLayout.Offer(40, 80, 100, 1, 1), new UiLayout.Offer(60, 100, 400, 3, 1));
+    assertEquals(
+        new UiLayout.VerticalAllocation(List.of(100, 200), false, 0), UiLayout.column(offers, 300));
+    var shortPlan = UiLayout.column(offers, 80);
+    assertEquals(List.of(40, 60), shortPlan.heights());
+    assertTrue(shortPlan.overflow());
+    assertEquals(List.of(40, 60), UiLayout.column(offers, 0).heights());
+    assertEquals(List.of(50, 70), UiLayout.column(offers, 120).heights());
+    var fixed = UiLayout.column(List.of(UiLayout.Offer.fixed(40), UiLayout.Offer.fixed(60)), 180);
+    assertEquals(80, fixed.unused());
+    assertFalse(fixed.overflow());
+    var unshrinkable =
+        UiLayout.column(
+            List.of(new UiLayout.Offer(20, 80, 100, 0, 0), UiLayout.Offer.fixed(30)), 60);
+    assertEquals(List.of(80, 30), unshrinkable.heights());
+    assertTrue(unshrinkable.overflow());
+    assertThrows(IllegalArgumentException.class, () -> UiLayout.column(offers, -1));
+    assertThrows(IllegalArgumentException.class, () -> UiLayout.column(List.of(), 100));
+  }
+
+  @Test
   void boundedSweepKeepsEveryAdjacentTrackInItsOfferAndInsideParent() {
     var random = new Random(135);
     for (int run = 0; run < 1000; run++) {

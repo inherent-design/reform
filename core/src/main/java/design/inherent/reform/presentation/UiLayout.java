@@ -263,6 +263,31 @@ public final class UiLayout {
     return new Allocation(result, gap, false, false);
   }
 
+  /** Vertical flow never squeezes a viewport below its usable minimum. */
+  public record VerticalAllocation(List<Integer> heights, boolean overflow, int unused) {
+    public VerticalAllocation {
+      heights = List.copyOf(heights);
+    }
+  }
+
+  public static VerticalAllocation column(List<Offer> offers, int available) {
+    if (available < 0 || available > LIMIT)
+      throw new IllegalArgumentException("Use a finite nonnegative vertical remainder");
+    Objects.requireNonNull(offers);
+    if (offers.isEmpty() || offers.size() > 64)
+      throw new IllegalArgumentException("A column needs one to 64 finite viewport offers");
+    offers = List.copyOf(offers);
+    long minimum = offers.stream().mapToLong(Offer::minimum).sum();
+    List<Integer> heights;
+    if (minimum > available) heights = offers.stream().map(Offer::minimum).toList();
+    else {
+      var plan = row(new Row(0, 0), offers, Math.max(1, available));
+      heights = plan.stacked() ? offers.stream().map(Offer::preferred).toList() : plan.widths();
+    }
+    long used = heights.stream().mapToLong(Integer::longValue).sum();
+    return new VerticalAllocation(heights, used > available, (int) Math.max(0, available - used));
+  }
+
   private static void finite(int value) {
     if (value < 1 || value > LIMIT)
       throw new IllegalArgumentException("Use a finite positive layout proposal");

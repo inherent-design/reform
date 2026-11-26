@@ -283,6 +283,26 @@ final class FormPanel extends ScrollFrame {
     INSTANCE
   }
 
+  private final java.util.Map<Row, UiLayout.Offer> viewportOffers =
+      new java.util.IdentityHashMap<>();
+  private final java.util.Map<Row, Integer> viewportHeights = new java.util.IdentityHashMap<>();
+
+  void viewportHeight(AbstractWidget widget, UiLayout.Offer offer) {
+    if (widget instanceof NativeGraphicWidget graphic) graphic.flexibleRaster();
+    var row = rows.getLast();
+    if (row.controls.size() != 1 || row.controls.getFirst() != widget)
+      throw new IllegalArgumentException("A viewport offer needs one owned native leaf");
+    int minimum = widget instanceof ChoiceListWidget list ? list.minimumViewportHeight() : 20;
+    int maximum =
+        widget instanceof ChoiceListWidget list ? list.maximumViewportHeight() : UiLayout.LIMIT;
+    int low = Math.min(maximum, Math.max(minimum, offer.minimum()));
+    int high = Math.max(low, Math.min(maximum, offer.maximum()));
+    viewportOffers.put(
+        row,
+        new UiLayout.Offer(
+            low, Math.clamp(offer.preferred(), low, high), high, offer.grow(), offer.shrink()));
+  }
+
   private final java.util.Map<Row, Object> measuredGroups = new java.util.IdentityHashMap<>();
   private final java.util.Map<Integer, Integer> measuredEnds = new java.util.HashMap<>();
 
@@ -790,6 +810,7 @@ final class FormPanel extends ScrollFrame {
     outlines.clear();
     artworkLayout.clear();
     measuredEnds.clear();
+    viewportHeights.clear();
     sections = new SectionNavigation();
     var open = new java.util.ArrayDeque<Integer>();
     for (int i = 0; i < rows.size(); i++) {
@@ -806,6 +827,44 @@ final class FormPanel extends ScrollFrame {
   }
 
   private int measureSequence(
+      int from, int to, int left, int top, int wrap, int depth, int availableHeight) {
+    var flexible = new ArrayList<Row>();
+    for (int i = from; i < to; i++) {
+      if (--remainingMeasurements < 0)
+        throw new IllegalStateException("Measured layout exceeds 65536 row visits");
+      var row = rows.get(i);
+      if (row.boundary == 2) {
+        i = measuredEnds.get(i);
+        continue;
+      }
+      if (viewportOffers.containsKey(row)) flexible.add(row);
+    }
+    if (flexible.isEmpty())
+      return measureSequencePass(from, to, left, top, wrap, depth, availableHeight);
+    if (flexible.size() > 64)
+      throw new IllegalStateException("A column exceeds 64 flexible viewports");
+    var before = measuredSlice();
+    int minima = 0;
+    for (var row : flexible) {
+      int low = viewportOffers.get(row).minimum();
+      viewportHeights.put(row, low);
+      minima = Math.addExact(minima, low);
+    }
+    int natural = measureSequencePass(from, to, left, top, wrap, depth, availableHeight);
+    int remainder = Math.max(0, availableHeight - (natural - minima));
+    var allocated = UiLayout.column(flexible.stream().map(viewportOffers::get).toList(), remainder);
+    boolean changed = false;
+    for (int i = 0; i < flexible.size(); i++) {
+      var row = flexible.get(i);
+      int next = allocated.heights().get(i);
+      changed |= viewportHeights.put(row, next) != next;
+    }
+    if (!changed) return natural;
+    discardSlice(before);
+    return measureSequencePass(from, to, left, top, wrap, depth, availableHeight);
+  }
+
+  private int measureSequencePass(
       int from, int to, int left, int top, int wrap, int depth, int availableHeight) {
     if (depth > 16) throw new IllegalStateException("Measured containers exceed depth 16");
     int y = top;
@@ -1294,19 +1353,28 @@ final class FormPanel extends ScrollFrame {
                 Math.min(
                     row.theme.values().value(ThemeValues.Role.MEASURE_TEXT_PREFERRED_LIMIT),
                     Math.max(client.font.width(row.label), client.font.width(row.summary))));
+    var preferred = row.preferred;
+    if (viewportHeights.containsKey(row))
+      preferred =
+          List.of(
+              new FormGeometry.Size(
+                  row.controls.getFirst() instanceof NativeGraphicWidget
+                      ? wrap
+                      : preferred.getFirst().width(),
+                  viewportHeights.get(row)));
     var joined = joins(row);
     var tracks =
         blocks.containsKey(row)
             ? FormGeometry.blockTracks(
                 wrap,
-                row.preferred,
+                preferred,
                 row.theme.values().value(ThemeValues.Role.SPACE_INLINE),
                 joined,
                 blocks.get(row))
             : FormGeometry.fieldTracks(
                 wrap,
                 preferredText,
-                row.preferred,
+                preferred,
                 row.theme.values().value(ThemeValues.Role.SPACE_CONTENT),
                 joined,
                 row.theme.values().value(ThemeValues.Role.SPACE_INLINE));
@@ -1315,10 +1383,7 @@ final class FormPanel extends ScrollFrame {
       var alternative = textMeasure(row, wrap);
       int controlsHeight =
           FormGeometry.controls(
-                  row.preferred,
-                  wrap,
-                  row.theme.values().value(ThemeValues.Role.SPACE_INLINE),
-                  joined)
+                  preferred, wrap, row.theme.values().value(ThemeValues.Role.SPACE_INLINE), joined)
               .height();
       int stackedHeight =
           alternative.height()
@@ -1331,7 +1396,7 @@ final class FormPanel extends ScrollFrame {
             FormGeometry.fieldTracks(
                 wrap,
                 wrap,
-                row.preferred,
+                preferred,
                 row.theme.values().value(ThemeValues.Role.SPACE_CONTENT),
                 joined,
                 row.theme.values().value(ThemeValues.Role.SPACE_INLINE));
@@ -1385,6 +1450,7 @@ final class FormPanel extends ScrollFrame {
   private void position() {
     for (var at : positions) {
       at.widget.setPosition(left + border + at.x, top + border + at.y - (int) scrollDistance);
+      if (at.widget instanceof ChoiceListWidget list) list.assignedViewportHeight();
       ControlSizing.geometryFailure(at.widget, false);
     }
   }

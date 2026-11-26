@@ -187,6 +187,19 @@ public sealed interface ViewSpec {
     }
   }
 
+  /** A height offer for one existing list/preview leaf, never an arbitrary widget factory. */
+  record Viewport(
+      String key, design.inherent.reform.presentation.UiLayout.Offer height, ViewSpec content)
+      implements ViewSpec {
+    public Viewport {
+      key = identity(key);
+      Objects.requireNonNull(height);
+      if (!(content instanceof ChoiceList || content instanceof Preview))
+        throw new IllegalArgumentException(
+            "A viewport offer needs one direct choice-list or preview leaf");
+    }
+  }
+
   record Managed(String key, UiMountLifecycle lifecycle, ViewSpec content) implements ViewSpec {
     public Managed {
       key = identity(key);

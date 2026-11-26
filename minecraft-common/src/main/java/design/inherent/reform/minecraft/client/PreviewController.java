@@ -173,46 +173,70 @@ public final class PreviewController<T, S> implements AutoCloseable {
                       GraphicSourceStamp.Kind.DRAFT)),
               revision);
       status = scope.observe(statusKey, this::observeStatus);
-      content =
-          Views.section(
-              "preview",
-              UiText.of(this.title),
-              List.of(
-                  subjects.content(),
-                  Views.text(
-                      "preview-basis",
-                      UiText.of(Component.empty()),
-                      UiText.from(status, value -> Component.literal(value.basisLabel()))),
-                  Views.text(
-                      "preview-status",
-                      UiText.of(Component.empty()),
-                      UiText.from(status, PreviewController::message)),
-                  Views.actions(
-                      "preparation",
-                      List.of(
-                          Views.action("prepare", text("Prepare preview"), text(""), prepare()),
-                          Views.action("cancel", text("Cancel preparation"), text(""), cancel()))),
-                  Views.preview("viewport", this),
-                  Views.actions(
-                      "camera",
-                      List.of(
-                          Views.action(
-                              "left", text("Rotate left"), text(""), camera(v -> v.orbit(-15, 0))),
-                          Views.action(
-                              "right", text("Rotate right"), text(""), camera(v -> v.orbit(15, 0))),
-                          Views.action(
-                              "zoom-in", text("Zoom in"), text(""), camera(v -> v.zoom(1.2))),
-                          Views.action(
-                              "zoom-out", text("Zoom out"), text(""), camera(v -> v.zoom(1 / 1.2))),
-                          Views.action(
-                              "reset",
-                              text("Reset view"),
-                              text(""),
-                              camera(ClientGraphicHost.View::resetCamera))))));
+      content = contentFor(java.util.Optional.empty());
     } catch (RuntimeException | Error failed) {
       scope.close();
       throw failed;
     }
+  }
+
+  /** Same controller/slot and controls with an explicit finite viewport offer; mount only once. */
+  public ViewSpec content(design.inherent.reform.presentation.UiLayout.Offer viewportHeight) {
+    require();
+    return contentFor(java.util.Optional.of(Objects.requireNonNull(viewportHeight)));
+  }
+
+  private ViewSpec contentFor(
+      java.util.Optional<design.inherent.reform.presentation.UiLayout.Offer> viewportHeight) {
+    var viewport = Views.preview("viewport", this);
+    return Views.section(
+        "preview",
+        UiText.of(this.title),
+        List.of(
+            subjects.content(),
+            Views.text(
+                "preview-basis",
+                UiText.of(Component.empty()),
+                UiText.from(status, value -> Component.literal(value.basisLabel()))),
+            Views.text(
+                "preview-status",
+                UiText.of(Component.empty()),
+                UiText.from(status, PreviewController::message)),
+            Views.actions(
+                "preparation",
+                List.of(
+                    Views.action("prepare", text("Prepare preview"), text(""), prepare()),
+                    Views.action("cancel", text("Cancel preparation"), text(""), cancel()))),
+            viewportHeight
+                .<ViewSpec>map(
+                    height ->
+                        Views.column(
+                            "sized-viewport",
+                            List.of(
+                                Views.text(
+                                    "image-policy",
+                                    UiText.of(Component.empty()),
+                                    UiText.of(
+                                        Component.translatableWithFallback(
+                                            "reform.ui.preview_image_policy",
+                                            "The preview may use a smaller draw area to stay within its image allowance."))),
+                                Views.viewport("viewport-height", height, viewport))))
+                .orElse(viewport),
+            Views.actions(
+                "camera",
+                List.of(
+                    Views.action(
+                        "left", text("Rotate left"), text(""), camera(v -> v.orbit(-15, 0))),
+                    Views.action(
+                        "right", text("Rotate right"), text(""), camera(v -> v.orbit(15, 0))),
+                    Views.action("zoom-in", text("Zoom in"), text(""), camera(v -> v.zoom(1.2))),
+                    Views.action(
+                        "zoom-out", text("Zoom out"), text(""), camera(v -> v.zoom(1 / 1.2))),
+                    Views.action(
+                        "reset",
+                        text("Reset view"),
+                        text(""),
+                        camera(ClientGraphicHost.View::resetCamera))))));
   }
 
   public ViewSpec content() {

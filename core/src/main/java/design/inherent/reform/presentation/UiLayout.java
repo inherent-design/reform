@@ -37,26 +37,63 @@ public final class UiLayout {
     }
   }
 
-  /**
-   * Ordinary rows scroll vertically; browser rows stack if measured content exceeds body height.
-   */
-  public record Row(int minimumGap, int maximumGap, boolean stackWhenTall) {
-    public Row(int minimumGap, int maximumGap) {
-      this(minimumGap, maximumGap, false);
-    }
-
+  /** Ordinary rows preserve the original two-component public record shape. */
+  public record Row(int minimumGap, int maximumGap) {
     public Row {
       if (minimumGap < 0 || minimumGap > maximumGap || maximumGap > 1024)
         throw new IllegalArgumentException("Use bounded ordered layout gaps");
     }
   }
 
-  public record Frame(Offer width, int padding, Alignment alignment) {
+  public record Browser(Row row) {
+    public Browser {
+      Objects.requireNonNull(row);
+    }
+  }
+
+  public record Height(Offer offer, Alignment alignment) {
+    public Height {
+      Objects.requireNonNull(offer);
+      Objects.requireNonNull(alignment);
+    }
+  }
+
+  public sealed interface FrameSpec permits Frame, HeightFrame {
+    Frame frame();
+
+    java.util.Optional<Height> heightSpec();
+  }
+
+  /** The original width-frame shape remains usable in existing record patterns. */
+  public record Frame(Offer width, int padding, Alignment alignment) implements FrameSpec {
     public Frame {
       Objects.requireNonNull(width);
       Objects.requireNonNull(alignment);
       if (padding < 0 || padding > 1024)
         throw new IllegalArgumentException("Use bounded nonnegative frame padding");
+    }
+
+    public Frame frame() {
+      return this;
+    }
+
+    public java.util.Optional<Height> heightSpec() {
+      return java.util.Optional.empty();
+    }
+
+    public HeightFrame withHeight(Offer height, Alignment vertical) {
+      return new HeightFrame(this, new Height(height, vertical));
+    }
+  }
+
+  public record HeightFrame(Frame frame, Height height) implements FrameSpec {
+    public HeightFrame {
+      Objects.requireNonNull(frame);
+      Objects.requireNonNull(height);
+    }
+
+    public java.util.Optional<Height> heightSpec() {
+      return java.util.Optional.of(height);
     }
   }
 
@@ -69,6 +106,10 @@ public final class UiLayout {
 
   public record Framed(
       int x, int width, int contentX, int contentWidth, int padding, boolean minimumUnmet) {}
+
+  public static Framed frame(FrameSpec spec, int available) {
+    return frame(spec.frame(), available);
+  }
 
   public static Framed frame(Frame spec, int available) {
     finite(available);
@@ -90,9 +131,36 @@ public final class UiLayout {
         width < spec.width().minimum() || padding != spec.padding());
   }
 
+  /**
+   * Natural content overflows into the existing scroll extent; a frame never clips its controls.
+   */
+  public record VerticalFrame(int height, int contentY, boolean minimumUnmet, boolean overflow) {}
+
+  public static VerticalFrame frameHeight(FrameSpec spec, int available, int natural, int padding) {
+    finite(available);
+    if (natural < 0 || padding < 0 || padding > 1024)
+      throw new IllegalArgumentException("Use finite natural content and resolved frame padding");
+    int required = Math.addExact(natural, Math.multiplyExact(2, padding));
+    if (spec.heightSpec().isEmpty()) return new VerticalFrame(required, padding, false, false);
+    var height = spec.heightSpec().orElseThrow();
+    var offer = height.offer();
+    int proposed = Math.min(available, offer.maximum());
+    if (offer.grow() == 0) proposed = Math.min(proposed, offer.preferred());
+    int actual = Math.max(required, proposed);
+    int spare = actual - required;
+    int offset =
+        switch (height.alignment()) {
+          case START -> 0;
+          case CENTER -> spare / 2;
+          case END -> spare;
+        };
+    return new VerticalFrame(
+        actual, padding + offset, proposed < offer.minimum(), required > proposed);
+  }
+
   /** Complete the width plan using actual wrapped adjacent height, never window pixel density. */
   public static Allocation fitHeight(
-      Row spec,
+      Browser spec,
       List<Offer> offers,
       int width,
       int bodyHeight,
@@ -105,13 +173,16 @@ public final class UiLayout {
     Objects.requireNonNull(adjacent);
     if (offers.isEmpty() || offers.size() > 64 || adjacent.widths().size() != offers.size())
       throw new IllegalArgumentException("Height planning needs the original finite row offers");
-    if (!spec.stackWhenTall() || adjacent.stacked() || measuredHeight <= bodyHeight)
-      return adjacent;
+    if (adjacent.stacked() || measuredHeight <= bodyHeight) return adjacent;
     return new Allocation(
         offers.stream().map(offer -> Math.min(width, offer.maximum())).toList(),
-        spec.minimumGap(),
+        spec.row().minimumGap(),
         true,
         offers.stream().anyMatch(offer -> offer.minimum() > width));
+  }
+
+  public static Allocation row(Browser spec, List<Offer> offers, int available) {
+    return row(spec.row(), offers, available);
   }
 
   public static Allocation row(Row spec, List<Offer> offers, int available) {

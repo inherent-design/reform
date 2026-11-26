@@ -288,7 +288,8 @@ final class FormPanel extends ScrollFrame {
 
   void beginMeasured(String id, Object spec) {
     if (!(spec instanceof UiLayout.Row
-        || spec instanceof UiLayout.Frame
+        || spec instanceof UiLayout.Browser
+        || spec instanceof UiLayout.FrameSpec
         || spec instanceof GridGeometry
         || spec == Cell.INSTANCE))
       throw new IllegalArgumentException("Use a declared measured container");
@@ -799,11 +800,13 @@ final class FormPanel extends ScrollFrame {
       }
     }
     if (!open.isEmpty()) throw new IllegalStateException("Unclosed measured container");
-    extent = Math.max(1, measureSequence(0, rows.size(), 0, 0, usableWidth(), 0));
+    extent =
+        Math.max(1, measureSequence(0, rows.size(), 0, 0, usableWidth(), 0, visibleRowHeight()));
     for (var anchor : measuredAnchors) sections.add(anchor.id(), anchor.y());
   }
 
-  private int measureSequence(int from, int to, int left, int top, int wrap, int depth) {
+  private int measureSequence(
+      int from, int to, int left, int top, int wrap, int depth, int availableHeight) {
     if (depth > 16) throw new IllegalStateException("Measured containers exceed depth 16");
     int y = top;
     var frames = new java.util.ArrayDeque<Frame>();
@@ -822,7 +825,9 @@ final class FormPanel extends ScrollFrame {
                     left + (wrap - 1) / 2);
         int available = Math.max(1, wrap - 2 * (inset - left));
         int end = measuredEnds.get(i);
-        y = Math.addExact(y, measureContainer(i, end, inset, y, available, depth + 1));
+        y =
+            Math.addExact(
+                y, measureContainer(i, end, inset, y, available, depth + 1, availableHeight));
         i = end;
         continue;
       }
@@ -927,17 +932,36 @@ final class FormPanel extends ScrollFrame {
     return y - top;
   }
 
-  private int measureContainer(int start, int end, int left, int top, int width, int depth) {
+  private int measureContainer(
+      int start, int end, int left, int top, int width, int depth, int availableHeight) {
     var spec = measuredGroups.get(rows.get(start));
-    if (spec instanceof UiLayout.Frame frame) {
+    if (spec instanceof UiLayout.FrameSpec frame) {
       var at = UiLayout.frame(frame, width);
-      return Math.addExact(
-          2 * at.padding(),
+      var before = measuredSlice();
+      int outerOffer =
+          frame.heightSpec().isEmpty()
+              ? availableHeight
+              : UiLayout.frameHeight(frame, availableHeight, 0, at.padding()).height();
+      int childOffer = Math.max(1, outerOffer - 2 * at.padding());
+      int natural =
           measureSequence(
-              start + 1, end, left + at.contentX(), top + at.padding(), at.contentWidth(), depth));
+              start + 1,
+              end,
+              left + at.contentX(),
+              top + at.padding(),
+              at.contentWidth(),
+              depth,
+              childOffer);
+      var vertical = UiLayout.frameHeight(frame, availableHeight, natural, at.padding());
+      int dy = vertical.contentY() - at.padding();
+      if (dy != 0) translateSlice(before, measuredSlice(), dy);
+      return vertical.height();
     }
-    if (spec == Cell.INSTANCE) return measureSequence(start + 1, end, left, top, width, depth);
-    if (!(spec instanceof UiLayout.Row || spec instanceof GridGeometry))
+    if (spec == Cell.INSTANCE)
+      return measureSequence(start + 1, end, left, top, width, depth, availableHeight);
+    if (!(spec instanceof UiLayout.Row
+        || spec instanceof UiLayout.Browser
+        || spec instanceof GridGeometry))
       throw new IllegalStateException("Missing layout specification");
     var cells = new ArrayList<Integer>();
     for (int i = start + 1; i < end; ) {
@@ -948,27 +972,39 @@ final class FormPanel extends ScrollFrame {
     }
     var offers = cells.stream().map(i -> containerOffer(i, measuredEnds.get(i), depth)).toList();
     if (spec instanceof GridGeometry grid)
-      return measureGrid(grid, cells, offers, left, top, width, depth);
-    var row = (UiLayout.Row) spec;
+      return measureGrid(grid, cells, offers, left, top, width, depth, availableHeight);
+    var row = spec instanceof UiLayout.Browser browser ? browser.row() : (UiLayout.Row) spec;
     var allocation = UiLayout.row(row, offers, width);
-    var before = measuredSlice();
-    int measured = measureCells(cells, allocation, left, top, depth);
-    var fitted = UiLayout.fitHeight(row, offers, width, visibleRowHeight(), measured, allocation);
+    var before = spec instanceof UiLayout.Browser ? measuredSlice() : null;
+    int measured = measureCells(cells, allocation, left, top, depth, availableHeight);
+    if (!(spec instanceof UiLayout.Browser browser)) return measured;
+    var fitted = UiLayout.fitHeight(browser, offers, width, availableHeight, measured, allocation);
     if (fitted == allocation) return measured;
     // This discards only tentative geometry. Nodes, inputs, list anchors and previews remain
     // mounted.
     discardSlice(before);
-    return measureCells(cells, fitted, left, top, depth);
+    return measureCells(cells, fitted, left, top, depth, availableHeight);
   }
 
   private int measureCells(
-      List<Integer> cells, UiLayout.Allocation allocation, int left, int top, int depth) {
+      List<Integer> cells,
+      UiLayout.Allocation allocation,
+      int left,
+      int top,
+      int depth,
+      int availableHeight) {
     int x = left, y = top, height = 0;
     for (int index = 0; index < cells.size(); index++) {
       int cell = cells.get(index);
       int measured =
           measureSequence(
-              cell + 1, measuredEnds.get(cell), x, y, allocation.widths().get(index), depth);
+              cell + 1,
+              measuredEnds.get(cell),
+              x,
+              y,
+              allocation.widths().get(index),
+              depth,
+              availableHeight);
       if (allocation.stacked())
         y = Math.addExact(y, measured + (index + 1 < cells.size() ? allocation.gap() : 0));
       else {
@@ -1052,7 +1088,8 @@ final class FormPanel extends ScrollFrame {
       int left,
       int top,
       int width,
-      int depth) {
+      int depth,
+      int availableHeight) {
     var plan = UiGrid.plan(grid.grid(), grid.cells(), offers, width);
     var heights = new ArrayList<Integer>();
     var slices = new ArrayList<MeasuredSlice>();
@@ -1061,7 +1098,14 @@ final class FormPanel extends ScrollFrame {
       int cell = cells.get(i);
       var at = plan.placements().get(i);
       heights.add(
-          measureSequence(cell + 1, measuredEnds.get(cell), left + at.x(), top, at.width(), depth));
+          measureSequence(
+              cell + 1,
+              measuredEnds.get(cell),
+              left + at.x(),
+              top,
+              at.width(),
+              depth,
+              availableHeight));
     }
     slices.add(measuredSlice());
     var placed = UiGrid.arrange(plan, heights);
@@ -1072,11 +1116,11 @@ final class FormPanel extends ScrollFrame {
 
   private UiLayout.Offer containerOffer(int start, int end, int depth) {
     if (depth > 16) throw new IllegalStateException("Measured containers exceed depth 16");
-    if (measuredGroups.get(rows.get(start)) instanceof UiLayout.Frame ownFrame)
-      return ownFrame.width();
+    if (measuredGroups.get(rows.get(start)) instanceof UiLayout.FrameSpec ownFrame)
+      return ownFrame.frame().width();
     if (end == measuredEnds.getOrDefault(start + 1, -2) + 1
-        && measuredGroups.get(rows.get(start + 1)) instanceof UiLayout.Frame frame)
-      return frame.width();
+        && measuredGroups.get(rows.get(start + 1)) instanceof UiLayout.FrameSpec frame)
+      return frame.frame().width();
     int minimum = 1, groups = 0;
     for (int i = start + 1; i < end; i++) {
       var row = rows.get(i);

@@ -10,6 +10,10 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  public static ViewSpec hostEnvironment(String key, ViewSpec.HostFactory factory) {
+    return new ViewSpec.HostEnvironment(key, factory);
+  }
+
   public static <T> ViewSpec loading(
       String key,
       UiRead<design.inherent.reform.presentation.ui.UiAsyncState<T>> state,
@@ -74,9 +78,10 @@ public final class Views {
   /** One retained tree: adjacent only when its measured contents fit both usable body axes. */
   public static ViewSpec browser(
       String key, int minimumGap, int maximumGap, List<ViewSpec> children) {
-    return new ViewSpec.Row(
+    return new ViewSpec.Browser(
         key,
-        new design.inherent.reform.presentation.UiLayout.Row(minimumGap, maximumGap, true),
+        new design.inherent.reform.presentation.UiLayout.Browser(
+            new design.inherent.reform.presentation.UiLayout.Row(minimumGap, maximumGap)),
         children);
   }
 
@@ -97,6 +102,13 @@ public final class Views {
   public static ViewSpec frame(
       String key, design.inherent.reform.presentation.UiLayout.Frame layout, ViewSpec content) {
     return new ViewSpec.Frame(key, layout, content);
+  }
+
+  public static ViewSpec frame(
+      String key,
+      design.inherent.reform.presentation.UiLayout.HeightFrame layout,
+      ViewSpec content) {
+    return new ViewSpec.HeightFrame(key, layout, content);
   }
 
   public static ViewSpec actions(String key, List<ViewSpec> children) {

@@ -15,6 +15,22 @@ import java.util.function.Function;
 public sealed interface ViewSpec {
   String key();
 
+  @FunctionalInterface
+  interface HostFactory {
+    ViewSpec build(
+        UiScope scope,
+        UiRead<java.util.Optional<design.inherent.reform.presentation.UiHostEnvironment>>
+            environment);
+  }
+
+  /** One retained subtree borrowing read-only facts from its actual native body host. */
+  record HostEnvironment(String key, HostFactory factory) implements ViewSpec {
+    public HostEnvironment {
+      key = identity(key);
+      Objects.requireNonNull(factory);
+    }
+  }
+
   record Loading<T>(
       String key,
       UiRead<design.inherent.reform.presentation.ui.UiAsyncState<T>> state,
@@ -200,6 +216,21 @@ public sealed interface ViewSpec {
     }
   }
 
+  record Browser(
+      String key,
+      design.inherent.reform.presentation.UiLayout.Browser layout,
+      List<ViewSpec> children)
+      implements ViewSpec {
+    public Browser {
+      key = identity(key);
+      Objects.requireNonNull(layout);
+      Objects.requireNonNull(children);
+      if (children.isEmpty() || children.size() > 64)
+        throw new IllegalArgumentException("A browser needs one to 64 children");
+      children = ordered(children);
+    }
+  }
+
   record GridChild(design.inherent.reform.presentation.UiGrid.Cell position, ViewSpec content) {
     public GridChild {
       Objects.requireNonNull(position);
@@ -227,6 +258,16 @@ public sealed interface ViewSpec {
       String key, design.inherent.reform.presentation.UiLayout.Frame layout, ViewSpec content)
       implements ViewSpec {
     public Frame {
+      key = identity(key);
+      Objects.requireNonNull(layout);
+      Objects.requireNonNull(content);
+    }
+  }
+
+  record HeightFrame(
+      String key, design.inherent.reform.presentation.UiLayout.HeightFrame layout, ViewSpec content)
+      implements ViewSpec {
+    public HeightFrame {
       key = identity(key);
       Objects.requireNonNull(layout);
       Objects.requireNonNull(content);

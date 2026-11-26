@@ -779,7 +779,8 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)
             elif isolated_scene == "browser":
-                roles = {f"platform-browser-{mode}.png" for mode in ("tall", "short", "narrow", "returned")}
+                roles = {f"platform-browser-{mode}.png" for mode in ("tall", "short", "narrow", "returned", "themed", "reloaded")}
+                roles.add("platform-browser-framework.png")
                 for key in ("semanticBrowser", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

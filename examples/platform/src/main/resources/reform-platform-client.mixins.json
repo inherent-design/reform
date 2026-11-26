@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "example.reform.platform.mixin",
   "compatibilityLevel": "JAVA_${javaVersion}",
-  "client": ["NativeFrameMixin", "NativeStatusMixin", "NavigationTickMixin", "GraphicDrawMixin", "DecodedImageScopeMixin", "DecodedImageCloseMixin", "NativeItemShutdownMixin", "GraphicRequestMixin", "BlockPrepareMixin", "OwnedFileWriteMixin",
+  "client": ["NativeFrameMixin", "NativeStatusMixin", "HostEnvironmentMixin", "NavigationTickMixin", "GraphicDrawMixin", "DecodedImageScopeMixin", "DecodedImageCloseMixin", "NativeItemShutdownMixin", "GraphicRequestMixin", "BlockPrepareMixin", "OwnedFileWriteMixin",
     "ChestPrepareMixin", "EntityPrepareMixin", "EntityConstructMixin"${nativeItemMixins}${nativeUnloadMixins}],
   "injectors": {"defaultRequire": 1}
 }

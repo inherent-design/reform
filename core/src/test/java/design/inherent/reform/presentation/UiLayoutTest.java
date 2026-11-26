@@ -50,18 +50,16 @@ class UiLayoutTest {
   }
 
   @Test
-  void browserUsesMeasuredHeightAndBodyOfferWithoutChangingWidthOrOrdinaryRows() {
+  void browserUsesMeasuredHeightAndBodyOfferWithoutChangingOrdinaryRows() {
     var offers = List.of(UiLayout.Offer.flexible(80, 100), UiLayout.Offer.flexible(80, 100));
-    var browser = new UiLayout.Row(8, 16, true);
+    var browser = new UiLayout.Browser(new UiLayout.Row(8, 16));
     var adjacent = UiLayout.row(browser, offers, 308);
     assertFalse(adjacent.stacked());
     assertSame(adjacent, UiLayout.fitHeight(browser, offers, 308, 120, 120, adjacent));
     var shortBody = UiLayout.fitHeight(browser, offers, 308, 119, 120, adjacent);
-    assertTrue(shortBody.stacked(), "Height alone must select the reachable vertical alternative");
+    assertTrue(shortBody.stacked());
     assertEquals(List.of(308, 308), shortBody.widths());
     assertFalse(shortBody.minimumUnmet());
-    assertSame(
-        adjacent, UiLayout.fitHeight(new UiLayout.Row(8, 16), offers, 308, 1, 120, adjacent));
     var narrow = UiLayout.row(browser, offers, 100);
     assertSame(narrow, UiLayout.fitHeight(browser, offers, 100, 200, 100, narrow));
     assertThrows(
@@ -70,6 +68,42 @@ class UiLayoutTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> UiLayout.fitHeight(browser, offers, 308, 120, -1, adjacent));
+  }
+
+  @Test
+  void verticalFramesReserveAndAlignSpareHeightButNeverClipNaturalContent() {
+    var fixed = UiLayout.Offer.fixed(80);
+    var frame = new UiLayout.Frame(UiLayout.Offer.fixed(100), 4, UiLayout.Alignment.START);
+    var end = frame.withHeight(fixed, UiLayout.Alignment.END);
+    assertEquals(
+        new UiLayout.VerticalFrame(80, 56, false, false), UiLayout.frameHeight(end, 200, 20, 4));
+    var center = frame.withHeight(fixed, UiLayout.Alignment.CENTER);
+    assertEquals(
+        new UiLayout.VerticalFrame(80, 30, false, false), UiLayout.frameHeight(center, 200, 20, 4));
+    assertEquals(
+        new UiLayout.VerticalFrame(108, 4, false, true), UiLayout.frameHeight(end, 200, 100, 4));
+    assertEquals(
+        new UiLayout.VerticalFrame(28, 4, true, true), UiLayout.frameHeight(end, 12, 20, 4));
+    assertEquals(
+        new UiLayout.VerticalFrame(28, 4, false, false), UiLayout.frameHeight(frame, 200, 20, 4));
+    assertThrows(IllegalArgumentException.class, () -> UiLayout.frameHeight(end, 0, 20, 4));
+    assertThrows(IllegalArgumentException.class, () -> UiLayout.frameHeight(end, 200, -1, 4));
+  }
+
+  @Test
+  void originalPublicRecordPatternsRemainUsableWithoutAdoptingHeightOrBrowserPolicy() {
+    var frame = new UiLayout.Frame(UiLayout.Offer.fixed(100), 4, UiLayout.Alignment.START);
+    int padding =
+        switch (frame) {
+          case UiLayout.Frame(var width, var value, var alignment) -> value;
+        };
+    int gap =
+        switch (new UiLayout.Row(8, 16)) {
+          case UiLayout.Row(var minimumGap, var maximumGap) -> minimumGap;
+        };
+    assertEquals(4, padding);
+    assertEquals(8, gap);
+    assertEquals(frame, frame.withHeight(UiLayout.Offer.fixed(80), UiLayout.Alignment.END).frame());
   }
 
   @Test

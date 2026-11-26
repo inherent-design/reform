@@ -99,6 +99,11 @@ public final class ThemeValues {
     return STANDARD;
   }
 
+  /** Complete immutable resolved values; this grants no theme mutation or service authority. */
+  public Map<Role, Integer> snapshot() {
+    return values;
+  }
+
   public int value(Role role) {
     return values.get(Objects.requireNonNull(role));
   }

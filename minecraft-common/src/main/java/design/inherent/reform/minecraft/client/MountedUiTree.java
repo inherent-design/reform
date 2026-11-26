@@ -343,6 +343,10 @@ final class MountedUiTree implements AutoCloseable {
     private boolean lifecycleActive;
     private boolean toggleValue;
     private PreviewController<?, ?>.Slot previewSlot;
+    private Optional<design.inherent.reform.presentation.UiHostEnvironment> environmentValue =
+        Optional.empty();
+    private long environmentRevision = 1;
+    private UiRead<Optional<design.inherent.reform.presentation.UiHostEnvironment>> environmentRead;
     private Row cachedRow;
     private long[] observed;
     private design.inherent.reform.presentation.ui.UiStatusStamp statusStamp;
@@ -442,6 +446,8 @@ final class MountedUiTree implements AutoCloseable {
                 queryWidget.submit = () -> {};
                 queryWidget.setValue("");
               }
+              environmentValue = Optional.empty();
+              environmentRead = null;
               cachedRow = null;
               statusStamp = null;
               attachedFocusIds = java.util.Set.of();
@@ -460,12 +466,27 @@ final class MountedUiTree implements AutoCloseable {
           case ViewSpec.Managed managed -> children.add(new Node(managed.content(), scope));
           case ViewSpec.FieldSurface surface ->
               children.add(new Node(surface.surface().content(), scope));
+          case ViewSpec.HostEnvironment environment -> {
+            environmentValue = hostEnvironment;
+            var key =
+                design.inherent.reform.presentation.UiHostEnvironment.key(
+                    DocumentId.parse("reform:host_environment"));
+            environmentRead =
+                scope.observe(
+                    key,
+                    () ->
+                        new design.inherent.reform.presentation.ui.UiObservation.Available<>(
+                            key.capture(environmentValue), environmentRevision));
+            children.add(new Node(environment.factory().build(scope, environmentRead), scope));
+          }
           case ViewSpec.Column column -> construct(column.children());
           case ViewSpec.FocusRegion region -> construct(region.children());
           case ViewSpec.Row row -> construct(row.children());
+          case ViewSpec.Browser browser -> construct(browser.children());
           case ViewSpec.Grid grid ->
               construct(grid.children().stream().map(ViewSpec.GridChild::content).toList());
           case ViewSpec.Frame frame -> children.add(new Node(frame.content(), scope));
+          case ViewSpec.HeightFrame frame -> children.add(new Node(frame.content(), scope));
           case ViewSpec.Actions actions -> construct(actions.children());
           case ViewSpec.Section section -> construct(section.children());
           case ViewSpec.Component<?> component -> children.add(component(component));
@@ -509,6 +530,27 @@ final class MountedUiTree implements AutoCloseable {
         if (scope.releaseFailure().isPresent()) throw new DisclosureRetirementFailure(failed);
         throw failed;
       }
+    }
+
+    boolean hasHostEnvironment() {
+      if (environmentRead != null) return true;
+      for (var child : children) if (child.hasHostEnvironment()) return true;
+      return (branch != null && branch.hasHostEnvironment())
+          || (loadingStatus != null && loadingStatus.hasHostEnvironment())
+          || (loadingValue != null && loadingValue.hasHostEnvironment());
+    }
+
+    void environment(Optional<design.inherent.reform.presentation.UiHostEnvironment> next) {
+      if (!scope.isOpen()) return;
+      if (environmentRead != null && !environmentValue.equals(next)) {
+        environmentValue = next;
+        environmentRevision++;
+        scope.refreshObservation(environmentRead);
+      }
+      for (var child : children) child.environment(next);
+      if (branch != null) branch.environment(next);
+      if (loadingStatus != null) loadingStatus.environment(next);
+      if (loadingValue != null) loadingValue.environment(next);
     }
 
     private <P> Node component(ViewSpec.Component<P> component) {
@@ -1125,7 +1167,9 @@ final class MountedUiTree implements AutoCloseable {
         return;
       }
       for (var child : children) {
-        if (spec instanceof ViewSpec.Row || spec instanceof ViewSpec.Grid)
+        if (spec instanceof ViewSpec.Row
+            || spec instanceof ViewSpec.Browser
+            || spec instanceof ViewSpec.Grid)
           into.add(
               new Row(
                   child,
@@ -1134,7 +1178,9 @@ final class MountedUiTree implements AutoCloseable {
                   Component.empty(),
                   UiAvailability.READY));
         child.rows(into, childrenAvailability, spec instanceof ViewSpec.Actions ? this : null);
-        if (spec instanceof ViewSpec.Row || spec instanceof ViewSpec.Grid)
+        if (spec instanceof ViewSpec.Row
+            || spec instanceof ViewSpec.Browser
+            || spec instanceof ViewSpec.Grid)
           into.add(
               new Row(
                   child,
@@ -1178,8 +1224,10 @@ final class MountedUiTree implements AutoCloseable {
         }
       } else if (branch != null) branch.rows(into, childrenAvailability);
       if (spec instanceof ViewSpec.Row
+          || spec instanceof ViewSpec.Browser
           || spec instanceof ViewSpec.Grid
-          || spec instanceof ViewSpec.Frame)
+          || spec instanceof ViewSpec.Frame
+          || spec instanceof ViewSpec.HeightFrame)
         into.add(
             new Row(
                 this, Kind.LAYOUT_END, Component.empty(), Component.empty(), UiAvailability.READY));
@@ -1305,6 +1353,20 @@ final class MountedUiTree implements AutoCloseable {
                         UiAvailability.READY);
               };
             }
+            case ViewSpec.Browser ignored ->
+                new Row(
+                    this,
+                    Kind.LAYOUT_ROW,
+                    Component.empty(),
+                    Component.empty(),
+                    UiAvailability.READY);
+            case ViewSpec.HeightFrame ignored ->
+                new Row(
+                    this,
+                    Kind.LAYOUT_FRAME,
+                    Component.empty(),
+                    Component.empty(),
+                    UiAvailability.READY);
             case ViewSpec.Row ignored ->
                 new Row(
                     this,
@@ -1368,8 +1430,13 @@ final class MountedUiTree implements AutoCloseable {
   private UiReadingContent reading = UiReadingContent.EMPTY;
   private RuntimeException failure;
   private Throwable retirementFailure;
+  private Optional<design.inherent.reform.presentation.UiHostEnvironment> hostEnvironment =
+      Optional.empty();
   private java.util.Set<ClientFieldParts<?>> requiredFields = java.util.Set.of();
   private UiActionResult lastAction;
+  private FormPanel environmentPanel;
+  private ClientTheme environmentTheme;
+  private NativeHostEnvironment environmentCapture;
 
   private MountedUiTree(ClientViewContext context, UiLimits limits) {
     this(context.openScope(limits));
@@ -1379,6 +1446,7 @@ final class MountedUiTree implements AutoCloseable {
     root = admitted;
     root.onRetire(
         () -> {
+          clearEnvironmentCache();
           attachment = null;
           tree = null;
           rows = List.of();
@@ -1678,6 +1746,7 @@ final class MountedUiTree implements AutoCloseable {
   void prepareRefresh() {
     root.requireCurrent();
     if (attached && tree != null) {
+      captureEnvironment();
       // Existing managed updates precede the ordinary observation sweep. A loading subtree must
       // first withdraw stale input/work interests against the current cached service observation.
       if (tree.hasLoading()) root.refreshObservations();
@@ -1685,7 +1754,35 @@ final class MountedUiTree implements AutoCloseable {
     }
   }
 
+  private void publishEnvironment(
+      Optional<design.inherent.reform.presentation.UiHostEnvironment> value) {
+    root.requireCurrent();
+    hostEnvironment = Objects.requireNonNull(value);
+    root.update(() -> tree.environment(hostEnvironment));
+  }
+
+  void environment(Optional<design.inherent.reform.presentation.UiHostEnvironment> value) {
+    long before = root.revision();
+    publishEnvironment(value);
+    if (before != root.revision()) refreshCached(false);
+  }
+
+  private void captureEnvironment() {
+    if (environmentPanel == null || !tree.hasHostEnvironment()) return;
+    if (environmentCapture == null) environmentCapture = new NativeHostEnvironment();
+    publishEnvironment(Optional.of(environmentCapture.capture(environmentPanel, environmentTheme)));
+  }
+
+  private void clearEnvironmentCache() {
+    hostEnvironment = Optional.empty();
+    environmentPanel = null;
+    environmentTheme = null;
+    if (environmentCapture != null) environmentCapture.clear();
+  }
+
   void hide() {
+    clearEnvironmentCache();
+    if (root.isOpen() && tree != null) environment(Optional.empty());
     attached = false;
     attachment = null;
     if (tree != null) {
@@ -1753,6 +1850,13 @@ final class MountedUiTree implements AutoCloseable {
       Runnable changed,
       Runnable focusForAction) {
     root.requireCurrent();
+    if (tree.hasHostEnvironment()) {
+      environmentPanel = panel;
+      environmentTheme = theme;
+      long before = root.revision();
+      captureEnvironment();
+      if (before != root.revision()) refreshCached(false);
+    } else clearEnvironmentCache();
     // Locale/font reflow can change native translated text without changing a data read.
     // Reformat only committed Components; no source, text factory, or command is evaluated here.
     updateReadingContent();
@@ -1986,7 +2090,11 @@ final class MountedUiTree implements AutoCloseable {
           panel.blockField(node.id, row.label(), help, widget);
         }
         case LAYOUT_ROW ->
-            panel.beginMeasured(row.node().id, ((ViewSpec.Row) row.node().spec).layout());
+            panel.beginMeasured(
+                row.node().id,
+                row.node().spec instanceof ViewSpec.Row ordinary
+                    ? ordinary.layout()
+                    : ((ViewSpec.Browser) row.node().spec).layout());
         case LAYOUT_GRID -> {
           var grid = (ViewSpec.Grid) row.node().spec;
           panel.beginGrid(
@@ -1995,7 +2103,11 @@ final class MountedUiTree implements AutoCloseable {
               grid.children().stream().map(ViewSpec.GridChild::position).toList());
         }
         case LAYOUT_FRAME ->
-            panel.beginMeasured(row.node().id, ((ViewSpec.Frame) row.node().spec).layout());
+            panel.beginMeasured(
+                row.node().id,
+                row.node().spec instanceof ViewSpec.Frame ordinary
+                    ? ordinary.layout()
+                    : ((ViewSpec.HeightFrame) row.node().spec).layout());
         case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
         case LAYOUT_END -> panel.endMeasured();
         case OPEN -> panel.beginGroup(row.node().id, row.label());

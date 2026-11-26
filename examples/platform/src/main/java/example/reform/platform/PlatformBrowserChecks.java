@@ -31,19 +31,31 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray(), observations = new JsonArray();
   private final int[] originalWidth = {0}, originalHeight = {0};
   private BrowserScreen screen;
+  private ClientEditingWorkflow workflow;
+  private java.util.concurrent.CompletableFuture<NavigationAttempt.Result> navigation;
+  private NavigationBookmark frameworkBookmark;
+  private EditBox frameworkInput;
+  private boolean callerRetired, frameworkRetired;
+  private final DestinationId frameworkPage = DestinationId.parse("fixture:host_environment_page");
   private java.nio.file.Path file;
   private byte[] bytes;
   private java.nio.file.attribute.BasicFileAttributes attributes;
   private UiScope scope;
+  private UiRead<java.util.Optional<UiHostEnvironment>> environment;
+  private long stableEnvironmentRevision;
+  private int environmentBuilds, stableConstructed;
   private EditBox originalInput;
   private AbstractWidget originalAction;
   private PickerState.Query query = PickerState.Query.atEnd("");
   private int queryRevision = 1, builds, calls, closes, stage, originalScale;
   private long frame;
+  private java.util.concurrent.CompletableFuture<Void> reload;
+  private java.util.UUID textEpochBefore;
   private boolean complete;
 
   private PlatformBrowserChecks(PlatformFormProbe.Driver driver) {
     this.driver = driver;
+    PlatformEnvironmentObservations.begin();
   }
 
   private static Component text(String value) {
@@ -163,20 +175,56 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
                         text("Context 8"),
                         text("Cached details remain in authored reading order.")))));
     var right =
+        Views.column(
+            "height-frames",
+            List.of(
+                heightFrame("first", "Height reference", 120, UiLayout.Alignment.START, action),
+                heightFrame("second", "Second reference", 240, UiLayout.Alignment.START, action),
+                heightFrame("end", "End alignment", 120, UiLayout.Alignment.END, action),
+                heightFrame("overflow", "Accept choice", 5, UiLayout.Alignment.END, action)));
+    return Views.hostEnvironment(
+        "host",
+        (child, hostRead) -> {
+          environmentBuilds++;
+          environment = hostRead;
+          return Views.column(
+              "content",
+              List.of(
+                  Views.browser("browser", 8, 12, List.of(left, right)),
+                  Views.text(
+                      "environment",
+                      UiText.of(text("Host observations")),
+                      UiText.from(
+                          hostRead,
+                          value -> {
+                            var message =
+                                value
+                                    .map(
+                                        e ->
+                                            e.body().width()
+                                                + " x "
+                                                + e.body().height()
+                                                + " / "
+                                                + e.selectedLanguage()
+                                                + " / "
+                                                + e.direction())
+                                    .orElse("Not attached");
+                            return text(message);
+                          }))));
+        });
+  }
+
+  private ViewSpec heightFrame(
+      String key, String label, int height, UiLayout.Alignment alignment, UiCommand<Void> action) {
+    return Views.frame(
+        key,
+        new UiLayout.Frame(UiLayout.Offer.flexible(400, 440), 4, UiLayout.Alignment.START)
+            .withHeight(UiLayout.Offer.fixed(height), alignment),
         Views.frame(
-            "preview",
-            new UiLayout.Frame(UiLayout.Offer.flexible(400, 440), 4, UiLayout.Alignment.START),
-            Views.column(
-                "preview-content",
-                List.of(
-                    Views.text(
-                        "details", text("Preview details"), text("No preparation during layout")),
-                    Views.text(
-                        "basis",
-                        text("Current basis"),
-                        text("This is cached reading content, not a prepared graphic.")),
-                    Views.action("accept", UiText.of(text("Accept choice")), empty, action))));
-    return Views.browser("browser", 8, 12, List.of(left, right));
+            "fill",
+            new UiLayout.Frame(UiLayout.Offer.flexible(400, 440), 0, UiLayout.Alignment.START)
+                .withHeight(UiLayout.Offer.flexible(1, 1), alignment),
+            Views.action("control", UiText.of(text(label)), UiText.of(Component.empty()), action)));
   }
 
   private AbstractWidget action() {
@@ -206,7 +254,38 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
     value.addProperty("inputFocused", input.isFocused());
     value.addProperty("actionWidth", action.getWidth());
     value.addProperty("completedFrames", PlatformFrameObservations.sequence() - frame);
+    var env = environment.snapshot().value().orElseThrow();
+    value.addProperty("environmentRevision", environment.snapshot().revision());
+    value.addProperty("bodyWidth", env.body().width());
+    value.addProperty("bodyHeight", env.body().height());
+    value.addProperty("selectedLanguage", env.selectedLanguage());
+    value.addProperty(
+        "textEpoch", env.textResourceEpoch().map(Object::toString).orElse("unavailable"));
+    value.addProperty("firstHeightY", button(screen, "Height reference").getY());
+    value.addProperty("secondHeightY", button(screen, "Second reference").getY());
+    value.addProperty("endHeightY", button(screen, "End alignment").getY());
     observations.add(value);
+    check(
+        mode + " observes actual finite host facts without remount",
+        environmentBuilds == 1
+            && !(environment instanceof UiLocal<?>)
+            && env.body().width() > 0
+            && env.body().width() <= screen.bounds().width()
+            && env.body().height() > 0
+            && env.body().height() <= screen.bounds().height()
+            && env.defaultFontLineHeight() == client.font.lineHeight
+            && env.selectedLanguage().equals(client.options.languageCode)
+            && env.theme().equals(screen.theme.values().snapshot())
+            && env.motion().isEmpty());
+    var first = button(screen, "Height reference");
+    var second = button(screen, "Second reference");
+    var end = button(screen, "End alignment");
+    check(
+        mode + " reserves declared height and places end-aligned native content",
+        second.getY() - first.getY() == 120 && end.getY() - second.getY() > 240);
+    check(
+        mode + " preserves overflowing required native actions",
+        action.getHeight() >= 20 && action.getY() > end.getBottom());
     check(
         mode + " uses the expected measured arrangement",
         adjacent
@@ -263,6 +342,8 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
         if (!settled(960, 900)) return false;
         originalInput = input();
         originalAction = action();
+        stableEnvironmentRevision = environment.snapshot().revision();
+        stableConstructed = PlatformEnvironmentObservations.count();
         replace(screen, originalInput, "barrel");
         originalInput.setCursorPosition(2);
         originalInput.setHighlightPos(5);
@@ -272,6 +353,12 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
       }
       case 2 -> {
         if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        check(
+            "stable layout and text edits do not republish the host observation",
+            stableEnvironmentRevision == environment.snapshot().revision());
+        check(
+            "stable native updates and rendering do not construct new host snapshots",
+            stableConstructed == PlatformEnvironmentObservations.count());
         observe("tall", true);
         driver.capture(
             "browser-tall.png",
@@ -306,7 +393,65 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
       case 5 -> {
         if (!settled(960, 900)) return false;
         observe("returned", true);
-        driver.capture("browser-returned.png", () -> stage = 6);
+        driver.capture("browser-returned.png", () -> stage = 61);
+        stage = -1;
+      }
+      case 61 -> {
+        screen.mount.visible(false);
+        check(
+            "hidden host withdraws its environment observation",
+            environment.snapshot().value().isEmpty());
+        screen.mount.visible(true);
+        check(
+            "return restores host facts without recreating the subtree",
+            environmentBuilds == 1 && environment.snapshot().value().isPresent());
+        screen.theme =
+            screen.theme.child(ThemePatch.empty().set(ThemeValues.Role.CONTROL_HEIGHT, 26));
+        screen.mount.reflow(screen.bounds(), screen.theme);
+        focus(screen, input());
+        frame = PlatformFrameObservations.sequence();
+        stage = 62;
+      }
+      case 62 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        observe("themed", true);
+        check(
+            "host theme token matches actual native control height",
+            action().getHeight()
+                == environment
+                    .snapshot()
+                    .value()
+                    .orElseThrow()
+                    .theme()
+                    .get(ThemeValues.Role.CONTROL_HEIGHT));
+        driver.capture(
+            "browser-themed.png",
+            () -> {
+              textEpochBefore =
+                  environment.snapshot().value().orElseThrow().textResourceEpoch().orElseThrow();
+              reload = client.reloadResourcePacks();
+              stage = 63;
+            });
+        stage = -1;
+      }
+      case 63 -> {
+        if (!reload.isDone() || !NativeClientProbe.ready(client)) return false;
+        reload.join();
+        var epoch = environment.snapshot().value().orElseThrow().textResourceEpoch();
+        if (epoch.isEmpty() || epoch.orElseThrow().equals(textEpochBefore)) return false;
+        check(
+            "actual text resource reload publishes a new host epoch without rebuilding the component",
+            environmentBuilds == 1
+                && input() == originalInput
+                && input().getValue().equals("barrel"));
+        frame = PlatformFrameObservations.sequence();
+        stage = 64;
+      }
+      case 64 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        focus(screen, input());
+        observe("reloaded", true);
+        driver.capture("browser-reloaded.png", () -> stage = 6);
         stage = -1;
       }
       case 6 -> {
@@ -336,6 +481,136 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
         check(
             "browser preserves initial source absence or exact existing source identity",
             preserved);
+        callerRetired = true;
+        NativeScreens.open(client, parent);
+        var layout =
+            new ClientWorkflowLayout(
+                List.of(
+                    new ClientWorkflowLayout.Group(
+                        List.of(
+                            new ClientWorkflowLayout.Category(
+                                frameworkPage.value(), text("Host browser"), Component.empty())),
+                        List.of(),
+                        List.of())),
+                List.of());
+        var declaration =
+            ClientCustomView.component(
+                new ViewKey<>(
+                    frameworkPage,
+                    new ViewStateKey<>(
+                        DocumentId.parse("fixture:host_environment_state"), ValueTypes.bool())),
+                false,
+                UiLimits.STANDARD,
+                (child, props) -> content(child));
+        var presentation =
+            ClientWorkspacePresentation.standard(
+                    new WorkspaceIdentity(
+                        DocumentId.parse("fixture:host_environment_workspace"),
+                        text("Host environment")))
+                .withView(declaration);
+        workflow = ClientEditingWorkflow.open(parent, List.of(), layout, presentation);
+        NativeScreens.open(client, workflow.screen());
+        check(
+            "framework Home stays lazy without a document owner",
+            workflow.documents().isEmpty() && builds == 1);
+        navigation =
+            workflow
+                .navigation()
+                .open(new ClientDestination.View(frameworkPage))
+                .completion()
+                .toCompletableFuture();
+        stage = 7;
+      }
+      case 7 -> {
+        if (!navigation.isDone()) return false;
+        check(
+            "framework host is revealed through public navigation",
+            navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED);
+        check(
+            "framework receives its actual body and current native facts",
+            builds == 2 && environmentBuilds == 2 && environment.snapshot().value().isPresent());
+        frameworkInput = PlatformWidgets.input(workflow.screen(), "Browser query");
+        replace(workflow.screen(), frameworkInput, "framework");
+        frameworkInput.setCursorPosition(3);
+        frameworkInput.setHighlightPos(6);
+        focus(workflow.screen(), frameworkInput);
+        frame = PlatformFrameObservations.sequence();
+        stage = 71;
+      }
+      case 71 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        frameworkBookmark = workflow.navigation().bookmark();
+        navigation =
+            workflow
+                .navigation()
+                .open(new ClientDestination.Home())
+                .completion()
+                .toCompletableFuture();
+        stage = 8;
+      }
+      case 8 -> {
+        if (!navigation.isDone()) return false;
+        check(
+            "framework Home withdraws the retained task environment",
+            navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED
+                && environment.snapshot().value().isEmpty()
+                && closes == 1);
+        navigation =
+            workflow.navigation().restore(frameworkBookmark).completion().toCompletableFuture();
+        stage = 9;
+      }
+      case 9 -> {
+        if (!navigation.isDone()) return false;
+        check(
+            "framework restore retains the same input, caret, selection and focus",
+            navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED
+                && frameworkInput == PlatformWidgets.input(workflow.screen(), "Browser query")
+                && frameworkInput.getValue().equals("framework")
+                && frameworkInput.getCursorPosition() == 3
+                && frameworkInput.getHighlighted().equals("mew")
+                && frameworkInput.isFocused());
+        check(
+            "framework restores host facts without a new component or effect",
+            builds == 2
+                && environmentBuilds == 2
+                && calls == 1
+                && environment.snapshot().value().isPresent());
+        textEpochBefore =
+            environment.snapshot().value().orElseThrow().textResourceEpoch().orElseThrow();
+        reload = client.reloadResourcePacks();
+        stage = 10;
+      }
+      case 10 -> {
+        if (!reload.isDone() || !NativeClientProbe.ready(client)) return false;
+        reload.join();
+        var current = environment.snapshot().value().orElseThrow().textResourceEpoch();
+        if (current.isEmpty() || current.orElseThrow().equals(textEpochBefore)) return false;
+        check(
+            "framework cached observations follow actual text resource reload",
+            builds == 2
+                && environmentBuilds == 2
+                && frameworkInput == PlatformWidgets.input(workflow.screen(), "Browser query")
+                && frameworkInput.getValue().equals("framework"));
+        frame = PlatformFrameObservations.sequence();
+        stage = 11;
+      }
+      case 11 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        driver.capture("browser-framework.png", () -> stage = 12);
+        stage = -1;
+      }
+      case 12 -> {
+        check(
+            "task-only framework never opens a document or invokes an extra command",
+            workflow.documents().isEmpty() && calls == 1);
+        workflow.close();
+        frameworkRetired =
+            closes == 2 && scope.usage().scopes() == 0 && scope.usage().stateBytes() == 0;
+        check(
+            "both framework and caller hosts retire their charged UI state",
+            callerRetired && frameworkRetired);
+        check(
+            "task-only framework preserves initial source absence or identity", sourcePreserved());
         complete = true;
         return true;
       }
@@ -344,11 +619,25 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
     return false;
   }
 
+  private boolean sourcePreserved() throws java.io.IOException {
+    if (bytes == null) return java.nio.file.Files.notExists(file);
+    var after =
+        java.nio.file.Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+    return java.util.Arrays.equals(bytes, java.nio.file.Files.readAllBytes(file))
+        && attributes.lastModifiedTime().equals(after.lastModifiedTime())
+        && java.util.Objects.equals(attributes.fileKey(), after.fileKey());
+  }
+
   private final class BrowserScreen extends NativeFormScreen {
     final OwnerContext owner =
         new OwnerContext(
             client::execute, NativeClientProbe.ioPool(), () -> {}, OwnerContext.Limits.STANDARD);
     ClientUiMount mount;
+    ClientTheme theme = ClientTheme.standard();
+
+    FormGeometry.Placement bounds() {
+      return new FormGeometry.Placement(8, 28, Math.max(1, width - 16), Math.max(1, height - 36));
+    }
 
     BrowserScreen() {
       super(text("Measured browser"));
@@ -356,8 +645,7 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
 
     @Override
     protected void init() {
-      var bounds =
-          new FormGeometry.Placement(8, 28, Math.max(1, width - 16), Math.max(1, height - 36));
+      var bounds = bounds();
       if (mount == null)
         mount =
             ClientUiMount.mount(
@@ -366,8 +654,8 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
                 (scope, props) -> content(scope),
                 "fixed",
                 bounds,
-                ClientTheme.standard());
-      else mount.reflow(bounds, ClientTheme.standard());
+                theme);
+      else mount.reflow(bounds, theme);
       addRenderableWidget(mount);
     }
 
@@ -390,17 +678,23 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
     value.add("checks", checks.deepCopy());
     value.add("geometry", observations.deepCopy());
     value.addProperty("builds", builds);
+    value.addProperty("environmentBuilds", environmentBuilds);
+    value.addProperty("constructedHostSnapshots", PlatformEnvironmentObservations.count());
     value.addProperty("commands", calls);
     value.addProperty("closes", closes);
     value.addProperty("stateBytes", scope == null ? -1 : scope.usage().stateBytes());
+    value.addProperty("callerRetired", callerRetired);
+    value.addProperty("frameworkRetired", frameworkRetired);
     return value;
   }
 
   @Override
   public void close() {
+    PlatformEnvironmentObservations.end();
     // Detach the retired host before GLFW can synchronously resize the current screen.
     NativeScreens.open(client, parent);
     if (screen != null) screen.removed();
+    if (workflow != null && workflow.isOpen()) workflow.close();
     if (originalWidth[0] > 0) {
       client.options.guiScale().set(originalScale);
       NativeClientProbe.resize(client, originalWidth[0], originalHeight[0]);

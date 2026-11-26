@@ -39,8 +39,14 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   private static final class State {
     UiScope scope;
     UiLocal<String> input;
+    UiLocal<Boolean> focusEnabled;
+    net.minecraft.client.gui.components.Button retiredFocus;
+    int transientEffects;
+    boolean disabledFocusRecovered;
     UiCommand<Void> reset;
     int builds, closes, failures;
+    int failedAfter, readyAfter;
+    boolean focusRecovered, statusesRequested;
     String failedNarration = "", recoveredNarration = "";
     final RuntimeException cause =
         new IllegalArgumentException("fixture presentation calculation failed");
@@ -59,11 +65,17 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   private byte[] bytes;
   private BasicFileAttributes attributes;
   private long frame;
+  private long deferredSince;
+  private boolean editingDeferred;
+  private int requestsAtClose;
+  private long closedAt;
+  private boolean lateStatusSuppressed;
   private int stage;
   private boolean complete;
 
   private PlatformErrorBoundaryChecks(PlatformFormProbe.Driver driver) {
     this.driver = driver;
+    PlatformStatusObservations.begin();
   }
 
   private static Component text(String value) {
@@ -91,9 +103,32 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   private ViewSpec content(UiScope scope, State state) {
     state.scope = scope;
     state.input = scope.local(INPUT, "Ready");
-    return Views.column(
+    state.focusEnabled =
+        scope.local(
+            new ViewStateKey<>(DocumentId.parse("fixture:focus_enabled"), ValueTypes.bool()), true);
+    var stamp =
+        scope.derive(
+            UiStatusStamp.key(DocumentId.parse("fixture:recovery_status")),
+            List.of(state.input),
+            values ->
+                new UiStatusStamp(
+                    "fixture:recovery",
+                    state.input.snapshot().revision(),
+                    values.value(state.input).equals("bad") ? "needs_attention" : "ready"));
+    return Views.focusRegion(
         "whole",
+        "repair",
         List.of(
+            Views.liveStatus(
+                "status",
+                stamp,
+                UiText.from(
+                    state.input,
+                    value ->
+                        text(
+                            "Recovery status: "
+                                + (value.equals("bad") ? "Needs attention" : "Ready"))),
+                UiText.of(Component.empty())),
             Views.text(
                 "context", text("Retained context"), text("View recovery does not save settings.")),
             Views.action(
@@ -108,6 +143,27 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
                     state.input,
                     value -> text("Current input " + value + ". Restore the view input.")),
                 replace(state, "Ready")),
+            Views.action(
+                "transient",
+                UiText.of(text("Transient action")),
+                UiText.of(Component.empty()),
+                new UiCommand<Void>() {
+                  public UiAvailability availability() {
+                    return state.focusEnabled.snapshot().value()
+                        ? UiAvailability.READY
+                        : UiAvailability.blocked(
+                            "fixture.disabled", "This action is no longer available.");
+                  }
+
+                  public List<UiRead<?>> dependencies() {
+                    return List.of(state.focusEnabled);
+                  }
+
+                  public UiActionResult invoke(Void ignored) {
+                    state.transientEffects++;
+                    return new UiActionResult.Applied();
+                  }
+                }),
             Views.errored(
                 "boundary",
                 child -> {
@@ -174,6 +230,7 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   }
 
   private void fail(Screen screen, State state) {
+    state.failedAfter = PlatformStatusObservations.size();
     press(screen, "Fail view");
     check(
         "failure retires only one child and exposes native recovery",
@@ -189,6 +246,7 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   }
 
   private void recover(Screen screen, State state) {
+    state.readyAfter = PlatformStatusObservations.size();
     press(screen, "Repair input");
     check(
         "repair does not implicitly rerun the failed declaration",
@@ -202,12 +260,51 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
         "old reset is refused after recovery",
         stale.invoke(null) instanceof UiActionResult.Refused);
     var repair = button(screen, "Repair input");
-    check("retained repair action remains in the native focus tree", focus(screen, repair));
+    state.focusRecovered = focusedControl(screen) == repair;
+    check(
+        "retired reset returns actual focus to the declared repair control", state.focusRecovered);
     state.recoveredNarration = focusedNarration(screen, repair);
     check(
         "focused retained control narrates the current recovered input",
         state.recoveredNarration.contains("Repair input")
             && state.recoveredNarration.contains("Current input Ready"));
+  }
+
+  private static net.minecraft.client.gui.components.events.GuiEventListener focusedControl(
+      net.minecraft.client.gui.components.events.ContainerEventHandler parent) {
+    var current = parent.getFocused();
+    while (current
+        instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested)
+      current = nested.getFocused();
+    return current;
+  }
+
+  private boolean requested(State state, boolean failed) {
+    return PlatformStatusObservations.since(
+        failed ? state.failedAfter : state.readyAfter,
+        "Recovery status: " + (failed ? "Needs attention" : "Ready"));
+  }
+
+  private void disableFocused(Screen screen, State state) {
+    state.retiredFocus = button(screen, "Transient action");
+    check(
+        "actual transient control owns focus before becoming disabled",
+        focus(screen, state.retiredFocus));
+    state.focusEnabled.replace(false);
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  private void checkDisabledFocus(Screen screen, State state) {
+    state.disabledFocusRecovered =
+        focusedControl(screen) == button(screen, "Repair input")
+            && !button(screen, "Transient action").active;
+    check(
+        "same-identity disabled control returns focus to the declared fallback",
+        state.disabledFocusRecovered);
+    NativeClientProbe.pressRetired(state.retiredFocus);
+    check(
+        "retired disabled callback cannot invoke or steal focus",
+        state.transientEffects == 0 && focusedControl(screen) == button(screen, "Repair input"));
   }
 
   @Override
@@ -272,11 +369,27 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
             "framework component is actually revealed",
             navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED);
         fail(workflow.screen(), framework);
+        stage = 11;
+      }
+      case 11 -> {
+        if (!requested(framework, true)) return false;
+        check("framework failed status reaches native non-interrupting request", true);
         driver.capture("errors-framework-failed.png", () -> stage = 2);
         stage = -1;
       }
       case 2 -> {
         recover(workflow.screen(), framework);
+        stage = 21;
+      }
+      case 21 -> {
+        if (!requested(framework, false)) return false;
+        framework.statusesRequested = true;
+        disableFocused(workflow.screen(), framework);
+        stage = 22;
+      }
+      case 22 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        checkDisabledFocus(workflow.screen(), framework);
         driver.capture("errors-framework-recovered.png", () -> stage = 3);
         stage = -1;
       }
@@ -315,16 +428,47 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
         if (external.mount == null || PlatformFrameObservations.sequence() - frame < 8)
           return false;
         fail(external, caller);
+        check("native sibling text field accepts editing input", focus(external, external.editing));
+        check("native sibling character is accepted", NativeClientProbe.character(external, 'r'));
+        deferredSince = System.nanoTime();
+        stage = 60;
+      }
+      case 60 -> {
+        if (System.nanoTime() - deferredSince < 1_200_000_000L) return false;
+        editingDeferred = !requested(caller, true) && external.editing.getValue().equals("r");
+        check("polite status is deferred while a native sibling input owns focus", editingDeferred);
+        check(
+            "leaving text editing restores actual recovery-control focus",
+            focus(external, button(external, "Reset view")));
+        stage = 61;
+      }
+      case 61 -> {
+        if (!requested(caller, true)) return false;
         driver.capture("errors-caller-failed.png", () -> stage = 7);
         stage = -1;
       }
       case 7 -> {
         recover(external, caller);
+        stage = 71;
+      }
+      case 71 -> {
+        if (!requested(caller, false)) return false;
+        caller.statusesRequested = true;
+        disableFocused(external, caller);
+        stage = 72;
+      }
+      case 72 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        checkDisabledFocus(external, caller);
         driver.capture("errors-caller-recovered.png", () -> stage = 8);
         stage = -1;
       }
       case 8 -> {
+        caller.input.replace("bad");
+        external.mount.update();
+        requestsAtClose = PlatformStatusObservations.size();
         external.removed();
+        closedAt = System.nanoTime();
         check(
             "caller close retires all child UI data",
             caller.closes == 2
@@ -333,6 +477,16 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
         check(
             "old reset refuses after caller lifetime closes",
             caller.reset.invoke(null) instanceof UiActionResult.Refused);
+        frame = PlatformFrameObservations.sequence();
+        stage = 81;
+      }
+      case 81 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8
+            || System.nanoTime() - closedAt < 1_250_000_000L) return false;
+        lateStatusSuppressed = requestsAtClose == PlatformStatusObservations.size();
+        check(
+            "closed caller drops its pending status without clearing global narration",
+            lateStatusSuppressed);
         var after = Files.readAttributes(file, BasicFileAttributes.class);
         check(
             "view recovery preserves source bytes, modification time, and file identity",
@@ -358,6 +512,7 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
             },
             OwnerContext.Limits.STANDARD);
     ClientUiMount mount;
+    net.minecraft.client.gui.components.EditBox editing;
 
     ExternalScreen() {
       super(text("Caller-owned error recovery"));
@@ -366,7 +521,7 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
     @Override
     protected void init() {
       var bounds =
-          new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
+          new FormGeometry.Placement(8, 36, Math.max(1, width - 16), Math.max(1, height - 44));
       if (mount == null)
         mount =
             ClientUiMount.mount(
@@ -378,6 +533,11 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
                 ClientTheme.standard());
       else mount.reflow(bounds, ClientTheme.standard());
       addRenderableWidget(mount);
+      mount.statusAnnouncements(this);
+      editing =
+          new net.minecraft.client.gui.components.EditBox(
+              client.font, 8, 8, 160, 20, text("Other text input"));
+      addRenderableWidget(editing);
     }
 
     @Override
@@ -405,7 +565,17 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
     report.addProperty("callerRecoveredNarration", caller.recoveredNarration);
     report.addProperty(
         "narrationScope",
-        "Explicitly focused native control and its contextual help; not whole-body narration or automatic focus recovery.");
+        "Actual native non-interrupting request entries before option/audio gating; explicit region focus recovery, not physical audio or complete accessibility.");
+    report.addProperty("frameworkFocusRecovered", framework.focusRecovered);
+    report.addProperty("callerFocusRecovered", caller.focusRecovered);
+    report.addProperty("frameworkStatusRequested", framework.statusesRequested);
+    report.addProperty("callerStatusRequested", caller.statusesRequested);
+    report.addProperty("editingDeferred", editingDeferred);
+    report.addProperty("lateStatusSuppressed", lateStatusSuppressed);
+    report.addProperty("frameworkDisabledFocusRecovered", framework.disabledFocusRecovered);
+    report.addProperty("callerDisabledFocusRecovered", caller.disabledFocusRecovered);
+    report.addProperty("transientEffects", framework.transientEffects + caller.transientEffects);
+    report.add("nativeStatusRequests", PlatformStatusObservations.report());
     report.addProperty("frameworkCloses", framework.closes);
     report.addProperty("callerCloses", caller.closes);
     report.addProperty(
@@ -420,6 +590,7 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
 
   @Override
   public void close() {
+    PlatformStatusObservations.end();
     if (workflow != null && workflow.isOpen()) workflow.close();
     if (external != null) external.removed();
     if (width[0] > 0 && height[0] > 0) NativeClientProbe.resize(client, width[0], height[0]);

@@ -10,23 +10,48 @@ public record LoadingParts<T>(
     UiComponent<UiRead<UiAsyncState<T>>> pending,
     UiComponent<UiRead<T>> ready,
     UiComponent<UiRead<UiAsyncState<T>>> failed,
-    UiComponent<UiRead<UiAsyncState<T>>> cancelled) {
+    UiComponent<UiRead<UiAsyncState<T>>> cancelled,
+    java.util.Optional<UiComponent<UiRead<UiAsyncState<T>>>> readyStatus) {
+  public LoadingParts(
+      UiComponent<UiRead<UiAsyncState<T>>> pending,
+      UiComponent<UiRead<T>> ready,
+      UiComponent<UiRead<UiAsyncState<T>>> failed,
+      UiComponent<UiRead<UiAsyncState<T>>> cancelled) {
+    this(pending, ready, failed, cancelled, java.util.Optional.empty());
+  }
+
   public LoadingParts {
     Objects.requireNonNull(pending);
     Objects.requireNonNull(ready);
     Objects.requireNonNull(failed);
     Objects.requireNonNull(cancelled);
+    Objects.requireNonNull(readyStatus);
   }
 
   public static <T> LoadingParts<T> standard(UiComponent<UiRead<T>> ready) {
     return new LoadingParts<>(
-        LoadingParts::status, ready, LoadingParts::status, LoadingParts::status);
+        LoadingParts::status,
+        ready,
+        LoadingParts::status,
+        LoadingParts::status,
+        java.util.Optional.of(LoadingParts::status));
   }
 
   private static <T> ViewSpec status(
       design.inherent.reform.presentation.ui.UiScope scope, UiRead<UiAsyncState<T>> state) {
-    return Views.status(
+    var stamp =
+        scope.derive(
+            design.inherent.reform.presentation.ui.UiStatusStamp.key(
+                design.inherent.reform.definition.DocumentId.parse("reform:loading_status")),
+            java.util.List.of(state),
+            inputs -> {
+              var current = inputs.value(state).current();
+              return new design.inherent.reform.presentation.ui.UiStatusStamp(
+                  current.id().toString(), current.revision(), current.state().name());
+            });
+    return Views.liveStatus(
         "operation-status",
+        stamp,
         UiText.from(
             state,
             observed -> {

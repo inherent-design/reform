@@ -1,7 +1,9 @@
 package design.inherent.reform.minecraft.client.ui;
 
+import design.inherent.reform.presentation.ui.UiStatusStamp;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -18,12 +20,23 @@ public record UiReadingContent(List<Entry> entries) {
     ALERT
   }
 
-  public record Entry(String id, Role role, String title, String body, boolean available) {
+  public record Entry(
+      String id,
+      Role role,
+      String title,
+      String body,
+      boolean available,
+      Optional<UiStatusStamp> announcement) {
+    public Entry(String id, Role role, String title, String body, boolean available) {
+      this(id, role, title, body, available, Optional.empty());
+    }
+
     public Entry {
       Objects.requireNonNull(id);
       Objects.requireNonNull(role);
       Objects.requireNonNull(title);
       Objects.requireNonNull(body);
+      Objects.requireNonNull(announcement);
     }
   }
 

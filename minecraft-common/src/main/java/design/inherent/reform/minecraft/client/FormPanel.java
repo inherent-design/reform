@@ -634,7 +634,12 @@ final class FormPanel extends ScrollFrame {
 
   String rememberedFocusKey() {
     var current = focusKey();
-    if (current != null) rememberedFocus = current;
+    if (current != null) {
+      rememberedFocus = current;
+      // Preserve the identity that actually held focus even if a source just disabled it.
+      // The replacement panel resolves its current native availability or declared fallback.
+      return current;
+    }
     return positions.stream()
             .anyMatch(
                 p ->
@@ -645,17 +650,41 @@ final class FormPanel extends ScrollFrame {
         : null;
   }
 
-  private final java.util.Map<String, String> focusRedirects = new java.util.HashMap<>();
+  private final java.util.Map<String, java.util.List<String>> focusRedirects =
+      new java.util.LinkedHashMap<>();
 
   void redirectFocus(String retiredAnchor, String liveAnchor) {
-    focusRedirects.put(retiredAnchor, liveAnchor);
+    var targets =
+        focusRedirects.computeIfAbsent(retiredAnchor, ignored -> new java.util.ArrayList<>());
+    if (!targets.contains(liveAnchor)) targets.add(liveAnchor);
+  }
+
+  static boolean editingText(
+      net.minecraft.client.gui.components.events.ContainerEventHandler host) {
+    net.minecraft.client.gui.components.events.GuiEventListener current = host.getFocused();
+    for (int depth = 0; current != null && depth < 64; depth++) {
+      if (current instanceof net.minecraft.client.gui.components.EditBox) return true;
+      if (!(current
+          instanceof net.minecraft.client.gui.components.events.ContainerEventHandler parent))
+        return false;
+      current = parent.getFocused();
+    }
+    return false;
   }
 
   void restoreFocus(String key) {
-    if (key != null) {
+    final String requestedKey = key;
+    if (key != null
+        && positions.stream()
+            .noneMatch(p -> requestedKey.equals(p.key) && p.widget.visible && p.widget.active)) {
       for (var redirect : focusRedirects.entrySet())
         if (key.equals(redirect.getKey()) || key.startsWith(redirect.getKey() + "/")) {
-          key = fieldFocus(redirect.getValue(), null);
+          key =
+              redirect.getValue().stream()
+                  .map(target -> fieldFocus(target, null))
+                  .filter(java.util.Objects::nonNull)
+                  .findFirst()
+                  .orElse(requestedKey);
           break;
         }
     }

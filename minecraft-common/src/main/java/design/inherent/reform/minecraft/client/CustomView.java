@@ -16,6 +16,8 @@ final class CustomView {
   private RuntimeException failure;
   private Runnable rebuild;
   private Object generation;
+  private StatusAnnouncements announcements;
+  private net.minecraft.client.gui.screens.Screen announcementHost;
   private final java.util.function.BiFunction<
           design.inherent.reform.presentation.graphics.GraphicLimits, Integer, ClientGraphicHost>
       graphics;
@@ -56,6 +58,13 @@ final class CustomView {
     source = null;
     graphics = null;
     this.focus = java.util.Objects.requireNonNull(focus);
+    announcements = new StatusAnnouncements(ui.scope().limits().maximumScopes());
+    ui.scope()
+        .onRetire(
+            () -> {
+              announcements.clear();
+              announcementHost = null;
+            });
     var ticking =
         design.inherent.reform.minecraft.internal.ClientSettingsRuntime.onTick(this::tick);
     try {
@@ -99,8 +108,13 @@ final class CustomView {
 
   void hide() {
     generation = null;
+    if (announcements != null) announcements.clear();
     if (ui != null) ui.hide();
     for (var view : loaded.values()) view.hide();
+  }
+
+  void statusAnnouncements(net.minecraft.client.gui.screens.Screen host) {
+    announcementHost = java.util.Objects.requireNonNull(host);
   }
 
   Component readingMessage() {
@@ -217,6 +231,22 @@ final class CustomView {
     if (!context.isOpen() || generation == null) return;
     if (ui != null) {
       if (ui.refresh(false)) rebuild.run();
+      if (context.isOpen()
+          && ui.isOpen()
+          && generation != null
+          && announcementHost != null
+          && NativeScreens.current(Minecraft.getInstance()) == announcementHost) {
+        long now = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        announcements.observe(ui.readingContent(), now);
+        announcements
+            .poll(now, FormPanel.editingText(announcementHost))
+            .ifPresent(
+                entry ->
+                    NativeStatusAnnouncements.request(
+                        new design.inherent.reform.minecraft.client.ui.UiReadingContent(
+                                java.util.List.of(entry))
+                            .narrationMessage()));
+      } else announcements.clear();
       return;
     }
     for (var view : loaded.values()) {

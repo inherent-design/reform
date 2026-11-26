@@ -42,6 +42,20 @@ public final class Views {
     return new ViewSpec.Text(key, title, body, UiReadingContent.Role.ALERT);
   }
 
+  /** Polite state-change announcement from an existing cached observation; no new service work. */
+  public static ViewSpec liveStatus(
+      String key,
+      UiRead<design.inherent.reform.presentation.ui.UiStatusStamp> stamp,
+      UiText title,
+      UiText body) {
+    return new ViewSpec.Text(
+        key, title, body, UiReadingContent.Role.STATUS, java.util.Optional.of(stamp));
+  }
+
+  public static ViewSpec focusRegion(String key, String fallback, List<ViewSpec> children) {
+    return new ViewSpec.FocusRegion(key, fallback, children);
+  }
+
   public static ViewSpec action(String key, UiText label, UiText help, UiCommand<Void> command) {
     return new ViewSpec.Action(key, label, help, command);
   }

@@ -345,6 +345,8 @@ final class MountedUiTree implements AutoCloseable {
     private PreviewController<?, ?>.Slot previewSlot;
     private Row cachedRow;
     private long[] observed;
+    private design.inherent.reform.presentation.ui.UiStatusStamp statusStamp;
+    private java.util.Set<String> attachedFocusIds = java.util.Set.of();
 
     Node(ViewSpec spec, UiScope parent) {
       this.spec = Objects.requireNonNull(spec);
@@ -363,6 +365,7 @@ final class MountedUiTree implements AutoCloseable {
           case ViewSpec.Text text -> {
             add(declared, text.title().dependencies());
             add(declared, text.body().dependencies());
+            text.announcement().ifPresent(read -> add(declared, List.of(read)));
           }
           case ViewSpec.Action action -> {
             add(declared, action.label().dependencies());
@@ -440,6 +443,8 @@ final class MountedUiTree implements AutoCloseable {
                 queryWidget.setValue("");
               }
               cachedRow = null;
+              statusStamp = null;
+              attachedFocusIds = java.util.Set.of();
               observed = null;
               disclosureRows = List.of();
               collapsedIds.clear();
@@ -456,6 +461,7 @@ final class MountedUiTree implements AutoCloseable {
           case ViewSpec.FieldSurface surface ->
               children.add(new Node(surface.surface().content(), scope));
           case ViewSpec.Column column -> construct(column.children());
+          case ViewSpec.FocusRegion region -> construct(region.children());
           case ViewSpec.Row row -> construct(row.children());
           case ViewSpec.Grid grid ->
               construct(grid.children().stream().map(ViewSpec.GridChild::content).toList());
@@ -706,7 +712,10 @@ final class MountedUiTree implements AutoCloseable {
       Node nextStatus = loadingStatus, nextValue = loadingValue;
       try {
         if (newStatus) {
-          nextStatusScope = phase == UiAsyncState.Phase.READY ? null : scope.child();
+          nextStatusScope =
+              phase == UiAsyncState.Phase.READY && loading.parts().readyStatus().isEmpty()
+                  ? null
+                  : scope.child();
           if (nextStatusScope == null) nextStatus = null;
           else {
             var factory =
@@ -714,7 +723,7 @@ final class MountedUiTree implements AutoCloseable {
                   case PENDING -> loading.parts().pending();
                   case FAILED -> loading.parts().failed();
                   case CANCELLED -> loading.parts().cancelled();
-                  case READY -> throw new AssertionError("READY has no status branch");
+                  case READY -> loading.parts().readyStatus().orElseThrow();
                 };
             nextStatus = new Node(factory.build(nextStatusScope, loading.state()), nextStatusScope);
           }
@@ -960,18 +969,51 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private void identities(java.util.Set<String> into) {
-      into.add(id);
+      if (!into.add(id)) return;
       for (var child : children) child.identities(into);
       if (branch != null) branch.identities(into);
+      if (repeated != null) for (var entry : repeated.entries.values()) entry.node.identities(into);
+      for (var row : disclosureRows) row.node().identities(into);
+      for (var row : boundaryRows) row.node().identities(into);
+      for (var row : loadingRows) row.node().identities(into);
     }
 
     void focusRedirects(FormPanel panel) {
+      focusRedirects(panel, new java.util.HashSet<>());
+    }
+
+    private void focusRedirects(FormPanel panel, java.util.Set<Node> visited) {
+      if (!visited.add(this)) return;
       if (spec instanceof ViewSpec.Disclosure && !expanded) {
         for (var hidden : collapsedIds) panel.redirectFocus(hidden, id);
         return;
       }
-      for (var child : children) child.focusRedirects(panel);
-      if (branch != null) branch.focusRedirects(panel);
+      for (var child : children) child.focusRedirects(panel, visited);
+      if (branch != null) branch.focusRedirects(panel, visited);
+      if (repeated != null)
+        for (var entry : repeated.entries.values()) entry.node.focusRedirects(panel, visited);
+      for (var row : disclosureRows) row.node().focusRedirects(panel, visited);
+      for (var row : boundaryRows) row.node().focusRedirects(panel, visited);
+      for (var row : loadingRows) row.node().focusRedirects(panel, visited);
+      if (spec instanceof ViewSpec.FocusRegion region) {
+        var descendants = new java.util.HashSet<String>();
+        identities(descendants);
+        var live =
+            rows.stream()
+                .map(row -> row.node().id)
+                .filter(descendants::contains)
+                .collect(java.util.stream.Collectors.toSet());
+        String fallback =
+            children.stream()
+                .filter(child -> child.spec.key().equals(region.fallback()))
+                .findFirst()
+                .orElseThrow()
+                .id;
+        // A still-present control can have become disabled. The panel prefers an exact active
+        // target, then tries these declared nearest-to-outer fallback candidates after layout.
+        for (var previous : attachedFocusIds) panel.redirectFocus(previous, fallback);
+        attachedFocusIds = java.util.Set.copyOf(live);
+      }
     }
 
     void disclosureFailures(List<UiDisclosureFailure> into) {
@@ -1152,13 +1194,15 @@ final class MountedUiTree implements AutoCloseable {
       if (observed != null && java.util.Arrays.equals(observed, revisions)) return cachedRow;
       var next =
           switch (spec) {
-            case ViewSpec.Text text ->
-                new Row(
-                    this,
-                    Kind.TEXT,
-                    text.title().resolve(),
-                    text.body().resolve(),
-                    UiAvailability.READY);
+            case ViewSpec.Text text -> {
+              statusStamp = text.announcement().map(read -> read.snapshot().value()).orElse(null);
+              yield new Row(
+                  this,
+                  Kind.TEXT,
+                  text.title().resolve(),
+                  text.body().resolve(),
+                  UiAvailability.READY);
+            }
             case ViewSpec.ChoiceList list -> {
               var parts = list.parts();
               listData = parts.data().snapshot().value();
@@ -1607,7 +1651,8 @@ final class MountedUiTree implements AutoCloseable {
               role,
               row.label().getString(),
               row.body().getString(),
-              row.availability().available()));
+              row.availability().available(),
+              Optional.ofNullable(row.node().statusStamp)));
     }
     var next = new UiReadingContent(entries);
     if (!next.equals(reading)) reading = next;

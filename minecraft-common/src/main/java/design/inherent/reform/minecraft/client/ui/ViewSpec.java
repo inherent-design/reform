@@ -45,10 +45,19 @@ public sealed interface ViewSpec {
     ViewSpec build(UiScope scope, UiViewFailure failure, UiCommand<Void> reset);
   }
 
-  record Text(String key, UiText title, UiText body, UiReadingContent.Role role)
+  record Text(
+      String key,
+      UiText title,
+      UiText body,
+      UiReadingContent.Role role,
+      java.util.Optional<UiRead<design.inherent.reform.presentation.ui.UiStatusStamp>> announcement)
       implements ViewSpec {
     public Text(String key, UiText title, UiText body) {
       this(key, title, body, UiReadingContent.Role.TEXT);
+    }
+
+    public Text(String key, UiText title, UiText body, UiReadingContent.Role role) {
+      this(key, title, body, role, java.util.Optional.empty());
     }
 
     public Text {
@@ -56,6 +65,31 @@ public sealed interface ViewSpec {
       Objects.requireNonNull(title);
       Objects.requireNonNull(body);
       Objects.requireNonNull(role);
+      Objects.requireNonNull(announcement);
+    }
+  }
+
+  /** Lost descendant focus returns to one declared direct control, never to an arbitrary action. */
+  record FocusRegion(String key, String fallback, List<ViewSpec> children) implements ViewSpec {
+    public FocusRegion {
+      key = identity(key);
+      fallback = identity(fallback);
+      children = ordered(children);
+      String target = fallback;
+      var control =
+          children.stream()
+              .filter(child -> child.key().equals(target))
+              .findFirst()
+              .orElseThrow(
+                  () -> new IllegalArgumentException("Focus fallback must name a direct child"));
+      if (!(control instanceof Action
+          || control instanceof Disclosure
+          || control instanceof QueryInput
+          || control instanceof ChoiceList
+          || control instanceof Toggle
+          || control instanceof NativeFieldInput
+          || control instanceof FieldPart part && part.role() == ClientFieldParts.Role.CONTROL))
+        throw new IllegalArgumentException("Focus fallback must be an actual control");
     }
   }
 

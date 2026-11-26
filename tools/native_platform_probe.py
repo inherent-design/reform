@@ -375,6 +375,13 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                     for key in ("frameworkBytes", "callerBytes"))
                 and native["semanticErrors"].get("sourceUnchanged") is True
                 and native["semanticErrors"].get("retired") is True
+                and all(native["semanticErrors"].get(key) is True for key in
+                    ("frameworkFocusRecovered", "callerFocusRecovered", "frameworkDisabledFocusRecovered", "callerDisabledFocusRecovered", "frameworkStatusRequested", "callerStatusRequested", "editingDeferred", "lateStatusSuppressed"))
+                and type(native["semanticErrors"].get("transientEffects")) is int
+                and native["semanticErrors"]["transientEffects"] == 0
+                and isinstance(native["semanticErrors"].get("nativeStatusRequests"), list)
+                and native["semanticErrors"]["nativeStatusRequests"].count("Recovery status: Needs attention") >= 2
+                and native["semanticErrors"]["nativeStatusRequests"].count("Recovery status: Ready") >= 2
                 and isinstance(native["semanticErrors"].get("captures"), list)
                 and len(native["semanticErrors"]["captures"]) == 5))
             and ("semanticPreviewSection" not in required_scenarios or (

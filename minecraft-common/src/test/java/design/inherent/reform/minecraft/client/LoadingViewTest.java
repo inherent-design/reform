@@ -64,8 +64,18 @@ class LoadingViewTest {
                           }),
                       UiAsyncState.PreviousPolicy.HIDE),
               "fixed")) {
-        assertEquals("Local true", tree.snapshot().getFirst().label().getString());
-        assertEquals("Value", tree.snapshot().getFirst().body().getString());
+        var value =
+            tree.snapshot().stream()
+                .filter(row -> row.label().getString().equals("Local true"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Value", value.body().getString());
+        assertTrue(
+            tree.readingContent().entries().stream()
+                .anyMatch(
+                    entry ->
+                        entry.title().equals("Result available")
+                            && entry.announcement().orElseThrow().state().equals("COMPLETED")));
       }
     }
   }
@@ -172,7 +182,11 @@ class LoadingViewTest {
                 Optional.of("Saved; application failed"));
         current.set(first);
         tree.refresh(false);
-        var ready = tree.snapshot().getFirst();
+        var ready =
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow();
         assertTrue(ready.availability().available());
         assertEquals(1, builds.get());
         previous.set(Optional.of(first));
@@ -210,7 +224,13 @@ class LoadingViewTest {
             "A different result identity requires fresh action closures, even with equal values");
         assertEquals(1, closes.get());
         assertThrows(PolicyRefusal.class, values.getFirst()::snapshot);
-        assertTrue(tree.snapshot().getFirst().availability().available());
+        assertTrue(
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow()
+                .availability()
+                .available());
         assertEquals(
             0, effects.get(), "Projection and status changes cannot execute result actions");
       }

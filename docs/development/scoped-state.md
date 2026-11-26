@@ -1,5 +1,7 @@
 # Scoped presentation state
 
+Post-release development adds `UiStatusStamp`: bounded immutable request/source identity, revision, and semantic state for cached status observations. `UiStatusStamp.key(id)` supplies a measured `UiReadKey`; it carries no operation handle, writer, or scheduling authority. The [mounted component host](components.md#polite-status-requests-and-explicit-focus-recovery) separately owns opt-in native requests and lifetime cleanup.
+
 The revised 0.4 development line adds a bounded presentation-state kernel in `design.inherent.reform.presentation.ui`. It can borrow an existing `OwnerContext` directly or open through `ClientViewContext.openScope(UiLimits)`. Neither entry creates a document, editing actor, workspace, worker pool, file, or graphics device. The caller's actual thread and lifetime checks remain authoritative.
 
 This is the state/lifetime foundation, not the completed semantic component runtime. [Mounted components](components.md), owner-backed field bindings, and shared picker surfaces build on this kernel; their implemented and qualified scope is documented separately. The complete [semantic design](../design/semantic-ui/README.md) remains in progress. Source compilation and headless tests do not establish native input or rendering qualification.

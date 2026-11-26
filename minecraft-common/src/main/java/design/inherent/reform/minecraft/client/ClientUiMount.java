@@ -26,16 +26,21 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   private FormGeometry.Placement bounds;
   private ClientTheme theme;
   private boolean visible = true;
+  private final StatusAnnouncements announcements;
+  private net.minecraft.client.gui.screens.Screen announcementHost;
 
   private ClientUiMount(ClientViewContext context, MountedUiTree tree) {
     this.context = context;
     this.tree = tree;
+    announcements = new StatusAnnouncements(tree.scope().limits().maximumScopes());
     tree.scope()
         .onRetire(
             () -> {
               if (panel != null) panel.cancelPointerCapture();
               setDragging(false);
               panel = null;
+              announcements.clear();
+              announcementHost = null;
               visible = false;
               setFocused((GuiEventListener) null);
             });
@@ -98,10 +103,36 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     return isOpen() ? tree.viewFailure() : Optional.empty();
   }
 
+  /** Enable declared polite status regions while this mount is an actual child of this screen. */
+  public void statusAnnouncements(net.minecraft.client.gui.screens.Screen host) {
+    context.requireCurrent();
+    tree.scope().requireCurrent();
+    Objects.requireNonNull(host);
+    if (announcementHost == host) return;
+    announcementHost = host;
+    announcements.clear();
+  }
+
   /** Explicit cached-observation/update boundary; never call this from paint or measurement. */
   public void update() {
     context.requireCurrent();
     if (visible && tree.refresh(false)) reflow(bounds, theme);
+    if (visible
+        && isOpen()
+        && announcementHost != null
+        && NativeScreens.current(Minecraft.getInstance()) == announcementHost
+        && announcementHost.children().contains(this)) {
+      long now = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+      announcements.observe(tree.readingContent(), now);
+      announcements
+          .poll(now, FormPanel.editingText(announcementHost))
+          .ifPresent(
+              entry ->
+                  NativeStatusAnnouncements.request(
+                      new design.inherent.reform.minecraft.client.ui.UiReadingContent(
+                              List.of(entry))
+                          .narrationMessage()));
+    } else announcements.clear();
   }
 
   /** Suspension preserves local data while removing native input/render participation. */
@@ -110,6 +141,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     if (visible == value) return;
     visible = value;
     if (!value) {
+      announcements.clear();
       tree.hide();
       if (panel != null) panel.cancelPointerCapture();
       setDragging(false);

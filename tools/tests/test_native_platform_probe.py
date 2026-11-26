@@ -908,7 +908,11 @@ class PlatformOutcomeTests(unittest.TestCase):
         complete = {"status": "PASS", "frameworkBuilds": 2, "callerBuilds": 2,
                     "frameworkCloses": 2, "callerCloses": 2,
                     "frameworkBytes": 0, "callerBytes": 0,
-                    "sourceUnchanged": True, "retired": True, "captures": list(range(5))}
+                    "sourceUnchanged": True, "retired": True, "captures": list(range(5)),
+                    "frameworkFocusRecovered": True, "callerFocusRecovered": True,
+                    "frameworkDisabledFocusRecovered": True, "callerDisabledFocusRecovered": True, "transientEffects": 0,
+                    "frameworkStatusRequested": True, "callerStatusRequested": True, "editingDeferred": True, "lateStatusSuppressed": True,
+                    "nativeStatusRequests": ["Recovery status: Needs attention", "Recovery status: Ready"] * 2}
         self.native["semanticErrors"] = dict(complete)
         self.assertTrue(accepted())
         for field in complete:

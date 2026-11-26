@@ -176,6 +176,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
               actual);
       requireOpen();
       owner.requireOwner();
+      view.statusAnnouncements(overview);
       customViews.put(id, new CustomEntry(owner, view, actual));
       owner.onClose(closing::close);
       return view;

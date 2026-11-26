@@ -148,7 +148,7 @@ This check is distinct from refreshing observations. It may inspect bounded cach
 
 The lease belongs to the committed inputs and their actual scope, not a mutable pointer to whichever source the controller selects later. Derived text must retain the disclosure dependencies of its inputs. Hidden unrelated branches cannot become a global authority check that disables independent content. Sources with no private admission, such as local presentation state, need no invented permission service. Framework hosts and selective mounts use the same gate, while retaining explicit owner update and cleanup boundaries. Trusted extension guards remain subject to the pure/cached-read contract, not a claim that arbitrary Java is sandboxed.
 
-These are required A1 disclosure semantics, not a new future package. The current development implementation gap is recorded in [verification](../../development/verification.md#post-release-development-flexible-viewports-and-browser-composition); the proposed lease shape is not an available dev.17 API.
+These are required A1 disclosure semantics, not a new future package. Dev.20 adds the neutral `UiDisclosure`/`UiRead.disclosure()` foundation and propagation through kernel reads, including failure diagnostics. It corrects dev.18's denied-observation revision and dev.19's diagnostic admission and retired-dependency classification. Built-in service publication leases and current native exposure gates remain unimplemented, so this does not repair or qualify the dev.17 native failure. The implementation boundary is recorded in [verification](../../development/verification.md#post-release-development-captured-disclosure-foundation).
 
 ## Environment and modifier algebra
 

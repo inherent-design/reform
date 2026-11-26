@@ -59,6 +59,9 @@ public final class UiScope implements AutoCloseable {
     final Set<Projection<?>> dependents = new LinkedHashSet<>();
     UiObservation<T> cached;
     UiEvaluationFailure evaluationFailure;
+    UiDisclosure disclosure = UiDisclosure.OPEN;
+    final UiDisclosure lifetime = UiScope.this.lifetime;
+    UiObservation<T> denied;
     long bytes;
 
     Node(UiCaptureKey<T> key) {
@@ -75,19 +78,40 @@ public final class UiScope implements AutoCloseable {
       if (kernel.reading != null && !kernel.reading.contains(this))
         throw refusal(
             "ui.undeclared_dependency", "Declare this presentation input before reading it");
-      return cached;
+      var refused = disclosure.refusal();
+      if (refused.isEmpty()) return cached;
+      if (denied == null)
+        denied =
+            new UiObservation.Unavailable<>(
+                refused.get().report(), Optional.of(refused.get()), ++kernel.revision);
+      return denied;
+    }
+
+    @Override
+    public final UiDisclosure disclosure() {
+      requireCurrent();
+      if (kernel.reading != null && !kernel.reading.contains(this))
+        throw refusal(
+            "ui.undeclared_dependency", "Declare this presentation input before reading it");
+      return disclosure;
     }
 
     @Override
     public final Optional<UiEvaluationFailure> evaluationFailure() {
-      snapshot();
+      if (snapshot() == denied) return Optional.empty();
       return Optional.ofNullable(evaluationFailure);
     }
 
     boolean publish(UiSnapshot<T> snapshot) {
+      return publish(snapshot, UiDisclosure.OPEN);
+    }
+
+    boolean publish(UiSnapshot<T> snapshot, UiDisclosure admitted) {
       requireCurrent();
       if (cached instanceof UiObservation.Available<T> prior
-          && kernel.pure(Set.of(), () -> prior.data().sameData(snapshot))) return false;
+          && kernel.pure(Set.of(), () -> prior.data().sameData(snapshot))
+          && publication == admitted) return false;
+      var nextDisclosure = UiDisclosure.all(List.of(lifetime, admitted), disclosureLimit());
       long nextBytes = snapshot.retainedBytes();
       if (nextBytes < 0)
         throw refusal("ui.snapshot_invalid", "A cached observation has invalid payload accounting");
@@ -96,14 +120,27 @@ public final class UiScope implements AutoCloseable {
       kernel.stateBytes += nextBytes - bytes;
       bytes = nextBytes;
       evaluationFailure = null;
+      publication = admitted;
+      disclosure = nextDisclosure;
+      denied = null;
       cached = new UiObservation.Available<>(snapshot, ++kernel.revision);
       return true;
     }
 
+    UiDisclosure publication = UiDisclosure.OPEN;
+
     void unavailable(PolicyRefusal failure, Throwable cause) {
+      unavailable(failure, cause, UiDisclosure.OPEN);
+    }
+
+    void unavailable(PolicyRefusal failure, Throwable cause, UiDisclosure admitted) {
+      var nextDisclosure = UiDisclosure.all(List.of(lifetime, admitted), disclosureLimit());
       evaluationFailure = null;
       kernel.stateBytes -= bytes;
       bytes = 0;
+      publication = admitted;
+      disclosure = nextDisclosure;
+      denied = null;
       cached =
           new UiObservation.Unavailable<>(
               failure.report(), Optional.ofNullable(cause), ++kernel.revision);
@@ -135,6 +172,9 @@ public final class UiScope implements AutoCloseable {
   private final class Source<T> extends Node<T> {
     final UiRead<T> source;
     long seen = -1;
+    UiDisclosure seenDisclosure;
+    UiDisclosure unverifiedDisclosure;
+    PolicyRefusal unverifiedRefusal;
 
     Source(UiCaptureKey<T> key, UiRead<T> source) {
       super(key);
@@ -145,10 +185,24 @@ public final class UiScope implements AutoCloseable {
       if (!isOpen()) return;
       try {
         var next = kernel.pure(Set.of(source), source::snapshot);
+        var admitted = kernel.pure(Set.of(source), source::disclosure);
         requireCurrent();
-        if (next.revision() == seen) return;
+        // Admit the finite vector before invoking even its cached authority callbacks.
+        UiDisclosure.all(List.of(lifetime, admitted), disclosureLimit());
+        var refused = kernel.pure(Set.of(), admitted::refusal);
+        if (refused.isPresent()) {
+          if (!(cached instanceof UiObservation.Unavailable<?> prior)
+              || !prior.report().equals(refused.get().report())
+              || prior.cause().orElse(null) != refused.get()) {
+            unavailable(refused.get(), refused.get());
+            kernel.invalidate(this);
+          }
+          seen = -1;
+          return;
+        }
+        if (next.revision() == seen && seenDisclosure == admitted) return;
         if (next instanceof UiObservation.Unavailable<T> missing) {
-          unavailable(new PolicyRefusal(missing.report()), missing.cause().orElse(null));
+          unavailable(new PolicyRefusal(missing.report()), missing.cause().orElse(null), admitted);
           evaluationFailure =
               kernel.pure(Set.of(source), () -> source.evaluationFailure().orElse(null));
         } else {
@@ -160,10 +214,11 @@ public final class UiScope implements AutoCloseable {
                               && key.owns(available.data())
                           ? available.data()
                           : key.capture(next.value()));
-          if (!publish(captured))
+          if (!publish(captured, admitted))
             cached = new UiObservation.Available<>(captured, ++kernel.revision);
         }
         seen = next.revision();
+        seenDisclosure = admitted;
         kernel.invalidate(this);
       } catch (RuntimeException failed) {
         if (!open || !kernel.owner.isOpen()) return;
@@ -173,15 +228,41 @@ public final class UiScope implements AutoCloseable {
                 : refusal(
                     "ui.observation_unavailable",
                     "This cached observation is unavailable; inspect its cause");
+        var admitted = failureDisclosure();
         if (!(cached instanceof UiObservation.Unavailable<T> prior)
             || !prior.report().equals(refusal.report())
+            || publication != admitted
             || (evaluationFailure != null) != !(failed instanceof PolicyRefusal)) {
-          unavailable(refusal, failed);
+          unavailable(refusal, failed, admitted);
           if (!(failed instanceof PolicyRefusal))
             evaluationFailure = new UiEvaluationFailure(refusal.report(), failed);
           kernel.invalidate(this);
         }
         seen = -1;
+      }
+    }
+
+    private UiDisclosure failureDisclosure() {
+      try {
+        var admitted = kernel.pure(Set.of(source), source::disclosure);
+        UiDisclosure.all(List.of(lifetime, admitted), disclosureLimit());
+        return admitted;
+      } catch (RuntimeException unknown) {
+        // No valid admission means no permission to publish potentially private diagnostics.
+        // Keep the original observation cause internally, but suppress its current exposure.
+        var safe =
+            unknown instanceof PolicyRefusal policy
+                ? policy
+                : refusal("ui.disclosure_unavailable", "This content is unavailable.");
+        if (unverifiedDisclosure == null || !unverifiedRefusal.report().equals(safe.report())) {
+          unverifiedRefusal = safe;
+          unverifiedDisclosure =
+              UiDisclosure.capture(
+                  () -> {
+                    throw safe;
+                  });
+        }
+        return unverifiedDisclosure;
       }
     }
 
@@ -214,24 +295,42 @@ public final class UiScope implements AutoCloseable {
       if (evaluating)
         throw refusal("ui.dependency_cycle", "Presentation dependencies contain a cycle");
       evaluating = true;
+      var admitted = UiDisclosure.OPEN;
       try {
         for (var input : inputs) {
           if (input instanceof UiScope.Projection<?> projection) projection.evaluate();
-          if (input.cached instanceof UiObservation.Unavailable<?> missing) {
-            unavailable(new PolicyRefusal(missing.report()), missing.cause().orElse(null));
-            evaluationFailure = input.evaluationFailure;
+          // Retirement already replaced this cache with a nonprivate unavailable observation.
+          // Public reads of that closed scope still refuse, but this dependent can propagate it.
+          var current = input.scope().isOpen() ? input.snapshot() : input.cached;
+          if (current instanceof UiObservation.Unavailable<?> missing) {
+            unavailable(
+                new PolicyRefusal(missing.report()),
+                missing.cause().orElse(null),
+                input.scope().isOpen() ? input.disclosure() : UiDisclosure.OPEN);
+            evaluationFailure =
+                input.scope().isOpen() ? input.evaluationFailure().orElse(null) : null;
             return;
           }
+        }
+        var nextLeases = inputs.stream().map(Node::disclosure).toList();
+        if (cached instanceof UiObservation.Available<T> && sameLeases(inputs))
+          admitted = publication;
+        else {
+          var guards = new ArrayList<UiDisclosure>();
+          guards.add(lifetime);
+          guards.addAll(nextLeases);
+          admitted = UiDisclosure.all(guards, disclosureLimit());
         }
         Map<UiRead<?>, UiObservation<?>> values = new IdentityHashMap<>();
         for (var input : inputs) values.put(input, input.cached);
         var captured =
             kernel.pure(Set.copyOf(inputs), () -> key.capture(compute.apply(new UiInputs(values))));
         // Trusted computation/codec callbacks may have ended the actual host lifetime.
-        publish(captured);
+        publish(captured, admitted);
+        leases = nextLeases;
       } catch (PolicyRefusal failed) {
         if (open && kernel.owner.isOpen()) {
-          unavailable(failed, failed);
+          unavailable(failed, failed, admitted);
           evaluationFailure = new UiEvaluationFailure(failed.report(), failed);
         }
       } catch (RuntimeException failed) {
@@ -239,7 +338,8 @@ public final class UiScope implements AutoCloseable {
           unavailable(
               refusal(
                   "ui.projection_failed", "The presentation projection failed; inspect its cause"),
-              failed);
+              failed,
+              admitted);
           evaluationFailure =
               new UiEvaluationFailure(((UiObservation.Unavailable<T>) cached).report(), failed);
         }
@@ -248,6 +348,15 @@ public final class UiScope implements AutoCloseable {
         dirty = false;
         kernel.dirty.remove(this);
       }
+    }
+
+    private List<UiDisclosure> leases = List.of();
+
+    private boolean sameLeases(List<Node<?>> inputs) {
+      if (leases.size() != inputs.size()) return false;
+      for (int i = 0; i < inputs.size(); i++)
+        if (leases.get(i) != inputs.get(i).disclosure) return false;
+      return true;
     }
 
     @Override
@@ -324,6 +433,7 @@ public final class UiScope implements AutoCloseable {
   private final int depth;
   private final Map<Object, UiScope> children = new LinkedHashMap<>();
   private final Map<DocumentId, Node<?>> nodes = new LinkedHashMap<>();
+  private final UiDisclosure lifetime = UiDisclosure.capture(this::requireCurrent);
   private final Set<CloseHook> hooks = new LinkedHashSet<>();
   private volatile boolean open = true;
   private volatile Throwable releaseFailure;
@@ -356,6 +466,47 @@ public final class UiScope implements AutoCloseable {
 
   public UiLimits limits() {
     return kernel.limits;
+  }
+
+  /** Existing finite graph allowances also bound a flattened publication's disclosure checks. */
+  public int disclosureLimit() {
+    return (int)
+        Math.min(
+            Integer.MAX_VALUE,
+            (long) kernel.limits.maximumScopes()
+                + kernel.limits.maximumStates()
+                + kernel.limits.maximumDependencies());
+  }
+
+  /** Capture current input leases during update; later hosts check these without reading data. */
+  public UiDisclosure captureDisclosure(List<? extends UiRead<?>> inputs) {
+    return project(
+        inputs,
+        () -> {
+          var captured = new ArrayList<UiDisclosure>();
+          captured.add(lifetime);
+          for (var input : inputs) captured.add(input.disclosure());
+          return UiDisclosure.all(captured, disclosureLimit());
+        });
+  }
+
+  /**
+   * Capture a service's cached READ/currentness check with this presentation lifetime. The callback
+   * is trusted to avoid source reads and effects; writes to this kernel are refused during checks.
+   * Bind immutable admitted identities in the closure. Capture a replacement only on readmission.
+   */
+  public UiDisclosure captureDisclosure(Runnable requireAdmission) {
+    requireWrite();
+    Objects.requireNonNull(requireAdmission);
+    return UiDisclosure.capture(
+        () ->
+            kernel.pure(
+                Set.of(),
+                () -> {
+                  requireCurrent();
+                  requireAdmission.run();
+                  return null;
+                }));
   }
 
   /**

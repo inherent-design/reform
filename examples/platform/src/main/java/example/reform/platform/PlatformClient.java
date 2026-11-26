@@ -386,6 +386,11 @@ public final class PlatformClient {
             stage = 38;
             return;
           }
+          if ("browser".equals(isolatedScene)) {
+            pending = PlatformBrowserChecks.run(clientRegistration).toCompletableFuture();
+            stage = 48;
+            return;
+          }
           if ("loading".equals(isolatedScene)) {
             pending = PlatformLoadingChecks.run(clientRegistration).toCompletableFuture();
             stage = 47;
@@ -683,6 +688,11 @@ public final class PlatformClient {
         case 38 -> {
           if (!pending.isDone()) return;
           report.add("semanticPickers", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 48 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticBrowser", (JsonObject) pending.join());
           beginShutdown();
         }
         case 47 -> {

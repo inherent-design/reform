@@ -71,6 +71,15 @@ public final class Views {
     return new ViewSpec.Row(key, layout, children);
   }
 
+  /** One retained tree: adjacent only when its measured contents fit both usable body axes. */
+  public static ViewSpec browser(
+      String key, int minimumGap, int maximumGap, List<ViewSpec> children) {
+    return new ViewSpec.Row(
+        key,
+        new design.inherent.reform.presentation.UiLayout.Row(minimumGap, maximumGap, true),
+        children);
+  }
+
   public static ViewSpec grid(
       String key,
       design.inherent.reform.presentation.UiGrid.Grid layout,

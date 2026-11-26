@@ -155,13 +155,21 @@ The native panel measures the existing child tree at those allotted widths. A ro
 
 These are width primitives, not height constraints, a grid, an environment/modifier system, or the final adaptive browser. A narrow row can stack while its complete contents still require scrolling. The actual window qualification preserves widget identity, draft, and edited camera through adjacency, stacking, and return; it does not claim simultaneous visibility of every selector and preview control.
 
+### Height-aware browser rows
+
+`Views.browser(key, minimumGap, maximumGap, children)` in 0.4.1-dev.9 uses the same mounted row, cells, and outer scroll owner as `Views.row`. Its adjacent width plan is measured with the actual wrapped native content. Adjacent content remains adjacent only when that measured height fits the panel's finite usable body height; otherwise the existing children stack in authored order and are measured at their wider fallback offers. Equality fits. Width minima still select stacking independently. Ordinary two-argument `UiLayout.Row` declarations retain vertical scrolling without this height test.
+
+The height offer excludes the panel border and shell outside the body, does not depend on the current scroll offset, and uses the same reserved scrollbar gutter as width measurement. The fallback discards tentative geometry only, including widget placements, artwork, decoration, and focus anchors. It neither creates an alternative branch nor remounts a scope, input, picker, preview, or source. Native controls are measured and placed at the final widths before drawing or focus reveal. The stacked result may still need scrolling; no required control is clipped or compressed to make it fit.
+
+Nested measurement has a finite limit of 65,536 row visits per panel pass, in addition to existing depth and component admission bounds. Exceeding it refuses layout with an explicit cause instead of continuing unbounded speculative measurement. This primitive does not supply height-constrained frames, flexible viewport sizing, environment/modifier projections, or the complete standard picker/preview composition. Those remain selected A3 work. Its native qualification is recorded separately from inherited row/grid evidence.
+
 ### Explicit grid tracks and spans
 
 Dev.136 adds `Views.grid(key, grid, List.of(Views.cell(row, column, rowSpan, columnSpan, content), ...))`. `UiGrid.Grid` declares one to sixteen tracks per axis, one to sixty-four nonoverlapping cells, and bounded row/column gaps. Out-of-grid spans and overlap refuse before mounting. Cell declaration order remains the logical reading order, including in the narrow fallback; coordinates place content without reordering its commands or accessibility traversal.
 
 Fixed tracks reserve their exact width. Content tracks consume admitted intrinsic minimum/preferred widths up to their bound; fractional tracks distribute remaining width by declared positive weights. Spanned intrinsic deficits contribute only to flexible tracks. If minima cannot fit or a fixed/bounded track cannot admit its content, the cells stack in authored order rather than changing a domain or clipping the required controls. Row heights come from the actual rewrapped child content, including row spans; this is a bounded track solver, not a general constraint system.
 
-The native host measures each existing cell once at its allotted width and translates its original widgets, group decoration, artwork, and focus anchors to the final row positions. It retains the same outer scroll owner. Row and track counts are checked before copying caller collections; intrinsic prefixes and group insets use widened arithmetic before a finite presentation offer is selected. Height-aware browser selection, frame height constraints, and environments/modifiers are still separate work.
+The native host measures each existing cell once at its allotted width and translates its original widgets, group decoration, artwork, and focus anchors to the final row positions. It retains the same outer scroll owner. Row and track counts are checked before copying caller collections; intrinsic prefixes and group insets use widened arithmetic before a finite presentation offer is selected. The opt-in browser row above adds a measured height decision. Frame height constraints, environments/modifiers, and the complete standard browser composition remain separate work.
 
 ## Cached reads and actual commands
 

@@ -778,7 +778,11 @@ final class FormPanel extends ScrollFrame {
 
   private final List<MeasuredAnchor> measuredAnchors = new ArrayList<>();
 
+  // Nested adaptive remeasurement is bounded independently of viewport size and native effects.
+  private int remainingMeasurements;
+
   private void measure() {
+    remainingMeasurements = 65_536;
     positions.clear();
     measuredAnchors.clear();
     layout.clear();
@@ -804,6 +808,8 @@ final class FormPanel extends ScrollFrame {
     int y = top;
     var frames = new java.util.ArrayDeque<Frame>();
     for (int i = from; i < to; i++) {
+      if (--remainingMeasurements < 0)
+        throw new IllegalStateException("Measured layout exceeds 65536 row visits");
       var row = rows.get(i);
       if (row.boundary == -2) throw new IllegalStateException("Unmatched measured container");
       if (row.boundary == 2) {
@@ -943,7 +949,20 @@ final class FormPanel extends ScrollFrame {
     var offers = cells.stream().map(i -> containerOffer(i, measuredEnds.get(i), depth)).toList();
     if (spec instanceof GridGeometry grid)
       return measureGrid(grid, cells, offers, left, top, width, depth);
-    var allocation = UiLayout.row((UiLayout.Row) spec, offers, width);
+    var row = (UiLayout.Row) spec;
+    var allocation = UiLayout.row(row, offers, width);
+    var before = measuredSlice();
+    int measured = measureCells(cells, allocation, left, top, depth);
+    var fitted = UiLayout.fitHeight(row, offers, width, visibleRowHeight(), measured, allocation);
+    if (fitted == allocation) return measured;
+    // This discards only tentative geometry. Nodes, inputs, list anchors and previews remain
+    // mounted.
+    discardSlice(before);
+    return measureCells(cells, fitted, left, top, depth);
+  }
+
+  private int measureCells(
+      List<Integer> cells, UiLayout.Allocation allocation, int left, int top, int depth) {
     int x = left, y = top, height = 0;
     for (int index = 0; index < cells.size(); index++) {
       int cell = cells.get(index);
@@ -958,6 +977,14 @@ final class FormPanel extends ScrollFrame {
       }
     }
     return allocation.stacked() ? y - top : height;
+  }
+
+  private void discardSlice(MeasuredSlice from) {
+    for (int i = from.layouts(); i < layout.size(); i++) artworkLayout.remove(layout.get(i).row);
+    positions.subList(from.positions(), positions.size()).clear();
+    layout.subList(from.layouts(), layout.size()).clear();
+    outlines.subList(from.outlines(), outlines.size()).clear();
+    measuredAnchors.subList(from.anchors(), measuredAnchors.size()).clear();
   }
 
   private record MeasuredSlice(int positions, int layouts, int outlines, int anchors) {}

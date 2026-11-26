@@ -50,6 +50,29 @@ class UiLayoutTest {
   }
 
   @Test
+  void browserUsesMeasuredHeightAndBodyOfferWithoutChangingWidthOrOrdinaryRows() {
+    var offers = List.of(UiLayout.Offer.flexible(80, 100), UiLayout.Offer.flexible(80, 100));
+    var browser = new UiLayout.Row(8, 16, true);
+    var adjacent = UiLayout.row(browser, offers, 308);
+    assertFalse(adjacent.stacked());
+    assertSame(adjacent, UiLayout.fitHeight(browser, offers, 308, 120, 120, adjacent));
+    var shortBody = UiLayout.fitHeight(browser, offers, 308, 119, 120, adjacent);
+    assertTrue(shortBody.stacked(), "Height alone must select the reachable vertical alternative");
+    assertEquals(List.of(308, 308), shortBody.widths());
+    assertFalse(shortBody.minimumUnmet());
+    assertSame(
+        adjacent, UiLayout.fitHeight(new UiLayout.Row(8, 16), offers, 308, 1, 120, adjacent));
+    var narrow = UiLayout.row(browser, offers, 100);
+    assertSame(narrow, UiLayout.fitHeight(browser, offers, 100, 200, 100, narrow));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> UiLayout.fitHeight(browser, offers, 308, 0, 120, adjacent));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> UiLayout.fitHeight(browser, offers, 308, 120, -1, adjacent));
+  }
+
+  @Test
   void boundedSweepKeepsEveryAdjacentTrackInItsOfferAndInsideParent() {
     var random = new Random(135);
     for (int run = 0; run < 1000; run++) {

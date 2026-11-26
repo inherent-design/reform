@@ -37,7 +37,14 @@ public final class UiLayout {
     }
   }
 
-  public record Row(int minimumGap, int maximumGap) {
+  /**
+   * Ordinary rows scroll vertically; browser rows stack if measured content exceeds body height.
+   */
+  public record Row(int minimumGap, int maximumGap, boolean stackWhenTall) {
+    public Row(int minimumGap, int maximumGap) {
+      this(minimumGap, maximumGap, false);
+    }
+
     public Row {
       if (minimumGap < 0 || minimumGap > maximumGap || maximumGap > 1024)
         throw new IllegalArgumentException("Use bounded ordered layout gaps");
@@ -81,6 +88,30 @@ public final class UiLayout {
         width - padding * 2,
         padding,
         width < spec.width().minimum() || padding != spec.padding());
+  }
+
+  /** Complete the width plan using actual wrapped adjacent height, never window pixel density. */
+  public static Allocation fitHeight(
+      Row spec,
+      List<Offer> offers,
+      int width,
+      int bodyHeight,
+      int measuredHeight,
+      Allocation adjacent) {
+    finite(width);
+    finite(bodyHeight);
+    if (measuredHeight < 0) throw new IllegalArgumentException("Use a nonnegative measured height");
+    Objects.requireNonNull(spec);
+    Objects.requireNonNull(adjacent);
+    if (offers.isEmpty() || offers.size() > 64 || adjacent.widths().size() != offers.size())
+      throw new IllegalArgumentException("Height planning needs the original finite row offers");
+    if (!spec.stackWhenTall() || adjacent.stacked() || measuredHeight <= bodyHeight)
+      return adjacent;
+    return new Allocation(
+        offers.stream().map(offer -> Math.min(width, offer.maximum())).toList(),
+        spec.minimumGap(),
+        true,
+        offers.stream().anyMatch(offer -> offer.minimum() > width));
   }
 
   public static Allocation row(Row spec, List<Offer> offers, int available) {

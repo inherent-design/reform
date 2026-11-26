@@ -72,9 +72,10 @@ class MeasuredCompositionTest {
                     scope.local(
                         new ViewStateKey<>(DocumentId.parse("test:unrelated"), ValueTypes.text(64)),
                         "first"));
-                return Views.row(
+                return Views.browser(
                     "browser",
-                    new UiLayout.Row(8, 16),
+                    8,
+                    16,
                     List.of(
                         Views.frame(
                             "choices",

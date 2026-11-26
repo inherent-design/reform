@@ -2,7 +2,7 @@
 
 The revised 0.4 development line adds a bounded presentation-state kernel in `design.inherent.reform.presentation.ui`. It can borrow an existing `OwnerContext` directly or open through `ClientViewContext.openScope(UiLimits)`. Neither entry creates a document, editing actor, workspace, worker pool, file, or graphics device. The caller's actual thread and lifetime checks remain authoritative.
 
-This is the state/lifetime foundation, not the completed semantic component runtime. Declarative mounting, field bindings, intrinsic components, and shared picker integration remain implementation work under the [semantic design](../design/semantic-ui/README.md). Source compilation and headless tests do not establish native input or rendering qualification.
+This is the state/lifetime foundation, not the completed semantic component runtime. [Mounted components](components.md), owner-backed field bindings, and shared picker surfaces build on this kernel; their implemented and qualified scope is documented separately. The complete [semantic design](../design/semantic-ui/README.md) remains in progress. Source compilation and headless tests do not establish native input or rendering qualification.
 
 ## Framework and selective use
 
@@ -34,6 +34,8 @@ Keys are stable data contracts, distinct from captions, indices, or document fie
 `refreshObservation(read)` polls one already admitted cached-source observation from the same kernel, outside pure projection or paint. It rejects local/derived reads, foreign kernels, and closed sources. This uses the existing publication, aggregate payload accounting, and dependent invalidation path; it creates no source or scheduler. A service can publish or refuse a newly prepared UI snapshot before returning from its update without polling unrelated fields. `refreshObservations()` remains the host's batch polling boundary.
 
 Derivations declare distinct live reads from the same root. They recompute in dependency order after accepted changes, once per batched update, and propagate unavailable inputs without invoking downstream computation. A projection failure retains its actual local cause and report. Reading undeclared inputs or writing through the state/scope APIs in a pure computation refuses. This protects these services, not arbitrary trusted Java code or a foreign library's IO.
+
+`UiRead.evaluationFailure()` exposes cached presentation-evaluation failure separately from an expected unavailable source or a failed operation carried as ordinary data. Kernel reads enforce the same lifetime, thread, and declared-dependency checks for this metadata as for `snapshot()`. Derivations and borrowed observations propagate it without replacing the original cause; a successful observation clears it. Expected source refusals and typed unavailable observations do not acquire an evaluation-failure marker merely because they have a cause. This additive metadata is in the post-release development line, not public 0.4.0.
 
 `update` batches invalidation, not document transactions. If an event performs an accepted local change and later throws, the accepted change remains and dependents refresh. Local presentation cells never become a second document draft or save path. External domain observations and owner-backed field bindings require their own admitted adapters.
 

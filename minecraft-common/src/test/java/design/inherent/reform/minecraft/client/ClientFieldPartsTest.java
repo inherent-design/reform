@@ -38,6 +38,34 @@ class ClientFieldPartsTest {
   @TempDir Path directory;
 
   @Test
+  void errorFallbackCannotSubstituteForRequiredActualFieldParts() {
+    try (var h = new Host(directory)) {
+      var baseline = h.scope.usage();
+      var failed =
+          assertThrows(
+              PolicyRefusal.class,
+              () ->
+                  MountedUiTree.field(
+                      h.scope,
+                      (scope, parts) ->
+                          Views.errored(
+                              "boundary",
+                              child -> {
+                                throw new IllegalArgumentException("Broken field declaration");
+                              },
+                              (child, failure, reset) ->
+                                  Views.text(
+                                      "fallback",
+                                      Component.literal("Unavailable"),
+                                      Component.empty())),
+                      h::parts));
+      assertEquals("ui.missing_field_part", failed.report().issues().getFirst().code());
+      assertEquals(baseline, h.scope.usage());
+      assertTrue(h.actions.isOpen());
+    }
+  }
+
+  @Test
   void surfaceKeepsOneSemanticControlAndLazilyRevealsTheOriginalInput() {
     try (var h = new Host(directory)) {
       var expanded = new AtomicReference<design.inherent.reform.presentation.ui.UiLocal<Boolean>>();

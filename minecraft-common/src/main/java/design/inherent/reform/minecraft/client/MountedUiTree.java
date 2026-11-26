@@ -5,6 +5,7 @@ import design.inherent.reform.minecraft.client.ui.DisclosureParts;
 import design.inherent.reform.minecraft.client.ui.UiComponent;
 import design.inherent.reform.minecraft.client.ui.UiDisclosureFailure;
 import design.inherent.reform.minecraft.client.ui.UiRowFailure;
+import design.inherent.reform.minecraft.client.ui.UiViewFailure;
 import design.inherent.reform.minecraft.client.ui.ViewSpec;
 import design.inherent.reform.minecraft.client.ui.Views;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -13,7 +14,9 @@ import design.inherent.reform.presentation.ui.UiActionResult;
 import design.inherent.reform.presentation.ui.UiAvailability;
 import design.inherent.reform.presentation.ui.UiBindings;
 import design.inherent.reform.presentation.ui.UiCommand;
+import design.inherent.reform.presentation.ui.UiEvaluationFailure;
 import design.inherent.reform.presentation.ui.UiLimits;
+import design.inherent.reform.presentation.ui.UiLocal;
 import design.inherent.reform.presentation.ui.UiRead;
 import design.inherent.reform.presentation.ui.UiScope;
 import design.inherent.reform.validation.ValidationReport;
@@ -34,11 +37,19 @@ final class MountedUiTree implements AutoCloseable {
   private static final class ReadUnavailable extends RuntimeException {
     private static final long serialVersionUID = 1L;
     final transient design.inherent.reform.presentation.ui.UiObservation.Unavailable<?> observation;
+    final transient UiEvaluationFailure evaluationFailure;
 
     ReadUnavailable(
         design.inherent.reform.presentation.ui.UiObservation.Unavailable<?> observation) {
+      this(observation, null);
+    }
+
+    ReadUnavailable(
+        design.inherent.reform.presentation.ui.UiObservation.Unavailable<?> observation,
+        UiEvaluationFailure evaluationFailure) {
       super("An admitted presentation input is unavailable", observation.cause().orElse(null));
       this.observation = observation;
+      this.evaluationFailure = evaluationFailure;
     }
 
     @java.io.Serial
@@ -208,7 +219,9 @@ final class MountedUiTree implements AutoCloseable {
                   if (observation
                       instanceof
                       design.inherent.reform.presentation.ui.UiObservation.Unavailable<List<I>>
-                          missing) throw new ReadUnavailable(missing);
+                          missing)
+                    throw new ReadUnavailable(
+                        missing, spec.items().evaluationFailure().orElse(null));
                   if (observation.revision() == revision) return new Vector<I>(revision, List.of());
                   var values = observation.value();
                   if (values.size() > spec.maximumRows())
@@ -274,7 +287,7 @@ final class MountedUiTree implements AutoCloseable {
       for (var old : previous.entrySet()) {
         if (next.get(old.getKey()) == old.getValue()) continue;
         try {
-          old.getValue().scope.close();
+          retire(old.getValue().scope);
         } catch (RuntimeException | Error failed) {
           if (retirement == null) retirement = failed;
           else if (retirement != failed) retirement.addSuppressed(failed);
@@ -304,6 +317,11 @@ final class MountedUiTree implements AutoCloseable {
     private boolean expansionObserved;
     private UiDisclosureFailure disclosureFailure;
     private List<Row> disclosureRows = List.of();
+    private List<Row> boundaryRows = List.of();
+    private UiViewFailure boundaryFailure;
+    private UiLocal<Boolean> resetSignal;
+    private boolean resetPending;
+    private long boundaryEpoch;
     private final java.util.Set<String> collapsedIds = new HashSet<>();
     private UiCommand<Void> disclosureCommand;
     private ChoiceListWidget listWidget;
@@ -327,6 +345,12 @@ final class MountedUiTree implements AutoCloseable {
       try {
         var declared = new ArrayList<UiRead<?>>();
         switch (spec) {
+          case ViewSpec.Errored ignored ->
+              resetSignal =
+                  scope.local(
+                      new ViewStateKey<>(
+                          DocumentId.parse("reform:ui_error_reset"), ValueTypes.bool()),
+                      false);
           case ViewSpec.Text text -> {
             add(declared, text.title().dependencies());
             add(declared, text.body().dependencies());
@@ -411,6 +435,9 @@ final class MountedUiTree implements AutoCloseable {
               disclosureRows = List.of();
               collapsedIds.clear();
               disclosureFailure = null;
+              boundaryRows = List.of();
+              boundaryFailure = null;
+              boundaryEpoch++;
             });
         switch (spec) {
           case ViewSpec.Managed managed -> children.add(new Node(managed.content(), scope));
@@ -461,6 +488,7 @@ final class MountedUiTree implements AutoCloseable {
         }
       } catch (RuntimeException | Error failed) {
         cleanup(scope, failed);
+        if (scope.releaseFailure().isPresent()) throw new DisclosureRetirementFailure(failed);
         throw failed;
       }
     }
@@ -541,6 +569,10 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void reconcile() {
+      if (spec instanceof ViewSpec.Errored errored) {
+        reconcileErrored(errored);
+        return;
+      }
       if (spec instanceof ViewSpec.Disclosure disclosure) {
         reconcileDisclosure(disclosure);
         return;
@@ -555,7 +587,9 @@ final class MountedUiTree implements AutoCloseable {
                   if (current
                       instanceof
                       design.inherent.reform.presentation.ui.UiObservation.Unavailable<Boolean>
-                          missing) throw new ReadUnavailable(missing);
+                          missing)
+                    throw new ReadUnavailable(
+                        missing, show.test().evaluationFailure().orElse(null));
                   return current.value();
                 });
         selectBranch(selected ? "yes" : "no", selected ? show.yes() : show.no());
@@ -572,7 +606,9 @@ final class MountedUiTree implements AutoCloseable {
                     if (current
                         instanceof
                         design.inherent.reform.presentation.ui.UiObservation.Unavailable<Boolean>
-                            missing) throw new ReadUnavailable(missing);
+                            missing)
+                      throw new ReadUnavailable(
+                          missing, candidate.test().evaluationFailure().orElse(null));
                     if (!current.value()) continue;
                     if (first != null)
                       throw new PolicyRefusal(
@@ -590,6 +626,99 @@ final class MountedUiTree implements AutoCloseable {
       for (var child : children) child.reconcile();
     }
 
+    private void reconcileErrored(ViewSpec.Errored errored) {
+      requireHealthyRetirement();
+      if (resetPending) {
+        resetPending = false;
+        retireBoundary();
+        boundaryFailure = null;
+      }
+      if (boundaryFailure != null) {
+        projectBoundary(); // A failing fallback belongs to the enclosing boundary, if any.
+        return;
+      }
+      try {
+        if (branch == null) selectBranch("content", errored.content());
+        projectBoundary();
+      } catch (RuntimeException failed) {
+        requireHealthyRetirement();
+        if (failed instanceof DisclosureRetirementFailure) throw failed;
+        if (failed instanceof ReadUnavailable missing && missing.evaluationFailure == null)
+          throw failed; // READ/context loss is not a retryable view-construction failure.
+        var evaluation =
+            failed instanceof ReadUnavailable missing ? missing.evaluationFailure : null;
+        boundaryFailure =
+            evaluation != null
+                ? new UiViewFailure(evaluation.report(), evaluation.cause())
+                : new UiViewFailure(
+                    failed instanceof PolicyRefusal refused
+                        ? refused.report()
+                        : new PolicyRefusal(
+                                "ui.view_failed",
+                                "This view could not be shown. Reset the view to try again.")
+                            .report(),
+                    failed);
+        retireBoundary();
+        long epoch = boundaryEpoch;
+        var reset =
+            new UiCommand<Void>() {
+              public UiAvailability availability() {
+                return scope.isOpen()
+                        && retirementFailure == null
+                        && boundaryEpoch == epoch
+                        && boundaryFailure != null
+                        && !resetPending
+                    ? UiAvailability.READY
+                    : UiAvailability.blocked(
+                        "ui.reset_unavailable", "This view reset is no longer available.");
+              }
+
+              public UiActionResult invoke(Void ignored) {
+                var ready = availability();
+                if (!ready.available())
+                  return new UiActionResult.Refused(ready.report(), Optional.empty());
+                resetSignal.replace(!resetSignal.snapshot().value());
+                resetPending = true;
+                return new UiActionResult.Applied();
+              }
+            };
+        selectBranch("fallback", child -> errored.fallback().build(child, boundaryFailure, reset));
+        projectBoundary();
+      }
+    }
+
+    private void retireBoundary() {
+      boundaryEpoch++;
+      boundaryRows = List.of();
+      var previous = branchScope;
+      branchScope = null;
+      branch = null;
+      selectedBranch = null;
+      if (previous != null) {
+        try {
+          retire(previous);
+        } catch (RuntimeException failed) {
+          throw new DisclosureRetirementFailure(failed);
+        }
+      }
+    }
+
+    private void projectBoundary() {
+      branch.reconcile();
+      requireHealthyRetirement();
+      var inputs = new ArrayList<UiRead<?>>();
+      branch.inputs(inputs);
+      boundaryRows =
+          root.project(
+              inputs,
+              () -> {
+                requireAvailable(inputs);
+                var current = new ArrayList<Row>();
+                branch.rows(current);
+                return List.copyOf(current);
+              });
+    }
+
     private void reconcileDisclosure(ViewSpec.Disclosure disclosure) {
       boolean next =
           root.project(
@@ -599,7 +728,9 @@ final class MountedUiTree implements AutoCloseable {
                 if (value
                     instanceof
                     design.inherent.reform.presentation.ui.UiObservation.Unavailable<Boolean>
-                        missing) throw new ReadUnavailable(missing);
+                        missing)
+                  throw new ReadUnavailable(
+                      missing, disclosure.expanded().value().evaluationFailure().orElse(null));
                 return value.value();
               });
       boolean changed = !expansionObserved || next != expanded;
@@ -622,7 +753,7 @@ final class MountedUiTree implements AutoCloseable {
             branchScope = null;
             branch = null;
             selectedBranch = null;
-            previous.close();
+            retire(previous);
           }
         }
         return;
@@ -699,7 +830,7 @@ final class MountedUiTree implements AutoCloseable {
       branchScope = nextScope;
       branch = next;
       selectedBranch = key;
-      if (previous != null) previous.close();
+      if (previous != null) retire(previous);
     }
 
     void failures(List<UiRowFailure> into) {
@@ -720,13 +851,16 @@ final class MountedUiTree implements AutoCloseable {
     void inputs(List<UiRead<?>> into) {
       add(into, reads);
       for (var child : children) child.inputs(into);
-      if (branch != null && !(spec instanceof ViewSpec.Disclosure)) branch.inputs(into);
+      if (branch != null
+          && !(spec instanceof ViewSpec.Disclosure)
+          && !(spec instanceof ViewSpec.Errored)) branch.inputs(into);
     }
 
     void clearProjectedRows() {
       cachedRow = null;
       observed = null;
       disclosureRows = List.of();
+      boundaryRows = List.of();
       listData = null;
       listActive = Optional.empty();
       listAccepted = java.util.Set.of();
@@ -821,6 +955,11 @@ final class MountedUiTree implements AutoCloseable {
             int last = into.size() - 1;
             into.set(last, into.get(last).endDisclosure());
           }
+        }
+      } else if (spec instanceof ViewSpec.Errored) {
+        for (var row : boundaryRows) {
+          if (!childrenAvailability.available()) row = row.blocked(childrenAvailability);
+          into.add(row);
         }
       } else if (branch != null) branch.rows(into, childrenAvailability);
       if (spec instanceof ViewSpec.Row
@@ -1010,6 +1149,7 @@ final class MountedUiTree implements AutoCloseable {
   private boolean attached;
   private List<Row> rows = List.of();
   private RuntimeException failure;
+  private Throwable retirementFailure;
   private java.util.Set<ClientFieldParts<?>> requiredFields = java.util.Set.of();
   private UiActionResult lastAction;
 
@@ -1040,7 +1180,7 @@ final class MountedUiTree implements AutoCloseable {
       mounted.refresh(true);
       return mounted;
     } catch (RuntimeException | Error failed) {
-      cleanup(mounted.root, failed);
+      mounted.cleanup(mounted.root, failed);
       throw failed;
     }
   }
@@ -1057,7 +1197,7 @@ final class MountedUiTree implements AutoCloseable {
       mounted.refreshCached(true);
       return mounted;
     } catch (RuntimeException | Error failed) {
-      cleanup(mounted.root, failed);
+      mounted.cleanup(mounted.root, failed);
       throw failed;
     }
   }
@@ -1074,7 +1214,7 @@ final class MountedUiTree implements AutoCloseable {
       mounted.refreshCached(true);
       return mounted;
     } catch (RuntimeException | Error failed) {
-      cleanup(mounted.root, failed);
+      mounted.cleanup(mounted.root, failed);
       throw failed;
     }
   }
@@ -1164,6 +1304,7 @@ final class MountedUiTree implements AutoCloseable {
   private boolean refresh(boolean force, boolean observe) {
     root.requireCurrent();
     try {
+      requireHealthyRetirement();
       if (observe) {
         prepareRefresh();
         root.refreshObservations();
@@ -1181,7 +1322,7 @@ final class MountedUiTree implements AutoCloseable {
                   if (input.snapshot()
                       instanceof
                       design.inherent.reform.presentation.ui.UiObservation.Unavailable<?> missing)
-                    throw new ReadUnavailable(missing);
+                    throw new ReadUnavailable(missing, input.evaluationFailure().orElse(null));
                 var current = new ArrayList<Row>();
                 tree.rows(current);
                 fieldParts(current);
@@ -1192,7 +1333,7 @@ final class MountedUiTree implements AutoCloseable {
                 current.replaceAll(row -> prior.getOrDefault(row, row));
                 return List.copyOf(current);
               });
-      failure = null;
+      failure = retirementFailure instanceof RuntimeException failed ? failed : null;
     } catch (RuntimeException failed) {
       // Initial admission failures must not cache a partially constructed destination.
       if (revision < 0 && !(failed instanceof ReadUnavailable)) throw failed;
@@ -1284,6 +1425,7 @@ final class MountedUiTree implements AutoCloseable {
   }
 
   Optional<RuntimeException> failure() {
+    if (retirementFailure instanceof RuntimeException failed) return Optional.of(failed);
     if (failure != null) return Optional.of(failure);
     return tree == null ? Optional.empty() : tree.collectionFailure();
   }
@@ -1728,7 +1870,7 @@ final class MountedUiTree implements AutoCloseable {
     for (var input : inputs)
       if (input.snapshot()
           instanceof design.inherent.reform.presentation.ui.UiObservation.Unavailable<?> missing)
-        throw new ReadUnavailable(missing);
+        throw new ReadUnavailable(missing, input.evaluationFailure().orElse(null));
   }
 
   private static final class DisclosureRetirementFailure extends RuntimeException {
@@ -1758,11 +1900,26 @@ final class MountedUiTree implements AutoCloseable {
         .report();
   }
 
-  private static void cleanup(UiScope scope, Throwable cause) {
+  private void requireHealthyRetirement() {
+    if (retirementFailure instanceof RuntimeException failed) throw failed;
+    if (retirementFailure instanceof Error failed) throw failed;
+  }
+
+  private void retire(UiScope scope) {
+    try {
+      scope.close();
+    } catch (RuntimeException | Error failed) {
+      if (retirementFailure == null) retirementFailure = failed;
+      throw failed;
+    }
+  }
+
+  private void cleanup(UiScope scope, Throwable cause) {
     try {
       scope.close();
     } catch (RuntimeException | Error failed) {
       if (failed != cause) cause.addSuppressed(failed);
+      if (retirementFailure == null) retirementFailure = cause;
     }
   }
 

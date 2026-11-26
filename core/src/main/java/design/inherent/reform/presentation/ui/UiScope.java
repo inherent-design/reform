@@ -58,6 +58,7 @@ public final class UiScope implements AutoCloseable {
     final UiCaptureKey<T> key;
     final Set<Projection<?>> dependents = new LinkedHashSet<>();
     UiObservation<T> cached;
+    UiEvaluationFailure evaluationFailure;
     long bytes;
 
     Node(UiCaptureKey<T> key) {
@@ -77,6 +78,12 @@ public final class UiScope implements AutoCloseable {
       return cached;
     }
 
+    @Override
+    public final Optional<UiEvaluationFailure> evaluationFailure() {
+      snapshot();
+      return Optional.ofNullable(evaluationFailure);
+    }
+
     boolean publish(UiSnapshot<T> snapshot) {
       requireCurrent();
       if (cached instanceof UiObservation.Available<T> prior
@@ -88,11 +95,13 @@ public final class UiScope implements AutoCloseable {
         throw budget("Cached presentation data exceeds its declared byte allowance");
       kernel.stateBytes += nextBytes - bytes;
       bytes = nextBytes;
+      evaluationFailure = null;
       cached = new UiObservation.Available<>(snapshot, ++kernel.revision);
       return true;
     }
 
     void unavailable(PolicyRefusal failure, Throwable cause) {
+      evaluationFailure = null;
       kernel.stateBytes -= bytes;
       bytes = 0;
       cached =
@@ -140,6 +149,8 @@ public final class UiScope implements AutoCloseable {
         if (next.revision() == seen) return;
         if (next instanceof UiObservation.Unavailable<T> missing) {
           unavailable(new PolicyRefusal(missing.report()), missing.cause().orElse(null));
+          evaluationFailure =
+              kernel.pure(Set.of(source), () -> source.evaluationFailure().orElse(null));
         } else {
           var captured =
               kernel.pure(
@@ -163,8 +174,11 @@ public final class UiScope implements AutoCloseable {
                     "ui.observation_unavailable",
                     "This cached observation is unavailable; inspect its cause");
         if (!(cached instanceof UiObservation.Unavailable<T> prior)
-            || !prior.report().equals(refusal.report())) {
+            || !prior.report().equals(refusal.report())
+            || (evaluationFailure != null) != !(failed instanceof PolicyRefusal)) {
           unavailable(refusal, failed);
+          if (!(failed instanceof PolicyRefusal))
+            evaluationFailure = new UiEvaluationFailure(refusal.report(), failed);
           kernel.invalidate(this);
         }
         seen = -1;
@@ -205,6 +219,7 @@ public final class UiScope implements AutoCloseable {
           if (input instanceof UiScope.Projection<?> projection) projection.evaluate();
           if (input.cached instanceof UiObservation.Unavailable<?> missing) {
             unavailable(new PolicyRefusal(missing.report()), missing.cause().orElse(null));
+            evaluationFailure = input.evaluationFailure;
             return;
           }
         }
@@ -215,13 +230,19 @@ public final class UiScope implements AutoCloseable {
         // Trusted computation/codec callbacks may have ended the actual host lifetime.
         publish(captured);
       } catch (PolicyRefusal failed) {
-        if (open && kernel.owner.isOpen()) unavailable(failed, failed);
+        if (open && kernel.owner.isOpen()) {
+          unavailable(failed, failed);
+          evaluationFailure = new UiEvaluationFailure(failed.report(), failed);
+        }
       } catch (RuntimeException failed) {
-        if (open && kernel.owner.isOpen())
+        if (open && kernel.owner.isOpen()) {
           unavailable(
               refusal(
                   "ui.projection_failed", "The presentation projection failed; inspect its cause"),
               failed);
+          evaluationFailure =
+              new UiEvaluationFailure(((UiObservation.Unavailable<T>) cached).report(), failed);
+        }
       } finally {
         evaluating = false;
         dirty = false;

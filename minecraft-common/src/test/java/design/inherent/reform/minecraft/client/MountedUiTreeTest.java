@@ -25,6 +25,417 @@ import org.junit.jupiter.api.Test;
  */
 class MountedUiTreeTest {
   @Test
+  void errorBoundaryCannotRecoverPastFailedChildRetirement() {
+    for (var mode : List.of("conditional", "disclosure", "keyed")) {
+      try (var owner = host()) {
+        var choice = new AtomicReference<UiLocal<Boolean>>();
+        var unrelated = new AtomicReference<UiLocal<String>>();
+        var fallbacks = new AtomicInteger();
+        var cleanup = new IllegalStateException("Child cleanup failed: " + mode);
+        try (var tree =
+            MountedUiTree.open(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, props) -> {
+                  choice.set(
+                      scope.local(
+                          new ViewStateKey<>(
+                              DocumentId.parse("example:retirement_choice"), ValueTypes.bool()),
+                          true));
+                  unrelated.set(scope.local(textKey("retirement_unrelated"), "one"));
+                  return Views.errored(
+                      "boundary",
+                      child -> {
+                        ViewSpec.Branch removed =
+                            branch -> {
+                              branch.onRetire(
+                                  () -> {
+                                    throw cleanup;
+                                  });
+                              return Views.text(
+                                  "content", Component.literal("First"), Component.empty());
+                            };
+                        return switch (mode) {
+                          case "conditional" ->
+                              Views.show(
+                                  "conditional",
+                                  choice.get(),
+                                  removed,
+                                  branch ->
+                                      Views.text(
+                                          "other", Component.literal("Second"), Component.empty()));
+                          case "disclosure" ->
+                              Views.disclosure(
+                                  "disclosure",
+                                  design.inherent.reform.presentation.ui.UiBindings.local(
+                                      choice.get()),
+                                  design.inherent.reform.minecraft.client.ui.DisclosureParts
+                                      .disposable(
+                                          UiText.of(Component.literal("Details")),
+                                          UiText.of(Component.empty()),
+                                          UiText.of(Component.empty()),
+                                          removed));
+                          default -> {
+                            var type = ValueTypes.text(16);
+                            var items =
+                                child.derive(
+                                    new ViewStateKey<>(
+                                        DocumentId.parse("example:retirement_items"),
+                                        ValueTypes.list(type, 2)),
+                                    List.of(choice.get()),
+                                    values ->
+                                        values.value(choice.get()) ? List.of("row") : List.of());
+                            yield Views.forEach(
+                                "keyed",
+                                items,
+                                type,
+                                2,
+                                value -> value,
+                                (row, key, item, index) -> removed.build(row));
+                          }
+                        };
+                      },
+                      (child, failure, reset) -> {
+                        fallbacks.incrementAndGet();
+                        return Views.text(
+                            "wrong", Component.literal("Recovered"), Component.empty());
+                      });
+                },
+                "fixed")) {
+          choice.get().replace(false);
+          tree.refresh(false);
+          assertEquals(
+              0, fallbacks.get(), "Cleanup failure must not become an ordinary fallback: " + mode);
+          assertSame(cleanup, tree.failure().orElseThrow());
+          unrelated.get().replace("two");
+          tree.refresh(false);
+          assertSame(
+              cleanup,
+              tree.failure().orElseThrow(),
+              "An unrelated refresh cannot erase failed retirement");
+          assertEquals(0, fallbacks.get());
+        }
+      }
+    }
+  }
+
+  @Test
+  void directTextProjectionFailureStaysLocalAndRemovedBoundaryResetCannotBeReplayed() {
+    try (var owner = host()) {
+      var input = new AtomicReference<UiLocal<String>>();
+      var visible = new AtomicReference<UiLocal<Boolean>>();
+      var resets = new AtomicReference<design.inherent.reform.presentation.ui.UiCommand<Void>>();
+      var siblingCalls = new AtomicInteger();
+      var builds = new AtomicInteger();
+      var cause = new IllegalArgumentException("Text projection failed");
+      var sibling =
+          new design.inherent.reform.presentation.ui.UiCommand<Void>() {
+            public design.inherent.reform.presentation.ui.UiAvailability availability() {
+              return design.inherent.reform.presentation.ui.UiAvailability.READY;
+            }
+
+            public design.inherent.reform.presentation.ui.UiActionResult invoke(Void ignored) {
+              siblingCalls.incrementAndGet();
+              return new design.inherent.reform.presentation.ui.UiActionResult.Applied();
+            }
+          };
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                input.set(scope.local(textKey("direct_projection"), "Ready"));
+                visible.set(
+                    scope.local(
+                        new ViewStateKey<>(
+                            DocumentId.parse("example:boundary_visible"), ValueTypes.bool()),
+                        true));
+                return Views.column(
+                    "whole",
+                    List.of(
+                        Views.action(
+                            "sibling",
+                            UiText.of(Component.literal("Sibling")),
+                            UiText.of(Component.empty()),
+                            sibling),
+                        Views.show(
+                            "branch",
+                            visible.get(),
+                            child ->
+                                Views.errored(
+                                    "boundary",
+                                    content -> {
+                                      builds.incrementAndGet();
+                                      return Views.text(
+                                          "content",
+                                          UiText.of(Component.empty()),
+                                          UiText.from(
+                                              input.get(),
+                                              value -> {
+                                                if (value.equals("bad")) throw cause;
+                                                return Component.literal(value);
+                                              }));
+                                    },
+                                    (fallback, failure, reset) -> {
+                                      assertSame(cause, failure.cause());
+                                      resets.set(reset);
+                                      return Views.action(
+                                          "reset",
+                                          UiText.of(Component.literal("Reset view")),
+                                          UiText.of(Component.empty()),
+                                          reset);
+                                    }),
+                            child ->
+                                Views.text(
+                                    "absent",
+                                    Component.literal("Other view"),
+                                    Component.empty()))));
+              },
+              "fixed")) {
+        input.get().replace("bad");
+        tree.refresh(false);
+        assertTrue(tree.failure().isEmpty());
+        assertTrue(tree.snapshot().getFirst().availability().available());
+        assertEquals("Reset view", tree.snapshot().getLast().label().getString());
+        assertEquals(
+            0, siblingCalls.get(), "Neither evaluation nor fallback may execute sibling effects");
+        visible.get().replace(false);
+        tree.refresh(false);
+        assertFalse(resets.get().availability().available());
+        assertInstanceOf(
+            design.inherent.reform.presentation.ui.UiActionResult.Refused.class,
+            resets.get().invoke(null));
+        assertEquals(1, builds.get());
+        assertEquals("Other view", tree.snapshot().getLast().label().getString());
+      }
+    }
+  }
+
+  @Test
+  void errorBoundaryResetRebuildsOnlyChildAndRejectsStaleRecoveryCommands() {
+    try (var owner = host()) {
+      var attempts = new AtomicInteger();
+      var closes = new AtomicInteger();
+      var resets =
+          new java.util.ArrayList<design.inherent.reform.presentation.ui.UiCommand<Void>>();
+      var input = new AtomicReference<UiLocal<String>>();
+      var saved = new AtomicReference<UiLocal<String>>();
+      var actual = new IllegalStateException("Exact failed view");
+      var observed =
+          new AtomicReference<design.inherent.reform.minecraft.client.ui.UiViewFailure>();
+      var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                input.set(scope.local(textKey("boundary_input"), "bad"));
+                saved.set(scope.local(textKey("confirmed_save"), "Saved revision 42"));
+                return Views.column(
+                    "whole",
+                    List.of(
+                        Views.text(
+                            "confirmed",
+                            UiText.of(Component.empty()),
+                            UiText.from(saved.get(), Component::literal)),
+                        Views.errored(
+                            "boundary",
+                            child -> {
+                              attempts.incrementAndGet();
+                              child.onRetire(closes::incrementAndGet);
+                              var computed =
+                                  child.derive(
+                                      textKey("boundary_derived"),
+                                      List.of(input.get()),
+                                      values -> {
+                                        if (values.value(input.get()).equals("bad")) throw actual;
+                                        return values.value(input.get());
+                                      });
+                              return Views.text(
+                                  "value",
+                                  UiText.of(Component.empty()),
+                                  UiText.from(computed, Component::literal));
+                            },
+                            (child, failure, reset) -> {
+                              observed.set(failure);
+                              resets.add(reset);
+                              return Views.action(
+                                  "reset",
+                                  UiText.of(Component.literal("Reset view")),
+                                  UiText.of(Component.literal("Rebuild this view only.")),
+                                  reset);
+                            })));
+              },
+              "fixed");
+      assertSame(actual, observed.get().cause());
+      assertEquals(1, attempts.get());
+      assertEquals(1, closes.get());
+      assertEquals(
+          List.of("Saved revision 42", "Rebuild this view only."),
+          tree.snapshot().stream().map(r -> r.body().getString()).toList());
+      tree.refresh(true);
+      saved.get().replace("Saved revision 43");
+      tree.refresh(false);
+      assertEquals(
+          1,
+          attempts.get(),
+          "Refreshing or an unrelated confirmed result cannot retry a failed view");
+      var first = resets.getFirst();
+      assertInstanceOf(
+          design.inherent.reform.presentation.ui.UiActionResult.Applied.class, first.invoke(null));
+      assertInstanceOf(
+          design.inherent.reform.presentation.ui.UiActionResult.Refused.class, first.invoke(null));
+      tree.refresh(false);
+      assertEquals(2, attempts.get(), "A still-failing reset makes one attempt, not a retry loop");
+      assertFalse(first.availability().available());
+      input.get().replace("Recovered");
+      tree.refresh(false);
+      assertEquals(2, attempts.get(), "Source recovery cannot implicitly reset the declaration");
+      var second = resets.getLast();
+      assertInstanceOf(
+          design.inherent.reform.presentation.ui.UiActionResult.Applied.class, second.invoke(null));
+      tree.refresh(false);
+      assertEquals(3, attempts.get());
+      assertEquals("Recovered", tree.snapshot().getLast().body().getString());
+      assertEquals("Saved revision 43", saved.get().snapshot().value());
+      assertTrue(owner.isOpen());
+      assertFalse(second.availability().available());
+      tree.close();
+      assertEquals(3, closes.get());
+      assertEquals(0, tree.scope().usage().scopes());
+      assertInstanceOf(
+          design.inherent.reform.presentation.ui.UiActionResult.Refused.class, second.invoke(null));
+    }
+  }
+
+  @Test
+  void errorBoundaryCleansPartialConstructionAndDoesNotCatchItsOwnFallback() {
+    try (var owner = host()) {
+      var closes = new AtomicInteger();
+      var actual = new IllegalArgumentException("Factory failure");
+      var fallback = new IllegalArgumentException("Fallback failure");
+      var reported = new AtomicReference<Throwable>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) ->
+                  Views.errored(
+                      "outer",
+                      child ->
+                          Views.errored(
+                              "inner",
+                              inner -> {
+                                inner.onRetire(closes::incrementAndGet);
+                                throw actual;
+                              },
+                              (inner, failure, reset) -> {
+                                assertSame(actual, failure.cause());
+                                throw fallback;
+                              }),
+                      (child, failure, reset) -> {
+                        reported.set(failure.cause());
+                        return Views.text(
+                            "unavailable",
+                            Component.literal("Unavailable"),
+                            Component.literal("View failed"));
+                      }),
+              "fixed")) {
+        assertSame(fallback, reported.get());
+        assertEquals(1, closes.get());
+        assertEquals("Unavailable", tree.snapshot().getFirst().label().getString());
+      }
+    }
+  }
+
+  @Test
+  void errorBoundaryDoesNotTurnReadLossIntoAResettableErrorOrRetainPrivateContent() {
+    try (var owner = host()) {
+      boolean[] allowed = {true};
+      var creates = new AtomicInteger();
+      var fallbacks = new AtomicInteger();
+      var key = textKey("boundary_private");
+      var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) ->
+                  Views.errored(
+                      "private",
+                      child -> {
+                        creates.incrementAndGet();
+                        var source =
+                            child.observe(
+                                key,
+                                () -> {
+                                  if (!allowed[0])
+                                    throw new PolicyRefusal(
+                                        "source.read_denied", "Read access ended.");
+                                  return new design.inherent.reform.presentation.ui.UiObservation
+                                      .Available<>(key.capture("Private value"), 1);
+                                });
+                        return Views.text(
+                            "private_value",
+                            UiText.of(Component.empty()),
+                            UiText.from(source, Component::literal));
+                      },
+                      (child, failure, reset) -> {
+                        fallbacks.incrementAndGet();
+                        return Views.text(
+                            "wrong", Component.empty(), Component.literal("Must not appear"));
+                      }),
+              "fixed");
+      assertEquals("Private value", tree.snapshot().getFirst().body().getString());
+      allowed[0] = false;
+      tree.refresh(false);
+      assertTrue(tree.snapshot().isEmpty());
+      assertEquals(0, fallbacks.get());
+      allowed[0] = true;
+      tree.refresh(false);
+      assertEquals("Private value", tree.snapshot().getFirst().body().getString());
+      assertEquals(1, creates.get());
+      tree.close();
+    }
+  }
+
+  @Test
+  void errorBoundaryCannotConcealCleanupFailure() {
+    try (var owner = host()) {
+      var releases = new AtomicInteger();
+      var fallbacks = new AtomicInteger();
+      var cleanup = new IllegalStateException("Actual cleanup failed");
+      var declaration = new IllegalStateException("Factory failed");
+      var failure =
+          assertThrows(
+              RuntimeException.class,
+              () ->
+                  MountedUiTree.open(
+                      ClientViewContext.borrow(owner),
+                      UiLimits.STANDARD,
+                      (scope, props) ->
+                          Views.errored(
+                              "boundary",
+                              child -> {
+                                child.onRetire(
+                                    () -> {
+                                      releases.incrementAndGet();
+                                      throw cleanup;
+                                    });
+                                throw declaration;
+                              },
+                              (child, failed, reset) -> {
+                                fallbacks.incrementAndGet();
+                                return Views.text("wrong", Component.empty(), Component.empty());
+                              }),
+                      "fixed"));
+      assertSame(declaration, failure);
+      assertSame(cleanup, failure.getSuppressed()[0]);
+      assertEquals(1, releases.get());
+      assertEquals(0, fallbacks.get());
+      assertTrue(owner.isOpen());
+    }
+  }
+
+  @Test
   void actionFlowKeepsIndependentCommandsStableIdentityAndDisclosureReadingOrder() {
     try (var owner = host()) {
       var label = new AtomicReference<UiLocal<String>>();

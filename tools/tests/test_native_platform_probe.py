@@ -877,6 +877,23 @@ class PlatformOutcomeTests(unittest.TestCase):
                     self.assertFalse(accepted())
             self.native["semanticPickers"][field]=complete[field]
 
+    def test_error_boundary_pass_requires_both_hosts_retirement_and_unchanged_source(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticErrors",))
+        complete = {"status": "PASS", "frameworkBuilds": 2, "callerBuilds": 2,
+                    "frameworkCloses": 2, "callerCloses": 2,
+                    "frameworkBytes": 0, "callerBytes": 0,
+                    "sourceUnchanged": True, "retired": True, "captures": list(range(5))}
+        self.native["semanticErrors"] = dict(complete)
+        self.assertTrue(accepted())
+        for field in complete:
+            for wrong in [None, "true", False, {}, []]:
+                with self.subTest(field=field, wrong=wrong):
+                    self.native["semanticErrors"][field] = wrong
+                    self.assertFalse(accepted())
+            self.native["semanticErrors"][field] = complete[field]
+
     def test_component_status_without_exact_mount_cleanup_and_source_facts_is_refused(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

@@ -15,6 +15,20 @@ import java.util.function.Function;
 public sealed interface ViewSpec {
   String key();
 
+  /** Rebuilds only its child declaration after an explicit, lifetime-guarded reset. */
+  record Errored(String key, Branch content, ErrorFallback fallback) implements ViewSpec {
+    public Errored {
+      key = identity(key);
+      Objects.requireNonNull(content);
+      Objects.requireNonNull(fallback);
+    }
+  }
+
+  @FunctionalInterface
+  interface ErrorFallback {
+    ViewSpec build(UiScope scope, UiViewFailure failure, UiCommand<Void> reset);
+  }
+
   record Text(String key, UiText title, UiText body) implements ViewSpec {
     public Text {
       key = identity(key);

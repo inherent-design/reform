@@ -14,6 +14,102 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class UiScopeTest {
+  @Test
+  void equalDiagnosticTextCannotKeepTheWrongEvaluationFailureClassification() {
+    try (var owner = host();
+        var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var policy = new AtomicReference<PolicyRefusal>();
+      var unexpected = new IllegalArgumentException("Unexpected callback failure");
+      var read =
+          scope.observe(
+              text("changing_failure_kind"),
+              () -> {
+                if (policy.get() != null) throw policy.get();
+                throw unexpected;
+              });
+      var first = read.evaluationFailure().orElseThrow();
+      policy.set(new PolicyRefusal(first.report()));
+      scope.refreshObservation(read);
+      assertTrue(
+          read.evaluationFailure().isEmpty(),
+          "The current source refusal is expected, even with identical wording");
+      assertSame(
+          policy.get(),
+          ((UiObservation.Unavailable<String>) read.snapshot()).cause().orElseThrow());
+      policy.set(null);
+      scope.refreshObservation(read);
+      assertSame(unexpected, read.evaluationFailure().orElseThrow().cause());
+    }
+  }
+
+  @Test
+  void evaluationFailurePropagatesWithoutChangingOriginalCauseOrUnavailableContract() {
+    try (var owner = host()) {
+      var scope = UiScope.borrow(owner, UiLimits.STANDARD);
+      var input = scope.local(text("failure_input"), "ready");
+      var cause = new IllegalStateException("Exact projection cause");
+      var computed =
+          scope.derive(
+              text("computed"),
+              List.of(input),
+              values -> {
+                if (values.value(input).equals("bad")) throw cause;
+                return values.value(input);
+              });
+      var downstream =
+          scope.derive(text("downstream"), List.of(computed), values -> values.value(computed));
+      var mirror = UiScope.borrow(owner, UiLimits.STANDARD);
+      var borrowed = mirror.observe(text("borrowed_failure"), downstream);
+      assertTrue(computed.evaluationFailure().isEmpty());
+      input.replace("bad");
+      mirror.refreshObservation(borrowed);
+      var failure = computed.evaluationFailure().orElseThrow();
+      assertSame(cause, failure.cause());
+      assertSame(failure, downstream.evaluationFailure().orElseThrow());
+      assertSame(failure, borrowed.evaluationFailure().orElseThrow());
+      assertSame(
+          cause, ((UiObservation.Unavailable<String>) borrowed.snapshot()).cause().orElseThrow());
+      code(
+          "ui.undeclared_dependency",
+          () -> scope.project(List.of(input), computed::evaluationFailure));
+      input.replace("recovered");
+      mirror.refreshObservation(borrowed);
+      assertEquals("recovered", borrowed.snapshot().value());
+      assertTrue(computed.evaluationFailure().isEmpty());
+      assertTrue(borrowed.evaluationFailure().isEmpty());
+      scope.close();
+      code("ui.scope_closed", computed::evaluationFailure);
+    }
+  }
+
+  @Test
+  void expectedSourceUnavailableIsNotAnEvaluationFailureEvenWithACause() {
+    try (var owner = host();
+        var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var key = text("source_failure");
+      var cause = new IllegalStateException("Actual service failure");
+      var unavailable =
+          new UiObservation.Unavailable<String>(
+              new PolicyRefusal("service.unavailable", "The source cannot be read.").report(),
+              java.util.Optional.of(cause),
+              1);
+      var source = scope.observe(key, () -> unavailable);
+      assertTrue(source.evaluationFailure().isEmpty());
+      assertSame(
+          cause, ((UiObservation.Unavailable<String>) source.snapshot()).cause().orElseThrow());
+      var derived =
+          scope.derive(text("source_dependent"), List.of(source), values -> values.value(source));
+      assertTrue(derived.evaluationFailure().isEmpty());
+      var broken =
+          scope.observe(
+              text("broken_callback"),
+              () -> {
+                throw cause;
+              });
+      assertSame(cause, broken.evaluationFailure().orElseThrow().cause());
+    }
+  }
+
   private static OwnerContext host() {
     Thread owner = Thread.currentThread();
     return new OwnerContext(

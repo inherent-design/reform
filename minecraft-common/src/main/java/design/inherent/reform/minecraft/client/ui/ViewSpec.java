@@ -45,11 +45,17 @@ public sealed interface ViewSpec {
     ViewSpec build(UiScope scope, UiViewFailure failure, UiCommand<Void> reset);
   }
 
-  record Text(String key, UiText title, UiText body) implements ViewSpec {
+  record Text(String key, UiText title, UiText body, UiReadingContent.Role role)
+      implements ViewSpec {
+    public Text(String key, UiText title, UiText body) {
+      this(key, title, body, UiReadingContent.Role.TEXT);
+    }
+
     public Text {
       key = identity(key);
       Objects.requireNonNull(title);
       Objects.requireNonNull(body);
+      Objects.requireNonNull(role);
     }
   }
 

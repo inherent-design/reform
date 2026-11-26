@@ -1,5 +1,6 @@
 package design.inherent.reform.minecraft.client;
 
+import design.inherent.reform.minecraft.client.ui.UiReadingContent;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -100,6 +101,21 @@ final class CustomView {
     generation = null;
     if (ui != null) ui.hide();
     for (var view : loaded.values()) view.hide();
+  }
+
+  Component readingMessage() {
+    return readingContent().narrationMessage();
+  }
+
+  UiReadingContent readingContent() {
+    if (!context.isOpen() || generation == null || ui == null) return UiReadingContent.EMPTY;
+    context.requireCurrent();
+    return ui.readingContent();
+  }
+
+  java.util.Optional<design.inherent.reform.minecraft.client.ui.UiViewFailure> viewFailure() {
+    context.requireCurrent();
+    return ui == null ? java.util.Optional.empty() : ui.viewFailure();
   }
 
   void append(FormPanel panel, ClientTheme theme, ClientNavigation navigation, Runnable rebuild) {

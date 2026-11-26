@@ -356,6 +356,13 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         for key, expected in (("requests", 5), ("providerEntries", 5),
                             ("valueFactories", 2), ("valueCloses", 2), ("uses", 1),
                             ("uiBytes", 0), ("uiScopes", 0), ("paintReads", 0)))
+                    and native["semanticLoading"][host].get("readingStable") is True
+                    and native["semanticLoading"][host].get("readingWithdrawn") is True
+                    and isinstance(native["semanticLoading"][host].get("pendingReading"), str)
+                    and "Working" in native["semanticLoading"][host]["pendingReading"]
+                    and isinstance(native["semanticLoading"][host].get("failedReading"), str)
+                    and all(text in native["semanticLoading"][host]["failedReading"]
+                        for text in ("Request failed", "Previous result (not current)", "Observed result"))
                     for host in ("framework", "caller"))
                 and type(native["semanticLoading"]["caller"].get("paints")) is int
                 and native["semanticLoading"]["caller"]["paints"] >= 8

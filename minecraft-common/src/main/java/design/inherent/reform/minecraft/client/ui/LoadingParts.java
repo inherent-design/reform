@@ -25,7 +25,7 @@ public record LoadingParts<T>(
 
   private static <T> ViewSpec status(
       design.inherent.reform.presentation.ui.UiScope scope, UiRead<UiAsyncState<T>> state) {
-    return Views.text(
+    return Views.status(
         "operation-status",
         UiText.from(
             state,

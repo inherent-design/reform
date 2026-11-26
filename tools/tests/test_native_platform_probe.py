@@ -882,7 +882,9 @@ class PlatformOutcomeTests(unittest.TestCase):
             return successful_boot(self.process, self.native, self.library, self.target,
                                    "0.20.1", required_scenarios=("semanticLoading",))
         host = {"requests": 5, "providerEntries": 5, "valueFactories": 2, "valueCloses": 2,
-                "uses": 1, "uiBytes": 0, "uiScopes": 0, "paintReads": 0, "paints": 8}
+                "uses": 1, "uiBytes": 0, "uiScopes": 0, "paintReads": 0, "paints": 8,
+                "readingStable": True, "readingWithdrawn": True,
+                "pendingReading": "Working", "failedReading": "Request failed\nPrevious result (not current)\nObserved result"}
         self.native["semanticLoading"] = {"status": "PASS", "sourceUnchanged": True,
             "framework": dict(host), "caller": dict(host), "captures": list(range(13))}
         self.assertTrue(accepted())

@@ -1,6 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.minecraft.client.ui.UiComponent;
+import design.inherent.reform.minecraft.client.ui.UiReadingContent;
 import design.inherent.reform.minecraft.client.ui.UiRowFailure;
 import design.inherent.reform.presentation.FormGeometry;
 import design.inherent.reform.presentation.ui.UiActionResult;
@@ -84,6 +85,19 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     return tree.disclosureFailures();
   }
 
+  /** Persistent authored text only; hidden and closed mounts disclose no cached content. */
+  public UiReadingContent readingContent() {
+    if (!visible || !isOpen()) return UiReadingContent.EMPTY;
+    context.requireCurrent();
+    return tree.readingContent();
+  }
+
+  /** Original local cause and safe report; never an operation result or retry capability. */
+  public Optional<design.inherent.reform.minecraft.client.ui.UiViewFailure> viewFailure() {
+    context.requireCurrent();
+    return isOpen() ? tree.viewFailure() : Optional.empty();
+  }
+
   /** Explicit cached-observation/update boundary; never call this from paint or measurement. */
   public void update() {
     context.requireCurrent();
@@ -135,6 +149,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
             },
         () -> reflow(this.bounds, this.theme),
         () -> setFocused(next));
+    next.readingContent(tree.readingContent());
     next.finish(0);
     // Old and new panels may refer to the same retained native control. Clear the old
     // container's focus before restoring that control, so it cannot clear the new focus.

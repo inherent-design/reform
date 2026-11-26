@@ -4,6 +4,7 @@ import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.minecraft.client.ui.DisclosureParts;
 import design.inherent.reform.minecraft.client.ui.UiComponent;
 import design.inherent.reform.minecraft.client.ui.UiDisclosureFailure;
+import design.inherent.reform.minecraft.client.ui.UiReadingContent;
 import design.inherent.reform.minecraft.client.ui.UiRowFailure;
 import design.inherent.reform.minecraft.client.ui.UiViewFailure;
 import design.inherent.reform.minecraft.client.ui.ViewSpec;
@@ -1320,6 +1321,7 @@ final class MountedUiTree implements AutoCloseable {
   private Object attachment;
   private boolean attached;
   private List<Row> rows = List.of();
+  private UiReadingContent reading = UiReadingContent.EMPTY;
   private RuntimeException failure;
   private Throwable retirementFailure;
   private java.util.Set<ClientFieldParts<?>> requiredFields = java.util.Set.of();
@@ -1336,6 +1338,7 @@ final class MountedUiTree implements AutoCloseable {
           attachment = null;
           tree = null;
           rows = List.of();
+          reading = UiReadingContent.EMPTY;
           requiredFields = java.util.Set.of();
         });
   }
@@ -1510,12 +1513,15 @@ final class MountedUiTree implements AutoCloseable {
       // Initial admission failures must not cache a partially constructed destination.
       if (revision < 0 && !(failed instanceof ReadUnavailable)) throw failed;
       failure = failed;
+      // A poisoned lifetime cannot safely keep polling READ guards. Withdraw its old content.
+      if (retirementFailure != null) rows = List.of();
       if (failed instanceof ReadUnavailable) {
         // Permission/context loss is not a stale-content offer. Remove previously disclosed values
         // and controls without recreating the actual owner or source.
         rows = List.of();
         tree.suspend();
         tree.clearProjectedRows();
+        updateReadingContent();
         revision = root.revision();
         return true;
       }
@@ -1543,8 +1549,85 @@ final class MountedUiTree implements AutoCloseable {
                           : row)
               .toList();
     }
+    updateReadingContent();
     revision = root.revision();
     return true;
+  }
+
+  Optional<UiViewFailure> viewFailure() {
+    root.requireCurrent();
+    Throwable cause = retirementFailure != null ? retirementFailure : failure().orElse(null);
+    if (cause == null || cause instanceof ReadUnavailable) return Optional.empty();
+    var report =
+        retirementFailure != null
+            ? new PolicyRefusal(
+                    "ui.cleanup_failed",
+                    "This view could not release its resources. Close the workspace or screen before trying again.")
+                .report()
+            : cause instanceof PolicyRefusal refused
+                ? refused.report()
+                : new PolicyRefusal(
+                        "ui.projection_failed", "This view could not update. Try again.")
+                    .report();
+    return Optional.of(new UiViewFailure(report, cause));
+  }
+
+  UiReadingContent readingContent() {
+    root.requireCurrent();
+    return reading;
+  }
+
+  private void updateReadingContent() {
+    var entries = new ArrayList<UiReadingContent.Entry>();
+    if (failure != null) {
+      var feedback = failureFeedback();
+      entries.add(
+          new UiReadingContent.Entry(
+              nativePrefix + "failure",
+              UiReadingContent.Role.ALERT,
+              feedback.getString(),
+              "",
+              false));
+    }
+    for (var row : rows) {
+      // Native fields keep their own privacy/value/validation narration. Do not scrape buffers,
+      // action labels, tooltips, layout wrappers, or arbitrary native widgets into this projection.
+      if (row.kind() != Kind.OPEN && row.kind() != Kind.TEXT) continue;
+      if (row.node().spec instanceof ViewSpec.FieldPart) continue;
+      if (row.label().getString().isBlank() && row.body().getString().isBlank()) continue;
+      var role =
+          row.kind() == Kind.OPEN
+              ? UiReadingContent.Role.HEADING
+              : row.node().spec instanceof ViewSpec.Text text
+                  ? text.role()
+                  : UiReadingContent.Role.STATUS;
+      entries.add(
+          new UiReadingContent.Entry(
+              row.node().id,
+              role,
+              row.label().getString(),
+              row.body().getString(),
+              row.availability().available()));
+    }
+    var next = new UiReadingContent(entries);
+    if (!next.equals(reading)) reading = next;
+  }
+
+  private Component failureFeedback() {
+    if (failure instanceof ReadUnavailable missing) {
+      var message =
+          Component.translatableWithFallback(
+              "reform.ui.content_unavailable", "This content is unavailable.");
+      join(message, report(missing.observation.report()));
+      return message;
+    }
+    var feedback = viewFailure().orElseThrow().report();
+    if (retirementFailure != null)
+      return Component.translatableWithFallback(
+          "reform.ui.cleanup_failed", feedback.issues().getFirst().fallback());
+    if (failure instanceof PolicyRefusal) return report(feedback);
+    return Component.translatableWithFallback(
+        "reform.ui.refresh_failed", feedback.issues().getFirst().fallback());
   }
 
   void prepareRefresh() {
@@ -1625,23 +1708,13 @@ final class MountedUiTree implements AutoCloseable {
       Runnable changed,
       Runnable focusForAction) {
     root.requireCurrent();
+    // Locale/font reflow can change native translated text without changing a data read.
+    // Reformat only committed Components; no source, text factory, or command is evaluated here.
+    updateReadingContent();
     Object token = new Object();
     attachment = token;
     attached = true;
-    if (failure != null)
-      panel.row(
-          nativePrefix + "failure",
-          failure instanceof ReadUnavailable
-              ? Component.translatableWithFallback(
-                  "reform.ui.content_unavailable", "This content is unavailable.")
-              : Component.translatableWithFallback(
-                  "reform.ui.refresh_failed", "This view could not update. Try again."),
-          report(
-              failure instanceof ReadUnavailable missing
-                  ? missing.observation.report()
-                  : failure instanceof PolicyRefusal refused
-                      ? refused.report()
-                      : ValidationReport.VALID));
+    if (failure != null) panel.row(nativePrefix + "failure", failureFeedback(), Component.empty());
     tree.focusRedirects(panel);
     Node flow = null;
     var flowParts = new ArrayList<FormPanel.ActionPart>();

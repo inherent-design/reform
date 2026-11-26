@@ -107,6 +107,14 @@ class MountedUiTreeTest {
           assertEquals(
               0, fallbacks.get(), "Cleanup failure must not become an ordinary fallback: " + mode);
           assertSame(cleanup, tree.failure().orElseThrow());
+          var feedback = tree.viewFailure().orElseThrow();
+          assertSame(cleanup, feedback.cause());
+          assertEquals("ui.cleanup_failed", feedback.report().issues().getFirst().code());
+          assertTrue(
+              tree.snapshot().isEmpty(), "A poisoned lifetime withdraws old private content");
+          var reading = tree.readingContent().narrationMessage().getString();
+          assertTrue(reading.contains("Close the workspace or screen"));
+          assertFalse(reading.contains("Child cleanup failed"), "Raw causes require diagnostics");
           unrelated.get().replace("two");
           tree.refresh(false);
           assertSame(
@@ -1656,15 +1664,19 @@ class MountedUiTreeTest {
               },
               "fixed");
       assertEquals("Private title", tree.snapshot().getFirst().body().getString());
+      assertTrue(tree.readingContent().narrationMessage().getString().contains("Private title"));
       allowed[0] = false;
       tree.refresh(false);
       assertTrue(
           tree.snapshot().isEmpty(),
           "Earlier private text must not remain displayed after READ loss");
       assertTrue(tree.failure().isPresent());
+      assertFalse(tree.readingContent().narrationMessage().getString().contains("Private title"));
+      assertTrue(tree.viewFailure().isEmpty(), "READ loss is not an unexpected view failure");
       allowed[0] = true;
       tree.refresh(false);
       assertEquals("Private title", tree.snapshot().getFirst().body().getString());
+      assertTrue(tree.readingContent().narrationMessage().getString().contains("Private title"));
       assertEquals(1, creates.get());
       tree.close();
     }

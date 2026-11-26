@@ -32,6 +32,16 @@ public final class Views {
     return text(key, UiText.of(title), UiText.of(body));
   }
 
+  /** Persistent status text, without starting work or creating an automatic live announcement. */
+  public static ViewSpec status(String key, UiText title, UiText body) {
+    return new ViewSpec.Text(key, title, body, UiReadingContent.Role.STATUS);
+  }
+
+  /** Persistent actionable failure text; it grants no retry or dismissal action. */
+  public static ViewSpec alert(String key, UiText title, UiText body) {
+    return new ViewSpec.Text(key, title, body, UiReadingContent.Role.ALERT);
+  }
+
   public static ViewSpec action(String key, UiText label, UiText help, UiCommand<Void> command) {
     return new ViewSpec.Action(key, label, help, command);
   }

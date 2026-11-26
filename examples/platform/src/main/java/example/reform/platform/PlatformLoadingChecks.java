@@ -100,6 +100,8 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
     int step, staleUpdates, paintReads, paints;
     long frame;
     String pendingNarration = "", failedNarration = "", cancelledNarration = "";
+    String pendingReading = "", failedReading = "";
+    boolean readingStable, readingWithdrawn;
 
     State(String name) {
       this.name = name;
@@ -308,6 +310,27 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
         && available.data().value().current().id().equals(state.current.snapshot().id());
   }
 
+  private UiReadingContent reading(State state) {
+    return state == framework
+        ? workflow.componentReadingContent(new DestinationId(PAGE))
+        : external.mount.readingContent();
+  }
+
+  private static void clearFocus(
+      net.minecraft.client.gui.components.events.ContainerEventHandler parent) {
+    for (var child : parent.children())
+      if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested)
+        clearFocus(nested);
+    parent.setFocused(null);
+  }
+
+  private String unfocusedReading(Screen screen, State state) {
+    clearFocus(screen);
+    return state == framework
+        ? screen.getNarrationMessage().getString()
+        : NativeClientProbe.narration(external.mount::updateNarration);
+  }
+
   private boolean exercise(Screen screen, State state) {
     switch (state.step) {
       case 0 -> {
@@ -316,6 +339,17 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
             "first pending state constructs no result view",
             state.factories == 0
                 && state.read.snapshot().value().phase() == UiAsyncState.Phase.PENDING);
+        var reading = reading(state);
+        int reads = state.reads;
+        state.pendingReading = unfocusedReading(screen, state);
+        state.readingStable = reading == reading(state) && state.reads == reads;
+        check(
+            "unfocused status is readable without source polling",
+            state.readingStable
+                && state.pendingReading.contains("Working")
+                && reading.entries().stream()
+                    .anyMatch(entry -> entry.role() == UiReadingContent.Role.STATUS)
+                && !reading.narrationMessage().getString().contains("Finish request"));
         var control = button(screen, "Finish request");
         check("pending control is focusable", focus(screen, control));
         state.pendingNarration = narration(screen, control);
@@ -389,6 +423,12 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
             state.read.snapshot().value().phase() == UiAsyncState.Phase.FAILED
                 && state.factories == 1
                 && !button(screen, "Use result").active);
+        state.failedReading = unfocusedReading(screen, state);
+        check(
+            "unfocused failure and previous result stay readable",
+            state.failedReading.contains("Request failed")
+                && state.failedReading.contains("Previous result (not current)")
+                && state.failedReading.contains("Observed result"));
         var start = button(screen, "Start next request");
         focus(screen, start);
         state.failedNarration = narration(screen, start);
@@ -456,6 +496,14 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
             state.read.snapshot() instanceof UiObservation.Unavailable<?>
                 && widgets(screen).stream()
                     .noneMatch(w -> w.getMessage().getString().equals("Use result")));
+        var withdrawn = reading(state).narrationMessage().getString();
+        state.readingWithdrawn =
+            !withdrawn.contains("Observed result")
+                && !withdrawn.contains("Result 1")
+                && !withdrawn.contains("Result 4");
+        check(
+            "READ loss also withdraws current and previous reading content",
+            state.readingWithdrawn);
         state.allowed = true;
         state.frame = PlatformFrameObservations.sequence();
         state.step = 15;
@@ -532,6 +580,8 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
             "Home does not mount loading or start work",
             framework.scope == null
                 && framework.calls == 0
+                && workflow.componentReadingContent(new DestinationId(PAGE)).entries().isEmpty()
+                && workflow.componentFailure(new DestinationId(PAGE)).isEmpty()
                 && workflow.documents().stream()
                     .noneMatch(ClientEditingWorkflow.DocumentState::opened));
         framework.start();
@@ -681,6 +731,10 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       facts.addProperty("pendingNarration", state.pendingNarration);
       facts.addProperty("failedNarration", state.failedNarration);
       facts.addProperty("cancelledNarration", state.cancelledNarration);
+      facts.addProperty("pendingReading", state.pendingReading);
+      facts.addProperty("failedReading", state.failedReading);
+      facts.addProperty("readingStable", state.readingStable);
+      facts.addProperty("readingWithdrawn", state.readingWithdrawn);
       facts.addProperty("step", state.step);
       report.add(state.name, facts);
     }

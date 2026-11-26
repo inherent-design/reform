@@ -1,5 +1,6 @@
 package design.inherent.reform.minecraft.client;
 
+import design.inherent.reform.minecraft.client.ui.UiReadingContent;
 import design.inherent.reform.presentation.FormGeometry;
 import design.inherent.reform.presentation.FormTokens;
 import design.inherent.reform.presentation.SectionNavigation;
@@ -1467,6 +1468,12 @@ final class FormPanel extends ScrollFrame {
     return getFocused() == null ? NarrationPriority.NONE : NarrationPriority.FOCUSED;
   }
 
+  private UiReadingContent readingContent = UiReadingContent.EMPTY;
+
+  void readingContent(UiReadingContent value) {
+    readingContent = java.util.Objects.requireNonNull(value);
+  }
+
   @Override
   public void updateNarration(NarrationElementOutput output) {
     if (getFocused() instanceof AbstractWidget widget) {
@@ -1497,6 +1504,8 @@ final class FormPanel extends ScrollFrame {
     } else
       output.add(
           NarratedElementType.TITLE,
-          Component.translatableWithFallback("reform.settings.title", "Settings"));
+          readingContent.entries().isEmpty()
+              ? Component.translatableWithFallback("reform.settings.title", "Settings")
+              : readingContent.narrationMessage());
   }
 }

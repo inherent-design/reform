@@ -2,6 +2,7 @@ package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.minecraft.client.ui.UiReadingContent;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.operation.DocumentBatch;
@@ -114,6 +115,21 @@ public final class ClientEditingWorkflow implements AutoCloseable {
   private record CustomEntry(OwnerContext lifetime, CustomView view, ClientEditor<?> owner) {}
 
   private final Map<DestinationId, CustomEntry> customViews = new LinkedHashMap<>();
+
+  /** Reads an already admitted component; never opens a view, document, or source. */
+  public UiReadingContent componentReadingContent(DestinationId id) {
+    requireOpen();
+    var existing = customViews.get(Objects.requireNonNull(id));
+    return existing == null ? UiReadingContent.EMPTY : existing.view().readingContent();
+  }
+
+  /** Structured local diagnostics without exposing an operation retry or recreating the view. */
+  public Optional<design.inherent.reform.minecraft.client.ui.UiViewFailure> componentFailure(
+      DestinationId id) {
+    requireOpen();
+    var existing = customViews.get(Objects.requireNonNull(id));
+    return existing == null ? Optional.empty() : existing.view().viewFailure();
+  }
 
   private CustomView customView(DestinationId id) {
     var declaration = presentation.views().get(id);
@@ -3017,6 +3033,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
               ? customView(customId)
               : null;
       for (var custom : customViews.values()) if (custom.view() != customBody) custom.view().hide();
+      activeCustom = customBody;
       if (taskBody != null) {
         taskBody.visible(true);
         taskBody.compose(
@@ -3500,6 +3517,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     }
 
     private ReferenceTaskView<?, ?> activeTask;
+    private CustomView activeCustom;
 
     private List<ClientWorkflowLayout.Placement> pagePlacements() {
       if (metadata() != null
@@ -4291,6 +4309,10 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       if (notice != null) message.append("\n").append(notice);
       if (metadata() != null) message.append("\n").append(metadata().getNarrationMessage());
       else if (activeTask != null) message.append("\n").append(activeTask.getNarrationMessage());
+      else if (activeCustom != null) {
+        var reading = activeCustom.readingMessage();
+        if (!reading.getString().isBlank()) message.append("\n").append(reading);
+      }
       boolean completeScope =
           closeDecision != null
               || reviewChoices != null

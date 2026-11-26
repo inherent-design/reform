@@ -10,6 +10,15 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  public static <T> ViewSpec loading(
+      String key,
+      UiRead<design.inherent.reform.presentation.ui.UiAsyncState<T>> state,
+      design.inherent.reform.presentation.ui.UiReadKey<T> valueKey,
+      LoadingParts<T> parts,
+      design.inherent.reform.presentation.ui.UiAsyncState.PreviousPolicy previous) {
+    return new ViewSpec.Loading<>(key, state, valueKey, parts, previous);
+  }
+
   public static ViewSpec errored(
       String key, ViewSpec.Branch content, ViewSpec.ErrorFallback fallback) {
     return new ViewSpec.Errored(key, content, fallback);

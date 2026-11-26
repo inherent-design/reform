@@ -877,6 +877,28 @@ class PlatformOutcomeTests(unittest.TestCase):
                     self.assertFalse(accepted())
             self.native["semanticPickers"][field]=complete[field]
 
+    def test_loading_requires_real_requests_in_both_hosts_and_retired_ui_payloads(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticLoading",))
+        host = {"requests": 5, "providerEntries": 5, "valueFactories": 2, "valueCloses": 2,
+                "uses": 1, "uiBytes": 0, "uiScopes": 0, "paintReads": 0, "paints": 8}
+        self.native["semanticLoading"] = {"status": "PASS", "sourceUnchanged": True,
+            "framework": dict(host), "caller": dict(host), "captures": list(range(13))}
+        self.assertTrue(accepted())
+        for name in ("framework", "caller"):
+            for key in host:
+                if name == "framework" and key == "paints":
+                    continue
+                for wrong in (None, False, "0", -1):
+                    with self.subTest(host=name, key=key, wrong=wrong):
+                        self.native["semanticLoading"][name][key] = wrong
+                        self.assertFalse(accepted())
+                self.native["semanticLoading"][name][key] = host[key]
+        for wrong in (None, False, "thirteen", []):
+            self.native["semanticLoading"]["captures"] = wrong
+            self.assertFalse(accepted())
+
     def test_error_boundary_pass_requires_both_hosts_retirement_and_unchanged_source(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

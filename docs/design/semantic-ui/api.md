@@ -99,6 +99,8 @@ interface Views {
 }
 ```
 
+The post-release loading implementation makes the result copy contract explicit: `Views.loading` takes `UiRead<UiAsyncState<T>>`, the exact `UiReadKey<T>`, `LoadingParts<T>`, and `PreviousPolicy`. `UiOperations.observe` borrows cached operation snapshots with READ admission and an explicitly supplied previous result. It neither starts requests nor creates a private history. See [implemented components](../../development/components.md#operation-backed-loading) for the concrete signature and qualification.
+
 This interface notation describes factory methods, not literal Java static interface bodies. `Branch` receives its owned UiScope and constructs detached content lazily. RowFactory receives a stable row key, a Read of the current row value, a Read of current logical index, and a row scope. It must not close over the initial row as current forever. `Repeat` supplies immutable positional indices only for decorative bounded slots; Switch takes keyed ordered cases. Native Components remain defensively copied.
 
 `SizeOffer` declares minimum/preferred/maximum with finite validation and optional flex weights; it is not a domain restriction. `RowPolicy` declares min/max gap, alignment/baseline, grow/shrink and wrap/stack fallback. Padding/frame/clip have ordered wrapper semantics. `SemanticDescription` supplies authored name/relationships/exposure, while actual selected/disabled/value/actions remain control-derived and cannot be overridden by styling.

@@ -156,7 +156,8 @@ public final class PlatformClient {
           || "captions".equals(isolatedScene)
           || "entries".equals(isolatedScene)
           || "components".equals(isolatedScene)
-          || "errors".equals(isolatedScene)) PlatformWorkflowExample.register(registration);
+          || "errors".equals(isolatedScene)
+          || "loading".equals(isolatedScene)) PlatformWorkflowExample.register(registration);
       if ("pickers".equals(isolatedScene)) PlatformPickerChecks.register(registration);
       if ("auditions".equals(isolatedScene)
           || "previews".equals(isolatedScene)
@@ -383,6 +384,11 @@ public final class PlatformClient {
           if ("pickers".equals(isolatedScene)) {
             pending = PlatformPickerChecks.run(clientRegistration).toCompletableFuture();
             stage = 38;
+            return;
+          }
+          if ("loading".equals(isolatedScene)) {
+            pending = PlatformLoadingChecks.run(clientRegistration).toCompletableFuture();
+            stage = 47;
             return;
           }
           if ("errors".equals(isolatedScene)) {
@@ -677,6 +683,11 @@ public final class PlatformClient {
         case 38 -> {
           if (!pending.isDone()) return;
           report.add("semanticPickers", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 47 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticLoading", (JsonObject) pending.join());
           beginShutdown();
         }
         case 46 -> {

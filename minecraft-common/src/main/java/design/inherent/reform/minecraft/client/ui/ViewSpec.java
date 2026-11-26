@@ -15,6 +15,22 @@ import java.util.function.Function;
 public sealed interface ViewSpec {
   String key();
 
+  record Loading<T>(
+      String key,
+      UiRead<design.inherent.reform.presentation.ui.UiAsyncState<T>> state,
+      design.inherent.reform.presentation.ui.UiReadKey<T> valueKey,
+      LoadingParts<T> parts,
+      design.inherent.reform.presentation.ui.UiAsyncState.PreviousPolicy previous)
+      implements ViewSpec {
+    public Loading {
+      key = identity(key);
+      Objects.requireNonNull(state);
+      Objects.requireNonNull(valueKey);
+      Objects.requireNonNull(parts);
+      Objects.requireNonNull(previous);
+    }
+  }
+
   /** Rebuilds only its child declaration after an explicit, lifetime-guarded reset. */
   record Errored(String key, Branch content, ErrorFallback fallback) implements ViewSpec {
     public Errored {

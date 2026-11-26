@@ -11,6 +11,7 @@ import design.inherent.reform.minecraft.client.ui.Views;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.ViewStateKey;
 import design.inherent.reform.presentation.ui.UiActionResult;
+import design.inherent.reform.presentation.ui.UiAsyncState;
 import design.inherent.reform.presentation.ui.UiAvailability;
 import design.inherent.reform.presentation.ui.UiBindings;
 import design.inherent.reform.presentation.ui.UiCommand;
@@ -322,6 +323,12 @@ final class MountedUiTree implements AutoCloseable {
     private UiLocal<Boolean> resetSignal;
     private boolean resetPending;
     private long boundaryEpoch;
+    private UiScope loadingStatusScope, loadingValueScope;
+    private Node loadingStatus, loadingValue;
+    private UiAsyncState.Phase loadingPhase;
+    private java.util.UUID loadingValueId;
+    private boolean loadingStale;
+    private List<Row> loadingRows = List.of();
     private final java.util.Set<String> collapsedIds = new HashSet<>();
     private UiCommand<Void> disclosureCommand;
     private ChoiceListWidget listWidget;
@@ -345,6 +352,7 @@ final class MountedUiTree implements AutoCloseable {
       try {
         var declared = new ArrayList<UiRead<?>>();
         switch (spec) {
+          case ViewSpec.Loading<?> loading -> add(declared, List.of(loading.state()));
           case ViewSpec.Errored ignored ->
               resetSignal =
                   scope.local(
@@ -438,6 +446,9 @@ final class MountedUiTree implements AutoCloseable {
               boundaryRows = List.of();
               boundaryFailure = null;
               boundaryEpoch++;
+              loadingRows = List.of();
+              loadingStatus = null;
+              loadingValue = null;
             });
         switch (spec) {
           case ViewSpec.Managed managed -> children.add(new Node(managed.content(), scope));
@@ -507,6 +518,14 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void retainInputs() {
+      if (spec instanceof ViewSpec.Loading<?> loading) {
+        var current = currentLoading(loading);
+        if (loadingStatus != null && current != null && current.phase() == loadingPhase)
+          loadingStatus.retainInputs();
+        if (loadingValue != null && currentLoadingValue(current)) loadingValue.retainInputs();
+        else if (loadingValue != null) loadingValue.suspend();
+        return;
+      }
       if (spec instanceof ViewSpec.QueryInput query && queryWidget != null && queryWidget.active)
         pollQuery(query);
       for (var child : children) child.retainInputs();
@@ -515,6 +534,15 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private void updateManaged() {
+      if (spec instanceof ViewSpec.Loading<?> loading) {
+        var current = currentLoading(loading);
+        if (loadingStatus != null && current != null && current.phase() == loadingPhase)
+          loadingStatus.updateManaged();
+        else if (loadingStatus != null) loadingStatus.suspend();
+        if (loadingValue != null && currentLoadingValue(current)) loadingValue.updateManaged();
+        else if (loadingValue != null) loadingValue.suspend();
+        return;
+      }
       if (spec instanceof ViewSpec.ChoiceList list && listWidget != null)
         listWidget
             .takeBoundary()
@@ -535,6 +563,33 @@ final class MountedUiTree implements AutoCloseable {
       for (var child : children) child.updateManaged();
       if (branch != null && (!(spec instanceof ViewSpec.Disclosure) || expanded))
         branch.updateManaged();
+    }
+
+    private UiAsyncState<?> currentLoading(ViewSpec.Loading<?> loading) {
+      return root.project(
+          List.of(loading.state()),
+          () -> {
+            var observed = loading.state().snapshot();
+            return observed
+                    instanceof
+                    design.inherent.reform.presentation.ui.UiObservation.Available<?> available
+                ? (UiAsyncState<?>) available.data().value()
+                : null;
+          });
+    }
+
+    private boolean currentLoadingValue(UiAsyncState<?> current) {
+      return current != null
+          && current.phase() == UiAsyncState.Phase.READY
+          && Objects.equals(loadingValueId, current.current().id());
+    }
+
+    boolean hasLoading() {
+      if (spec instanceof ViewSpec.Loading<?>) return true;
+      for (var child : children) if (child.hasLoading()) return true;
+      return branch != null
+          && (!(spec instanceof ViewSpec.Disclosure) || expanded)
+          && branch.hasLoading();
     }
 
     private void pollQuery(ViewSpec.QueryInput query) {
@@ -569,6 +624,10 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void reconcile() {
+      if (spec instanceof ViewSpec.Loading<?> loading) {
+        reconcileLoading(loading);
+        return;
+      }
       if (spec instanceof ViewSpec.Errored errored) {
         reconcileErrored(errored);
         return;
@@ -624,6 +683,113 @@ final class MountedUiTree implements AutoCloseable {
       }
       if (branch != null) branch.reconcile();
       for (var child : children) child.reconcile();
+    }
+
+    private <T> void reconcileLoading(ViewSpec.Loading<T> loading) {
+      var observed =
+          root.project(
+              List.of(loading.state()),
+              () -> {
+                requireAvailable(List.of(loading.state()));
+                return loading.state().snapshot().value();
+              });
+      if (observed.valueKey() != loading.valueKey())
+        throw new PolicyRefusal(
+            "ui.binding_mismatch", "Loading content needs its exact result snapshot contract.");
+      var displayed = observed.displayed(loading.previous());
+      var valueId = displayed.map(value -> value.id()).orElse(null);
+      var phase = observed.phase();
+      boolean newStatus = loadingPhase != phase;
+      boolean newValue = !Objects.equals(loadingValueId, valueId);
+      UiScope nextStatusScope = loadingStatusScope, nextValueScope = loadingValueScope;
+      Node nextStatus = loadingStatus, nextValue = loadingValue;
+      try {
+        if (newStatus) {
+          nextStatusScope = phase == UiAsyncState.Phase.READY ? null : scope.child();
+          if (nextStatusScope == null) nextStatus = null;
+          else {
+            var factory =
+                switch (phase) {
+                  case PENDING -> loading.parts().pending();
+                  case FAILED -> loading.parts().failed();
+                  case CANCELLED -> loading.parts().cancelled();
+                  case READY -> throw new AssertionError("READY has no status branch");
+                };
+            nextStatus = new Node(factory.build(nextStatusScope, loading.state()), nextStatusScope);
+          }
+        }
+        if (newValue) {
+          nextValueScope = valueId == null ? null : scope.child();
+          if (nextValueScope == null) nextValue = null;
+          else {
+            var value =
+                nextValueScope
+                    .child()
+                    .derive(
+                        loading.valueKey(),
+                        List.of(loading.state()),
+                        inputs -> {
+                          var current = inputs.value(loading.state()).displayed(loading.previous());
+                          if (current.isEmpty())
+                            throw new PolicyRefusal(
+                                "ui.loading_value_unavailable",
+                                "This result is no longer offered.");
+                          return current.orElseThrow().result().orElseThrow().value();
+                        });
+            nextValue =
+                new Node(loading.parts().ready().build(nextValueScope, value), nextValueScope);
+          }
+        }
+      } catch (RuntimeException | Error failed) {
+        if (newStatus && nextStatusScope != null) cleanup(nextStatusScope, failed);
+        if (newValue && nextValueScope != null) cleanup(nextValueScope, failed);
+        throw failed;
+      }
+      var oldStatusScope = loadingStatusScope;
+      var oldValueScope = loadingValueScope;
+      loadingPhase = phase;
+      loadingValueId = valueId;
+      loadingStatusScope = nextStatusScope;
+      loadingValueScope = nextValueScope;
+      loadingStatus = nextStatus;
+      loadingValue = nextValue;
+      loadingStale = phase != UiAsyncState.Phase.READY && loadingValue != null;
+      children.clear();
+      if (loadingStatus != null) children.add(loadingStatus);
+      if (loadingValue != null) children.add(loadingValue);
+      if (newStatus && oldStatusScope != null) retire(oldStatusScope);
+      if (newValue && oldValueScope != null) retire(oldValueScope);
+      for (var child : children) child.reconcile();
+      requireHealthyRetirement();
+      var inputs = new ArrayList<UiRead<?>>();
+      for (var child : children) child.inputs(inputs);
+      loadingRows =
+          root.project(
+              inputs,
+              () -> {
+                requireAvailable(inputs);
+                var rows = new ArrayList<Row>();
+                if (loadingStatus != null) loadingStatus.rows(rows);
+                if (loadingStale)
+                  rows.add(
+                      new Row(
+                          this,
+                          Kind.TEXT,
+                          Component.translatableWithFallback(
+                              "reform.ui.loading.previous", "Previous result (not current)"),
+                          Component.translatableWithFallback(
+                              "reform.ui.loading.previous_help",
+                              "Controls for this result are unavailable."),
+                          UiAvailability.READY));
+                if (loadingValue != null)
+                  loadingValue.rows(
+                      rows,
+                      loadingStale
+                          ? UiAvailability.blocked(
+                              "ui.loading_stale", "This previous result is not current.")
+                          : UiAvailability.READY);
+                return List.copyOf(rows);
+              });
     }
 
     private void reconcileErrored(ViewSpec.Errored errored) {
@@ -850,6 +1016,7 @@ final class MountedUiTree implements AutoCloseable {
 
     void inputs(List<UiRead<?>> into) {
       add(into, reads);
+      if (spec instanceof ViewSpec.Loading<?>) return;
       for (var child : children) child.inputs(into);
       if (branch != null
           && !(spec instanceof ViewSpec.Disclosure)
@@ -861,6 +1028,7 @@ final class MountedUiTree implements AutoCloseable {
       observed = null;
       disclosureRows = List.of();
       boundaryRows = List.of();
+      loadingRows = List.of();
       listData = null;
       listActive = Optional.empty();
       listAccepted = java.util.Set.of();
@@ -908,6 +1076,10 @@ final class MountedUiTree implements AutoCloseable {
             && !inherited.available())
           current = new Row(this, current.kind(), current.label(), current.body(), inherited);
         into.add(current.withFlow(flow));
+      }
+      if (spec instanceof ViewSpec.Loading<?>) {
+        for (var row : loadingRows) into.add(inherited.available() ? row : row.blocked(inherited));
+        return;
       }
       for (var child : children) {
         if (spec instanceof ViewSpec.Row || spec instanceof ViewSpec.Grid)
@@ -1377,7 +1549,12 @@ final class MountedUiTree implements AutoCloseable {
 
   void prepareRefresh() {
     root.requireCurrent();
-    if (attached && tree != null) tree.beforeObserve();
+    if (attached && tree != null) {
+      // Existing managed updates precede the ordinary observation sweep. A loading subtree must
+      // first withdraw stale input/work interests against the current cached service observation.
+      if (tree.hasLoading()) root.refreshObservations();
+      tree.beforeObserve();
+    }
   }
 
   void hide() {

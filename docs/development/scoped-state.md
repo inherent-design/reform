@@ -39,6 +39,10 @@ Derivations declare distinct live reads from the same root. They recompute in de
 
 `update` batches invalidation, not document transactions. If an event performs an accepted local change and later throws, the accepted change remains and dependents refresh. Local presentation cells never become a second document draft or save path. External domain observations and owner-backed field bindings require their own admitted adapters.
 
+## Existing operations
+
+`UiOperations.observe` adapts cached `OperationSnapshot` suppliers through a bounded result `UiReadKey<T>` and an actual READ/context check. It returns `UiRead<UiAsyncState<T>>`; result delivery, failure/refusal, and cancellation remain typed data. A request marked cancellation-requested remains pending until its real terminal observation. The current operation and any explicit previous completed result retain their identities, reports, and frozen result payloads. Current and previous data share the root's finite allowance. A cache hit still checks admission, and closing this read retires only UI references, not the service's request or worker. The callback contract permits cached reads only; it is not an IO sandbox for arbitrary Java suppliers. See [operation-backed loading](components.md#operation-backed-loading) for view policy and qualification.
+
 ## Limits and retirement
 
 `UiLimits` bounds aggregate live scopes/depth, cells, derivations, dependency edges, close hooks, and encoded cached-state bytes for one root. Each `ViewStateKey` also retains its existing data/codec envelope. `usage()` reports these counts, with a final aggregate snapshot available after retirement. These are presentation-data accounting limits, not native/GPU allocations, arbitrary callback heap bounds, or a restriction on the legal document/catalogue domain.

@@ -694,6 +694,11 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private void updateManaged() {
+      // The intrinsic controller must be able to retire an expired private preview and publish
+      // nonprivate recovery controls. Its actual source/owner preflight still guards requests.
+      // This is lifetime-admitted service maintenance, not permission to update denied authored
+      // managed content or to read its old presentation. Ancestor withdrawal still stops traversal.
+      if (previewSlot != null && lifetimeDisclosure.allowed()) previewSlot.update();
       if (readUnavailable != null || !committedDisclosure.allowed()) return;
       if (spec instanceof ViewSpec.Loading<?> loading) {
         var current = currentLoading(loading);
@@ -720,7 +725,6 @@ final class MountedUiTree implements AutoCloseable {
         lifecycleActive = true;
         managed.lifecycle().update();
       }
-      if (previewSlot != null) previewSlot.update();
       for (var child : children) child.updateManaged();
       if (branch != null && (!(spec instanceof ViewSpec.Disclosure) || expanded))
         branch.updateManaged();

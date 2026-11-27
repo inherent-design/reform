@@ -69,6 +69,17 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     return PlatformFormProbe.run(registration, "PREVIEWS", PlatformSubjectPreviewChecks::new);
   }
 
+  static CompletionStage<JsonObject> runBrowser(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "PROFILE_BROWSER",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver, true);
+          scene.browserJourney = true;
+          return scene;
+        });
+  }
+
   static CompletionStage<JsonObject> runBasis(ClientRegistration registration) {
     return PlatformFormProbe.run(
         registration, "PREVIEW_BASIS", driver -> new PlatformSubjectPreviewChecks(driver, true));
@@ -151,6 +162,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   private final boolean basisMode, inlineMode, layoutMode, gridMode, sectionMode;
+  private boolean browserJourney,
+      browserQueryNative,
+      browserChoiceNative,
+      browserRoleNative,
+      browserCameraRetained;
+  private EditBox browserQuery;
+  private int browserCaret;
+  private String browserSelected;
   private ClientSectionParts<PlatformAuditionChecks.Profile> sectionParts;
   private int sectionFactories;
   private boolean canonicalOwner, invalidSiblingRetained, nativeInputRetained;
@@ -617,11 +636,31 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 new ReferencePickerView.RoleAction<>(ARTWORK_ROLE, label("Use for Artwork"))),
             4,
             2),
-        Views.text(
-            "purpose",
-            text("Preview role"),
-            text("The inspected model profile is auditioned without editing the draft.")),
+        browserJourney
+            ? Views.actions(
+                "role",
+                List.of(browserRole(MODELS_ROLE, "Models"), browserRole(ARTWORK_ROLE, "Artwork")))
+            : Views.text(
+                "purpose",
+                text("Preview role"),
+                text("The inspected model profile is auditioned without editing the draft.")),
         preview);
+  }
+
+  private ViewSpec browserRole(PickerRole<PlatformAuditionChecks.Profile> role, String title) {
+    return Views.action(
+        "audition-" + role.id(),
+        label("Audition " + title),
+        label("Try the inspected profile without changing the draft."),
+        new UiCommand<Void>() {
+          public UiAvailability availability() {
+            return UiAvailability.READY;
+          }
+
+          public UiActionResult invoke(Void ignored) {
+            return preview.follow(picker, role, text(title));
+          }
+        });
   }
 
   private ViewSpec selectionView(
@@ -701,7 +740,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (basisMode && stage > 0) return tickBasis();
     switch (stage) {
       case 0 -> {
-        if (layoutMode && !gridMode && !sectionMode) {
+        if (browserJourney || layoutMode && !gridMode && !sectionMode) {
           viewportJourney = true;
           NativeClientProbe.size(client, startingWidth, startingHeight);
           startingScale = client.options.guiScale().get();
@@ -1558,6 +1597,27 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         && observed.value().inspecting() == PickerState.Phase.READY;
   }
 
+  private void observeBrowser(String name) {
+    var row = new JsonObject();
+    for (var entry :
+        List.of(
+            Map.entry("list", namedControl("Available profiles")),
+            Map.entry("preview", namedControl("Subject preview")),
+            Map.entry("query", namedControl("Search profiles")))) {
+      var box = new JsonObject();
+      var widget = entry.getValue();
+      box.addProperty("x", widget.getX());
+      box.addProperty("y", widget.getY());
+      box.addProperty("width", widget.getWidth());
+      box.addProperty("height", widget.getHeight());
+      row.add(entry.getKey(), box);
+    }
+    row.addProperty("prepares", entries.size());
+    row.addProperty("draws", draws);
+    row.addProperty("cameraYaw", drawCamera.yaw());
+    layoutObservations.add(name, row);
+  }
+
   private boolean tickBasis() throws Exception {
     switch (stage) {
       case 1 -> {
@@ -1578,9 +1638,39 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 .resolve("config/reform_platform_example/audition_profiles.json");
         bytes = Files.readAllBytes(file);
         attributes = Files.readAttributes(file, BasicFileAttributes.class);
-        picker.inspect().invoke("fixture:alternate");
-        focusPreview();
-        stage++;
+        if (browserJourney) {
+          browserQuery = (EditBox) namedControl("Search profiles");
+          check("actual shared search takes focus", focus(workflow.screen(), browserQuery));
+          gesture = System.nanoTime();
+          for (char value : "inherited".toCharArray())
+            check(
+                "native search character accepted",
+                NativeClientProbe.character(workflow.screen(), value));
+          frames = PlatformFrameObservations.sequence();
+          stage = 200;
+        } else {
+          picker.inspect().invoke("fixture:alternate");
+          focusPreview();
+          stage++;
+        }
+      }
+      case 200 -> {
+        var current = picker.state().snapshot().value();
+        if (!current.query().text().equals("inherited")
+            || current.searching() != PickerState.Phase.READY
+            || current.window().choices().size() != 1) return false;
+        check(
+            "automatic shared search filters without Enter or preparation",
+            entries.isEmpty()
+                && current.window().choices().getFirst().key().equals("fixture:alternate")
+                && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        browserQueryNative = true;
+        choose(picker, "Available profiles", "fixture:alternate");
+        check(
+            "task Enter pins without staging",
+            revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        browserChoiceNative = true;
+        stage = 3;
       }
       case 3 -> {
         if (!ready(1)) return false;
@@ -1594,11 +1684,126 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     .basisLabel()
                     .equals("Trying Private inherited for Models")
                 && !editor.dirty());
+        if (browserJourney) {
+          camera = drawCamera;
+          press("Rotate right");
+          focusPreview();
+          frames = PlatformFrameObservations.sequence();
+          stage = 201;
+        } else {
+          check(
+              "role switch is explicit and does not stage",
+              preview.follow(picker, ARTWORK_ROLE, text("Artwork"))
+                  instanceof UiActionResult.Applied);
+          stage++;
+        }
+      }
+      case 201 -> {
+        if (PlatformFrameObservations.sequence() - frames < 6
+            || drawCamera.yaw() != camera.yaw() + 15) return false;
+        camera = drawCamera;
+        originalList = namedControl("Available profiles");
+        originalViewport = namedControl("Subject preview");
+        NativeClientProbe.size(client, originalWidth, originalHeight);
+        wideListHeight = originalList.getHeight();
+        widePreviewHeight = originalViewport.getHeight();
+        wideLayout =
+            originalList.getRight() <= originalViewport.getX()
+                && wideListHeight > 40
+                && widePreviewHeight > 120;
+        check("standard task fits measured adjacent list and preview", wideLayout);
+        check("native camera gesture never prepares", entries.size() == 1);
+        browserQuery.setCursorPosition(4);
+        browserQuery.setHighlightPos(1);
+        check("query focus can be retained through reflow", focus(workflow.screen(), browserQuery));
+        browserCaret = browserQuery.getCursorPosition();
+        browserSelected = browserQuery.getHighlighted();
+        observeBrowser("wide");
+        driver.capture(
+            "profile-browser-wide.png",
+            () -> {
+              NativeClientProbe.resize(client, 320, 240);
+              frames = PlatformFrameObservations.sequence();
+              stage = 202;
+            });
+        stage = -1;
+      }
+      case 202 -> {
+        int[] w = {0}, h = {0};
+        NativeClientProbe.size(client, w, h);
+        if (w[0] != 320 || h[0] != 240 || PlatformFrameObservations.sequence() - frames < 8)
+          return false;
+        var list = namedControl("Available profiles");
+        var viewport = namedControl("Subject preview");
+        compactLayout =
+            Math.abs(list.getX() - viewport.getX()) <= 16 && viewport.getY() > list.getBottom();
+        check("compact standard task stacks its original list before preview", compactLayout);
         check(
-            "role switch is explicit and does not stage",
-            preview.follow(picker, ARTWORK_ROLE, text("Artwork"))
-                instanceof UiActionResult.Applied);
-        stage++;
+            "query text caret selection and native focus survive compact reflow",
+            namedControl("Search profiles") == browserQuery
+                && browserQuery.getValue().equals("inherited")
+                && browserQuery.getCursorPosition() == browserCaret
+                && browserQuery.getHighlighted().equals(browserSelected)
+                && browserQuery.isFocused());
+        check(
+            "compact reflow keeps source owner native instances and draft",
+            list == originalList
+                && viewport == originalViewport
+                && entries.size() == 1
+                && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        focusPreview();
+        frames = PlatformFrameObservations.sequence();
+        stage = 203;
+      }
+      case 203 -> {
+        if (PlatformFrameObservations.sequence() - frames < 6 || !camera.equals(drawCamera))
+          return false;
+        observeBrowser("compact");
+        driver.capture(
+            "profile-browser-compact.png",
+            () -> {
+              NativeClientProbe.resize(client, originalWidth[0], originalHeight[0]);
+              frames = PlatformFrameObservations.sequence();
+              stage = 204;
+            });
+        stage = -1;
+      }
+      case 204 -> {
+        int[] w = {0}, h = {0};
+        NativeClientProbe.size(client, w, h);
+        if (w[0] != originalWidth[0]
+            || h[0] != originalHeight[0]
+            || PlatformFrameObservations.sequence() - frames < 8) return false;
+        focusPreview();
+        frames = PlatformFrameObservations.sequence();
+        stage = 205;
+      }
+      case 205 -> {
+        if (PlatformFrameObservations.sequence() - frames < 6 || !camera.equals(drawCamera))
+          return false;
+        var list = namedControl("Available profiles");
+        var viewport = namedControl("Subject preview");
+        returnedLayout =
+            list == originalList
+                && viewport == originalViewport
+                && list.getRight() <= viewport.getX()
+                && list.getHeight() == wideListHeight
+                && viewport.getHeight() == widePreviewHeight;
+        check(
+            "standard task restores adjacent offers and edited camera without preparing",
+            returnedLayout
+                && entries.size() == 1
+                && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        observeBrowser("returned");
+        driver.capture(
+            "profile-browser-returned.png",
+            () -> {
+              press("Audition Artwork");
+              focusPreview();
+              browserRoleNative = true;
+              stage = 4;
+            });
+        stage = -1;
       }
       case 4 -> {
         if (!ready(2)) return false;
@@ -1611,6 +1816,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     .basisLabel()
                     .equals("Trying Private inherited for Artwork")
                 && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        if (browserJourney)
+          check("native role replacement keeps edited camera", camera.equals(drawCamera));
         sourceRead.set(false);
         observingRevocation = true;
         revocationFrame = PlatformFrameObservations.sequence();
@@ -1681,6 +1888,13 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && picker.state().snapshot().value().window().choices().isEmpty()
                 && entries.size() == 2);
         observingRevocation = false;
+        if (browserJourney) {
+          int before = entries.size();
+          var rejected = preview.prepare().invoke(null);
+          check(
+              "READ-denied explicit preparation refuses before provider or allocation",
+              rejected instanceof UiActionResult.Refused && entries.size() == before && empty());
+        }
         sourceRead.set(true);
         picker.refresh().invoke(null);
         stage++;
@@ -1760,6 +1974,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       }
       case 16 -> {
         if (!ready(5)) return false;
+        if (browserJourney) {
+          browserCameraRetained = camera.equals(drawCamera);
+          check("camera survives role source replacement and hidden return", browserCameraRetained);
+        }
         check(
             "complete original settings and revision survive all auditions",
             !editor.dirty()
@@ -1953,6 +2171,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.add("metadataInputObservations", metadataInputObservations.deepCopy());
     result.addProperty("gridMode", gridMode);
     result.addProperty("gridSpans", !gridMode || gridSpans());
+    result.addProperty("browserJourney", browserJourney);
+    result.addProperty("browserQueryNative", browserQueryNative);
+    result.addProperty("browserChoiceNative", browserChoiceNative);
+    result.addProperty("browserRoleNative", browserRoleNative);
+    result.addProperty("browserCameraRetained", browserCameraRetained);
     result.addProperty("wideLayout", wideLayout);
     result.addProperty("compactLayout", compactLayout);
     result.addProperty("returnedLayout", returnedLayout);

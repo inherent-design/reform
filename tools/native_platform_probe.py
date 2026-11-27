@@ -309,6 +309,9 @@ def measured_grid_matches(facts):
     return True
 
 
+WITHDRAWAL_CASES = tuple(f"{host}-{mode}" for host in ("framework", "caller")
+                         for mode in ("clean", "failed", "independent-rows", "independent-early")) + ("caller-hide-a", "caller-hide-b")
+
 def successful_boot(result, native, library, target, loader_version, client=False, required_scenarios=(), viewer_input=None):
     return (result["exitCode"] == 0 and result["termination"] is None
             and native.get("status") == "PASS" and native.get("shutdownClosed") is True
@@ -458,9 +461,12 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and ("semanticWithdrawals" not in required_scenarios or (
                 all(native["semanticWithdrawals"].get(key) is True for key in ("passed", "sourceUnchanged", "retired"))
                 and isinstance(native["semanticWithdrawals"].get("cases"), list)
-                and len(native["semanticWithdrawals"]["cases"]) == 4
+                and len(native["semanticWithdrawals"]["cases"]) == len(WITHDRAWAL_CASES)
+                and {case.get("case") for case in native["semanticWithdrawals"]["cases"] if isinstance(case, dict)} == set(WITHDRAWAL_CASES)
                 and all(isinstance(case, dict) and case.get("updatesStable") is True and case.get("cleanupWrites") == 3
                         and case.get("suspends") == [1, 1, 1]
+                        and case.get("diagnosticAdmissionVerified") is True
+                        and type(case.get("inspectionSourceReads")) is int and case["inspectionSourceReads"] == 0
                         for case in native["semanticWithdrawals"]["cases"])))
             and ("semanticQueries" not in required_scenarios or (
                 all(native["semanticQueries"].get(key) is True for key in
@@ -793,7 +799,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)
             elif isolated_scene == "withdrawals":
-                roles = {f"platform-withdrawal-{host}-{result}.png" for host in ("framework", "caller") for result in ("clean", "failed")}
+                roles = {f"platform-withdrawal-{case}.png" for case in WITHDRAWAL_CASES}
                 for key in ("semanticWithdrawals", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

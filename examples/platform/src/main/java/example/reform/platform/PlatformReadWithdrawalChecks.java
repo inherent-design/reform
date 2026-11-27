@@ -43,23 +43,40 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
 
   private static final class State {
     final boolean framework, cleanupFails;
-    final AtomicBoolean readable = new AtomicBoolean(true);
+    final int mode;
+    final AtomicBoolean readable = new AtomicBoolean(true),
+        secondReadable = new AtomicBoolean(true);
+    final int[] sourceReads = new int[2];
+    int inspectionSourceReads;
+    boolean hideCaught;
     final int[] updates = new int[3], suspends = new int[3];
     final RuntimeException projectionFailure =
         new IllegalArgumentException("Independent projection failed");
     final RuntimeException cleanupFailure =
         new IllegalStateException("One fixture interest did not release");
+    final RuntimeException secondCleanupFailure =
+        new IllegalStateException("Second protected fixture interest did not release");
     UiScope scope;
     UiLocal<Integer> step, cleanupWrites;
     int closed;
 
     State(int index) {
-      framework = index < 2;
-      cleanupFails = index % 2 == 1;
+      framework = index < 4;
+      mode = index < 8 ? index % 4 : index - 4;
+      cleanupFails = mode != 0;
     }
 
     String name() {
-      return (framework ? "framework" : "caller") + (cleanupFails ? "-failed" : "-clean");
+      return (framework ? "framework" : "caller")
+          + switch (mode) {
+            case 0 -> "-clean";
+            case 1 -> "-failed";
+            case 2 -> "-independent-rows";
+            case 3 -> "-independent-early";
+            case 4 -> "-hide-a";
+            case 5 -> "-hide-b";
+            default -> throw new AssertionError("Unknown fixture mode");
+          };
     }
   }
 
@@ -100,26 +117,8 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
             new ViewStateKey<>(
                 DocumentId.parse("fixture:withdraw_writes"), ValueTypes.integer(0, 10)),
             0);
-    var sourceKey =
-        new ViewStateKey<>(DocumentId.parse("fixture:private_caption"), ValueTypes.text(64));
-    var source =
-        new UiRead<String>() {
-          final UiDisclosure admission =
-              UiDisclosure.capture(
-                  () -> {
-                    if (!s.readable.get())
-                      throw new PolicyRefusal("fixture.read_denied", "Read access ended.");
-                  });
-
-          public UiObservation<String> snapshot() {
-            return new UiObservation.Available<>(sourceKey.capture("Protected fixture section"), 1);
-          }
-
-          public UiDisclosure disclosure() {
-            return admission;
-          }
-        };
-    var read = scope.observe(sourceKey, source);
+    var read = source(scope, s, 0);
+    var secondRead = s.mode >= 2 ? source(scope, s, 1) : read;
     var interests = new java.util.ArrayList<ViewSpec>();
     for (int i = 0; i < 3; i++) {
       int interest = i;
@@ -138,6 +137,7 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
                   if (live) s.cleanupWrites.replace(s.cleanupWrites.snapshot().value() + 1);
                   s.suspends[interest]++;
                   if (live && s.cleanupFails && interest == 0) throw s.cleanupFailure;
+                  if (live && s.mode >= 2 && interest == 2) throw s.secondCleanupFailure;
                 }
               },
               Views.text("label", text("Attached interest " + i), Component.empty())));
@@ -149,6 +149,25 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
           }
 
           public UiActionResult invoke(Void ignored) {
+            if (s.mode >= 4) {
+              try {
+                external.mount.visible(false);
+              } catch (RuntimeException failed) {
+                check(
+                    "actual hidden mount reports its first failed cleanup",
+                    failed == s.cleanupFailure);
+                s.hideCaught = true;
+              }
+              return new UiActionResult.Refused(
+                  new PolicyRefusal(
+                          "fixture.cleanup_failed", "The fixture could not release its interests.")
+                      .report(),
+                  Optional.empty());
+            }
+            if (s.mode == 3) {
+              s.readable.set(false);
+              s.secondReadable.set(false);
+            }
             s.step.replace(1);
             return new UiActionResult.Applied();
           }
@@ -169,7 +188,10 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
                     value -> {
                       // Controlled external authority injection, not a source lookup, writer, or
                       // domain effect.
-                      if (value == 1) s.readable.set(false);
+                      if (value == 1) {
+                        s.readable.set(false);
+                        s.secondReadable.set(false);
+                      }
                       return text("Independent context remains readable");
                     })),
             Views.section(
@@ -177,16 +199,42 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
                 UiText.from(read, Component::literal),
                 List.copyOf(interests.subList(0, 2))),
             Views.section(
-                "second", UiText.from(read, Component::literal), List.of(interests.get(2))),
+                "second", UiText.from(secondRead, Component::literal), List.of(interests.get(2))),
             Views.text(
                 "independent",
                 UiText.of(Component.empty()),
                 UiText.from(
                     s.step,
                     value -> {
-                      if (value == 1) throw s.projectionFailure;
+                      if (value == 1 && s.mode != 3) throw s.projectionFailure;
                       return text("Projection ready");
                     }))));
+  }
+
+  private UiRead<String> source(UiScope scope, State s, int index) {
+    var key =
+        new ViewStateKey<>(
+            DocumentId.parse("fixture:private_caption_" + index), ValueTypes.text(64));
+    return scope.observe(
+        key,
+        new UiRead<String>() {
+          final UiDisclosure admission =
+              UiDisclosure.capture(
+                  () -> {
+                    if (!(index == 0 ? s.readable : s.secondReadable).get())
+                      throw new PolicyRefusal("fixture.read_denied", "Read access ended.");
+                  });
+
+          public UiObservation<String> snapshot() {
+            s.sourceReads[index]++;
+            return new UiObservation.Available<>(
+                key.capture("Protected fixture section " + index), 1);
+          }
+
+          public UiDisclosure disclosure() {
+            return admission;
+          }
+        });
   }
 
   private Screen screen() {
@@ -337,19 +385,50 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
             !reading().narrationMessage().getString().contains("Protected fixture section"));
         var failed = failure().orElseThrow();
         check(
-            "actual local failure preserves projection/cleanup attribution: " + state.name(),
+            "actual public diagnostic keeps the outcome kind: " + state.name(),
+            failed
+                .summary()
+                .issues()
+                .getFirst()
+                .code()
+                .equals(state.cleanupFails ? "ui.cleanup_failed" : "ui.projection_failed"));
+        if (state.mode >= 4) {
+          check(
+              "hidden cleanup keeps useful first and suppressed causes while admitted: "
+                  + state.name(),
+              state.hideCaught
+                  && failed.cause() == state.cleanupFailure
+                  && Arrays.asList(state.cleanupFailure.getSuppressed())
+                      .contains(state.secondCleanupFailure));
+          (state.mode == 4 ? state.readable : state.secondReadable).set(false);
+        }
+        int beforeReads = Arrays.stream(state.sourceReads).sum();
+        check(
+            "actual local failure preserves guarded attribution: " + state.name(),
             state.cleanupFails
-                ? denied(failed::cause)
-                    && denied(failed::report)
-                    && reading()
-                        .narrationMessage()
-                        .getString()
-                        .contains("could not release its resources")
-                    && Arrays.asList(state.cleanupFailure.getSuppressed())
-                        .contains(state.projectionFailure)
+                ? denied(failed::cause) && denied(failed::report)
                 : failed.cause() == state.projectionFailure);
+        state.inspectionSourceReads = Arrays.stream(state.sourceReads).sum() - beforeReads;
+        check(
+            "diagnostic inspection polls no source: " + state.name(),
+            state.inspectionSourceReads == 0);
+        if (state.mode >= 2)
+          check(
+              "the first failure retains the second independent cleanup cause: " + state.name(),
+              Arrays.asList(state.cleanupFailure.getSuppressed())
+                  .contains(state.secondCleanupFailure));
+        if (state.mode == 1)
+          check(
+              "original failed cleanup feedback remains readable: " + state.name(),
+              reading().narrationMessage().getString().contains("could not release its resources"));
+        if (state.cleanupFails && state.mode <= 2)
+          check(
+              "projection attribution is retained: " + state.name(),
+              Arrays.asList(state.cleanupFailure.getSuppressed())
+                  .contains(state.projectionFailure));
         frozenUpdates = state.updates.clone();
         state.readable.set(true);
+        state.secondReadable.set(true);
         frame = PlatformFrameObservations.sequence();
         stage = 4;
       }
@@ -360,6 +439,10 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
             Arrays.equals(frozenUpdates, state.updates)
                 && Arrays.equals(state.suspends, new int[] {1, 1, 1})
                 && !reading().narrationMessage().getString().contains("Protected fixture section"));
+        if (state.cleanupFails)
+          check(
+              "later current diagnostics keep the old denied admission: " + state.name(),
+              denied(failure().orElseThrow()::cause) && denied(failure().orElseThrow()::report));
         var observed = new JsonObject();
         observed.addProperty("case", state.name());
         observed.addProperty("cleanupFailed", state.cleanupFails);
@@ -368,6 +451,8 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
         for (int n : state.suspends) suspends.add(n);
         observed.add("suspends", suspends);
         observed.addProperty("updatesStable", true);
+        observed.addProperty("diagnosticAdmissionVerified", true);
+        observed.addProperty("inspectionSourceReads", state.inspectionSourceReads);
         cases.add(observed);
         driver.capture("withdrawal-" + state.name() + ".png", () -> stage = 5);
         stage = -1;
@@ -375,7 +460,7 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
       case 5 -> {
         closeCase();
         index++;
-        if (index < 4) {
+        if (index < 10) {
           stage = 1;
           return false;
         }

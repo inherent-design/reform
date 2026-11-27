@@ -325,20 +325,30 @@ final class MountedUiTree implements AutoCloseable {
 
   /** Attempt every owned release, then retain the first failure with the others attached. */
   private final class CleanupAttempts {
+    private final UiDisclosure context;
+    private UiDisclosure admission = UiDisclosure.OPEN;
     private Throwable failed;
+
+    CleanupAttempts(UiDisclosure context) {
+      this.context = context;
+    }
 
     void run(Runnable action) {
       try {
         action.run();
       } catch (RuntimeException | Error problem) {
+        var contribution =
+            joinFailureAdmissions(context, takeProjectionDisclosure(problem, context));
+        admission = joinFailureAdmissions(admission, contribution);
+        rememberRetirementFailure(problem, contribution);
         if (failed == null) failed = problem;
-        else if (failed != problem) failed.addSuppressed(problem);
       }
     }
 
     void finish() {
       if (failed == null) return;
-      if (retirementFailure == null) retirementFailure = failed;
+      projectedFailure = new ProjectionFailure(failed, admission);
+      rememberRetirementFailure(failed, admission);
       if (failed instanceof RuntimeException problem) throw problem;
       throw (Error) failed;
     }
@@ -728,7 +738,7 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void suspend() {
-      var cleanup = new CleanupAttempts();
+      var cleanup = new CleanupAttempts(committedDisclosure);
       if (previewSlot != null) cleanup.run(previewSlot::suspend);
       if (completion != null) cleanup.run(completion::suspend);
       if (lifecycleActive && spec instanceof ViewSpec.Managed managed) {
@@ -1334,25 +1344,30 @@ final class MountedUiTree implements AutoCloseable {
     private void withdrawRead(ReadUnavailable missing) {
       readUnavailable = missing;
       readWithdrawalPending = false;
-      var cleanup = new CleanupAttempts();
+      var cleanup = new CleanupAttempts(committedDisclosure);
       cleanup.run(this::suspend);
       // Even a failed release must withdraw cached native content. Local state remains owned;
       // neither the callback attempt nor cache withdrawal proves a resource was released.
       cleanup.run(this::clearProjectedRows);
-      try {
-        cleanup.finish();
-      } catch (RuntimeException failed) {
-        projectedFailure = new ProjectionFailure(failed, committedDisclosure);
-        throw failed;
-      }
+      cleanup.finish();
     }
 
     private void drainReadWithdrawals() {
+      if (readUnavailable == null && !readWithdrawalPending) {
+        try {
+          // An earlier sibling may have failed before reconciliation reached this contribution.
+          // Inspect only its committed cached admission; never poll an observation here.
+          requireDisclosure(committedDisclosure);
+        } catch (ReadUnavailable missing) {
+          withdrawRead(missing);
+          return;
+        }
+      }
       if (readWithdrawalPending) {
         withdrawRead(readUnavailable);
         return;
       }
-      var cleanup = new CleanupAttempts();
+      var cleanup = new CleanupAttempts(committedDisclosure);
       for (var child : children) cleanup.run(child::drainReadWithdrawals);
       if (branch != null) cleanup.run(branch::drainReadWithdrawals);
       cleanup.finish();
@@ -1682,8 +1697,10 @@ final class MountedUiTree implements AutoCloseable {
   private RuntimeException failure;
   private UiDisclosure failureDisclosure = UiDisclosure.OPEN;
   private UiDisclosure retirementDisclosure;
+  private UiDisclosure diagnosticOverflow;
+  private UiDisclosure diagnosticUnavailable;
 
-  private record ProjectionFailure(RuntimeException cause, UiDisclosure disclosure) {}
+  private record ProjectionFailure(Throwable cause, UiDisclosure disclosure) {}
 
   private ProjectionFailure projectedFailure;
   private Throwable retirementFailure;
@@ -1896,40 +1913,40 @@ final class MountedUiTree implements AutoCloseable {
                 });
       } catch (RuntimeException | Error failed) {
         updateFailure = failed;
-        if (failed instanceof RuntimeException problem) {
-          updateFailureDisclosure = takeProjectionDisclosure(problem, tree.lifetimeDisclosure);
-          projectedFailure = new ProjectionFailure(problem, updateFailureDisclosure);
-        }
+        updateFailureDisclosure =
+            takeProjectionDisclosure(
+                failed,
+                failed instanceof RuntimeException
+                    ? tree.lifetimeDisclosure
+                    : unavailableFailureAdmission());
+        projectedFailure = new ProjectionFailure(failed, updateFailureDisclosure);
         throw failed;
       } finally {
         try {
           tree.drainReadWithdrawals();
         } catch (RuntimeException | Error failed) {
-          if (updateFailure != null && updateFailure != failed) failed.addSuppressed(updateFailure);
-          if (failed instanceof RuntimeException problem) {
-            var cleanupDisclosure = takeProjectionDisclosure(problem, tree.lifetimeDisclosure);
-            projectedFailure =
-                new ProjectionFailure(
-                    problem,
-                    UiDisclosure.all(
-                        List.of(updateFailureDisclosure, cleanupDisclosure),
-                        root.disclosureLimit()));
-          }
-          throw failed;
+          var primary = retirementFailure == null ? failed : retirementFailure;
+          retainSecondaryFailure(primary, failed);
+          retainSecondaryFailure(primary, updateFailure);
+          var cleanupDisclosure = takeProjectionDisclosure(failed, tree.lifetimeDisclosure);
+          var combined = joinFailureAdmissions(updateFailureDisclosure, cleanupDisclosure);
+          projectedFailure = new ProjectionFailure(primary, combined);
+          if (retirementFailure != null) rememberRetirementFailure(primary, combined);
+          if (primary instanceof RuntimeException problem) throw problem;
+          throw (Error) primary;
         }
       }
       failure = retirementFailure instanceof RuntimeException failed ? failed : tree.missingRead();
     } catch (RuntimeException failed) {
-      if (retirementDisclosure == null) {
-        failureDisclosure =
+      if (retirementFailure != null) {
+        var admission =
             takeProjectionDisclosure(
-                retirementFailure instanceof RuntimeException retired ? retired : failed,
-                tree.lifetimeDisclosure);
-        if (retirementFailure != null) retirementDisclosure = failureDisclosure;
-      } else {
-        // A poisoned host rethrows its retained cleanup cause before another projection runs.
-        // That later exit must not replace the cause's original private input admission.
+                retirementFailure,
+                retirementDisclosure == null ? tree.lifetimeDisclosure : retirementDisclosure);
+        rememberRetirementFailure(retirementFailure, admission);
         failureDisclosure = retirementDisclosure;
+      } else {
+        failureDisclosure = takeProjectionDisclosure(failed, tree.lifetimeDisclosure);
       }
       // Initial admission failures must not cache a partially constructed destination.
       if (revision < 0 && !(failed instanceof ReadUnavailable)) throw failed;
@@ -1994,7 +2011,7 @@ final class MountedUiTree implements AutoCloseable {
         new UiViewFailure(
             report,
             cause,
-            failureDisclosure,
+            currentFailureAdmission(),
             retirementFailure != null
                 ? UiViewFailure.Kind.CLEANUP
                 : UiViewFailure.Kind.PROJECTION));
@@ -2027,10 +2044,10 @@ final class MountedUiTree implements AutoCloseable {
     var entries = new ArrayList<UiReadingContent.Entry>();
     var guards = new java.util.HashMap<String, UiDisclosure>();
     if (failure != null) {
-      boolean admittedDiagnostic = failureDisclosure.allowed();
+      var admission = currentFailureAdmission();
+      boolean admittedDiagnostic = admission.allowed();
       var feedback = failureFeedback();
-      guards.put(
-          nativePrefix + "failure", admittedDiagnostic ? failureDisclosure : UiDisclosure.OPEN);
+      guards.put(nativePrefix + "failure", admittedDiagnostic ? admission : UiDisclosure.OPEN);
       entries.add(
           new UiReadingContent.Entry(
               nativePrefix + "failure",
@@ -2667,7 +2684,7 @@ final class MountedUiTree implements AutoCloseable {
     throw failed;
   }
 
-  private UiDisclosure takeProjectionDisclosure(RuntimeException failed, UiDisclosure fallback) {
+  private UiDisclosure takeProjectionDisclosure(Throwable failed, UiDisclosure fallback) {
     if (projectedFailure == null || projectedFailure.cause() != failed) return fallback;
     var admission = projectedFailure.disclosure();
     projectedFailure = null;
@@ -2752,6 +2769,55 @@ final class MountedUiTree implements AutoCloseable {
     if (failed instanceof PolicyRefusal refused) return refused.report();
     return new PolicyRefusal("ui.collection_failed", "This list could not update. Try again.")
         .report();
+  }
+
+  private UiDisclosure joinFailureAdmissions(UiDisclosure... admissions) {
+    try {
+      return UiDisclosure.all(java.util.Arrays.asList(admissions), root.disclosureLimit());
+    } catch (PolicyRefusal full) {
+      if (diagnosticOverflow == null)
+        diagnosticOverflow =
+            UiDisclosure.capture(
+                () -> {
+                  throw full;
+                });
+      return diagnosticOverflow;
+    }
+  }
+
+  private UiDisclosure unavailableFailureAdmission() {
+    if (diagnosticUnavailable == null)
+      diagnosticUnavailable =
+          UiDisclosure.capture(
+              () -> {
+                throw new PolicyRefusal(
+                    "ui.diagnostic_unavailable", "These failure details are unavailable.");
+              });
+    return diagnosticUnavailable;
+  }
+
+  private void rememberRetirementFailure(Throwable failed, UiDisclosure admission) {
+    if (retirementFailure == null) retirementFailure = failed;
+    else retainSecondaryFailure(retirementFailure, failed);
+    retirementDisclosure =
+        retirementDisclosure == null
+            ? admission
+            : joinFailureAdmissions(retirementDisclosure, admission);
+  }
+
+  private void retainSecondaryFailure(Throwable primary, Throwable additional) {
+    if (additional == null
+        || additional == primary
+        || additional instanceof DisclosureRetirementFailure && additional.getCause() == primary)
+      return;
+    if (java.util.Arrays.stream(primary.getSuppressed()).noneMatch(prior -> prior == additional))
+      primary.addSuppressed(additional);
+  }
+
+  private UiDisclosure currentFailureAdmission() {
+    return retirementFailure != null && retirementDisclosure != null
+        ? retirementDisclosure
+        : failureDisclosure;
   }
 
   private void requireHealthyRetirement() {

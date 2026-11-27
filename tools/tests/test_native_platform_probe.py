@@ -901,6 +901,29 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.native["semanticLoading"]["captures"] = wrong
             self.assertFalse(accepted())
 
+    def test_withdrawal_pass_requires_every_independent_cleanup_and_hidden_source_guard(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticWithdrawals",))
+        names = [f"{host}-{mode}" for host in ("framework", "caller")
+                 for mode in ("clean", "failed", "independent-rows", "independent-early")]
+        names += ["caller-hide-a", "caller-hide-b"]
+        cases = [{"case": name, "updatesStable": True, "cleanupWrites": 3,
+                  "suspends": [1, 1, 1], "diagnosticAdmissionVerified": True,
+                  "inspectionSourceReads": 0} for name in names]
+        self.native["semanticWithdrawals"] = {"status": "PASS", "passed": True,
+            "sourceUnchanged": True, "retired": True, "cases": cases}
+        self.assertTrue(accepted())
+        for field, bad in [("case", "caller-hide-a"), ("suspends", [1, 0, 1]),
+                           ("diagnosticAdmissionVerified", False), ("inspectionSourceReads", 1),
+                           ("inspectionSourceReads", False)]:
+            original = cases[0][field]
+            cases[0][field] = bad
+            self.assertFalse(accepted())
+            cases[0][field] = original
+        self.native["semanticWithdrawals"]["cases"] = cases[:-1]
+        self.assertFalse(accepted())
+
     def test_error_boundary_pass_requires_both_hosts_retirement_and_unchanged_source(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

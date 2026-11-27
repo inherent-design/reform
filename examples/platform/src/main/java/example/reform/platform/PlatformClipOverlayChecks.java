@@ -216,7 +216,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
                                 Views.frame(
                                     "leading",
                                     new UiLayout.Frame(
-                                        UiLayout.Offer.fixed(180), 0, UiLayout.Alignment.START),
+                                        UiLayout.Offer.fixed(320), 0, UiLayout.Alignment.START),
                                     Views.text(
                                         "context",
                                         text("Original reference input"),
@@ -224,7 +224,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
                                 Views.frame(
                                     "input-offer",
                                     new UiLayout.Frame(
-                                        UiLayout.Offer.flexible(160, 240),
+                                        UiLayout.Offer.flexible(220, 240),
                                         0,
                                         UiLayout.Alignment.START),
                                     surface)))))),
@@ -268,6 +268,10 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     var item = new JsonObject();
     item.addProperty("screenWidth", screen().width);
     item.addProperty("screenHeight", screen().height);
+    int[] nativeWidth = new int[1], nativeHeight = new int[1];
+    NativeClientProbe.size(client, nativeWidth, nativeHeight);
+    item.addProperty("nativeWidth", nativeWidth[0]);
+    item.addProperty("nativeHeight", nativeHeight[0]);
     item.addProperty("x", input.getX());
     item.addProperty("y", input.getY());
     item.addProperty("width", input.getWidth());
@@ -335,6 +339,12 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     pointerY = y;
     NativeClientProbe.movePointer(client, screen(), x, y);
     waitFrames();
+  }
+
+  private boolean nativeSize(int w, int h) {
+    int[] actualWidth = new int[1], actualHeight = new int[1];
+    NativeClientProbe.size(client, actualWidth, actualHeight);
+    return actualWidth[0] == w && actualHeight[0] == h;
   }
 
   private boolean cursorArrived() {
@@ -405,7 +415,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 4 -> {
-        if (!painted() || screen().width >= 300) return false;
+        if (!painted() || !nativeSize(480, 900)) return false;
         observe("partial");
         check(
             "partial crop preserves the original focused field and buffer",
@@ -413,17 +423,18 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
                 && input.getValue().equals(PREFIX)
                 && input.getCursorPosition() == 2
                 && input.getHighlighted().equals(PREFIX.substring(2, 5)));
-        check(
-            "clipped anchor closes popup without accepting its active suggestion",
-            !screen().getNarrationMessage().getString().contains(SUGGEST)
-                && DraftRevision.of(editor.view().snapshot().orElseThrow()).equals(typedRevision));
-        popupClosed = true;
-        hiddenSearches = searches.get();
-        hiddenGeneration = suggestions.state().snapshot().value().generation();
         driver.capture(
             "clip-overlay-partial.png",
             () -> {
               popupBounds("partial", true);
+              check(
+                  "clipped anchor closes popup without accepting its active suggestion",
+                  !screen().getNarrationMessage().getString().contains(SUGGEST)
+                      && DraftRevision.of(editor.view().snapshot().orElseThrow())
+                          .equals(typedRevision));
+              popupClosed = true;
+              hiddenSearches = searches.get();
+              hiddenGeneration = suggestions.state().snapshot().value().generation();
               NativeClientProbe.resize(client, 1280, 900);
               quietSince = System.nanoTime();
               waitFrames();
@@ -432,7 +443,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 5 -> {
-        if (!painted() || screen().width < 500 || System.nanoTime() - quietSince < 350_000_000L)
+        if (!painted() || !nativeSize(1280, 900) || System.nanoTime() - quietSince < 350_000_000L)
           return false;
         observe("returned");
         check(
@@ -623,6 +634,10 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   public String diagnostic() {
     return "clip overlays stage="
         + stage
+        + " gui="
+        + (editor == null || !editor.isOpen()
+            ? "unmounted"
+            : screen().width + "x" + screen().height)
         + " factories="
         + factories
         + " searches="

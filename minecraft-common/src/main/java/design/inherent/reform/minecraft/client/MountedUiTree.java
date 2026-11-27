@@ -327,6 +327,9 @@ final class MountedUiTree implements AutoCloseable {
     Node branch;
     String selectedBranch;
     UiActionResult lastResult;
+    UiDisclosure lastResultDisclosure = UiDisclosure.OPEN;
+    private List<UiRead<?>> querySubmitReads = List.of();
+    private CommandReadiness querySubmission;
     ForMount<?> repeated;
     final List<UiRead<?>> reads;
     final UiDisclosure lifetimeDisclosure;
@@ -420,7 +423,7 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, parts.help().dependencies());
             add(declared, List.of(parts.value()));
             add(declared, parts.changes().dependencies());
-            add(declared, parts.submit().dependencies());
+            querySubmitReads = List.copyOf(parts.submit().dependencies());
           }
           case ViewSpec.Toggle toggle -> {
             var parts = toggle.parts();
@@ -709,6 +712,17 @@ final class MountedUiTree implements AutoCloseable {
                 requireAvailable(reads);
                 return null;
               });
+        if (spec instanceof ViewSpec.QueryInput query) {
+          var previous = querySubmission;
+          querySubmission = readiness(this, query.parts().submit());
+          if (previous != null
+              && !previous.availability().available()
+              && querySubmission.availability().available()
+              && lastResult instanceof UiActionResult.Refused) {
+            lastResult = null;
+            lastResultDisclosure = UiDisclosure.OPEN;
+          }
+        }
         reconcileAvailable();
       } catch (ReadUnavailable missing) {
         if (missing.evaluationFailure != null) throw missing;
@@ -1147,6 +1161,7 @@ final class MountedUiTree implements AutoCloseable {
 
     void inputs(List<UiRead<?>> into) {
       add(into, reads);
+      add(into, querySubmitReads);
       if (spec instanceof ViewSpec.Loading<?>) return;
       for (var child : children) child.inputs(into);
       if (branch != null
@@ -1554,6 +1569,7 @@ final class MountedUiTree implements AutoCloseable {
       Optional.empty();
   private java.util.Set<ClientFieldParts<?>> requiredFields = java.util.Set.of();
   private UiActionResult lastAction;
+  private UiDisclosure lastActionDisclosure = UiDisclosure.OPEN;
   private FormPanel environmentPanel;
   private ClientTheme environmentTheme;
   private NativeHostEnvironment environmentCapture;
@@ -1990,7 +2006,7 @@ final class MountedUiTree implements AutoCloseable {
   }
 
   Optional<UiActionResult> lastAction() {
-    return Optional.ofNullable(lastAction);
+    return lastActionDisclosure.allowed() ? Optional.ofNullable(lastAction) : Optional.empty();
   }
 
   List<UiRowFailure> rowFailures() {
@@ -2270,9 +2286,24 @@ final class MountedUiTree implements AutoCloseable {
                         execute(node, parts.submit(), null);
                       });
           var help = row.body().copy();
+          var helpAdmissions = new ArrayList<UiDisclosure>();
+          helpAdmissions.add(row.disclosure());
           if (!row.availability().available()) join(help, report(row.availability().report()));
-          if (node.lastResult instanceof UiActionResult.Refused refused)
+          if (node.lastResult instanceof UiActionResult.Refused refused
+              && node.lastResultDisclosure.allowed()) {
+            join(
+                help,
+                Component.translatableWithFallback(
+                    "reform.ui.query_refused", "Search was refused."));
             join(help, report(refused.report()));
+            helpAdmissions.add(node.lastResultDisclosure);
+          } else if (node.querySubmission != null
+              && !node.querySubmission.availability().available()) {
+            join(help, report(node.querySubmission.availability().report()));
+            helpAdmissions.add(node.querySubmission.disclosure());
+          }
+          panel.summaryDisclosure(
+              node.id, UiDisclosure.all(helpAdmissions, root.disclosureLimit()));
           panel.blockField(node.id, row.label(), help, widget);
         }
         case LAYOUT_ROW ->
@@ -2442,24 +2473,42 @@ final class MountedUiTree implements AutoCloseable {
     node.listWidget.observe(node.listData, node.listActive, node.listAccepted);
   }
 
+  private record CommandReadiness(UiAvailability availability, UiDisclosure disclosure) {}
+
+  private CommandReadiness readiness(Node node, UiCommand<?> command) {
+    var admission =
+        UiDisclosure.all(
+            List.of(node.lifetimeDisclosure, root.captureDisclosure(command.dependencies())),
+            root.disclosureLimit());
+    var denied = admission.refusal();
+    if (denied.isPresent())
+      // A captured authority denial is public policy feedback, not the command's private data.
+      // Its original unexpected cause stays inside that captured admission.
+      return new CommandReadiness(
+          new UiAvailability(false, denied.orElseThrow().report()),
+          UiDisclosure.all(
+              List.of(node.lifetimeDisclosure, root.captureDisclosure(node.reads)),
+              root.disclosureLimit()));
+    return new CommandReadiness(
+        root.project(command.dependencies(), command::availability), admission);
+  }
+
   private <T> void execute(Node node, UiCommand<T> command, T input) {
-    var ready = root.project(command.dependencies(), command::availability);
+    var ready = readiness(node, command);
+    if (node.spec instanceof ViewSpec.QueryInput) node.querySubmission = ready;
+    node.lastResultDisclosure = ready.disclosure();
     node.lastResult =
-        ready.available()
+        ready.availability().available()
             ? Objects.requireNonNull(command.invoke(input))
-            : new UiActionResult.Refused(ready.report(), Optional.empty());
+            : new UiActionResult.Refused(ready.availability().report(), Optional.empty());
     lastAction = node.lastResult;
+    lastActionDisclosure = node.lastResultDisclosure;
   }
 
   private void invoke(Node node) {
     var command =
         node.spec instanceof ViewSpec.Action action ? action.command() : node.disclosureCommand;
-    var available = root.project(command.dependencies(), command::availability);
-    node.lastResult =
-        available.available()
-            ? Objects.requireNonNull(command.invoke(null))
-            : new UiActionResult.Refused(available.report(), Optional.empty());
-    lastAction = node.lastResult;
+    execute(node, command, null);
     refresh(true);
   }
 

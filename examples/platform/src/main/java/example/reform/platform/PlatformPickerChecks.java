@@ -65,6 +65,11 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     return PlatformFormProbe.run(registration, "PICKERS", PlatformPickerChecks::new);
   }
 
+  static CompletionStage<JsonObject> runQuery(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "QUERY", driver -> new PlatformPickerChecks(driver, true));
+  }
+
   static String id(int index) {
     return "fixture:profile_" + String.format(java.util.Locale.ROOT, "%03d", index);
   }
@@ -168,6 +173,11 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private int[] width = {0}, height = {0};
   private long frames;
   private boolean complete;
+  private final boolean queryMode;
+  private EditBox queryNative;
+  private int querySearchBaseline, queryFactoryBaseline, queryLookupBaseline;
+  private boolean queryImmediate, queryTyped, queryRefused, queryRestored, queryRefreshed;
+  private final JsonObject queryFacts = new JsonObject();
   private int fieldFactories, fieldRetirements, completionBaselineLookups;
   private long inlineWaitFrame = -1;
   private final JsonObject pointerFacts = new JsonObject();
@@ -186,7 +196,12 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   }
 
   private PlatformPickerChecks(PlatformFormProbe.Driver driver) {
+    this(driver, false);
+  }
+
+  private PlatformPickerChecks(PlatformFormProbe.Driver driver, boolean queryMode) {
     this.driver = driver;
+    this.queryMode = queryMode;
   }
 
   private void check(String label, boolean valid) {
@@ -309,10 +324,11 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   }
 
   private void key(String key) {
+    var screen = workflow.screen();
     check(
         "native key reaches current picker: " + key,
-        NativeClientProbe.key(workflow.screen(), "key.keyboard." + key, true));
-    NativeClientProbe.key(workflow.screen(), "key.keyboard." + key, false);
+        NativeClientProbe.key(screen, "key.keyboard." + key, true));
+    NativeClientProbe.key(screen, "key.keyboard." + key, false);
   }
 
   private void press(String caption) {
@@ -623,6 +639,18 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
             factories == 1 + sourceReturns
                 && searches.get() == 1
                 && taskState().window().choices().size() == 4);
+        if (queryMode) {
+          queryNative = search();
+          check("native local query gets focus", focus(workflow.screen(), queryNative));
+          for (char value : "Profile 00".toCharArray())
+            check(
+                "native query accepts character " + value,
+                NativeClientProbe.character(workflow.screen(), value));
+          queryNative.setCursorPosition(10);
+          queryNative.setHighlightPos(9);
+          stage = 900;
+          return false;
+        }
         check("native shared list gets focus", focus(workflow.screen(), list()));
         pointerBounds("afterFocus");
         frames = PlatformFrameObservations.sequence();
@@ -1756,6 +1784,154 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         complete = true;
         return true;
       }
+      case 900 -> {
+        if (!taskState().query().equals(new PickerState.Query("Profile 00", 10, 9))) return false;
+        key("enter");
+        stage = 901;
+      }
+      case 901 -> {
+        if (taskState().searching() != PickerState.Phase.READY) return false;
+        querySearchBaseline = searches.get();
+        queryFactoryBaseline = factories;
+        queryLookupBaseline = lookups.get();
+        sourceReadable.set(false);
+        boolean present = widgets(workflow.screen()).contains(queryNative);
+        queryFacts.addProperty("immediateNativeChild", present);
+        queryFacts.addProperty("immediateFocused", queryNative.isFocused());
+        queryFacts.addProperty("immediateRaw", queryNative.getValue());
+        queryFacts.addProperty("immediateCaret", queryNative.getCursorPosition());
+        queryFacts.addProperty("immediateSelection", queryNative.getHighlighted());
+        queryFacts.addProperty(
+            "privateObservationWithdrawn",
+            task.state().snapshot() instanceof UiObservation.Unavailable<?>);
+        check(
+            "catalogue READ loss preserves the actual current query child and focus before update",
+            present
+                && queryNative.active
+                && queryNative.isFocused()
+                && queryNative.getValue().equals("Profile 00")
+                && queryNative.getCursorPosition() == 10
+                && queryNative.getHighlighted().equals("0"));
+        check(
+            "private catalogue observation is withdrawn independently",
+            task.state().snapshot() instanceof UiObservation.Unavailable<?>);
+        queryImmediate = true;
+        check(
+            "native character replaces local query selection during catalogue READ denial",
+            NativeClientProbe.character(workflow.screen(), '1'));
+        frames = PlatformFrameObservations.sequence();
+        stage = 902;
+      }
+      case 902 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        check(
+            "accepted local query retains text caret focus and same owner without source work",
+            search() == queryNative
+                && queryNative.isFocused()
+                && queryNative.active
+                && queryNative.getValue().equals("Profile 01")
+                && queryNative.getCursorPosition() == 10
+                && queryNative.getHighlighted().isEmpty()
+                && taskState().query().equals(new PickerState.Query("Profile 01", 10, 10))
+                && workflow.editor(ROUTE) == editor
+                && !editor.dirty()
+                && searches.get() == querySearchBaseline
+                && factories == queryFactoryBaseline
+                && lookups.get() == queryLookupBaseline
+                && taskState().window().choices().isEmpty());
+        queryTyped = true;
+        key("enter");
+        frames = PlatformFrameObservations.sequence();
+        stage = 903;
+      }
+      case 903 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        var narration = focusedQueryNarration(workflow.screen());
+        queryFacts.addProperty("refusalNarration", narration);
+        check(
+            "native Enter reports an actual refused search without source work or editing settings",
+            narration.contains("Search was refused.")
+                && !task.flushSearch().availability().available()
+                && searches.get() == querySearchBaseline
+                && factories == queryFactoryBaseline
+                && lookups.get() == queryLookupBaseline
+                && !editor.dirty()
+                && raw("models").equals(id(0))
+                && raw("artwork").equals(id(0)));
+        queryRefused = true;
+        driver.capture(
+            "queries-unavailable.png",
+            () -> {
+              sourceReadable.set(true);
+              clock.addAndGet(1_000_000_000L);
+              frames = PlatformFrameObservations.sequence();
+              stage = 904;
+            });
+        stage = -1;
+      }
+      case 904 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        check(
+            "restoring READ alone preserves local query without admitting source work or old facts",
+            search() == queryNative
+                && queryNative.isFocused()
+                && taskState().query().equals(new PickerState.Query("Profile 01", 10, 10))
+                && taskState().window().choices().isEmpty()
+                && searches.get() == querySearchBaseline
+                && factories == queryFactoryBaseline
+                && lookups.get() == queryLookupBaseline);
+        queryRestored = true;
+        press("Refresh choices");
+        stage = 905;
+      }
+      case 905 -> {
+        if (taskState().searching() != PickerState.Phase.READY
+            || taskState().window().choices().isEmpty()) return false;
+        check(
+            "explicit native refresh reuses the complete retained query and original document",
+            taskState().query().equals(new PickerState.Query("Profile 01", 10, 10))
+                && taskState().source() == PickerState.Source.READY
+                && taskState().window().choices().stream()
+                    .allMatch(choice -> choice.label().contains("Profile 01"))
+                && searches.get() > querySearchBaseline
+                && factories == queryFactoryBaseline + 1
+                && lookups.get() == queryLookupBaseline
+                && workflow.editor(ROUTE) == editor
+                && !editor.dirty());
+        check(
+            "original query input can regain focus after explicit refresh",
+            focus(workflow.screen(), queryNative));
+        var recoveredNarration = focusedQueryNarration(workflow.screen());
+        queryFacts.addProperty("recoveredNarration", recoveredNarration);
+        check(
+            "successful refresh retires obsolete search-refusal help",
+            !recoveredNarration.contains("Search was refused."));
+        queryRefreshed = true;
+        queryFacts.addProperty("baselineSearches", querySearchBaseline);
+        queryFacts.addProperty("finalSearches", searches.get());
+        queryFacts.addProperty("finalFactories", factories);
+        queryFacts.addProperty("finalRaw", queryNative.getValue());
+        queryFacts.addProperty("finalCaret", queryNative.getCursorPosition());
+        queryFacts.addProperty("finalSelection", queryNative.getHighlighted());
+        unchanged();
+        driver.capture("queries-recovered.png", () -> stage = 906);
+        stage = -1;
+      }
+      case 906 -> {
+        press("Done");
+        check(
+            "native close retires query view and editor without closing the borrowed source",
+            !workflow.isOpen()
+                && !taskScope.isOpen()
+                && !editor.isOpen()
+                && taskScope.usage().stateBytes() == 0
+                && source.isOpen()
+                && sourceContext.outstandingCalls() == 0
+                && NativeScreens.current(client) == parent);
+        unchanged();
+        complete = true;
+        return true;
+      }
       default -> {}
     }
     return false;
@@ -1809,6 +1985,17 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
                       artwork.getWidth())));
     }
     bodyObservations.add(facts);
+  }
+
+  private String focusedQueryNarration(
+      net.minecraft.client.gui.components.events.ContainerEventHandler parent) {
+    if (parent.children().contains(queryNative)
+        && parent instanceof net.minecraft.client.gui.narration.NarratableEntry narrated)
+      return NativeClientProbe.narration(narrated::updateNarration);
+    for (var child : parent.children())
+      if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested
+          && widgets(nested).contains(queryNative)) return focusedQueryNarration(nested);
+    throw new AssertionError("Focused query narration parent is missing");
   }
 
   private void observeHeader(String phase, boolean compact) {
@@ -1881,6 +2068,13 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     var out = new JsonObject();
     out.addProperty("status", complete ? "PASS" : "RUNNING");
     out.addProperty("passed", complete);
+    out.addProperty("queryMode", queryMode);
+    out.addProperty("queryImmediate", queryImmediate);
+    out.addProperty("queryTyped", queryTyped);
+    out.addProperty("queryRefused", queryRefused);
+    out.addProperty("queryRestored", queryRestored);
+    out.addProperty("queryRefreshed", queryRefreshed);
+    out.add("queryFacts", queryFacts.deepCopy());
     out.addProperty("sourceUnchanged", complete);
     out.addProperty("scopesRetired", complete);
     out.addProperty("pickerReturnVerified", pickerReturnVerified);

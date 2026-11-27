@@ -136,11 +136,7 @@ public final class ReferencePickerView {
                 }
               return Set.copyOf(keys);
             });
-    UiRead<PickerState.Query> query =
-        scope.derive(
-            key("query", scope, value -> 64L + 2L * value.text().length()),
-            inputs,
-            values -> values.value(state).query());
+    UiRead<PickerState.Query> query = picker.queryState();
     UiCommand<Optional<String>> activeChanges =
         map(
             picker.active(),

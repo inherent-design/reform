@@ -91,6 +91,8 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
   private final UiLocal<Integer> caret, anchor;
   private final UiReadKey<PickerState> stateKey;
   private final UiRead<PickerState> state;
+  private final UiRead<PickerState.Query> queryState;
+  private long queryRevision = 1;
   private UiDisclosure documentDisclosure = UiDisclosure.OPEN;
   private UiDisclosure browserDisclosure = UiDisclosure.OPEN;
   private UiDisclosure publishedDisclosure = UiDisclosure.OPEN;
@@ -215,6 +217,28 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               value -> 32L + value.map(key -> 2L * key.length()).orElse(0L));
       anchorSnapshot = anchorKey.capture(Optional.empty());
       documentDisclosure = UiDisclosure.capture(document::requireInspection);
+      var queryKey =
+          new UiReadKey<PickerState.Query>(
+              DocumentId.parse("reform:picker_local_query"),
+              SnapshotPolicy.immutable(),
+              SnapshotContext.Limits.CONFIGURATION,
+              parent.limits().maximumStateBytes(),
+              value -> 64L + 2L * value.text().length());
+      queryState =
+          scope.observe(
+              queryKey,
+              new UiRead<PickerState.Query>() {
+                public UiObservation<PickerState.Query> snapshot() {
+                  document.requireInspection();
+                  if (!documentDisclosure.allowed())
+                    documentDisclosure = UiDisclosure.capture(document::requireInspection);
+                  return new UiObservation.Available<>(queryKey.capture(queryValue), queryRevision);
+                }
+
+                public UiDisclosure disclosure() {
+                  return documentDisclosure;
+                }
+              });
       anchorState =
           scope.observe(
               anchorKey,
@@ -453,8 +477,15 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
         });
   }
 
+  /** Local text/caret/selection, guarded by this document rather than catalogue READ. */
+  public UiRead<PickerState.Query> queryState() {
+    return queryState;
+  }
+
   public UiCommand<PickerState.Query> query() {
     return command(
+        List.of(queryState),
+        () -> UiAvailability.READY,
         input -> {
           document.requireInspection();
           if (input.text().length() > policy.maximumQueryCharacters())
@@ -463,8 +494,10 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
           queryText.replace(input.text());
           caret.replace(input.caret());
           anchor.replace(input.anchor());
+          if (!input.equals(queryValue)) queryRevision = Math.incrementExact(queryRevision);
           queryValue = input;
           if (changed) {
+            if (browser != null) browserDisclosure.refusal().ifPresent(this::withdraw);
             clearReturn();
             returnReport = ValidationReport.VALID;
             queryGeneration = Math.incrementExact(queryGeneration);
@@ -474,10 +507,12 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
             if (pendingChoice != null || lookupDemand != null && lookupDemand.choice() != null)
               cancelLookup();
             active = null;
-            queryPending = true;
+            queryPending = browser != null;
             deadline = clock.getAsLong() + policy.debounceNanos();
-            searching = PickerState.Phase.DEBOUNCING;
-            report = ValidationReport.VALID;
+            if (queryPending) {
+              searching = PickerState.Phase.DEBOUNCING;
+              report = ValidationReport.VALID;
+            }
           }
           return new UiActionResult.Applied();
         });
@@ -1215,6 +1250,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               report.and(returnReport));
       return observed(facts, browser == null ? documentDisclosure : browserDisclosure);
     } catch (PolicyRefusal denied) {
+      if (!document.mayInspect()) throw denied;
       return observed(
           new PickerState(
               PickerState.Source.UNAVAILABLE,
@@ -1234,7 +1270,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               Optional.empty(),
               Optional.empty(),
               denied.report()),
-          UiDisclosure.OPEN);
+          documentDisclosure);
     }
   }
 
@@ -1279,16 +1315,23 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
 
   private <I> UiCommand<I> command(
       Supplier<UiAvailability> readiness, Function<I, UiActionResult> invoke) {
+    return command(List.of(state), readiness, invoke);
+  }
+
+  private <I> UiCommand<I> command(
+      List<UiRead<?>> dependencies,
+      Supplier<UiAvailability> readiness,
+      Function<I, UiActionResult> invoke) {
     return new UiCommand<>() {
       public List<UiRead<?>> dependencies() {
-        return List.of(state);
+        return dependencies;
       }
 
       public UiAvailability availability() {
-        var current = state.snapshot();
-        return current instanceof UiObservation.Unavailable<PickerState> unavailable
-            ? new UiAvailability(false, unavailable.report())
-            : readiness.get();
+        for (var read : dependencies)
+          if (read.snapshot() instanceof UiObservation.Unavailable<?> unavailable)
+            return new UiAvailability(false, unavailable.report());
+        return readiness.get();
       }
 
       public UiActionResult invoke(I input) {

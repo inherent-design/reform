@@ -449,6 +449,84 @@ class ReferencePickerTest {
   }
 
   @Test
+  void queryTypedDuringUnobservedReadLossCannotQueueSearchAfterRestoration() throws Exception {
+    try (var h = new Harness()) {
+      h.admit();
+      int searches = h.searches.get(), factories = h.factories.get();
+      h.sourceRead.set(false);
+      // No state observation/update between permission loss, the gesture, and restoration.
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          h.call(() -> h.picker.query().invoke(new PickerState.Query("Alpha", 3, 1))));
+      h.sourceRead.set(true);
+      h.now.addAndGet(1_000_000_000L);
+      h.update();
+      assertEquals(
+          searches,
+          h.searches.get(),
+          "Restoration cannot authorize the denied gesture's queued search");
+      assertEquals(factories, h.factories.get());
+      assertEquals(new PickerState.Query("Alpha", 3, 1), h.snapshot().query());
+      assertTrue(h.snapshot().page().isEmpty());
+      h.admit();
+      assertEquals(searches + 1, h.searches.get());
+      assertFalse(h.snapshot().page().orElseThrow().choices().isEmpty());
+      h.unchanged();
+    }
+  }
+
+  @Test
+  void localQueryAvailabilitySurvivesCatalogueReadLossWithoutAdmittingSourceWork()
+      throws Exception {
+    try (var h = new Harness()) {
+      done(pending(h.call(() -> h.picker.admit().invoke(null))));
+      h.update();
+      var changes = h.call(() -> h.picker.query());
+      int searches = h.searches.get(), factories = h.factories.get(), lookups = h.lookups.get();
+      h.sourceRead.set(false);
+      h.call(
+          () -> {
+            assertInstanceOf(UiObservation.Unavailable.class, h.picker.state().snapshot());
+            assertTrue(
+                changes.availability().available(), "Catalogue READ is not local query admission");
+            assertInstanceOf(
+                UiActionResult.Applied.class,
+                changes.invoke(new PickerState.Query("keep my query", 4, 2)));
+            return null;
+          });
+      h.update();
+      assertEquals(new PickerState.Query("keep my query", 4, 2), h.snapshot().query());
+      h.sourceRead.set(true);
+      h.now.addAndGet(1_000_000_000L);
+      h.update();
+      assertEquals(searches, h.searches.get());
+      assertEquals(factories, h.factories.get());
+      assertEquals(lookups, h.lookups.get());
+      assertEquals("keep my query", h.snapshot().query().text());
+      h.read.set(false);
+      assertFalse(
+          h.call(() -> changes.availability().available()),
+          "Document READ still guards its local input");
+      h.call(
+          () -> {
+            h.scope.refreshObservations();
+            assertInstanceOf(UiObservation.Unavailable.class, h.picker.state().snapshot());
+            assertInstanceOf(UiObservation.Unavailable.class, h.picker.queryState().snapshot());
+            return null;
+          });
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          h.call(() -> changes.invoke(PickerState.Query.atEnd("not admitted"))));
+      h.read.set(true);
+      assertEquals("keep my query", h.snapshot().query().text());
+      assertEquals(
+          new PickerState.Query("keep my query", 4, 2),
+          h.call(() -> h.picker.queryState().snapshot().value()));
+      h.unchanged();
+    }
+  }
+
+  @Test
   void suggestionPublicationWithdrawsBeforePollingAndCannotRevive() throws Exception {
     try (var h = new Harness()) {
       var port = h.call(() -> h.picker.suggestions(new ReferenceSuggestions.Policy(4, 128, 8, 0)));
@@ -1723,10 +1801,17 @@ class ReferencePickerTest {
       h.admit();
       assertFalse(h.snapshot().page().orElseThrow().choices().isEmpty());
       h.read.set(false);
-      var ownerDenied = h.snapshot();
-      assertTrue(ownerDenied.requested().isEmpty());
-      assertTrue(ownerDenied.page().isEmpty());
+      h.call(
+          () -> {
+            h.scope.refreshObservations();
+            assertInstanceOf(UiObservation.Unavailable.class, h.picker.state().snapshot());
+            assertInstanceOf(UiObservation.Unavailable.class, h.picker.queryState().snapshot());
+            return null;
+          });
       h.read.set(true);
+      var restored = h.update();
+      assertEquals(new PickerState.Query("Alpha", 2, 1), restored.query());
+      assertEquals("fixture:a", restored.requested().get("models").raw().orElseThrow());
       h.unchanged();
     }
   }

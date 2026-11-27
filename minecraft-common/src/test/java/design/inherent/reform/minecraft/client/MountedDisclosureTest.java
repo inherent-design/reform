@@ -91,6 +91,115 @@ class MountedDisclosureTest {
     }
   }
 
+  @Test
+  void queryInputDoesNotInheritItsSubmitCommandsPrivateAdmission() {
+    try (var owner = host()) {
+      var allowed = new AtomicBoolean(true);
+      var privateKey =
+          new ViewStateKey<>(DocumentId.parse("test:submit_private"), ValueTypes.text(128));
+      UiRead<String> source =
+          new UiRead<>() {
+            final UiDisclosure admission =
+                UiDisclosure.capture(
+                    () -> {
+                      if (!allowed.get())
+                        throw new PolicyRefusal("test.read_denied", "Read access ended.");
+                    });
+
+            public UiObservation<String> snapshot() {
+              return new UiObservation.Available<>(
+                  privateKey.capture("Private submission reason"), 1);
+            }
+
+            public UiDisclosure disclosure() {
+              return admission;
+            }
+          };
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                var privateRead = scope.observe(privateKey, source);
+                var queryKey =
+                    new UiReadKey<PickerState.Query>(
+                        DocumentId.parse("test:local_query"),
+                        design.inherent.reform.value.SnapshotPolicy.immutable(),
+                        design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+                        1024,
+                        value -> 64L + 2L * value.text().length());
+                var query =
+                    scope.observe(
+                        queryKey,
+                        () ->
+                            new UiObservation.Available<>(
+                                queryKey.capture(new PickerState.Query("my query", 3, 1)), 1));
+                UiCommand<PickerState.Query> edit =
+                    new UiCommand<>() {
+                      public List<UiRead<?>> dependencies() {
+                        return List.of(query);
+                      }
+
+                      public UiAvailability availability() {
+                        return UiAvailability.READY;
+                      }
+
+                      public UiActionResult invoke(PickerState.Query value) {
+                        return new UiActionResult.Applied();
+                      }
+                    };
+                UiCommand<Void> submit =
+                    new UiCommand<>() {
+                      public List<UiRead<?>> dependencies() {
+                        return List.of(privateRead);
+                      }
+
+                      public UiAvailability availability() {
+                        var current = privateRead.snapshot();
+                        return current instanceof UiObservation.Unavailable<?> missing
+                            ? new UiAvailability(false, missing.report())
+                            : UiAvailability.blocked("test.submit_blocked", current.value());
+                      }
+
+                      public UiActionResult invoke(Void ignoredSubmit) {
+                        throw new AssertionError("No model submission");
+                      }
+                    };
+                return Views.queryInput(
+                    "query",
+                    new design.inherent.reform.minecraft.client.ui.QueryInputParts(
+                        UiText.of(net.minecraft.network.chat.Component.literal("Search locally")),
+                        UiText.of(
+                            net.minecraft.network.chat.Component.literal("Public search help")),
+                        query,
+                        edit,
+                        submit,
+                        128));
+              },
+              "fixed")) {
+        assertTrue(
+            tree.snapshot().stream().anyMatch(row -> row.kind() == MountedUiTree.Kind.QUERY_INPUT));
+        allowed.set(false);
+        assertTrue(
+            tree.snapshot().stream().anyMatch(row -> row.kind() == MountedUiTree.Kind.QUERY_INPUT),
+            "A private submit dependency cannot hide the local query control");
+        assertEquals(
+            "Public search help",
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.QUERY_INPUT)
+                .findFirst()
+                .orElseThrow()
+                .body()
+                .getString(),
+            "The control retains its own public help; control narration is a native-adapter observation");
+        tree.refresh(false);
+        assertTrue(
+            tree.snapshot().stream().anyMatch(row -> row.kind() == MountedUiTree.Kind.QUERY_INPUT));
+        assertTrue(tree.viewFailure().isEmpty());
+      }
+    }
+  }
+
   private static OwnerContext host() {
     var thread = Thread.currentThread();
     return new OwnerContext(

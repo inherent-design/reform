@@ -178,6 +178,12 @@ final class FormPanel extends ScrollFrame {
       UiDisclosure summaryDisclosure) {}
 
   private final java.util.Map<String, UiDisclosure> disclosures = new java.util.HashMap<>();
+  private final java.util.Map<String, UiDisclosure> summaryDisclosures = new java.util.HashMap<>();
+
+  void summaryDisclosure(String key, UiDisclosure admission) {
+    summaryDisclosures.put(key, admission);
+  }
+
   private final java.util.Map<AbstractWidget, UiDisclosure> widgetDisclosures =
       new java.util.IdentityHashMap<>();
   private int disclosureLimit;
@@ -239,6 +245,7 @@ final class FormPanel extends ScrollFrame {
     var admission = disclosureFor(key);
     var summaryGuards = new ArrayList<UiDisclosure>();
     summaryGuards.add(admission);
+    summaryGuards.add(summaryDisclosures.getOrDefault(key, UiDisclosure.OPEN));
     var artwork = entryArtwork.get(key);
     if (field && artwork != null && !artwork.eyebrow().getString().isEmpty())
       label =

@@ -11,7 +11,9 @@ import java.util.Optional;
 /**
  * Captured, owner-thread authority for one published presentation value. Checks may inspect only
  * cached authority/currentness. They must not read a source, evaluate data, submit work, or clean
- * up. A denial latches: restoring access cannot authorize this old publication again.
+ * up. A denial latches: restoring access cannot authorize this old publication again. A typed
+ * authority refusal supplies a nonprivate policy reason; private value/evaluation diagnostics must
+ * not be put in that reason. Unexpected causes are retained internally behind a generic refusal.
  */
 public final class UiDisclosure {
   public static final UiDisclosure OPEN = new UiDisclosure(List.of());

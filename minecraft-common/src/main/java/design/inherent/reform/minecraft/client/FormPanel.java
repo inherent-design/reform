@@ -337,6 +337,26 @@ final class FormPanel extends ScrollFrame {
 
   private final List<BackgroundLayout> backgrounds = new ArrayList<>();
 
+  private record MeasuredWidth(int x, int width) {}
+
+  private final List<MeasuredWidth> measuredWidths = new ArrayList<>();
+
+  // Parent proposals are not child border boxes. Completed containers replace their descendant
+  // widths, so an outer modifier sees its immediate child's frame rather than overflowing leaves.
+  private MeasuredWidth measuredWidth(int from, int fallbackLeft) {
+    int left = Integer.MAX_VALUE, right = Integer.MIN_VALUE;
+    for (int i = from; i < measuredWidths.size(); i++) {
+      if (--remainingMeasurements < 0)
+        throw new IllegalStateException("Measured layout exceeds 65536 row visits");
+      var at = measuredWidths.get(i);
+      left = Math.min(left, at.x());
+      right = Math.max(right, Math.addExact(at.x(), at.width()));
+    }
+    return left == Integer.MAX_VALUE
+        ? new MeasuredWidth(fallbackLeft, 1)
+        : new MeasuredWidth(left, Math.subtractExact(right, left));
+  }
+
   void beginBackground(String id, ThemeValues.Role color) {
     if (!java.util.Objects.requireNonNull(color).color())
       throw new IllegalArgumentException("A background needs a color role");
@@ -928,6 +948,7 @@ final class FormPanel extends ScrollFrame {
     layout.clear();
     outlines.clear();
     backgrounds.clear();
+    measuredWidths.clear();
     layoutProblems.clear();
     artworkLayout.clear();
     measuredEnds.clear();
@@ -1042,6 +1063,7 @@ final class FormPanel extends ScrollFrame {
         var frame = frames.pop();
         outlines.add(
             new Outline(frame.left, frame.width, frame.top, y, frame.labelWidth, frame.theme));
+        measuredWidths.add(new MeasuredWidth(frame.left, frame.width));
         y =
             Math.addExact(
                 y,
@@ -1116,6 +1138,33 @@ final class FormPanel extends ScrollFrame {
 
   private int measureContainer(
       int start, int end, int left, int top, int width, int depth, int availableHeight) {
+    int from = measuredWidths.size(), problems = layoutProblems.size();
+    int natural = measureContainerContent(start, end, left, top, width, depth, availableHeight);
+    var marker = rows.get(start);
+    var spec = measuredGroups.get(marker);
+    MeasuredWidth measured;
+    if (spec instanceof UiLayout.FrameSpec frame) {
+      var at = UiLayout.frame(frame, width);
+      measured = new MeasuredWidth(Math.addExact(left, at.x()), at.width());
+    } else if (spec instanceof UiLayout.Insets edges) {
+      boolean refused =
+          layoutProblems.subList(problems, layoutProblems.size()).stream()
+              .anyMatch(problem -> problem.marker() == marker);
+      var child = measuredWidth(from, Math.addExact(left, edges.left()));
+      measured =
+          refused
+              ? new MeasuredWidth(left, width)
+              : new MeasuredWidth(
+                  Math.subtractExact(child.x(), edges.left()),
+                  Math.addExact(child.width(), edges.horizontal()));
+    } else measured = measuredWidth(from, left);
+    measuredWidths.subList(from, measuredWidths.size()).clear();
+    measuredWidths.add(measured);
+    return natural;
+  }
+
+  private int measureContainerContent(
+      int start, int end, int left, int top, int width, int depth, int availableHeight) {
     var spec = measuredGroups.get(rows.get(start));
     if (spec instanceof BackgroundSpec background) {
       var marker = rows.get(start);
@@ -1123,8 +1172,11 @@ final class FormPanel extends ScrollFrame {
       int argb = marker.theme.values().value(background.color());
       // Reserve the parent before measuring nested decoration: paint order follows wrapper order.
       backgrounds.add(new BackgroundLayout(marker, left, top, width, 0, argb));
+      int from = measuredWidths.size();
       int natural = measureSequence(start + 1, end, left, top, width, depth, availableHeight);
-      backgrounds.set(index, new BackgroundLayout(marker, left, top, width, natural, argb));
+      var bounds = measuredWidth(from, left);
+      backgrounds.set(
+          index, new BackgroundLayout(marker, bounds.x(), top, bounds.width(), natural, argb));
       return natural;
     }
     if (spec instanceof UiLayout.Insets edges) {
@@ -1257,12 +1309,19 @@ final class FormPanel extends ScrollFrame {
     layout.subList(from.layouts(), layout.size()).clear();
     outlines.subList(from.outlines(), outlines.size()).clear();
     backgrounds.subList(from.backgrounds(), backgrounds.size()).clear();
+    measuredWidths.subList(from.widths(), measuredWidths.size()).clear();
     measuredAnchors.subList(from.anchors(), measuredAnchors.size()).clear();
     layoutProblems.subList(from.problems(), layoutProblems.size()).clear();
   }
 
   private record MeasuredSlice(
-      int positions, int layouts, int outlines, int anchors, int problems, int backgrounds) {}
+      int positions,
+      int layouts,
+      int outlines,
+      int anchors,
+      int problems,
+      int backgrounds,
+      int widths) {}
 
   private MeasuredSlice measuredSlice() {
     return new MeasuredSlice(
@@ -1271,7 +1330,8 @@ final class FormPanel extends ScrollFrame {
         outlines.size(),
         measuredAnchors.size(),
         layoutProblems.size(),
-        backgrounds.size());
+        backgrounds.size(),
+        measuredWidths.size());
   }
 
   // Translate the measured original children, including group decoration and native focus anchors.
@@ -1491,6 +1551,12 @@ final class FormPanel extends ScrollFrame {
   }
 
   private int measureRow(Row row, int left, int y, int wrap) {
+    int natural = measureRowContent(row, left, y, wrap);
+    if (natural > 0) measuredWidths.add(new MeasuredWidth(left, wrap));
+    return natural;
+  }
+
+  private int measureRowContent(Row row, int left, int y, int wrap) {
     var artwork = entryArtwork.get(row.key);
     if (artwork == null) return measureContentRow(row, left, y, wrap);
     int leading =

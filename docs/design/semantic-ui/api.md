@@ -124,6 +124,14 @@ SelectionBinding holds separate active/inspected and accepted reads plus explici
 
 The list's acceptance target is explicit: Profiles pins local inspection/audition on click/Enter and exposes separate Use-for-role commands; an embedded Appearance list binds click/Enter to that exact field's guarded edit. Current staged values for all roles remain separate observations. The shared list cannot infer that accepting an inspected row implies persistence or even a document edit.
 
+### Generated field text
+
+The selected generated-form seam is `FormPresentation.FieldText`, attached with `withFieldText(List<FieldText>)`. It names an actual static `FieldPath`, caption translation key and fallback, help translation key and fallback, and separately supplied supplemental facts. The help key may differ from the caption key; the ordinary constructor derives `<caption key>.help`. This metadata changes no schema, codec, default, field order, editor, authority, or effect.
+
+Field text is independent of `FormCatalog.Section`. A flat form may declare one real root section and captions for all its actual fields without making a section per field. `RowLabels` remains reserved for dynamic rows. Field text does not manufacture structural entries or change catalog inclusion; existing catalog entries and native leaf search use the declared caption, and native search includes the corresponding help. Edit controls, review, conflict/import views, information, and navigation use that same declaration. Generated field keys remain the fallback when no declaration exists. Exact legacy section text retains its meaning; declaring two text owners at the same path is refused.
+
+Admission checks the exact declared field paths, duplicate declarations, per-string bounds, and the catalog's finite entry and aggregate-text limits before mounting. Session row paths and synthetic paths are refused. Locale-dependent captions and help are indexed at the existing model/language update boundary, not polled from paint or filter callbacks. Exhaustion keeps the existing complete refusal behavior; it does not silently omit labels or raise the structural section cap. Qualification must include a 133-field defaulted-Boolean form, raw IDs containing dots, ordinary scalar fields, authored order, search by caption/help, unchanged draft/codec identity, translated text, and independent budget/path negatives. This is an evolving implementation contract, not a claim that an existing artifact already supplies the seam.
+
 ## Reference picker and embedded form declaration
 
 ```java

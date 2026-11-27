@@ -901,6 +901,29 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.native["semanticLoading"]["captures"] = wrong
             self.assertFalse(accepted())
 
+    def test_field_text_requires_all_fields_search_edit_inspection_and_retirement(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticFieldText",))
+        flags = ("complete", "captionHelp", "helpSearch", "nativeEdit", "inspection", "reflow", "sourceUnchanged", "retired")
+        state = {key: True for key in flags}
+        state["status"] = "PASS"
+        state["fieldCount"] = 133
+        self.native["semanticFieldText"] = state
+        self.assertTrue(accepted())
+        state["status"] = "FAIL"
+        self.assertFalse(accepted())
+        state["status"] = "PASS"
+        for key in flags:
+            state[key] = False
+            self.assertFalse(accepted())
+            state[key] = True
+        for wrong in (132, 134, "133", True):
+            state["fieldCount"] = wrong
+            self.assertFalse(accepted())
+        state["fieldCount"] = 133
+        self.assertTrue(accepted())
+
     def test_withdrawal_pass_requires_every_independent_cleanup_and_hidden_source_guard(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

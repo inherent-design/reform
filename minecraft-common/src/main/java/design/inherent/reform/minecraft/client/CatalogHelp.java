@@ -1,6 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.presentation.FormCatalog;
+import design.inherent.reform.presentation.FormPresentation;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
@@ -18,6 +19,21 @@ final class CatalogHelp {
     if (!section.supplementalHelp().isBlank()) {
       if (!text.getString().isEmpty()) text.append("\n");
       text.append(Component.literal(section.supplementalHelp()));
+    }
+    return text;
+  }
+
+  static boolean present(FormPresentation.FieldText field) {
+    return !field.help().isBlank()
+        || !field.supplementalHelp().isBlank()
+        || Language.getInstance().has(field.helpTranslationKey());
+  }
+
+  static Component describe(FormPresentation.FieldText field) {
+    var text = Component.translatableWithFallback(field.helpTranslationKey(), field.help());
+    if (!field.supplementalHelp().isBlank()) {
+      if (!text.getString().isEmpty()) text.append("\n");
+      text.append(Component.literal(field.supplementalHelp()));
     }
     return text;
   }

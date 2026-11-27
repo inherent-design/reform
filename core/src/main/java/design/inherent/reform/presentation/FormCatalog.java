@@ -341,7 +341,11 @@ public final class FormCatalog {
       String label =
           section.isPresent()
               ? section.orElseThrow().label()
-              : node.path().equals(FieldPath.ROOT) ? "All settings" : captionLabel(node, caption);
+              : presentation.fieldText(node.path()).isPresent()
+                  ? presentation.fieldText(node.path()).orElseThrow().label()
+                  : node.path().equals(FieldPath.ROOT)
+                      ? "All settings"
+                      : captionLabel(node, caption);
       add(new Entry(node.path(), parent, section, Optional.of(node), caption, label));
     }
 

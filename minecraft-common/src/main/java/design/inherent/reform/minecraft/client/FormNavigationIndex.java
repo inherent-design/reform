@@ -182,10 +182,8 @@ final class FormNavigationIndex {
   Optional<Component> help() {
     return selected().stream()
         .flatMap(entry -> projection.breadcrumbs(entry.path()).reversed().stream())
-        .flatMap(entry -> entry.section().stream())
-        .filter(CatalogHelp::present)
-        .findFirst()
-        .map(CatalogHelp::describe);
+        .flatMap(entry -> FieldLabels.help(document, entry.path(), presentation).stream())
+        .findFirst();
   }
 
   Component narration() {
@@ -230,15 +228,19 @@ final class FormNavigationIndex {
       if (!(shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
         continue;
       String label =
-          FieldLabels.input(document, node.path(), Component.literal(node.name())).getString();
-      String helpKey = FieldLabels.key(document, node.path()) + ".help";
-      String help = language.has(helpKey) ? Component.translatable(helpKey).getString() : "";
-      String search = (label + " " + node.name() + " " + help).toLowerCase(Locale.ROOT);
-      characters += search.length();
+          FieldLabels.input(document, node.path(), Component.literal(node.name()), presentation)
+              .getString();
+      String help =
+          FieldLabels.help(document, node.path(), presentation)
+              .map(Component::getString)
+              .orElse("");
+      long length = (long) label.length() + node.name().length() + help.length() + 2;
+      characters += length;
       if (result.size() >= bounds.maximumEntries()
-          || search.length() > bounds.maximumLabelCharacters()
+          || length > bounds.maximumLabelCharacters()
           || characters > bounds.maximumTotalLabelCharacters())
         throw new IllegalArgumentException("Localized field search exceeds its admission");
+      String search = (label + " " + node.name() + " " + help).toLowerCase(Locale.ROOT);
       result.add(new FieldMatch(node.path(), label, help, search));
     }
     return List.copyOf(result);
@@ -253,7 +255,10 @@ final class FormNavigationIndex {
     var graph =
         FormComposition.navigation(model, presentation, List.copyOf(paths), maximumTargets());
     var result = new ArrayList<Target>();
+    long characters = 0;
+    var bounds = definition.limits();
     for (var entry : graph.nodes()) {
+      final Target target;
       if (entry.id() instanceof FormTarget.Field field) {
         var known = projection.entry(field.path());
         var match = matches.get(field.path());
@@ -261,9 +266,9 @@ final class FormNavigationIndex {
             Component.literal(known.isPresent() ? known.orElseThrow().label() : match.label());
         Component help =
             known.isPresent()
-                ? known.orElseThrow().section().map(CatalogHelp::describe).orElse(Component.empty())
+                ? FieldLabels.help(document, field.path(), presentation).orElse(Component.empty())
                 : Component.literal(match.help());
-        result.add(
+        target =
             new Target(
                 field,
                 entry.parent(),
@@ -271,7 +276,7 @@ final class FormNavigationIndex {
                 title,
                 help,
                 known.isEmpty(),
-                match == null ? title.getString() + " " + help.getString() : match.search()));
+                match == null ? searchText(title, help) : match.search());
       } else {
         var box = (FormComposition.Box) entry.target().orElseThrow();
         var title = Component.translatableWithFallback(box.translationKey(), box.label());
@@ -288,18 +293,25 @@ final class FormNavigationIndex {
                 .map(FormTarget.Field::path)
                 .reduce((first, last) -> last)
                 .orElse(FieldPath.ROOT);
-        result.add(
+        target =
             new Target(
-                entry.id(),
-                entry.parent(),
-                scope,
-                title,
-                help,
-                false,
-                title.getString() + " " + help.getString()));
+                entry.id(), entry.parent(), scope, title, help, false, searchText(title, help));
       }
+      characters += target.search().length();
+      if (target.search().length() > bounds.maximumLabelCharacters()
+          || characters > bounds.maximumTotalLabelCharacters())
+        throw new IllegalArgumentException("Localized form search exceeds its complete admission");
+      result.add(target);
     }
     return List.copyOf(result);
+  }
+
+  private String searchText(Component title, Component help) {
+    var label = title.getString();
+    var purpose = help.getString();
+    if ((long) label.length() + purpose.length() + 1 > definition.limits().maximumLabelCharacters())
+      throw new IllegalArgumentException("Localized form search exceeds its complete admission");
+    return label + " " + purpose;
   }
 
   private String label(FormCatalog.Entry entry) {
@@ -321,7 +333,8 @@ final class FormNavigationIndex {
       return Component.translatableWithFallback(
               FieldLabels.key(document, entry.path()), FieldLabels.readable(node.name()))
           .getString();
-    return FieldLabels.input(document, entry.path(), Component.literal(entry.label())).getString();
+    return FieldLabels.input(document, entry.path(), Component.literal(entry.label()), presentation)
+        .getString();
   }
 
   static String visible(String value, int maximum) {

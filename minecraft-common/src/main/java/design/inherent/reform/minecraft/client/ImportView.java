@@ -131,10 +131,7 @@ final class ImportView<T> extends MetadataView implements ClientImportInspection
 
   private Component fieldLabel(design.inherent.reform.definition.FieldPath path) {
     return FieldLabels.input(
-        actions.definition().id(),
-        path,
-        text("document", "Document value"),
-        fieldPresentation.catalog());
+        actions.definition().id(), path, text("document", "Document value"), fieldPresentation);
   }
 
   private boolean mayRead() {

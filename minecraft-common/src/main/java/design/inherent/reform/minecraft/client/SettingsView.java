@@ -2873,15 +2873,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private Component fieldHelp(FieldPath path) {
-    var declared =
-        presentation.catalog().sections().stream()
-            .filter(section -> section.path().equals(path) && CatalogHelp.present(section))
-            .findFirst();
-    String key = labelKey(path) + ".help";
-    var purpose =
-        declared.isPresent()
-            ? CatalogHelp.describe(declared.orElseThrow())
-            : Language.getInstance().has(key) ? Component.translatable(key) : Component.empty();
+    var purpose = FieldLabels.help(definition.id(), path, presentation).orElse(Component.empty());
     var entry = entryPresentations.get(path);
     if (entry != null && entry.leading().isPresent()) {
       var description = entry.leading().orElseThrow().description();
@@ -3061,7 +3053,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private Component inputLabel(FieldPath path) {
-    return FieldLabels.input(definition.id(), path, title);
+    return FieldLabels.input(definition.id(), path, title, presentation);
   }
 
   private <V> void openReference(
@@ -3593,8 +3585,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private Component label(FormModel.Node field) {
     return switch (field.role()) {
       case ROOT -> title;
-      case FIELD ->
-          Component.translatableWithFallback(labelKey(field.path()), readable(field.name()));
+      case FIELD -> inputLabel(field.path());
       case ROW, MAP_ROW ->
           Component.translatableWithFallback("reform.settings.entry", "Entry %s", field.name());
       case KEY -> text("entry_key", "Key");
@@ -4594,7 +4585,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                 .map(Map.Entry::getKey)
                 .findFirst()
                 .orElse(workspaceSelection);
-        information(path, FieldLabels.input(definition.id(), path, title));
+        information(path, inputLabel(path));
         return true;
       }
       if (key == InputConstants.KEY_S || key == InputConstants.KEY_RETURN) {

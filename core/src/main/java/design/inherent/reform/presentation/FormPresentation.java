@@ -61,6 +61,48 @@ public final class FormPresentation {
     }
   }
 
+  /** Static field text, independent of structural sections and dynamic row captions. */
+  public record FieldText(
+      FieldPath field,
+      String translationKey,
+      String label,
+      String helpTranslationKey,
+      String help,
+      String supplementalHelp) {
+    public FieldText(FieldPath field, String translationKey, String label, String help) {
+      this(field, translationKey, label, translationKey + ".help", help, "");
+    }
+
+    public FieldText(
+        FieldPath field,
+        String translationKey,
+        String label,
+        String helpTranslationKey,
+        String help) {
+      this(field, translationKey, label, helpTranslationKey, help, "");
+    }
+
+    public FieldText {
+      FormDependencies.path(field);
+      if (field.equals(FieldPath.ROOT)
+          || !(field.segments().getLast() instanceof FieldPath.Field)
+          || Objects.requireNonNull(translationKey).isBlank()
+          || translationKey.length() > 256
+          || Objects.requireNonNull(label).isBlank()
+          || label.length() > 1024
+          || Objects.requireNonNull(helpTranslationKey).isBlank()
+          || helpTranslationKey.length() > 256
+          || Objects.requireNonNull(help).length() > 4096
+          || Objects.requireNonNull(supplementalHelp).length() > 4096)
+        throw new IllegalArgumentException("Field text needs a bounded static field and captions");
+    }
+
+    /** Owner-resolved facts; resource translations must not replace them. */
+    public FieldText withSupplementalHelp(String facts) {
+      return new FieldText(field, translationKey, label, helpTranslationKey, help, facts);
+    }
+  }
+
   private final List<Range> ranges;
   private final Map<FieldPath, Range> endpoints;
   private final FormDependencies dependencies;
@@ -69,6 +111,8 @@ public final class FormPresentation {
   private final List<UnavailableField> unavailableFields;
   private final Set<FieldPath> unavailablePaths;
   private final FormTheme theme;
+  private final List<FieldText> fieldText;
+  private final Map<FieldPath, FieldText> fieldTexts;
 
   public FormPresentation(List<Range> ranges) {
     this(ranges, FormDependencies.NONE);
@@ -98,11 +142,42 @@ public final class FormPresentation {
       List<UnavailableField> unavailableFields,
       FormLayout layout,
       FormTheme theme) {
+    this(ranges, dependencies, catalog, unavailableFields, layout, theme, List.of());
+  }
+
+  private FormPresentation(
+      List<Range> ranges,
+      FormDependencies dependencies,
+      FormCatalog catalog,
+      List<UnavailableField> unavailableFields,
+      FormLayout layout,
+      FormTheme theme,
+      List<FieldText> fieldText) {
     this.ranges = List.copyOf(ranges);
     this.dependencies = Objects.requireNonNull(dependencies);
     this.catalog = Objects.requireNonNull(catalog);
     this.layout = Objects.requireNonNull(layout);
     this.theme = Objects.requireNonNull(theme);
+    this.fieldText = List.copyOf(fieldText);
+    if (fieldText.size() > catalog.limits().maximumEntries())
+      throw new IllegalArgumentException("Field text entry admission exhausted");
+    var texts = new LinkedHashMap<FieldPath, FieldText>();
+    long textCharacters = 0;
+    for (var text : this.fieldText) {
+      if (texts.putIfAbsent(text.field(), text) != null
+          || catalog.sections().stream().anyMatch(section -> section.path().equals(text.field())))
+        throw new IllegalArgumentException("A field's text is already declared");
+      textCharacters +=
+          text.translationKey().length()
+              + text.label().length()
+              + text.helpTranslationKey().length()
+              + text.help().length()
+              + text.supplementalHelp().length();
+      if (text.label().length() > catalog.limits().maximumLabelCharacters()
+          || textCharacters > catalog.limits().maximumTotalLabelCharacters())
+        throw new IllegalArgumentException("Field text character admission exhausted");
+    }
+    fieldTexts = Map.copyOf(texts);
     theme.requireSections(layout, ranges);
     if (ranges.size() > 128) throw new IllegalArgumentException("Too many form relationships");
     if (unavailableFields.size() > 128)
@@ -153,11 +228,13 @@ public final class FormPresentation {
   }
 
   public FormPresentation withLayout(FormLayout layout) {
-    return new FormPresentation(ranges, dependencies, catalog, unavailableFields, layout, theme);
+    return new FormPresentation(
+        ranges, dependencies, catalog, unavailableFields, layout, theme, fieldText);
   }
 
   public FormPresentation withCatalog(FormCatalog catalog) {
-    return new FormPresentation(ranges, dependencies, catalog, unavailableFields, layout, theme);
+    return new FormPresentation(
+        ranges, dependencies, catalog, unavailableFields, layout, theme, fieldText);
   }
 
   public FormTheme theme() {
@@ -165,14 +242,30 @@ public final class FormPresentation {
   }
 
   public FormPresentation withTheme(FormTheme theme) {
-    return new FormPresentation(ranges, dependencies, catalog, unavailableFields, layout, theme);
+    return new FormPresentation(
+        ranges, dependencies, catalog, unavailableFields, layout, theme, fieldText);
   }
 
   /**
    * Compose a bounded immutable observation for this form. The actual owner still guards effects.
    */
   public FormPresentation withUnavailableFields(List<UnavailableField> unavailable) {
-    return new FormPresentation(ranges, dependencies, catalog, unavailable, layout, theme);
+    return new FormPresentation(
+        ranges, dependencies, catalog, unavailable, layout, theme, fieldText);
+  }
+
+  public List<FieldText> fieldText() {
+    return fieldText;
+  }
+
+  /** Exact static field identity; this does not inherit a parent's field text. */
+  public Optional<FieldText> fieldText(FieldPath field) {
+    return Optional.ofNullable(fieldTexts.get(Objects.requireNonNull(field)));
+  }
+
+  public FormPresentation withFieldText(List<FieldText> fields) {
+    return new FormPresentation(
+        ranges, dependencies, catalog, unavailableFields, layout, theme, fields);
   }
 
   public Optional<UnavailableField> unavailableAt(FieldPath path) {
@@ -204,6 +297,7 @@ public final class FormPresentation {
       requireNumeric(DraftTypes.declaredAt(root, range.maximum()));
     }
     for (var path : unavailablePaths) DraftTypes.declaredAt(root, path);
+    for (var path : fieldTexts.keySet()) DraftTypes.declaredAt(root, path);
     return dependencies.bind(root, unavailablePaths);
   }
 

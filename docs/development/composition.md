@@ -71,6 +71,26 @@ Use existing catalog field help or the field's `.help` translation for an inline
 
 `FormCatalog.Section.withSupplementalHelp(String)` carries additional owner-resolved facts separately from the translated purpose. Use it for actual application timing, inactive-owner context, or other facts that a resource translation must not replace. Each supplemental text is bounded to 4,096 characters and is appended as supplied; the caller owns its localization and snapshot freshness. Ordinary help uses its translation key and fallback, including an empty fallback captured before language resources were loaded. An absent translation with an empty fallback remains empty. Shared native field help, navigation help/search, and guarded field information retain the supplement. The neutral catalog's search remains label-only. Uniform document facts may belong once in the placement context; mixed field effects stay near their controls. A supplement does not change authority, validation, or application timing.
 
+## Field captions and help
+
+The dev.31 API adds `FormPresentation.FieldText` for an actual static field path. Use `withFieldText(List<FieldText>)` to declare natural captions and help independently of structural catalog sections. One root section can therefore retain catalog/search for a flat feature form without declaring a section per field. `RowLabels` remains for dynamic row captions. Field text does not add catalog entries, reorder fields, alter codecs/defaults, create an editor, or grant authority.
+
+```java
+var enabled = FieldPath.ROOT.field("feature.enabled"); // One actual field ID, including the dot.
+var text = new FormPresentation.FieldText(enabled,
+    "example.feature.enabled", "Feature enabled",
+    "example.feature.enabled.summary", "Controls the next process.")
+    .withSupplementalHelp("The running process keeps its current value.");
+var presentation = FormPresentation.EMPTY
+    .withCatalog(new FormCatalog(List.of(new FormCatalog.Section(
+        FieldPath.ROOT, "example.features", "Features", "Startup features"))))
+    .withFieldText(List.of(text));
+```
+
+The four-argument constructor derives the help key by appending `.help` to the caption key; the five-argument constructor accepts a separate help key. The complete constructor also accepts supplemental help. Resource translations replace the declared caption or purpose fallback, while supplemental facts are appended unchanged. Callers own those facts' localization and snapshot freshness. Native control labels/help, navigation/search, guarded information, review, conflict, import, and batch field captions use this same presentation. Wrapper parts retain their owning field's text; a distinct nested field does not inherit its parent's caption. Existing generated keys remain the fallback.
+
+Declarations require real static field paths, with no session row IDs, root path, or synthetic field groups. A field cannot have both an exact `Section` text declaration and `FieldText`; migrate that per-field text rather than keep competing owners. Paths are checked against the declared type without decoding values or constructing defaults. Each translation key is bounded to 256 characters, each caption to 1,024, and each purpose/supplement to 4,096. Declaration count, caption size, and aggregate text also respect the catalog's `Limits`; changing limits later rechecks the complete declaration. The structural section cap stays 128. Localized field/search text is admitted at the existing model/language projection boundary; exhaustion reports unavailability instead of publishing a truncated index. Runtime and native qualification are recorded separately in [verification](verification.md).
+
 ## Compose actual owners
 
 `ClientWorkflowLayout.Placement.inSection(Section)` frames selected paths with a stable content-box ID, native title, and help. `Section.withEyebrow(Component)` supplies a short context label above the box when useful. Navigation categories and content sections are separate declarations. Several placements may expose different fields from one retained document; a content box does not create a new save scope.

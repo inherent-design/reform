@@ -171,8 +171,8 @@ final class BatchReviewView extends MetadataView implements ClientBatchInspectio
         path,
         text("document", "Document"),
         fields == null
-            ? design.inherent.reform.presentation.FormPresentation.EMPTY.catalog()
-            : fields.presentation().catalog());
+            ? design.inherent.reform.presentation.FormPresentation.EMPTY
+            : fields.presentation());
   }
 
   public Optional<DocumentBatch.Review> reviewedInput() {

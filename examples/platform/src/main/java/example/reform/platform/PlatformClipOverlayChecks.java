@@ -525,7 +525,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         var tooltip = Tooltip.create(text("Native clipped hover detail"));
         hover.setTooltip(tooltip);
         hover.setTooltipDelay(Duration.ZERO);
-        PlatformClipOverlayObservations.watch(tooltip);
+        PlatformClipOverlayObservations.watch(tooltip, hover);
         check("hover target is not keyboard focused", !hover.isFocused());
         move(2, 2);
         stage = 7;
@@ -672,6 +672,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.addProperty("lastTooltipFrame", PlatformClipOverlayObservations.lastFrame());
     r.add("checks", checks.deepCopy());
     r.add("pointerFacts", pointerFacts.deepCopy());
+    r.add("nativeHoverRenders", PlatformClipOverlayObservations.renders());
     r.add("facts", facts.deepCopy());
     r.addProperty(
         "scope",

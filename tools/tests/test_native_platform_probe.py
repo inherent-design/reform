@@ -837,6 +837,35 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_clipped_native_controls_require_actual_descendant_retention_and_cleanup(self):
+        import copy
+        geometry = {phase: {"rootX": 0, "rootY": 0, "rootWidth": 300, "rootHeight": 52,
+                    "inputX": 4 if phase == "clipped" else 232, "inputY": 4, "inputWidth": 64,
+                    "inputFocused": phase != "clipped", "rootDragging": phase == "visible",
+                    "raw": "65", "cursor": 1, "selected": "5"}
+                    for phase in ("visible", "clipped", "returned")}
+        facts = {"passed": True, "status": "PASS", "factories": 1, "components": 1,
+                 "disposals": 1, "tabs": 16, "checks": ["actual native check"] * 32,
+                 "geometry": geometry}
+        self.assertTrue(platform.clip_controls_match(facts))
+        for key, value in (("disposals", 0), ("factories", 2), ("tabs", True), ("geometry", None)):
+            wrong = copy.deepcopy(facts)
+            wrong[key] = value
+            self.assertFalse(platform.clip_controls_match(wrong), key)
+        for phase, key, value in (("clipped", "inputFocused", True), ("clipped", "rootDragging", True),
+                                   ("clipped", "inputX", 232), ("returned", "cursor", True),
+                                   ("returned", "raw", "69"), ("returned", "selected", "")):
+            wrong = copy.deepcopy(facts)
+            wrong["geometry"][phase][key] = value
+            self.assertFalse(platform.clip_controls_match(wrong), (phase, key))
+        self.native["semanticClipControls"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticClipControls",)))
+        self.native["semanticClipControls"]["disposals"] = 0
+        self.assertFalse(successful_boot(self.process, self.native, self.library, self.target,
+                                        "0.20.1", required_scenarios=("semanticClipControls",)))
+        del self.native["semanticClipControls"]
+
     def test_clipping_requires_both_native_hosts_retention_callbacks_paint_and_close(self):
         import copy
         pixels = {phase: {"imageWidth": 1280, "guiWidth": 640,

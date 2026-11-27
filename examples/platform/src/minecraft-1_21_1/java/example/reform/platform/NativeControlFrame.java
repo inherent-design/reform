@@ -9,7 +9,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 
 /** Verification-only nested native input; no owner, value model, or parent effect callback. */
-final class NativeControlFrame extends AbstractWidget implements ContainerEventHandler {
+class NativeControlFrame extends AbstractWidget implements ContainerEventHandler {
   final AbstractWidget child;
   private GuiEventListener focused;
   private boolean dragging;
@@ -27,7 +27,7 @@ final class NativeControlFrame extends AbstractWidget implements ContainerEventH
     place();
   }
 
-  private void place() {
+  protected void place() {
     if (child == null) return;
     child.setPosition(getX() + (malformed ? getWidth() + 4 : 4), getY() + 4);
     child.setWidth(Math.max(1, getWidth() - 8));
@@ -123,7 +123,12 @@ final class NativeControlFrame extends AbstractWidget implements ContainerEventH
 
   @Override
   public boolean keyPressed(int key, int scan, int modifiers) {
-    return active && ContainerEventHandler.super.keyPressed(key, scan, modifiers);
+    return active
+        && (beforeKey(key) || ContainerEventHandler.super.keyPressed(key, scan, modifiers));
+  }
+
+  protected boolean beforeKey(int key) {
+    return false;
   }
 
   @Override
@@ -147,6 +152,7 @@ final class NativeControlFrame extends AbstractWidget implements ContainerEventH
       net.minecraft.client.gui.GuiGraphics graphics, int x, int y, float delta) {
     place();
     graphics.fill(getX(), getY(), getRight(), getBottom(), 0xff244050);
-    child.render(graphics, x, y, delta);
+    for (var entry : children())
+      if (entry instanceof AbstractWidget widget) widget.render(graphics, x, y, delta);
   }
 }

@@ -312,10 +312,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check(
             "native camera edit reuses the original prepared scene",
             clipGraphic == clipOriginal && entries.size() == 1);
+        sampleClip("visible");
         check(
             "actual native composite uses the inherited partial clip intersection",
             clipComposites > 0 && clipCompositeMismatches == 0);
-        sampleClip("visible");
         driver.capture(
             "clip-preview-visible.png",
             () -> {
@@ -2707,6 +2707,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       result.addProperty("callerOwned", callerMode);
       result.addProperty("noWorkflow", workflow == null);
       result.addProperty("borrowedEditorRetained", clipBorrowedEditorRetained);
+      result.addProperty("nativeComposites", clipComposites);
+      result.addProperty("nativeClipMismatches", clipCompositeMismatches);
+      if (clipComposite != null) result.add("lastNativeComposite", clipComposite.deepCopy());
       result.addProperty("clipQuiet", clipQuiet);
       result.addProperty("resourcesRetained", clipResourcesRetained);
       result.addProperty("recovered", clipRecovered);

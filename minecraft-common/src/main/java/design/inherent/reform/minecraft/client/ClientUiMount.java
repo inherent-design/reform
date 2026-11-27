@@ -123,15 +123,10 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
         && NativeScreens.current(Minecraft.getInstance()) == announcementHost
         && announcementHost.children().contains(this)) {
       long now = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
-      announcements.observe(tree.readingContent(), now);
+      announcements.observe(tree.announcementOffers(), now);
       announcements
           .poll(now, FormPanel.editingText(announcementHost))
-          .ifPresent(
-              entry ->
-                  NativeStatusAnnouncements.request(
-                      new design.inherent.reform.minecraft.client.ui.UiReadingContent(
-                              List.of(entry))
-                          .narrationMessage()));
+          .ifPresent(delivery -> delivery.deliver(NativeStatusAnnouncements::request));
     } else announcements.clear();
   }
 

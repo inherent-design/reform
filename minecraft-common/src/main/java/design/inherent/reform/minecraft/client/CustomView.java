@@ -247,15 +247,10 @@ final class CustomView {
           && announcementHost != null
           && NativeScreens.current(Minecraft.getInstance()) == announcementHost) {
         long now = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
-        announcements.observe(ui.readingContent(), now);
+        announcements.observe(ui.announcementOffers(), now);
         announcements
             .poll(now, FormPanel.editingText(announcementHost))
-            .ifPresent(
-                entry ->
-                    NativeStatusAnnouncements.request(
-                        new design.inherent.reform.minecraft.client.ui.UiReadingContent(
-                                java.util.List.of(entry))
-                            .narrationMessage()));
+            .ifPresent(delivery -> delivery.deliver(NativeStatusAnnouncements::request));
       } else announcements.clear();
       return;
     }

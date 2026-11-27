@@ -901,6 +901,28 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.native["semanticLoading"]["captures"] = wrong
             self.assertFalse(accepted())
 
+    def test_queued_status_requires_both_real_boundaries_and_reentrant_packets(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticQueuedStatus",))
+        cases = [{"case": f"{host}-{mode}", "boundaryInjections": 0 if mode == "reentrant" else 1,
+                  "inspectionPolls": 0, "reentrant": mode == "reentrant", "recovered": mode != "reentrant",
+                  "guarded": True, "retired": True} for host in ("framework", "caller") for mode in ("observe", "poll", "reentrant")]
+        state = {"status": "PASS", "passed": True, "sourceUnchanged": True, "retired": True, "cases": cases}
+        self.native["semanticQueuedStatus"] = state
+        self.assertTrue(accepted())
+        for index, key, bad in [(0, "case", "caller-observe"), (0, "guarded", False), (0, "retired", False),
+                                (0, "boundaryInjections", True), (0, "boundaryInjections", 0),
+                                (0, "inspectionPolls", False), (0, "inspectionPolls", 1),
+                                (0, "recovered", False), (0, "reentrant", True),
+                                (2, "recovered", True), (2, "reentrant", False), (2, "boundaryInjections", 1)]:
+            previous = cases[index][key]
+            cases[index][key] = bad
+            self.assertFalse(accepted())
+            cases[index][key] = previous
+        state["cases"] = cases[:-1]
+        self.assertFalse(accepted())
+
     def test_flow_requires_both_hosts_all_modes_actual_keys_and_admission_checks(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

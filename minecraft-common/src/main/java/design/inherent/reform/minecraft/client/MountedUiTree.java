@@ -2073,10 +2073,27 @@ final class MountedUiTree implements AutoCloseable {
         new UiViewFailure(
             report,
             cause,
-            currentFailureAdmission(),
+            diagnosticAdmission(cause, currentFailureAdmission()),
             retirementFailure != null
                 ? UiViewFailure.Kind.CLEANUP
                 : UiViewFailure.Kind.PROJECTION));
+  }
+
+  private UiDisclosure diagnosticAdmission(Throwable cause, UiDisclosure captured) {
+    // Original READ remains authoritative. Only this same mutable primary can gain another
+    // cleanup contribution; an unrelated current error or different aggregate cannot gate it.
+    // Compare cached aggregate fields and flat admission identity, never walk current view data.
+    return joinFailureAdmissions(
+        captured,
+        UiDisclosure.capture(
+            () -> {
+              if (retirementFailure == cause
+                  && (retirementDisclosure == null
+                      || !captured.sameAdmission(retirementDisclosure)))
+                throw new PolicyRefusal(
+                    "ui.diagnostic_changed",
+                    "Failure details changed. Inspect the current result.");
+            }));
   }
 
   private boolean blocksIndependentControls() {
@@ -2100,6 +2117,16 @@ final class MountedUiTree implements AutoCloseable {
                           readingDisclosures.getOrDefault(entry.id(), UiDisclosure.OPEN).allowed())
                   .toList());
     return exposedReading;
+  }
+
+  List<StatusAnnouncements.Offer> announcementOffers() {
+    return readingContent().entries().stream()
+        .filter(entry -> entry.available() && entry.announcement().isPresent())
+        .map(
+            entry ->
+                new StatusAnnouncements.Offer(
+                    entry, readingDisclosures.getOrDefault(entry.id(), UiDisclosure.OPEN)))
+        .toList();
   }
 
   private void updateReadingContent() {

@@ -406,6 +406,11 @@ public final class PlatformClient {
             stage = 67;
             return;
           }
+          if ("clipping".equals(isolatedScene)) {
+            pending = PlatformClipChecks.run(clientRegistration).toCompletableFuture();
+            stage = 68;
+            return;
+          }
           if ("caller-browser".equals(isolatedScene)) {
             pending =
                 PlatformSubjectPreviewChecks.runCallerBrowser(clientRegistration)
@@ -797,6 +802,11 @@ public final class PlatformClient {
         case 67 -> {
           if (!pending.isDone()) return;
           report.add("semanticPreviewClose", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 68 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticClipping", (JsonObject) pending.join());
           beginShutdown();
         }
         case 62 -> {

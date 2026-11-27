@@ -837,6 +837,41 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_clipping_requires_both_native_hosts_retention_callbacks_paint_and_close(self):
+        import copy
+        pixels = {phase: {"imageWidth": 1280, "guiWidth": 640,
+                  "inner": {"pixels": 20 if phase != "denied" else 0, "width": 460},
+                  "outer": {"pixels": 40 if phase != "denied" else 0, "width": 520}}
+                  for phase in ("wide", "empty", "returned", "denied")}
+        facts = {"passed": True, "status": "PASS", "cases": [
+            {"host": host, "passed": True, "scopeRetired": True,
+             "factories": 1, "partialActions": 1, "hiddenActions": 0, "publicActions": 1,
+             "query": "held", "cursor": 1, "highlighted": "el", "pixels": copy.deepcopy(pixels)}
+            for host in ("framework", "caller")]}
+        self.assertTrue(platform.clipping_match(facts))
+        for key, value in (("scopeRetired", False), ("factories", 2), ("hiddenActions", 1),
+                           ("partialActions", 0), ("query", "lost"), ("cursor", True),
+                           ("highlighted", "")):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][0][key] = value
+            self.assertFalse(platform.clipping_match(wrong), key)
+        for phase, role, key, value in (("wide", "inner", "width", 520),
+                                       ("returned", "outer", "pixels", 0),
+                                       ("denied", "inner", "pixels", 1)):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][1]["pixels"][phase][role][key] = value
+            self.assertFalse(platform.clipping_match(wrong), (phase, role, key))
+        wrong = copy.deepcopy(facts)
+        wrong["cases"][1]["host"] = "framework"
+        self.assertFalse(platform.clipping_match(wrong))
+        self.native["semanticClipping"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticClipping",)))
+        self.native["semanticClipping"]["cases"][0]["hiddenActions"] = 1
+        self.assertFalse(successful_boot(self.process, self.native, self.library, self.target,
+                                        "0.20.1", required_scenarios=("semanticClipping",)))
+        del self.native["semanticClipping"]
+
     def test_padding_requires_both_hosts_geometry_identity_and_actual_feedback_pixels(self):
         import copy
         facts = {"passed": True, "status": "PASS", "cases": [

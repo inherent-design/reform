@@ -837,6 +837,27 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_padding_requires_both_hosts_geometry_identity_and_actual_feedback_pixels(self):
+        import copy
+        facts = {"passed": True, "status": "PASS", "cases": [
+            {"host": host, "passed": True, "outsideWidth": 220, "insideWidth": 200,
+             "factories": 1, "pixels": {p: 20 for p in ("wide", "refused", "returned")}}
+            for host in ("framework", "caller")]}
+        self.native["semanticPadding"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticPadding",)))
+        for field, bad in (("outsideWidth", 200), ("insideWidth", 220), ("factories", True),
+                           ("host", "framework"), ("pixels", {"wide": 20, "refused": 0, "returned": 20})):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][1][field] = bad
+            self.assertFalse(platform.padding_match(wrong))
+        wrong = copy.deepcopy(facts)
+        wrong["cases"] = wrong["cases"][:1]
+        self.assertFalse(platform.padding_match(wrong))
+        wrong["cases"] = [None, None]
+        self.assertFalse(platform.padding_match(wrong))
+        del self.native["semanticPadding"]
+
     def test_scoped_theme_requires_both_hosts_and_measured_pixels_after_withdrawal(self):
         import copy
         complete = {"passed": True, "status": "PASS", "cases": [

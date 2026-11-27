@@ -382,6 +382,11 @@ public final class PlatformClient {
             stage = 63;
             return;
           }
+          if ("padding".equals(isolatedScene)) {
+            pending = PlatformPaddingChecks.run(clientRegistration).toCompletableFuture();
+            stage = 64;
+            return;
+          }
           if ("caller-browser".equals(isolatedScene)) {
             pending =
                 PlatformSubjectPreviewChecks.runCallerBrowser(clientRegistration)
@@ -753,6 +758,11 @@ public final class PlatformClient {
         case 63 -> {
           if (!pending.isDone()) return;
           report.add("semanticThemes", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 64 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticPadding", (JsonObject) pending.join());
           beginShutdown();
         }
         case 62 -> {

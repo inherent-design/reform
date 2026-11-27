@@ -1,0 +1,485 @@
+package example.reform.platform;
+
+import static example.reform.platform.PlatformWidgets.*;
+
+import com.google.gson.*;
+import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.owner.*;
+import design.inherent.reform.presentation.*;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.value.*;
+import java.util.*;
+import java.util.concurrent.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.*;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/** Actual native ordered geometry, local refusal, and retained UI-only input. */
+final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
+  private static final DocumentId PAGE = DocumentId.parse("fixture:padding");
+  private static final DestinationId DESTINATION = new DestinationId(PAGE);
+  private static final int COLOR = 0xffe310f3;
+  private final Minecraft client = Minecraft.getInstance();
+  private final Screen parent = NativeScreens.current(client);
+  private final PlatformFormProbe.Driver driver;
+  private final JsonArray checks = new JsonArray(), cases = new JsonArray();
+  private final int[] width = new int[1], height = new int[1];
+  private final int oldScale;
+  private int index, stage;
+  private long frame;
+  private ClientEditingWorkflow workflow;
+  private CallerScreen caller;
+  private CompletableFuture<NavigationAttempt.Result> navigation;
+  private State state;
+  private EditBox retained;
+  private int outsideWidth, insideWidth;
+  private boolean complete;
+
+  static CompletionStage<JsonObject> run(ClientRegistration registration) {
+    return PlatformFormProbe.run(registration, "PADDING", PlatformPaddingChecks::new);
+  }
+
+  private PlatformPaddingChecks(PlatformFormProbe.Driver driver) {
+    this.driver = driver;
+    NativeClientProbe.size(client, width, height);
+    oldScale = client.options.guiScale().get();
+    client.options.guiScale().set(2);
+    NativeClientProbe.resize(client, 1280, 900);
+  }
+
+  private static Component text(String value) {
+    return Component.literal(value);
+  }
+
+  private static UiText label(String value) {
+    return UiText.of(text(value));
+  }
+
+  private String name() {
+    return index == 0 ? "framework" : "caller";
+  }
+
+  private Screen screen() {
+    return index == 0 ? workflow.screen() : caller;
+  }
+
+  private void check(String message, boolean accepted) {
+    if (!accepted) throw new AssertionError(name() + ": " + message);
+    checks.add(name() + ": " + message);
+  }
+
+  private static final class Input {
+    PickerState.Query value = PickerState.Query.atEnd("");
+    long revision = 1;
+  }
+
+  private static final class State {
+    UiScope scope;
+    int factories, publicActions, paddedActions;
+    final Map<String, Input> inputs = new LinkedHashMap<>();
+    final JsonObject pixels = new JsonObject();
+  }
+
+  private UiCommand<Void> action(boolean padded) {
+    return new UiCommand<>() {
+      public UiAvailability availability() {
+        return UiAvailability.READY;
+      }
+
+      public UiActionResult invoke(Void ignored) {
+        if (padded) state.paddedActions++;
+        else state.publicActions++;
+        return new UiActionResult.Applied();
+      }
+    };
+  }
+
+  private ViewSpec query(UiScope scope, String key, String caption) {
+    var stateInput = new Input();
+    state.inputs.put(key, stateInput);
+    var readKey =
+        new UiReadKey<PickerState.Query>(
+            DocumentId.parse("fixture:padding_" + key),
+            SnapshotPolicy.immutable(),
+            SnapshotContext.Limits.CONFIGURATION,
+            2048,
+            q -> 64L + 2L * q.text().length());
+    var read =
+        scope.observe(
+            readKey,
+            () ->
+                new UiObservation.Available<>(
+                    readKey.capture(stateInput.value), stateInput.revision));
+    var change =
+        new UiCommand<PickerState.Query>() {
+          public List<UiRead<?>> dependencies() {
+            return List.of(read);
+          }
+
+          public UiAvailability availability() {
+            return UiAvailability.READY;
+          }
+
+          public UiActionResult invoke(PickerState.Query next) {
+            stateInput.value = next;
+            stateInput.revision++;
+            return new UiActionResult.Applied();
+          }
+        };
+    return Views.queryInput(
+        key, new QueryInputParts(label(caption), label(""), read, change, action(false), 128));
+  }
+
+  private ViewSpec content(UiScope scope) {
+    state.scope = scope;
+    state.factories++;
+    var edges = new UiLayout.Insets(3, 7, 11, 13);
+    var frameSpec = new UiLayout.Frame(UiLayout.Offer.fixed(220), 0, UiLayout.Alignment.START);
+    return Views.column(
+        "root",
+        List.of(
+            Views.row(
+                "order",
+                new UiLayout.Row(8, 8),
+                List.of(
+                    Views.padding(
+                        "outside",
+                        edges,
+                        Views.frame(
+                            "inner-frame", frameSpec, query(scope, "outside", "Outer query"))),
+                    Views.frame(
+                        "outer-frame",
+                        frameSpec,
+                        Views.padding("inside", edges, query(scope, "inside", "Inner query"))))),
+            Views.theme(
+                "refusal-color",
+                ThemePatch.empty().set(ThemeValues.Role.TEXT, COLOR),
+                Views.padding(
+                    "limited",
+                    new UiLayout.Insets(3, 140, 5, 140),
+                    Views.column(
+                        "limited-content",
+                        List.of(
+                            query(scope, "retained", "Recoverable query"),
+                            Views.text(
+                                "detail", text("Padded detail"), text("Retained UI-only content")),
+                            Views.action(
+                                "padded-action",
+                                label("Padded action"),
+                                label(""),
+                                action(true)))))),
+            Views.action("public-action", label("Public action"), label(""), action(false))));
+  }
+
+  private AbstractWidget named(String caption) {
+    return widgets(screen()).stream()
+        .filter(w -> w.getMessage().getString().equals(caption))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("Missing native control: " + caption));
+  }
+
+  private void capture(String phase, int next) {
+    String file = "padding-" + name() + "-" + phase + ".png";
+    driver.capture(
+        file,
+        () -> {
+          try {
+            var image =
+                javax.imageio.ImageIO.read(
+                    client.gameDirectory.toPath().resolve("platform-" + file).toFile());
+            long colored = 0;
+            for (int y = 0; y < image.getHeight(); y++)
+              for (int x = 0; x < image.getWidth(); x++)
+                if ((image.getRGB(x, y) & 0xffffff) == (COLOR & 0xffffff)) colored++;
+            state.pixels.addProperty(phase, colored);
+          } catch (Exception failed) {
+            throw new AssertionError(failed);
+          }
+          stage = next;
+        });
+    stage = -1;
+  }
+
+  private void open() {
+    state = new State();
+    if (index == 1) {
+      caller = new CallerScreen();
+      NativeScreens.open(client, caller);
+      return;
+    }
+    var layout =
+        new ClientWorkflowLayout(
+            List.of(
+                new ClientWorkflowLayout.Group(
+                    List.of(
+                        new ClientWorkflowLayout.Category(
+                            PAGE, text("Ordered padding"), Component.empty())),
+                    List.of(),
+                    List.of())),
+            List.of());
+    var view =
+        ClientCustomView.component(
+            new ViewKey<>(DESTINATION, new ViewStateKey<>(PAGE, ValueTypes.integer(0, 1))),
+            0,
+            UiLimits.STANDARD,
+            (scope, ignored) -> content(scope));
+    workflow =
+        ClientEditingWorkflow.open(
+            parent,
+            List.of(),
+            layout,
+            ClientWorkspacePresentation.standard(
+                    new WorkspaceIdentity(
+                        DocumentId.parse("fixture:padding_workspace"), text("Ordered padding")))
+                .withView(view));
+    NativeScreens.open(client, workflow.screen());
+    check(
+        "Home admits no document or component subtree",
+        state.scope == null && workflow.documents().isEmpty());
+    navigation =
+        workflow
+            .navigation()
+            .open(new ClientDestination.View(DESTINATION))
+            .completion()
+            .toCompletableFuture();
+  }
+
+  public boolean tick() {
+    switch (stage) {
+      case 0 -> {
+        open();
+        frame = PlatformFrameObservations.sequence();
+        stage = 1;
+      }
+      case 1 -> {
+        if (index == 0 && !navigation.isDone()) return false;
+        if (index == 0)
+          check(
+              "actual component navigation reveals",
+              navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED);
+        if (state.scope == null || PlatformFrameObservations.sequence() - frame < 8) return false;
+        var outer = named("Outer query");
+        var inner = named("Inner query");
+        outsideWidth = outer.getWidth();
+        insideWidth = inner.getWidth();
+        check(
+            "frame and padding order retain exact native widths",
+            outsideWidth == 220 && insideWidth == 200);
+        check(
+            "asymmetric horizontal edges enter parent allocation once",
+            inner.getX() - outer.getX() == 248);
+        check("equal top edges retain a common native input line", inner.getY() == outer.getY());
+        retained = (EditBox) named("Recoverable query");
+        check("native query receives focus", focus(screen(), retained));
+        for (char c : "held".toCharArray())
+          check("native typing is accepted", NativeClientProbe.character(screen(), c));
+        retained.setCursorPosition(1);
+        retained.setHighlightPos(3);
+        frame = PlatformFrameObservations.sequence();
+        stage = 2;
+      }
+      case 2 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        check(
+            "wide reading retains authored detail without a refusal",
+            screen().getNarrationMessage().getString().contains("Padded detail")
+                && !screen().getNarrationMessage().getString().contains("cannot fit its spacing"));
+        capture("wide", 3);
+      }
+      case 3 -> {
+        check("wide detail is actually drawn", state.pixels.get("wide").getAsLong() > 10);
+        var padded = button(screen(), "Padded action");
+        check("padded action can be reached through native focus", focus(screen(), padded));
+        NativeClientProbe.pointerDown(
+            screen(), padded.getX() - 5, padded.getY() + padded.getHeight() / 2.0);
+        NativeClientProbe.pointerUp(
+            screen(), padded.getX() - 5, padded.getY() + padded.getHeight() / 2.0);
+        check("padding space does not activate the control", state.paddedActions == 0);
+        check(
+            "arranged native pointer activates once",
+            NativeClientProbe.click(screen(), padded) && state.paddedActions == 1);
+        NativeClientProbe.resize(client, 320, 240);
+        frame = PlatformFrameObservations.sequence();
+        stage = 4;
+      }
+      case 4 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        check(
+            "narrow refusal excludes native query and action traversal",
+            widgets(screen()).stream()
+                .noneMatch(
+                    w -> w == retained || w.getMessage().getString().equals("Padded action")));
+        check(
+            "unarranged native query cannot receive focus",
+            !focus(screen(), retained) && !retained.isFocused());
+        var narration = screen().getNarrationMessage().getString();
+        check(
+            "root reading substitutes recoverable feedback for hidden detail",
+            narration.contains("cannot fit its spacing") && !narration.contains("Padded detail"));
+        check(
+            "refusal preserves mounted buffer and selection",
+            retained.getValue().equals("held")
+                && retained.getCursorPosition() == 1
+                && retained.getHighlighted().equals("el"));
+        var independent = button(screen(), "Public action");
+        check("independent native action remains focusable", focus(screen(), independent));
+        check(
+            "independent keyboard action is handled",
+            NativeClientProbe.key(screen(), "key.keyboard.space", true));
+        NativeClientProbe.key(screen(), "key.keyboard.space", false);
+        check("independent command executes once", state.publicActions == 1);
+        frame = PlatformFrameObservations.sequence();
+        stage = 5;
+      }
+      case 5 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        capture("refused", 6);
+      }
+      case 6 -> {
+        check(
+            "local refusal feedback has actual visible pixels",
+            state.pixels.get("refused").getAsLong() > 10);
+        NativeClientProbe.resize(client, 1280, 900);
+        frame = PlatformFrameObservations.sequence();
+        stage = 7;
+      }
+      case 7 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        check(
+            "return recovers original widget and mounted scope",
+            named("Recoverable query") == retained && state.factories == 1 && state.scope.isOpen());
+        check(
+            "returned query keeps original native buffer caret selection",
+            retained.getValue().equals("held")
+                && retained.getCursorPosition() == 1
+                && retained.getHighlighted().equals("el"));
+        check("native focus can explicitly return to recovered input", focus(screen(), retained));
+        var narration = screen().getNarrationMessage().getString();
+        check(
+            "return clears feedback and restores authored detail",
+            !narration.contains("cannot fit its spacing") && narration.contains("Padded detail"));
+        check(
+            "geometry did not repeat commands",
+            state.publicActions == 1 && state.paddedActions == 1);
+        capture("returned", 8);
+      }
+      case 8 -> {
+        var result = new JsonObject();
+        result.addProperty("host", name());
+        result.addProperty("passed", true);
+        result.addProperty("outsideWidth", outsideWidth);
+        result.addProperty("insideWidth", insideWidth);
+        result.addProperty("factories", state.factories);
+        result.add("pixels", state.pixels.deepCopy());
+        cases.add(result);
+        var scope = state.scope;
+        closeCase();
+        check("actual mounted scope retires", !scope.isOpen());
+        if (++index == 2) {
+          complete = true;
+          return true;
+        }
+        stage = 0;
+      }
+      default -> {}
+    }
+    return false;
+  }
+
+  private void closeCase() {
+    NativeScreens.open(client, parent);
+    if (workflow != null) {
+      workflow.close();
+      workflow = null;
+    }
+    if (caller != null) {
+      caller.closeHost();
+      caller = null;
+    }
+  }
+
+  private final class CallerScreen extends NativeFormScreen {
+    final OwnerContext owner =
+        new OwnerContext(
+            client::execute,
+            NativeClientProbe.ioPool(),
+            () -> {
+              if (!client.isSameThread())
+                throw new IllegalStateException("Actual native thread required");
+            },
+            OwnerContext.Limits.STANDARD);
+    ClientUiMount mount;
+
+    CallerScreen() {
+      super(text("Caller ordered padding"));
+    }
+
+    protected void init() {
+      var bounds =
+          new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
+      if (mount == null)
+        mount =
+            ClientUiMount.mount(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, ignored) -> content(scope),
+                "fixed",
+                bounds,
+                theme());
+      else mount.reflow(bounds, theme());
+      addRenderableWidget(mount);
+      mount.statusAnnouncements(this);
+    }
+
+    public void tick() {
+      if (mount != null && mount.isOpen()) mount.update();
+    }
+
+    public Component getNarrationMessage() {
+      return mount == null || !mount.isOpen()
+          ? getTitle()
+          : getTitle().copy().append("\n").append(mount.readingContent().narrationMessage());
+    }
+
+    public void removed() {
+      if (owner.isOpen() && mount != null && mount.isOpen()) mount.visible(false);
+    }
+
+    void closeHost() {
+      if (mount != null) mount.close();
+      owner.close();
+    }
+  }
+
+  public JsonObject report() {
+    var out = new JsonObject();
+    out.addProperty("passed", complete);
+    out.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+    out.addProperty("stage", stage);
+    out.addProperty("hostIndex", index);
+    out.add("checks", checks.deepCopy());
+    out.add("cases", cases.deepCopy());
+    out.addProperty(
+        "scope",
+        "Actual native framework/caller per-edge geometry, local width refusal, reading/focus/input recovery. UI-only, no settings source/write, replacement renderer, all-locale/IME/audio/GPU or full modifier/consumer claim.");
+    return out;
+  }
+
+  public int tickBudget() {
+    return 1800;
+  }
+
+  public String diagnostic() {
+    return "padding " + name() + " stage=" + stage;
+  }
+
+  public void close() {
+    closeCase();
+    client.options.guiScale().set(oldScale);
+    NativeClientProbe.resize(client, width[0], height[0]);
+    NativeClientProbe.reflow(client);
+  }
+}

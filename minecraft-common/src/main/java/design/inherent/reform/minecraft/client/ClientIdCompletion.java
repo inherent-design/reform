@@ -153,7 +153,7 @@ final class ClientIdCompletion implements AutoCloseable {
       }
       var current = available.data().value();
       widget = input.widget();
-      if (!current.focused() || !current.editable() || !view.completionAnchor(widget)) {
+      if (!current.focused() || !current.editable()) {
         dismiss(false);
         return;
       }
@@ -234,6 +234,14 @@ final class ClientIdCompletion implements AutoCloseable {
               narration,
               atInput(state.report())));
       if (!wanted) return;
+      if (!view.completionAnchor(widget)) {
+        // A drawing clip does not end this field's demand or discard its current source cache.
+        // Keep entered work under its existing scope; only the popup's native exposure ends.
+        placement = null;
+        list.listRelease();
+        widget.completionNarration(Component.empty());
+        return;
+      }
       measure();
       if (placement == null) {
         widget.completionNarration(
@@ -324,7 +332,8 @@ final class ClientIdCompletion implements AutoCloseable {
         && widget.isFocused()
         && widget.active
         && view.ownerScreen().width == rootWidth
-        && view.ownerScreen().height == rootHeight;
+        && view.ownerScreen().height == rootHeight
+        && view.completionAnchor(widget);
   }
 
   Component narration() {
@@ -334,6 +343,7 @@ final class ClientIdCompletion implements AutoCloseable {
             && widget != null
             && widget.isFocused()
             && view.isCurrent()
+            && view.completionAnchor(widget)
         ? Component.literal(
             budgetFailed ? BUDGET_FAILURE.issues().getFirst().fallback() : prepared.narration())
         : Component.empty();
@@ -383,7 +393,8 @@ final class ClientIdCompletion implements AutoCloseable {
       budgetFailed = false;
       update();
     }
-    if (!wanted || widget == null || !widget.isFocused()) return false;
+    if (!wanted || widget == null || !widget.isFocused() || !view.completionAnchor(widget))
+      return false;
     if (key == InputConstants.KEY_ESCAPE) {
       dismiss(true);
       return true;

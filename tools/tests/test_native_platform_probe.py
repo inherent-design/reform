@@ -840,7 +840,7 @@ class PlatformOutcomeTests(unittest.TestCase):
     def test_clip_overlays_require_closed_popup_quiet_recovery_and_both_hover_controls(self):
         import copy
         observed = {phase: {"raw": "fixture:profile_00", "cursor": 2, "selected": "xtu", "focused": True,
-                           "narratedPopup": phase == "wide", "generation": 2, "searches": 1}
+                           "narratedPopup": phase == "wide", "inputNarratedPopup": phase == "wide", "generation": 2, "searches": 1}
                     for phase in ("wide", "partial", "returned", "hover-visible", "hover-clipped", "hover-returned")}
         facts = {"passed": True, "status": "PASS", "factories": 1, "retirements": 1,
                  "activations": 0, "lookups": 0, "popupClosed": True, "recoveryQuiet": True,
@@ -855,6 +855,9 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertTrue(platform.clip_overlays_match(cached))
         exposed = copy.deepcopy(facts)
         exposed["facts"]["partial"]["narratedPopup"] = True
+        self.assertFalse(platform.clip_overlays_match(exposed))
+        exposed = copy.deepcopy(facts)
+        exposed["facts"]["partial"]["inputNarratedPopup"] = True
         self.assertFalse(platform.clip_overlays_match(exposed))
         for key, value in (("generation", 3), ("searches", 2), ("selected", ""), ("cursor", True)):
             wrong = copy.deepcopy(facts); wrong["facts"]["returned"][key] = value

@@ -349,7 +349,9 @@ def clip_overlays_match(facts):
                 or item.get("focused") is not True or type(item.get("cursor")) is not int
                 or item["cursor"] != 2 or item.get("selected") != "xtu"
                 or type(item.get("narratedPopup")) is not bool
-                or phase != "returned" and item["narratedPopup"] is not (phase == "wide")):
+                or phase != "returned" and item["narratedPopup"] is not (phase == "wide")
+                or type(item.get("inputNarratedPopup")) is not bool
+                or phase == "partial" and item["inputNarratedPopup"] is not False):
             return False
     a, b = observed["partial"], observed["returned"]
     if any(type(a.get(key)) is not int or type(b.get(key)) is not int or a[key] != b[key]

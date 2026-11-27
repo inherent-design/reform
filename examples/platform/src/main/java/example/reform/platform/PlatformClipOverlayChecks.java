@@ -285,6 +285,9 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     item.addProperty("generation", state.generation());
     item.addProperty("phase", state.phase().name());
     item.addProperty("narratedPopup", screen().getNarrationMessage().getString().contains(SUGGEST));
+    item.addProperty(
+        "inputNarratedPopup",
+        NativeClientProbe.narration(input::updateNarration).contains(SUGGEST));
     item.addProperty("tooltipSchedules", PlatformClipOverlayObservations.count());
     facts.add(phase, item);
   }
@@ -430,6 +433,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
               check(
                   "clipped anchor closes popup without accepting its active suggestion",
                   !screen().getNarrationMessage().getString().contains(SUGGEST)
+                      && !NativeClientProbe.narration(input::updateNarration).contains(SUGGEST)
                       && DraftRevision.of(editor.view().snapshot().orElseThrow())
                           .equals(typedRevision));
               popupClosed = true;

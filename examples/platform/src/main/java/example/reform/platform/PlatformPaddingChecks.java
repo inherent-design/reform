@@ -86,14 +86,15 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   }
 
   private UiCommand<Void> action(boolean padded) {
+    var captured = state;
     return new UiCommand<>() {
       public UiAvailability availability() {
         return UiAvailability.READY;
       }
 
       public UiActionResult invoke(Void ignored) {
-        if (padded) state.paddedActions++;
-        else state.publicActions++;
+        if (padded) captured.paddedActions++;
+        else captured.publicActions++;
         return new UiActionResult.Applied();
       }
     };
@@ -181,11 +182,12 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   }
 
   private ViewSpec guarded(UiScope scope, ViewSpec content) {
+    var captured = state;
     var key = new ViewStateKey<>(DocumentId.parse("fixture:padding_read"), ValueTypes.bool());
     var admission =
         UiDisclosure.capture(
             () -> {
-              if (!state.readAllowed)
+              if (!captured.readAllowed)
                 throw new PolicyRefusal("fixture.read_denied", "Read access ended.");
             });
     var read =
@@ -193,7 +195,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
             key,
             new UiRead<Boolean>() {
               public UiObservation<Boolean> snapshot() {
-                state.sourceReads++;
+                captured.sourceReads++;
                 return new UiObservation.Available<>(key.capture(true), 1);
               }
 

@@ -167,6 +167,7 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
     if (stage > 0 && stage < 10) checkSameOwner();
     switch (stage) {
       case 0 -> {
+        if (PlatformWorkflowExample.settings().runtime().isEmpty()) return false;
         open();
         stage = 1;
       }

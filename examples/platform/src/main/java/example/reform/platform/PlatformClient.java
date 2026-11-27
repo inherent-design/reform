@@ -153,6 +153,7 @@ public final class PlatformClient {
           || "operations".equals(isolatedScene)
           || "batches".equals(isolatedScene)
           || "controls".equals(isolatedScene)
+          || "clip-controls".equals(isolatedScene)
           || "captions".equals(isolatedScene)
           || "entries".equals(isolatedScene)
           || "components".equals(isolatedScene)

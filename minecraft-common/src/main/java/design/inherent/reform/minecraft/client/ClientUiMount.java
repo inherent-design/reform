@@ -181,7 +181,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
             },
         () -> reflow(this.bounds, this.theme),
         () -> setFocused(next));
-    next.readingContent(tree.readingContent());
+    next.readingContent(tree::readingContent);
     next.finish(0);
     // Old and new panels may refer to the same retained native control. Clear the old
     // container's focus before restoring that control, so it cannot clear the new focus.

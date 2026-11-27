@@ -107,6 +107,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private long revocationFrame;
   private int revocationUpdates;
   private final JsonArray revocationSamples = new JsonArray();
+  private final JsonObject revocationState = new JsonObject();
   private String revocationObserverFailure;
 
   public static void observedHostUpdate(UiScope root, boolean observed) {
@@ -139,9 +140,13 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         workflow.screen().getNarrationMessage().getString().contains("Private inherited"));
     sample.addProperty(
         "previewAvailable", preview.state().snapshot() instanceof UiObservation.Available<?>);
-    sample.addProperty("pickerSource", picker.state().snapshot().value().source().name());
-    sample.addProperty("inspection", picker.state().snapshot().value().inspection().isPresent());
-    sample.addProperty("choices", picker.state().snapshot().value().window().choices().size());
+    var observed = picker.state().snapshot();
+    boolean readable = observed instanceof UiObservation.Available<?>;
+    sample.addProperty("pickerAvailable", readable);
+    sample.addProperty(
+        "pickerSource", readable ? observed.value().source().name() : "OBSERVATION_UNAVAILABLE");
+    sample.addProperty("inspection", readable && observed.value().inspection().isPresent());
+    sample.addProperty("choices", readable ? observed.value().window().choices().size() : 0);
     revocationSamples.add(sample);
   }
 
@@ -1632,7 +1637,42 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             java.util.stream.StreamSupport.stream(revocationSamples.spliterator(), false)
                 .filter(x -> x.getAsJsonObject().get("kind").getAsString().equals("rendered"))
                 .noneMatch(x -> x.getAsJsonObject().get("privateSummary").getAsBoolean()));
-        privateWithdrawn = preview.state().snapshot() instanceof UiObservation.Unavailable<?>;
+        var publicState = preview.state().snapshot();
+        privateWithdrawn = publicState instanceof UiObservation.Unavailable<?>;
+        if (publicState instanceof UiObservation.Available<?>) {
+          var refusal = publicState.value();
+          revocationState.addProperty("phase", refusal.phase().name());
+          revocationState.addProperty("pending", refusal.pending());
+          revocationState.addProperty("cancelable", refusal.cancelable());
+          revocationState.addProperty("basis", refusal.basis().name());
+          revocationState.addProperty("label", refusal.basisLabel());
+          var reasons = new JsonArray();
+          for (var issue : refusal.report().issues()) {
+            var reason = new JsonObject();
+            reason.addProperty("code", issue.code());
+            reason.addProperty("text", issue.fallback());
+            reasons.add(reason);
+          }
+          revocationState.add("reasons", reasons);
+          privateWithdrawn =
+              refusal.phase() == PreviewController.Phase.REFUSED
+                  && !refusal.pending()
+                  && !refusal.cancelable()
+                  && refusal.basis()
+                      == design.inherent.reform.presentation.graphics.GraphicSourceStamp.Kind
+                          .AUDITION
+                  && !refusal.basisLabel().contains("Private inherited")
+                  && refusal.report().issues().stream()
+                      .anyMatch(
+                          issue ->
+                              issue.code().equals("owner.permission")
+                                  || issue.code().equals("preview.reference_unavailable"))
+                  && refusal.report().issues().stream()
+                      .noneMatch(issue -> issue.fallback().contains("Private inherited"));
+        }
+        check(
+            "typed public refusal is distinct from private source observation availability",
+            privateWithdrawn);
         check(
             "READ revocation withdraws cached audition title, native output and source facts",
             privateWithdrawn
@@ -1925,6 +1965,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.addProperty("restored", restored);
     result.addProperty("privateWithdrawn", privateWithdrawn);
     result.add("revocationSamples", revocationSamples.deepCopy());
+    result.add("revocationState", revocationState.deepCopy());
     result.addProperty("revocationObserverFailure", revocationObserverFailure);
     result.addProperty("explicitRecovery", explicitRecovery);
     result.addProperty("noReturnPrepare", noReturnPrepare);

@@ -16,6 +16,7 @@ import design.inherent.reform.presentation.ui.UiAsyncState;
 import design.inherent.reform.presentation.ui.UiAvailability;
 import design.inherent.reform.presentation.ui.UiBindings;
 import design.inherent.reform.presentation.ui.UiCommand;
+import design.inherent.reform.presentation.ui.UiDisclosure;
 import design.inherent.reform.presentation.ui.UiEvaluationFailure;
 import design.inherent.reform.presentation.ui.UiLimits;
 import design.inherent.reform.presentation.ui.UiLocal;
@@ -97,21 +98,34 @@ final class MountedUiTree implements AutoCloseable {
       UiAvailability availability,
       Node flow,
       boolean sectionAfter,
-      Object projection) {
+      Object projection,
+      UiDisclosure disclosure) {
     Row(Node node, Kind kind, Component label, Component body, UiAvailability availability) {
-      this(node, kind, label, body, availability, null, false, new Object());
+      this(node, kind, label, body, availability, null, false, new Object(), UiDisclosure.OPEN);
     }
 
     Row withFlow(Node owner) {
-      return new Row(node, kind, label, body, availability, owner, sectionAfter, projection);
+      return new Row(
+          node, kind, label, body, availability, owner, sectionAfter, projection, disclosure);
     }
 
     Row endDisclosure() {
-      return new Row(node, kind, label, body, availability, flow, true, projection);
+      return new Row(node, kind, label, body, availability, flow, true, projection, disclosure);
     }
 
     Row blocked(UiAvailability unavailable) {
-      return new Row(node, kind, label, body, unavailable, flow, sectionAfter, projection);
+      return new Row(
+          node, kind, label, body, unavailable, flow, sectionAfter, projection, disclosure);
+    }
+
+    Row withDisclosure(UiDisclosure admission) {
+      return new Row(
+          node, kind, label, body, availability, flow, sectionAfter, projection, admission);
+    }
+
+    Row disclosed(UiDisclosure inherited) {
+      return withDisclosure(
+          UiDisclosure.all(List.of(disclosure, inherited), node.scope.disclosureLimit()));
     }
   }
 
@@ -315,6 +329,11 @@ final class MountedUiTree implements AutoCloseable {
     UiActionResult lastResult;
     ForMount<?> repeated;
     final List<UiRead<?>> reads;
+    final UiDisclosure lifetimeDisclosure;
+    private List<UiDisclosure> disclosureInputs = List.of();
+    private UiDisclosure committedDisclosure;
+    private ReadUnavailable readUnavailable;
+    private boolean readWithdrawalPending;
     private boolean expanded;
     private boolean expansionObserved;
     private UiDisclosureFailure disclosureFailure;
@@ -356,6 +375,8 @@ final class MountedUiTree implements AutoCloseable {
     Node(ViewSpec spec, UiScope parent) {
       this.spec = Objects.requireNonNull(spec);
       scope = parent.child();
+      lifetimeDisclosure = UiDisclosure.capture(scope::requireCurrent);
+      committedDisclosure = lifetimeDisclosure;
       id = nativePrefix + (sequence = Math.incrementExact(sequence));
       try {
         var declared = new ArrayList<UiRead<?>>();
@@ -679,6 +700,23 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void reconcile() {
+      try {
+        readUnavailable = null;
+        if (repeated == null)
+          root.project(
+              reads,
+              () -> {
+                requireAvailable(reads);
+                return null;
+              });
+        reconcileAvailable();
+      } catch (ReadUnavailable missing) {
+        if (missing.evaluationFailure != null) throw missing;
+        withdrawRead(missing);
+      }
+    }
+
+    private void reconcileAvailable() {
       if (spec instanceof ViewSpec.Loading<?> loading) {
         reconcileLoading(loading);
         return;
@@ -825,7 +863,6 @@ final class MountedUiTree implements AutoCloseable {
           root.project(
               inputs,
               () -> {
-                requireAvailable(inputs);
                 var rows = new ArrayList<Row>();
                 if (loadingStatus != null) loadingStatus.rows(rows);
                 if (loadingStale)
@@ -936,7 +973,6 @@ final class MountedUiTree implements AutoCloseable {
           root.project(
               inputs,
               () -> {
-                requireAvailable(inputs);
                 var current = new ArrayList<Row>();
                 branch.rows(current);
                 return List.copyOf(current);
@@ -993,12 +1029,16 @@ final class MountedUiTree implements AutoCloseable {
             root.project(
                 inputs,
                 () -> {
-                  requireAvailable(inputs);
                   var current = new ArrayList<Row>();
                   branch.rows(current);
                   return List.copyOf(current);
                 });
-        disclosureFailure = null;
+        var unavailable = branch.missingRead();
+        disclosureFailure =
+            unavailable == null
+                ? null
+                : new UiDisclosureFailure(
+                    id, unavailable.observation.report(), Optional.of(unavailable));
       } catch (RuntimeException failed) {
         if (failed instanceof DisclosureRetirementFailure) throw failed;
         disclosureRows = List.of();
@@ -1141,18 +1181,77 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void rows(List<Row> into, UiAvailability inherited, Node flow) {
+      rows(into, inherited, flow, UiDisclosure.OPEN);
+    }
+
+    private UiDisclosure publicationDisclosure() {
+      var current = reads.stream().map(UiRead::disclosure).toList();
+      if (!current.equals(disclosureInputs)) {
+        var all = new ArrayList<UiDisclosure>();
+        all.add(lifetimeDisclosure);
+        all.addAll(current);
+        committedDisclosure = UiDisclosure.all(all, scope.disclosureLimit());
+        disclosureInputs = current;
+      }
+      return committedDisclosure;
+    }
+
+    private void rows(List<Row> into, UiAvailability inherited, Node flow, UiDisclosure ancestor) {
+      if (readUnavailable != null) return;
+      int start = into.size();
+      try {
+        if (repeated == null) for (var input : reads) requireAvailable(List.of(input));
+        rowsAvailable(
+            into,
+            inherited,
+            flow,
+            UiDisclosure.all(List.of(ancestor, publicationDisclosure()), scope.disclosureLimit()));
+      } catch (ReadUnavailable missing) {
+        if (missing.evaluationFailure != null) throw missing;
+        while (into.size() > start) into.removeLast();
+        readUnavailable = missing;
+        readWithdrawalPending = true;
+      }
+    }
+
+    private void withdrawRead(ReadUnavailable missing) {
+      readUnavailable = missing;
+      readWithdrawalPending = false;
+      try {
+        suspend();
+        clearProjectedRows();
+        // The kernel withdraws derived private payloads. Retain mounted presentation state;
+        // recovery still needs a new actual admission, and old row leases stay denied.
+      } catch (RuntimeException | Error failed) {
+        if (retirementFailure == null) retirementFailure = failed;
+        throw failed;
+      }
+    }
+
+    private void drainReadWithdrawals() {
+      if (readWithdrawalPending) {
+        withdrawRead(readUnavailable);
+        return;
+      }
+      for (var child : children) child.drainReadWithdrawals();
+      if (branch != null) branch.drainReadWithdrawals();
+    }
+
+    private void rowsAvailable(
+        List<Row> into, UiAvailability inherited, Node flow, UiDisclosure admission) {
       var childrenAvailability = inherited;
       if (repeated != null && repeated.problem != null) {
         var diagnosis = diagnostic(repeated.problem);
         childrenAvailability = new UiAvailability(false, diagnosis);
         into.add(
             new Row(
-                this,
-                Kind.TEXT,
-                Component.translatableWithFallback(
-                    "reform.ui.list_unavailable", "This list could not update."),
-                report(diagnosis),
-                UiAvailability.READY));
+                    this,
+                    Kind.TEXT,
+                    Component.translatableWithFallback(
+                        "reform.ui.list_unavailable", "This list could not update."),
+                    report(diagnosis),
+                    UiAvailability.READY)
+                .disclosed(admission));
       }
       var current = projectedRow();
       if (current != null) {
@@ -1166,10 +1265,11 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.COMPLETION)
             && !inherited.available())
           current = new Row(this, current.kind(), current.label(), current.body(), inherited);
-        into.add(current.withFlow(flow));
+        into.add(current.withFlow(flow).disclosed(admission));
       }
       if (spec instanceof ViewSpec.Loading<?>) {
-        for (var row : loadingRows) into.add(inherited.available() ? row : row.blocked(inherited));
+        for (var row : loadingRows)
+          into.add((inherited.available() ? row : row.blocked(inherited)).disclosed(admission));
         return;
       }
       for (var child : children) {
@@ -1183,7 +1283,8 @@ final class MountedUiTree implements AutoCloseable {
                   Component.empty(),
                   Component.empty(),
                   UiAvailability.READY));
-        child.rows(into, childrenAvailability, spec instanceof ViewSpec.Actions ? this : null);
+        child.rows(
+            into, childrenAvailability, spec instanceof ViewSpec.Actions ? this : null, admission);
         if (spec instanceof ViewSpec.Row
             || spec instanceof ViewSpec.Browser
             || spec instanceof ViewSpec.Grid)
@@ -1216,7 +1317,7 @@ final class MountedUiTree implements AutoCloseable {
                     || row.kind() == Kind.TOGGLE
                     || row.kind() == Kind.QUERY_INPUT
                     || row.kind() == Kind.COMPLETION)) row = row.blocked(childrenAvailability);
-            into.add(row);
+            into.add(row.disclosed(admission));
           }
           if (!disclosureRows.isEmpty()) {
             int last = into.size() - 1;
@@ -1226,9 +1327,9 @@ final class MountedUiTree implements AutoCloseable {
       } else if (spec instanceof ViewSpec.Errored) {
         for (var row : boundaryRows) {
           if (!childrenAvailability.available()) row = row.blocked(childrenAvailability);
-          into.add(row);
+          into.add(row.disclosed(admission));
         }
-      } else if (branch != null) branch.rows(into, childrenAvailability);
+      } else if (branch != null) branch.rows(into, childrenAvailability, null, admission);
       if (spec instanceof ViewSpec.Row
           || spec instanceof ViewSpec.Browser
           || spec instanceof ViewSpec.Grid
@@ -1240,6 +1341,17 @@ final class MountedUiTree implements AutoCloseable {
       if (spec instanceof ViewSpec.Section)
         into.add(
             new Row(this, Kind.CLOSE, Component.empty(), Component.empty(), UiAvailability.READY));
+    }
+
+    private ReadUnavailable missingRead() {
+      if (readUnavailable != null) return readUnavailable;
+      if (spec instanceof ViewSpec.Disclosure)
+        return null; // Its trigger owns the content diagnostic.
+      for (var child : children) {
+        var missing = child.missingRead();
+        if (missing != null) return missing;
+      }
+      return branch == null ? null : branch.missingRead();
     }
 
     private Row projectedRow() {
@@ -1434,6 +1546,8 @@ final class MountedUiTree implements AutoCloseable {
   private boolean attached;
   private List<Row> rows = List.of();
   private UiReadingContent reading = UiReadingContent.EMPTY;
+  private UiReadingContent exposedReading = UiReadingContent.EMPTY;
+  private java.util.Map<String, UiDisclosure> readingDisclosures = java.util.Map.of();
   private RuntimeException failure;
   private Throwable retirementFailure;
   private Optional<design.inherent.reform.presentation.UiHostEnvironment> hostEnvironment =
@@ -1566,7 +1680,16 @@ final class MountedUiTree implements AutoCloseable {
         throw new PolicyRefusal(
             "ui.foreign_field_part",
             "Suggestions need their visible original input and field surface.");
-    if (!families.keySet().containsAll(requiredFields))
+    var readableFields =
+        requiredFields.stream()
+            .filter(
+                field ->
+                    !(field.state().snapshot()
+                            instanceof
+                            design.inherent.reform.presentation.ui.UiObservation.Unavailable<?>)
+                        || field.state().evaluationFailure().isPresent())
+            .toList();
+    if (!families.keySet().containsAll(readableFields))
       throw new PolicyRefusal(
           "ui.missing_field_part", "A field needs its label, control, and feedback parts.");
     for (var roles : families.values())
@@ -1607,26 +1730,30 @@ final class MountedUiTree implements AutoCloseable {
       tree.reconcile();
       var inputs = new ArrayList<UiRead<?>>();
       tree.inputs(inputs);
+      for (var field : requiredFields)
+        if (!inputs.contains(field.state())) add(inputs, List.of(field.state()));
       rows =
           root.project(
               inputs,
               () -> {
-                for (var input : inputs)
-                  if (input.snapshot()
-                      instanceof
-                      design.inherent.reform.presentation.ui.UiObservation.Unavailable<?> missing)
-                    throw new ReadUnavailable(missing, input.evaluationFailure().orElse(null));
                 var current = new ArrayList<Row>();
                 tree.rows(current);
                 fieldParts(current);
                 // Geometry decoration must not retire an unchanged action/read projection.
                 // The projection token still changes when its actual declared reads change.
-                var prior = new java.util.HashMap<Row, Row>();
-                for (var row : rows) prior.put(row, row);
-                current.replaceAll(row -> prior.getOrDefault(row, row));
+                var prior = new java.util.IdentityHashMap<Object, Row>();
+                for (var row : rows) prior.put(row.projection(), row);
+                current.replaceAll(
+                    row -> {
+                      var old = prior.get(row.projection());
+                      if (old == null || !row.disclosure().sameAdmission(old.disclosure()))
+                        return row;
+                      return row.withDisclosure(old.disclosure()).equals(old) ? old : row;
+                    });
                 return List.copyOf(current);
               });
-      failure = retirementFailure instanceof RuntimeException failed ? failed : null;
+      tree.drainReadWithdrawals();
+      failure = retirementFailure instanceof RuntimeException failed ? failed : tree.missingRead();
     } catch (RuntimeException failed) {
       // Initial admission failures must not cache a partially constructed destination.
       if (revision < 0 && !(failed instanceof ReadUnavailable)) throw failed;
@@ -1690,13 +1817,32 @@ final class MountedUiTree implements AutoCloseable {
     return Optional.of(new UiViewFailure(report, cause));
   }
 
+  private boolean blocksIndependentControls() {
+    return failure != null && !(failure instanceof ReadUnavailable);
+  }
+
   UiReadingContent readingContent() {
     root.requireCurrent();
-    return reading;
+    boolean denied = false;
+    for (var entry : exposedReading.entries())
+      if (!readingDisclosures.getOrDefault(entry.id(), UiDisclosure.OPEN).allowed()) {
+        denied = true;
+        break;
+      }
+    if (denied)
+      exposedReading =
+          new UiReadingContent(
+              exposedReading.entries().stream()
+                  .filter(
+                      entry ->
+                          readingDisclosures.getOrDefault(entry.id(), UiDisclosure.OPEN).allowed())
+                  .toList());
+    return exposedReading;
   }
 
   private void updateReadingContent() {
     var entries = new ArrayList<UiReadingContent.Entry>();
+    var guards = new java.util.HashMap<String, UiDisclosure>();
     if (failure != null) {
       var feedback = failureFeedback();
       entries.add(
@@ -1727,9 +1873,12 @@ final class MountedUiTree implements AutoCloseable {
               row.body().getString(),
               row.availability().available(),
               Optional.ofNullable(row.node().statusStamp)));
+      guards.put(row.node().id, row.disclosure());
     }
     var next = new UiReadingContent(entries);
     if (!next.equals(reading)) reading = next;
+    exposedReading = reading;
+    readingDisclosures = java.util.Map.copyOf(guards);
   }
 
   private Component failureFeedback() {
@@ -1807,7 +1956,7 @@ final class MountedUiTree implements AutoCloseable {
 
   List<Row> snapshot() {
     root.requireCurrent();
-    return rows;
+    return rows.stream().filter(row -> row.disclosure().allowed()).toList();
   }
 
   boolean nativeInputVisible() {
@@ -1820,7 +1969,9 @@ final class MountedUiTree implements AutoCloseable {
         && rows.stream()
             .anyMatch(
                 row -> {
-                  if (row.kind() != Kind.FIELD || !row.availability().available()) return false;
+                  if (row.kind() != Kind.FIELD
+                      || !row.availability().available()
+                      || !row.disclosure().allowed()) return false;
                   ClientFieldParts<?> field =
                       row.node().spec instanceof ViewSpec.FieldPart part
                           ? part.field()
@@ -1869,11 +2020,25 @@ final class MountedUiTree implements AutoCloseable {
     Object token = new Object();
     attachment = token;
     attached = true;
+    panel.readingContent(this::readingContent);
+    for (var row : rows)
+      if (row.kind() != Kind.CLOSE
+          && row.kind() != Kind.LAYOUT_END
+          && row.kind() != Kind.LAYOUT_CELL)
+        panel.disclosure(row.node().id, row.disclosure(), root.disclosureLimit());
     if (failure != null) panel.row(nativePrefix + "failure", failureFeedback(), Component.empty());
     tree.focusRedirects(panel);
     Node flow = null;
     var flowParts = new ArrayList<FormPanel.ActionPart>();
     for (var row : rows) {
+      if (!row.disclosure().allowed()
+          && row.kind() != Kind.OPEN
+          && row.kind() != Kind.CLOSE
+          && row.kind() != Kind.LAYOUT_ROW
+          && row.kind() != Kind.LAYOUT_GRID
+          && row.kind() != Kind.LAYOUT_FRAME
+          && row.kind() != Kind.LAYOUT_CELL
+          && row.kind() != Kind.LAYOUT_END) continue;
       if (row.flow() != flow || (row.kind() != Kind.ACTION && row.kind() != Kind.DISCLOSURE)) {
         if (!flowParts.isEmpty()) {
           panel.actionFlow(flow.id, flowParts);
@@ -1885,7 +2050,7 @@ final class MountedUiTree implements AutoCloseable {
         case SURFACE -> {} // Ownership/semantics marker; its children supply the actual surface.
         case COMPLETION -> {
           var node = row.node();
-          if (failure != null || !row.availability().available()) {
+          if (blocksIndependentControls() || !row.availability().available()) {
             if (node.completion != null) node.completion.suspend();
             break;
           }
@@ -1913,7 +2078,7 @@ final class MountedUiTree implements AutoCloseable {
               row.node().spec instanceof ViewSpec.NativeFieldInput input
                   ? input.surface().field().nativeWidgets()
                   : ((ViewSpec.FieldPart) row.node().spec).field().widgets();
-          if (failure != null || !row.availability().available()) {
+          if (blocksIndependentControls() || !row.availability().available()) {
             for (var widget : widgets) {
               widget.active = false;
               if (widget instanceof FormEditBox input) input.setEditable(false);
@@ -1933,7 +2098,7 @@ final class MountedUiTree implements AutoCloseable {
           if (node.listWidget == null) node.listWidget = new ChoiceListWidget(row.label());
           var widget = node.listWidget;
           widget.setMessage(row.label());
-          widget.active = failure == null && row.availability().available();
+          widget.active = !blocksIndependentControls() && row.availability().available();
           var data = node.listData;
           widget.prepare(
               data,
@@ -1947,6 +2112,7 @@ final class MountedUiTree implements AutoCloseable {
                 dispatch(
                     token,
                     node,
+                    row.disclosure(),
                     hostGuard,
                     changed,
                     () -> {
@@ -1966,6 +2132,7 @@ final class MountedUiTree implements AutoCloseable {
                 dispatch(
                     token,
                     node,
+                    row.disclosure(),
                     hostGuard,
                     changed,
                     () -> {
@@ -1991,6 +2158,7 @@ final class MountedUiTree implements AutoCloseable {
                             dispatch(
                                 token,
                                 node,
+                                row.disclosure(),
                                 hostGuard,
                                 changed,
                                 () -> execute(node, binding.changes(), anchor),
@@ -2026,6 +2194,7 @@ final class MountedUiTree implements AutoCloseable {
                           dispatch(
                               token,
                               node,
+                              row.disclosure(),
                               hostGuard,
                               changed,
                               () -> execute(node, parts.binding().changes(), selected),
@@ -2034,7 +2203,7 @@ final class MountedUiTree implements AutoCloseable {
                                       && node.cachedRow.projection() == row.projection()))
                   .build();
           ClientControls.theme(widget, theme);
-          widget.active = failure == null && row.availability().available();
+          widget.active = !blocksIndependentControls() && row.availability().available();
           var help = row.body().copy();
           if (!row.availability().available()) join(help, report(row.availability().report()));
           if (node.lastResult instanceof UiActionResult.Refused refused)
@@ -2043,7 +2212,7 @@ final class MountedUiTree implements AutoCloseable {
         }
         case PREVIEW -> {
           var slot = row.node().previewSlot;
-          if (failure != null || !row.availability().available()) {
+          if (blocksIndependentControls() || !row.availability().available()) {
             slot.suspend();
             break;
           }
@@ -2077,15 +2246,23 @@ final class MountedUiTree implements AutoCloseable {
             widget.setValue(node.queryValue.text());
           widget.setCursorPosition(node.queryValue.caret());
           widget.setHighlightPos(node.queryValue.anchor());
-          widget.active = failure == null && row.availability().available();
+          widget.active = !blocksIndependentControls() && row.availability().available();
           widget.setEditable(widget.active);
           widget.changed =
-              () -> dispatch(token, node, hostGuard, changed, () -> node.pollQuery(query));
+              () ->
+                  dispatch(
+                      token,
+                      node,
+                      row.disclosure(),
+                      hostGuard,
+                      changed,
+                      () -> node.pollQuery(query));
           widget.submit =
               () ->
                   dispatch(
                       token,
                       node,
+                      row.disclosure(),
                       hostGuard,
                       changed,
                       () -> {
@@ -2119,7 +2296,9 @@ final class MountedUiTree implements AutoCloseable {
                     : ((ViewSpec.HeightFrame) row.node().spec).layout());
         case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
         case LAYOUT_END -> panel.endMeasured();
-        case OPEN -> panel.beginGroup(row.node().id, row.label());
+        case OPEN ->
+            panel.beginGroup(
+                row.node().id, row.disclosure().allowed() ? row.label() : Component.empty());
         case CLOSE -> panel.endGroup();
         case ACTION, DISCLOSURE -> {
           var body = row.body().copy();
@@ -2132,8 +2311,10 @@ final class MountedUiTree implements AutoCloseable {
                       row.label(),
                       hostGuard.apply(
                           () -> {
-                            if (!root.isOpen() || attachment != token || !row.node().scope.isOpen())
-                              return;
+                            if (!root.isOpen()
+                                || attachment != token
+                                || !row.node().scope.isOpen()
+                                || !row.disclosure().allowed()) return;
                             // Unrelated kernel updates do not change this control's meaning.
                             // A cached row survives only while its declared inputs are unchanged
                             // and it remains in the active tree. Changed/withdrawn offers refuse.
@@ -2142,7 +2323,8 @@ final class MountedUiTree implements AutoCloseable {
                               if (root.isOpen()) changed.run();
                               return;
                             }
-                            if (!row.availability().available()) return;
+                            if (!row.availability().available() || !row.disclosure().allowed())
+                              return;
                             panel.restoreFocus(row.node().id + "/0");
                             focusForAction.run();
                             invoke(row.node());
@@ -2164,7 +2346,9 @@ final class MountedUiTree implements AutoCloseable {
                       })
                   .build();
           button.active =
-              failure == null && row.node().scope.isOpen() && row.availability().available();
+              !blocksIndependentControls()
+                  && row.node().scope.isOpen()
+                  && row.availability().available();
           if (!row.availability().available())
             button.setTooltip(Tooltip.create(report(row.availability().report())));
           if (flow != null) flowParts.add(new FormPanel.ActionPart(row.node().id, button, body));
@@ -2193,12 +2377,14 @@ final class MountedUiTree implements AutoCloseable {
   private void dispatch(
       Object token,
       Node node,
+      UiDisclosure admission,
       Function<Runnable, Runnable> guard,
       Runnable changed,
       Runnable action) {
     dispatch(
         token,
         node,
+        admission,
         guard,
         changed,
         action,
@@ -2211,6 +2397,7 @@ final class MountedUiTree implements AutoCloseable {
   private void dispatch(
       Object token,
       Node node,
+      UiDisclosure admission,
       Function<Runnable, Runnable> guard,
       Runnable changed,
       Runnable action,
@@ -2218,7 +2405,7 @@ final class MountedUiTree implements AutoCloseable {
     guard
         .apply(
             () -> {
-              if (!root.isOpen() || !node.scope.isOpen()) return;
+              if (!root.isOpen() || !node.scope.isOpen() || !admission.allowed()) return;
               // Inline field hosts rebuild on the next frame. Their same live list may receive
               // several native events first. Only a still-attached, semantically retained choice
               // may cross that projection refresh; other controls retain their attachment fence.
@@ -2235,6 +2422,7 @@ final class MountedUiTree implements AutoCloseable {
                   return;
                 }
               }
+              if (!admission.allowed()) return;
               action.run();
               if (root.isOpen()) {
                 refresh(true);

@@ -449,6 +449,48 @@ class ReferencePickerTest {
   }
 
   @Test
+  void suggestionPublicationWithdrawsBeforePollingAndCannotRevive() throws Exception {
+    try (var h = new Harness()) {
+      var port = h.call(() -> h.picker.suggestions(new ReferenceSuggestions.Policy(4, 128, 8, 0)));
+      h.call(
+          () -> {
+            port.request("fixture:");
+            return null;
+          });
+      var before = awaitSuggestions(h, port);
+      assertFalse(before.choices().isEmpty());
+      var admission = h.call(() -> port.state().disclosure());
+      int searches = h.searches.get(), lookups = h.lookups.get();
+      h.sourceRead.set(false);
+      h.call(
+          () -> {
+            assertInstanceOf(UiObservation.Unavailable.class, port.state().snapshot());
+            assertFalse(admission.allowed());
+            return null;
+          });
+      assertEquals(searches, h.searches.get());
+      assertEquals(lookups, h.lookups.get());
+      h.sourceRead.set(true);
+      h.call(
+          () -> {
+            assertInstanceOf(UiObservation.Unavailable.class, port.state().snapshot());
+            assertFalse(admission.allowed());
+            return null;
+          });
+      var withdrawn = suggestionUpdate(h, port);
+      assertTrue(withdrawn.choices().isEmpty());
+      h.call(
+          () -> {
+            port.request("fixture:");
+            return null;
+          });
+      assertFalse(awaitSuggestions(h, port).choices().isEmpty());
+      assertFalse(h.call(admission::allowed));
+      h.unchanged();
+    }
+  }
+
+  @Test
   void suggestionOldGenerationAndRevokedSourceCannotDiscloseOrAccept() throws Exception {
     try (var h = new Harness()) {
       var port = h.call(() -> h.picker.suggestions(new ReferenceSuggestions.Policy(4, 128, 8, 0)));
@@ -1625,6 +1667,28 @@ class ReferencePickerTest {
       h.update();
       assertEquals("fixture:b", h.raw("models"));
       assertEquals("invalid", h.raw("count"));
+      h.unchanged();
+    }
+  }
+
+  @Test
+  void capturedPrivatePublicationDeniesBeforeUpdateAndCannotReviveOnAccessRestoration()
+      throws Exception {
+    try (var h = new Harness()) {
+      h.admit();
+      h.inspect("fixture:a");
+      var publication = h.call(() -> h.picker.state().disclosure());
+      h.sourceRead.set(false);
+      assertFalse(h.call(publication::allowed));
+      assertInstanceOf(UiObservation.Unavailable.class, h.call(() -> h.picker.state().snapshot()));
+      h.sourceRead.set(true);
+      var withdrawn = h.update();
+      assertTrue(withdrawn.page().isEmpty());
+      assertTrue(withdrawn.inspection().isEmpty());
+      assertFalse(h.call(publication::allowed));
+      h.admit();
+      assertFalse(h.snapshot().page().orElseThrow().choices().isEmpty());
+      assertFalse(h.call(publication::allowed));
       h.unchanged();
     }
   }

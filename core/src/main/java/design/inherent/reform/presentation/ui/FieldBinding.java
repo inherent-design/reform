@@ -35,6 +35,8 @@ public final class FieldBinding<T, V> implements AutoCloseable {
   private WeakReference<UiSnapshot<FieldState<V>>> cached;
   private WeakReference<design.inherent.reform.owner.EditorActor.View<T>> observedView;
   private long revision;
+  private UiDisclosure disclosure;
+  private DraftRevision disclosedRevision;
 
   private FieldBinding(
       UiScope parent,
@@ -75,7 +77,19 @@ public final class FieldBinding<T, V> implements AutoCloseable {
             cached = null;
             observedView = null;
           });
-      state = scope.observe(key, this::readOwner);
+      disclosure = UiDisclosure.capture(actions::requireInspection);
+      state =
+          scope.observe(
+              key,
+              new UiRead<>() {
+                public UiObservation<FieldState<V>> snapshot() {
+                  return readOwner();
+                }
+
+                public UiDisclosure disclosure() {
+                  return disclosure;
+                }
+              });
     } catch (RuntimeException | Error failed) {
       try {
         scope.close();
@@ -188,6 +202,11 @@ public final class FieldBinding<T, V> implements AutoCloseable {
       actions.requireInspection();
       var view = actions.view();
       var current = view.snapshot().orElseThrow();
+      var admittedRevision = DraftRevision.of(current);
+      if (!admittedRevision.equals(disclosedRevision) || !disclosure.allowed()) {
+        disclosure = UiDisclosure.capture(actions::requireInspection);
+        disclosedRevision = admittedRevision;
+      }
       if (current.definition() != identity.definition()
           || !current.context().equals(identity.context()))
         throw new PolicyRefusal("field.owner_changed", "This field belongs to another owner.");

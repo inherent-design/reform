@@ -7,6 +7,7 @@ import design.inherent.reform.presentation.SectionNavigation;
 import design.inherent.reform.presentation.ThemeValues;
 import design.inherent.reform.presentation.UiGrid;
 import design.inherent.reform.presentation.UiLayout;
+import design.inherent.reform.presentation.ui.UiDisclosure;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -172,7 +173,34 @@ final class FormPanel extends ScrollFrame {
       String relationship,
       List<FormGeometry.Size> preferred,
       ClientTheme theme,
-      ClientTheme.TextRole labelRole) {}
+      ClientTheme.TextRole labelRole,
+      UiDisclosure disclosure,
+      UiDisclosure summaryDisclosure) {}
+
+  private final java.util.Map<String, UiDisclosure> disclosures = new java.util.HashMap<>();
+  private final java.util.Map<AbstractWidget, UiDisclosure> widgetDisclosures =
+      new java.util.IdentityHashMap<>();
+  private int disclosureLimit;
+
+  void disclosure(String key, UiDisclosure captured, int maximumChecks) {
+    disclosures.put(key, captured);
+    disclosureLimit = Math.max(disclosureLimit, maximumChecks);
+  }
+
+  private UiDisclosure disclosureFor(String key) {
+    if (key == null) return UiDisclosure.OPEN;
+    var exact = disclosures.get(key);
+    if (exact != null) return exact;
+    String longest = null;
+    for (var parent : disclosures.keySet())
+      if ((key.startsWith(parent + "/") || key.startsWith(parent + ":"))
+          && (longest == null || parent.length() > longest.length())) longest = parent;
+    return longest == null ? UiDisclosure.OPEN : disclosures.get(longest);
+  }
+
+  private boolean allowed(AbstractWidget widget) {
+    return widgetDisclosures.getOrDefault(widget, UiDisclosure.OPEN).allowed();
+  }
 
   private Row row(
       String key,
@@ -208,6 +236,9 @@ final class FormPanel extends ScrollFrame {
       int boundary,
       String relationship,
       ClientTheme.TextRole labelRole) {
+    var admission = disclosureFor(key);
+    var summaryGuards = new ArrayList<UiDisclosure>();
+    summaryGuards.add(admission);
     var artwork = entryArtwork.get(key);
     if (field && artwork != null && !artwork.eyebrow().getString().isEmpty())
       label =
@@ -222,6 +253,10 @@ final class FormPanel extends ScrollFrame {
               .append("\n")
               .append(label);
     for (var control : controls) {
+      var own =
+          controlIds.containsKey(control) ? disclosureFor(controlIds.get(control)) : admission;
+      widgetDisclosures.put(control, own);
+      summaryGuards.add(own);
       if (control instanceof NativeGraphicWidget graphic) graphic.theme(currentTheme);
       else ClientControls.theme(control, currentTheme);
       ControlSizing.protect(control);
@@ -241,7 +276,9 @@ final class FormPanel extends ScrollFrame {
         relationship,
         controls.stream().map(ControlSizing::preferred).toList(),
         currentTheme,
-        labelRole);
+        labelRole,
+        admission,
+        UiDisclosure.all(summaryGuards, disclosureLimit));
   }
 
   private record Positioned(AbstractWidget widget, int x, int y, String key) {}
@@ -547,7 +584,9 @@ final class FormPanel extends ScrollFrame {
                 row.relationship,
                 row.preferred,
                 row.theme,
-                row.labelRole));
+                row.labelRole,
+                row.disclosure,
+                row.summaryDisclosure));
         // Initial reference/dependency summaries can change while groups are still appended.
         // finish() measures the complete tree and retains its group-balance checks.
         if (!finished) return;
@@ -697,7 +736,12 @@ final class FormPanel extends ScrollFrame {
     final String requestedKey = key;
     if (key != null
         && positions.stream()
-            .noneMatch(p -> requestedKey.equals(p.key) && p.widget.visible && p.widget.active)) {
+            .noneMatch(
+                p ->
+                    requestedKey.equals(p.key)
+                        && p.widget.visible
+                        && p.widget.active
+                        && allowed(p.widget))) {
       for (var redirect : focusRedirects.entrySet())
         if (key.equals(redirect.getKey()) || key.startsWith(redirect.getKey() + "/")) {
           key =
@@ -712,7 +756,7 @@ final class FormPanel extends ScrollFrame {
     final String restoredKey = key;
     if (key != null)
       positions.stream()
-          .filter(p -> restoredKey.equals(p.key) && p.widget.visible)
+          .filter(p -> restoredKey.equals(p.key) && p.widget.visible && allowed(p.widget))
           .findFirst()
           .ifPresent(
               p -> {
@@ -731,6 +775,7 @@ final class FormPanel extends ScrollFrame {
             p ->
                 p.widget.active
                     && p.widget.visible
+                    && allowed(p.widget)
                     && p.key != null
                     && (preferred == null ? p.key.startsWith(anchor + "/") : p.widget == preferred))
         .map(Positioned::key)
@@ -746,6 +791,7 @@ final class FormPanel extends ScrollFrame {
             widget ->
                 widget.active
                     && widget.visible
+                    && allowed(widget)
                     && widget.getY() >= top + border
                     && widget.getY() + widget.getHeight() <= bottom - border)
         .findFirst()
@@ -1498,6 +1544,7 @@ final class FormPanel extends ScrollFrame {
       int y = relativeY + at.y;
       if (y + at.height < top || y >= bottom) continue;
       var row = at.row;
+      if (!row.disclosure.allowed()) continue;
       var artwork = artworkLayout.get(row);
       if (artwork != null) {
         int ax = left + border + artwork.x;
@@ -1534,7 +1581,7 @@ final class FormPanel extends ScrollFrame {
               y + at.textY + line * client.font.lineHeight,
               color,
               true);
-        if (!row.summary.getString().isEmpty())
+        if (row.summaryDisclosure.allowed() && !row.summary.getString().isEmpty())
           theme.wrap(
               graphics,
               client.font,
@@ -1544,7 +1591,7 @@ final class FormPanel extends ScrollFrame {
               y + at.textY + at.summaryY,
               at.textWidth);
         for (var widget : row.controls)
-          if (widget.getY() + widget.getHeight() > top && widget.getY() < bottom)
+          if (allowed(widget) && widget.getY() + widget.getHeight() > top && widget.getY() < bottom)
             graphics.widget(widget, mx, my, 0);
       }
     }
@@ -1566,7 +1613,20 @@ final class FormPanel extends ScrollFrame {
 
   @Override
   public List<? extends GuiEventListener> children() {
-    return positions.stream().map(Positioned::widget).toList();
+    return positions.stream().map(Positioned::widget).filter(this::allowed).toList();
+  }
+
+  @Override
+  public GuiEventListener getFocused() {
+    var focused = super.getFocused();
+    if (focused instanceof AbstractWidget widget && !allowed(widget)) {
+      for (var at : positions) if (at.widget == widget) rememberedFocus = at.key;
+      restorePending = true;
+      widget.setFocused(false);
+      super.setFocused((GuiEventListener) null);
+      return null;
+    }
+    return focused;
   }
 
   @Override
@@ -1597,6 +1657,7 @@ final class FormPanel extends ScrollFrame {
 
   @Override
   public void setFocused(GuiEventListener listener) {
+    if (listener instanceof AbstractWidget widget && !allowed(widget)) return;
     super.setFocused(listener);
     if (listener != null && getFocused() == listener) {
       rememberedFocus = focusKey();
@@ -1634,9 +1695,14 @@ final class FormPanel extends ScrollFrame {
     return getFocused() == null ? NarrationPriority.NONE : NarrationPriority.FOCUSED;
   }
 
-  private UiReadingContent readingContent = UiReadingContent.EMPTY;
+  private java.util.function.Supplier<UiReadingContent> readingContent =
+      () -> UiReadingContent.EMPTY;
 
   void readingContent(UiReadingContent value) {
+    readingContent(() -> value);
+  }
+
+  void readingContent(java.util.function.Supplier<UiReadingContent> value) {
     readingContent = java.util.Objects.requireNonNull(value);
   }
 
@@ -1651,7 +1717,9 @@ final class FormPanel extends ScrollFrame {
               .findFirst()
               .orElse(null);
       if (row != null) {
-        Component help = controlHelp.getOrDefault(widget, row.summary);
+        Component help =
+            controlHelp.getOrDefault(
+                widget, row.summaryDisclosure.allowed() ? row.summary : Component.empty());
         if (help.getString().isEmpty() && row.key != null) {
           // Collection controls inherit the authored field description, not a neighboring row.
           var parent =
@@ -1660,6 +1728,8 @@ final class FormPanel extends ScrollFrame {
                       candidate ->
                           candidate.key != null
                               && row.key.startsWith(candidate.key + "/")
+                              && candidate.disclosure.allowed()
+                              && candidate.summaryDisclosure.allowed()
                               && !candidate.summary.getString().isEmpty())
                   .max(java.util.Comparator.comparingInt(candidate -> candidate.key.length()))
                   .orElse(null);
@@ -1667,11 +1737,13 @@ final class FormPanel extends ScrollFrame {
         }
         if (!help.getString().isEmpty()) output.add(NarratedElementType.HINT, help);
       }
-    } else
+    } else {
+      var current = readingContent.get();
       output.add(
           NarratedElementType.TITLE,
-          readingContent.entries().isEmpty()
+          current.entries().isEmpty()
               ? Component.translatableWithFallback("reform.settings.title", "Settings")
-              : readingContent.narrationMessage());
+              : current.narrationMessage());
+    }
   }
 }

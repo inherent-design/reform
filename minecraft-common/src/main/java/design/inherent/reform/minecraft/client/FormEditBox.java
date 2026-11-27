@@ -1,5 +1,6 @@
 package design.inherent.reform.minecraft.client;
 
+import design.inherent.reform.presentation.ui.UiDisclosure;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -11,15 +12,21 @@ class FormEditBox extends NativeTextInput {
   private int maximumCharacters;
   private boolean acceptsInput;
   private Component completionNarration = Component.empty();
+  private UiDisclosure completionDisclosure = UiDisclosure.OPEN;
 
   void completionNarration(Component value) {
+    completionNarration(value, UiDisclosure.OPEN);
+  }
+
+  void completionNarration(Component value, UiDisclosure admission) {
     completionNarration = value.copy();
+    completionDisclosure = admission;
   }
 
   @Override
   public void updateWidgetNarration(NarrationElementOutput output) {
     super.updateWidgetNarration(output);
-    if (!completionNarration.getString().isBlank())
+    if (completionDisclosure.allowed() && !completionNarration.getString().isBlank())
       output.add(NarratedElementType.HINT, completionNarration);
   }
 

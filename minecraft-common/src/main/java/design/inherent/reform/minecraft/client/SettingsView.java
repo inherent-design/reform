@@ -1441,6 +1441,22 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         input.isFocused());
   }
 
+  design.inherent.reform.presentation.ui.UiDisclosure inputDisclosure(
+      FieldPath path, ClientTextInput.Stamp stamp) {
+    var admitted = actions;
+    return design.inherent.reform.presentation.ui.UiDisclosure.capture(
+        () -> {
+          admitted.requireInspection();
+          var current = controls.get(path);
+          if (closed
+              || !isCurrent()
+              || !nativeInputVisible(path)
+              || current == null
+              || current.token() != stamp.control)
+            throw new PolicyRefusal("field.input_unavailable", "This field input is unavailable.");
+        });
+  }
+
   FormEditBox inputWidget(FieldPath path, Object producer) {
     textInput(path, producer);
     return (FormEditBox) controls.get(path).widget();

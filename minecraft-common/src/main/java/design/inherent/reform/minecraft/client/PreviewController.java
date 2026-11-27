@@ -94,6 +94,10 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private final UiRead<State> status;
   private final ViewSpec content;
   private UiObservation<State> cached;
+  private UiDisclosure statusDisclosure = UiDisclosure.OPEN;
+  private ReferenceAudition<T> disclosedAudition;
+  private DraftRevision disclosedRevision;
+  private boolean privateBasis;
   private long revision = 1, subjectRevision, deadline;
   private boolean mounted, activated, pending, ended, explicitRequired;
   private ClientGraphicHost.View<T, S> view;
@@ -172,7 +176,18 @@ public final class PreviewController<T, S> implements AutoCloseable {
                       basisLabel,
                       GraphicSourceStamp.Kind.DRAFT)),
               revision);
-      status = scope.observe(statusKey, this::observeStatus);
+      status =
+          scope.observe(
+              statusKey,
+              new UiRead<>() {
+                public UiObservation<State> snapshot() {
+                  return cached;
+                }
+
+                public UiDisclosure disclosure() {
+                  return statusDisclosure;
+                }
+              });
       content = contentFor(java.util.Optional.empty());
     } catch (RuntimeException | Error failed) {
       scope.close();
@@ -287,6 +302,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     auditionRequested = true;
     audition = null;
     basisDescription = auditionUnavailable();
+    privateBasis = false;
     pending = false;
     if (view != null) view.invalidate();
     try {
@@ -369,6 +385,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       auditionRequested = true;
       audition = Objects.requireNonNull(requested);
       basisDescription = ClientReferenceTask.caption(description, 1024, false);
+      privateBasis = true;
       if (automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
       else if (view != null) view.invalidate();
       return new UiActionResult.Applied();
@@ -386,6 +403,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     auditionRequested = false;
     audition = null;
     basisDescription = currentDraft();
+    privateBasis = false;
     if (mounted && automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
     else if (view != null) view.invalidate();
     return new UiActionResult.Applied();
@@ -464,6 +482,24 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private void update() {
     require();
     try {
+      var denied = statusDisclosure.refusal();
+      if (denied.isPresent()) {
+        var code = denied.orElseThrow().report().issues().getFirst().code();
+        boolean selectedNew =
+            privateBasis
+                && picker != null
+                && code.equals("reference.selection_stale")
+                && picker.inspectionGestures().snapshot().value() != inspectionGesture;
+        boolean edited =
+            privateBasis
+                && code.equals("preview.stale")
+                && input != null
+                && !input.equals(currentInput());
+        if (!selectedNew && !edited) {
+          refuse(denied.orElseThrow());
+          return;
+        }
+      }
       boolean entering = !mounted;
       if (entering) {
         view = host.open(editor, provider);
@@ -528,6 +564,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       pending = false;
       audition = null;
       basisDescription = auditionUnavailable();
+      privateBasis = false;
       failure =
           new PolicyRefusal(
                   "preview.reference_unresolved", "Inspect a resolved profile before preparing it.")
@@ -539,6 +576,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     next.requireCurrent(editor.actions(), DraftRevision.of(editor.view().snapshot().orElseThrow()));
     boolean changed = !next.sameSelection(audition);
     audition = next;
+    privateBasis = true;
     var choice = inspected.orElseThrow();
     basisDescription =
         Component.translatableWithFallback(
@@ -555,20 +593,6 @@ public final class PreviewController<T, S> implements AutoCloseable {
     }
     inspectionGesture = nextGesture;
     return true;
-  }
-
-  /** Withdraw cached private source facts on the actual presentation refresh. */
-  private UiObservation<State> observeStatus() {
-    long version = Math.multiplyExact(cached.revision(), 2);
-    try {
-      if (auditionRequested && audition != null)
-        audition.requireCurrent(
-            editor.actions(), DraftRevision.of(editor.view().snapshot().orElseThrow()));
-      var available = (UiObservation.Available<State>) cached;
-      return new UiObservation.Available<>(available.data(), version);
-    } catch (PolicyRefusal refused) {
-      return new UiObservation.Unavailable<>(refused.report(), Optional.of(refused), version + 1);
-    }
   }
 
   private PreviewInputStamp currentInput() {
@@ -609,6 +633,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       explicitRequired = true;
     }
     if (auditionRequested) basisDescription = auditionUnavailable();
+    privateBasis = false;
     if (view != null) {
       view.refreshCurrentness();
       view.invalidate();
@@ -656,8 +681,28 @@ public final class PreviewController<T, S> implements AutoCloseable {
             report,
             basisLabel,
             auditionRequested ? GraphicSourceStamp.Kind.AUDITION : GraphicSourceStamp.Kind.DRAFT);
-    if (!next.equals(cached.value()))
+    var selected = privateBasis ? audition : null;
+    var expected =
+        selected == null ? null : DraftRevision.of(editor.view().snapshot().orElseThrow());
+    boolean sameBasis =
+        selected == null
+            ? disclosedAudition == null
+            : selected.sameSelection(disclosedAudition)
+                && Objects.equals(expected, disclosedRevision);
+    boolean readmitted =
+        selected == null && !statusDisclosure.allowed() && editor.actions().mayInspect();
+    if (!next.equals(cached.value()) || !sameBasis || readmitted) {
+      var actual = editor.actions();
+      statusDisclosure =
+          UiDisclosure.capture(
+              () -> {
+                actual.requireInspection();
+                if (selected != null) selected.requireCurrent(actual, expected);
+              });
+      disclosedAudition = selected;
+      disclosedRevision = expected;
       cached = new UiObservation.Available<>(statusKey.capture(next), ++revision);
+    }
   }
 
   private void require() {

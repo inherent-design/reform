@@ -91,6 +91,11 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
   private final UiLocal<Integer> caret, anchor;
   private final UiReadKey<PickerState> stateKey;
   private final UiRead<PickerState> state;
+  private UiDisclosure documentDisclosure = UiDisclosure.OPEN;
+  private UiDisclosure browserDisclosure = UiDisclosure.OPEN;
+  private UiDisclosure publishedDisclosure = UiDisclosure.OPEN;
+  private UiDisclosure anchorDisclosure = UiDisclosure.OPEN;
+  private UiDisclosure returnDisclosure = UiDisclosure.OPEN;
 
   // Source-issued cursors stay local to this actual controller. This is not a portable bookmark
   // or restored selection authority, and contains no copied resolved value or result page.
@@ -209,7 +214,19 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               parent.limits().maximumStateBytes(),
               value -> 32L + value.map(key -> 2L * key.length()).orElse(0L));
       anchorSnapshot = anchorKey.capture(Optional.empty());
-      anchorState = scope.observe(anchorKey, this::observeAnchor);
+      documentDisclosure = UiDisclosure.capture(document::requireInspection);
+      anchorState =
+          scope.observe(
+              anchorKey,
+              new UiRead<>() {
+                public UiObservation<Optional<String>> snapshot() {
+                  return observeAnchor();
+                }
+
+                public UiDisclosure disclosure() {
+                  return anchorDisclosure;
+                }
+              });
       returnKey =
           new UiReadKey<>(
               DocumentId.parse("reform:picker_return_position"),
@@ -220,7 +237,16 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
       returnSnapshot = returnKey.capture(Optional.empty());
       returnState =
           scope.observe(
-              returnKey, () -> new UiObservation.Available<>(returnSnapshot, returnRevision));
+              returnKey,
+              new UiRead<>() {
+                public UiObservation<Optional<ReturnPosition>> snapshot() {
+                  return new UiObservation.Available<>(returnSnapshot, returnRevision);
+                }
+
+                public UiDisclosure disclosure() {
+                  return returnDisclosure;
+                }
+              });
       stateKey =
           new UiReadKey<>(
               DocumentId.parse("reform:reference_picker"),
@@ -229,7 +255,18 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               parent.limits().maximumStateBytes(),
               ReferencePicker::weight);
       scope.onRetire(this::retire);
-      state = scope.observe(stateKey, this::observe);
+      state =
+          scope.observe(
+              stateKey,
+              new UiRead<>() {
+                public UiObservation<PickerState> snapshot() {
+                  return observe();
+                }
+
+                public UiDisclosure disclosure() {
+                  return publishedDisclosure;
+                }
+              });
       var gestureKey =
           new UiReadKey<>(
               DocumentId.parse("reform:picker_inspection_gesture"),
@@ -524,6 +561,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
     scope.requireCurrent();
     document.requireInspection();
     if (browser != null) browser.requireCurrent();
+    anchorDisclosure = browser == null ? UiDisclosure.OPEN : browserDisclosure;
     scope.requireCurrent();
     var next =
         anchorKey.capture(browser == null ? Optional.empty() : Optional.ofNullable(listAnchor));
@@ -724,6 +762,12 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
           }
           if (browser != null) {
             try {
+              browserDisclosure
+                  .refusal()
+                  .ifPresent(
+                      refused -> {
+                        throw refused;
+                      });
               requireSource();
             } catch (PolicyRefusal unavailable) {
               withdraw(unavailable);
@@ -753,6 +797,8 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
             }
           }
           // Kernel rejection must not leave an uncharged presentation payload in this controller.
+          // Admit this update's actual browser, not the lease of a just-retired publication.
+          if (!state.disclosure().allowed()) scope.refreshObservation(state);
           if (state.snapshot() instanceof UiObservation.Unavailable<PickerState> missing) {
             releaseBrowser();
             sourceState = PickerState.Source.UNAVAILABLE;
@@ -877,7 +923,18 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
   private OperationHandle<?> admitSource(boolean returning) {
     document.requireInspection();
     scope.requireCurrent();
-    var retained = returning ? returnState.snapshot().value() : Optional.<ReturnPosition>empty();
+    var retained = Optional.<ReturnPosition>empty();
+    if (returning) {
+      var recalled = returnState.snapshot();
+      if (recalled instanceof UiObservation.Available<Optional<ReturnPosition>> available)
+        retained = available.data().value();
+      else
+        returnReport =
+            refusal(
+                    "reference.return_source_changed",
+                    "The reference source changed. Search was restored without the old list position.")
+                .report();
+    }
     clearReturn();
     if (!returning) returnReport = ValidationReport.VALID;
     releaseBrowser();
@@ -893,6 +950,12 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
         scope.requireCurrent();
       }
       browser = admitted;
+      browserDisclosure =
+          UiDisclosure.capture(
+              () -> {
+                document.requireInspection();
+                admitted.requireCurrent();
+              });
       sourceState = PickerState.Source.READY;
       report = ValidationReport.VALID;
       queryGeneration = Math.incrementExact(queryGeneration);
@@ -1080,7 +1143,16 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
     scope.requireCurrent();
     try {
       document.requireInspection();
+      if (!documentDisclosure.allowed())
+        documentDisclosure = UiDisclosure.capture(document::requireInspection);
       if (browser != null) browser.requireCurrent();
+      if (browser != null)
+        browserDisclosure
+            .refusal()
+            .ifPresent(
+                refused -> {
+                  throw refused;
+                });
       var view = document.view();
       var requested = new LinkedHashMap<String, PickerState.Requested>();
       var snapshot = view.snapshot().orElseThrow();
@@ -1141,7 +1213,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
                   ? Optional.ofNullable(acceptedSelection)
                   : Optional.empty(),
               report.and(returnReport));
-      return observed(facts);
+      return observed(facts, browser == null ? documentDisclosure : browserDisclosure);
     } catch (PolicyRefusal denied) {
       return observed(
           new PickerState(
@@ -1161,11 +1233,13 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               Optional.empty(),
               Optional.empty(),
               Optional.empty(),
-              denied.report()));
+              denied.report()),
+          UiDisclosure.OPEN);
     }
   }
 
-  private UiObservation<PickerState> observed(PickerState facts) {
+  private UiObservation<PickerState> observed(PickerState facts, UiDisclosure admitted) {
+    publishedDisclosure = admitted;
     var previous = cached == null ? null : cached.get();
     var captured = stateKey.capture(facts);
     if (previous != null && previous.sameData(captured)) captured = previous;
@@ -1363,6 +1437,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
     cancelLookup();
     var previous = browser;
     browser = null;
+    browserDisclosure = UiDisclosure.OPEN;
     resetWindow();
     active = null;
     inspectedTitle = null;
@@ -1406,6 +1481,15 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
               Optional.ofNullable(inspectedTitle),
               Optional.ofNullable(listAnchor));
       returnSnapshot = returnKey.capture(Optional.of(value));
+      var actualSource = source;
+      var expectedStamp = browser.stamp();
+      returnDisclosure =
+          UiDisclosure.capture(
+              () -> {
+                document.requireInspection();
+                if (!actualSource.requireStamp().equals(expectedStamp))
+                  throw refusal("reference.stale", "Reference source changed; refresh its choices");
+              });
       returnRevision++;
       scope.refreshObservation(returnState);
       if (returnState.snapshot()
@@ -1427,6 +1511,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
   }
 
   private void clearReturn() {
+    returnDisclosure = UiDisclosure.OPEN;
     if (!scope.isOpen()) {
       returnSnapshot = null;
       return;

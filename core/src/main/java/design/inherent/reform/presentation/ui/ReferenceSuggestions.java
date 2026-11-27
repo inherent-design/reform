@@ -95,6 +95,8 @@ public final class ReferenceSuggestions<V> {
   private final UiRead<State> state;
   private ReferenceActions<String, V> source;
   private ReferenceBrowser<V> browser;
+  private UiDisclosure browserDisclosure = UiDisclosure.OPEN;
+  private UiDisclosure publishedDisclosure = UiDisclosure.OPEN;
   private ReferenceBrowser.Search search;
   private OperationHandle<?> retiring;
   private String prefix = "", active;
@@ -142,7 +144,18 @@ public final class ReferenceSuggestions<V> {
             retiring = null;
             cached = null;
           });
-      state = scope.observe(stateKey, this::observe);
+      state =
+          scope.observe(
+              stateKey,
+              new UiRead<State>() {
+                public UiObservation<State> snapshot() {
+                  return observe();
+                }
+
+                public UiDisclosure disclosure() {
+                  return publishedDisclosure;
+                }
+              });
     } catch (RuntimeException | Error failed) {
       try {
         scope.close();
@@ -181,7 +194,9 @@ public final class ReferenceSuggestions<V> {
           demandToken = token;
           requireRead.run();
           requireDemand(token);
-          if (observedFailure != null || browser != null && !browser.current()) releaseBrowser();
+          if (observedFailure != null
+              || browser != null && (!browserDisclosure.allowed() || !browser.current()))
+            releaseBrowser();
           requireDemand(token);
           observedFailure = null;
           cancelSearch();
@@ -250,6 +265,12 @@ public final class ReferenceSuggestions<V> {
                   }
                   source = candidate;
                   browser = admitted;
+                  browserDisclosure =
+                      UiDisclosure.capture(
+                          () -> {
+                            requireRead.run();
+                            admitted.requireCurrent();
+                          });
                 }
                 browser.requireCurrent();
                 if (token != demandToken) return;
@@ -497,6 +518,7 @@ public final class ReferenceSuggestions<V> {
     var selected = browser;
     var pending = search;
     browser = null;
+    browserDisclosure = UiDisclosure.OPEN;
     search = null;
     demanded = false;
     cursor = Optional.empty();
@@ -511,7 +533,16 @@ public final class ReferenceSuggestions<V> {
     try {
       requireRead.run();
       if (observedFailure != null) throw new PolicyRefusal(observedFailure);
-      if (browser != null) browser.requireCurrent();
+      if (browser != null) {
+        browserDisclosure
+            .refusal()
+            .ifPresent(
+                failed -> {
+                  throw failed;
+                });
+        browser.requireCurrent();
+      }
+      publishedDisclosure = browser == null ? UiDisclosure.capture(requireRead) : browserDisclosure;
       facts =
           new State(
               prefix,
@@ -525,6 +556,7 @@ public final class ReferenceSuggestions<V> {
               work(true),
               report);
     } catch (PolicyRefusal failed) {
+      publishedDisclosure = UiDisclosure.OPEN;
       observedFailure = failed.report();
       facts =
           new State(

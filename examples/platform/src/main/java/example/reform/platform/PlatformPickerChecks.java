@@ -1513,8 +1513,43 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
               withdrawnSearches = searches.get();
               withdrawnLookups = lookups.get();
               withdrawnFactories = factories;
+              var privateTitle =
+                  standaloneSuggestions.state().snapshot().value().choices().stream()
+                      .filter(choice -> choice.key().equals(withdrawnOption.key()))
+                      .findFirst()
+                      .orElseThrow()
+                      .title();
+              check(
+                  "actual selected private suggestion is present before READ denial",
+                  standalone.getNarrationMessage().getString().contains(privateTitle)
+                      && NativeNarrationProbe.read(standaloneWidget).contains(privateTitle));
               sourceReadable.set(false);
-              completionPointer(standalone, standaloneWidget, 1);
+              try {
+                standaloneSuggestions.requireChoice(withdrawnOption);
+                throw new AssertionError(
+                    "A revoked private suggestion cannot be accepted before update");
+              } catch (design.inherent.reform.owner.PolicyRefusal denied) {
+                check(
+                    "retained source option refuses actual READ admission before update",
+                    denied.report().issues().stream()
+                        .anyMatch(issue -> issue.code().equals("owner.permission")));
+                sourceAuthorityFacts.addProperty("immediateRefusal", denied.report().toString());
+              }
+              var immediateRoot = standalone.getNarrationMessage().getString();
+              var immediateInput = NativeNarrationProbe.read(standaloneWidget);
+              sourceAuthorityFacts.addProperty("immediateRoot", immediateRoot);
+              sourceAuthorityFacts.addProperty("immediateInput", immediateInput);
+              sourceAuthorityFacts.addProperty("withdrawnTitle", privateTitle);
+              sourceAuthorityFacts.addProperty(
+                  "immediateSearches", searches.get() - withdrawnSearches);
+              sourceAuthorityFacts.addProperty(
+                  "immediateLookups", lookups.get() - withdrawnLookups);
+              check(
+                  "cached root and native input narration withdraw private suggestions before update",
+                  !immediateRoot.contains(privateTitle)
+                      && !immediateInput.contains(privateTitle)
+                      && searches.get() == withdrawnSearches
+                      && lookups.get() == withdrawnLookups);
               frames = PlatformFrameObservations.sequence();
               stage = 270;
             });
@@ -1543,6 +1578,10 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         sourceAuthorityFacts.addProperty("readyRefusal", standalone.controlReport().toString());
         sourceAuthorityFacts.addProperty(
             "readyNarration", standalone.getNarrationMessage().getString());
+        standaloneKey("escape");
+        check(
+            "explicit Escape dismisses the nonprivate READ refusal",
+            standalone.controlReport().valid());
         sourceReadable.set(true);
         clock.addAndGet(1_000_000_000L);
         frames = PlatformFrameObservations.sequence();

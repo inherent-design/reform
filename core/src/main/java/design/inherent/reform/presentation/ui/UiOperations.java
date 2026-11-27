@@ -75,6 +75,7 @@ public final class UiOperations {
     Supplier<OperationSnapshot<T>> current;
     Supplier<Optional<OperationSnapshot<T>>> previous;
     Runnable requireRead;
+    UiDisclosure disclosure;
     Stamp stamp;
     WeakReference<UiSnapshot<UiAsyncState<T>>> cached;
     long revision;
@@ -90,11 +91,14 @@ public final class UiOperations {
       this.current = current;
       this.previous = previous;
       this.requireRead = requireRead;
+      disclosure = UiDisclosure.capture(requireRead);
     }
 
     @Override
     public UiObservation<UiAsyncState<T>> snapshot() {
       requireRead.run();
+      // Actual READ readmission happens on this update, never by reviving an old drawn lease.
+      if (!disclosure.allowed()) disclosure = UiDisclosure.capture(requireRead);
       var observed = Objects.requireNonNull(current.get());
       var prior =
           observed.state() == OperationSnapshot.State.COMPLETED
@@ -109,6 +113,11 @@ public final class UiOperations {
         revision = Math.incrementExact(revision);
       }
       return new UiObservation.Available<>(value, revision);
+    }
+
+    @Override
+    public UiDisclosure disclosure() {
+      return disclosure;
     }
 
     void close() {

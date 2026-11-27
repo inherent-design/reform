@@ -82,4 +82,9 @@ public final class UiDisclosure {
     for (var gate : gates) if (gate.denied != null) return Optional.of(gate.denied);
     throw new IllegalStateException("A denied disclosure must retain its cause");
   }
+
+  /** Opaque captured-check identity, not current authorization or equality of predicate results. */
+  public boolean sameAdmission(UiDisclosure other) {
+    return other != null && gates.equals(other.gates);
+  }
 }

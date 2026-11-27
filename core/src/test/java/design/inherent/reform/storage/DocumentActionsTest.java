@@ -76,6 +76,73 @@ class DocumentActionsTest {
   }
 
   @Test
+  void fieldReadAdmissionSurvivesOrdinaryEditsWhileEffectRevisionRemainsExact() throws Exception {
+    try (var h = new Harness()) {
+      h.run(() -> h.actions.ensureLoaded(EntryPoint.GUI));
+      var scope =
+          h.nativeCall(
+              () ->
+                  design.inherent.reform.presentation.ui.UiScope.borrow(
+                      h.context, design.inherent.reform.presentation.ui.UiLimits.STANDARD));
+      var field =
+          h.nativeCall(
+              () ->
+                  design.inherent.reform.presentation.ui.FieldBinding.bind(
+                      scope, h.actions, FieldPath.ROOT.field("label"), LABEL.type()));
+      var admission = h.nativeCall(() -> field.state().disclosure());
+      var revision =
+          h.nativeCall(() -> DraftRevision.of(h.actions.view().snapshot().orElseThrow()));
+      var before = Files.readAllBytes(h.path);
+      var edit =
+          assertInstanceOf(
+              design.inherent.reform.presentation.ui.UiActionResult.Pending.class,
+              h.nativeCall(
+                  () ->
+                      field
+                          .edits()
+                          .invoke(
+                              new design.inherent.reform.presentation.ui.FieldEdit.Typed<>(
+                                  "new buffer"))));
+      await(DocumentActions.result(edit.operation()));
+      assertTrue(
+          h.nativeCall(admission::allowed), "An ordinary edit does not revoke document READ");
+      var stale =
+          assertThrows(
+              java.util.concurrent.ExecutionException.class,
+              () ->
+                  h.nativeCall(
+                      () -> {
+                        h.actions.requirePreviewCurrent(revision);
+                        return null;
+                      }));
+      assertInstanceOf(PolicyRefusal.class, stale.getCause());
+      h.nativeCall(
+          () -> {
+            scope.refreshObservations();
+            return null;
+          });
+      assertEquals(
+          "new buffer", h.nativeCall(() -> field.state().snapshot().value().value().orElseThrow()));
+      h.read.set(false);
+      assertFalse(h.nativeCall(admission::allowed));
+      h.read.set(true);
+      h.nativeCall(
+          () -> {
+            scope.refreshObservations();
+            return null;
+          });
+      assertFalse(
+          h.nativeCall(admission::allowed), "Readmission cannot revive the withdrawn lease");
+      assertArrayEquals(before, Files.readAllBytes(h.path));
+      h.nativeCall(
+          () -> {
+            scope.close();
+            return null;
+          });
+    }
+  }
+
+  @Test
   void semanticFieldsUseActualOwnerEditsAndPreserveInvalidSiblingDraftsWithoutSaving()
       throws Exception {
     try (var h = new Harness()) {
@@ -230,6 +297,9 @@ class DocumentActionsTest {
                           new design.inherent.reform.presentation.ui.FieldEdit.Typed<>(
                               "still not allowed"))));
       h.read.set(false);
+      assertInstanceOf(
+          design.inherent.reform.presentation.ui.UiObservation.Unavailable.class,
+          h.nativeCall(() -> binding.state().snapshot()));
       h.nativeCall(
           () -> {
             scope.refreshObservations();

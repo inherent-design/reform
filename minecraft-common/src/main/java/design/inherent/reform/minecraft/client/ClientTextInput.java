@@ -106,6 +106,7 @@ public final class ClientTextInput implements AutoCloseable {
   private final UiRead<State> state;
   private WeakReference<State> observed;
   private long revision;
+  private UiDisclosure disclosure = UiDisclosure.OPEN;
 
   private ClientTextInput(UiScope parent, SettingsView<?> view, FieldPath path) {
     parent.requireCurrent();
@@ -122,20 +123,30 @@ public final class ClientTextInput implements AutoCloseable {
       state =
           scope.observe(
               key,
-              () -> {
-                try {
-                  var current = this.view.textInput(path, producer);
-                  if (observed == null || !current.equals(observed.get())) {
-                    if (revision == Long.MAX_VALUE)
-                      throw new PolicyRefusal(
-                          "field.input_epoch_exhausted", "Reopen this input before further edits.");
-                    revision++;
+              new UiRead<State>() {
+                public UiDisclosure disclosure() {
+                  return disclosure;
+                }
+
+                public UiObservation<State> snapshot() {
+                  try {
+                    var current = ClientTextInput.this.view.textInput(path, producer);
+                    if (observed == null || !current.equals(observed.get())) {
+                      if (revision == Long.MAX_VALUE)
+                        throw new PolicyRefusal(
+                            "field.input_epoch_exhausted",
+                            "Reopen this input before further edits.");
+                      revision++;
+                      disclosure = thisViewDisclosure(current);
+                    } else if (!disclosure.allowed()) {
+                      disclosure = thisViewDisclosure(current);
+                    }
+                    observed = new WeakReference<>(current);
+                    return new UiObservation.Available<>(key.capture(current), revision);
+                  } catch (RuntimeException | Error unavailable) {
+                    observed = null;
+                    throw unavailable;
                   }
-                  observed = new WeakReference<>(current);
-                  return new UiObservation.Available<>(key.capture(current), revision);
-                } catch (RuntimeException | Error unavailable) {
-                  observed = null;
-                  throw unavailable;
                 }
               });
     } catch (RuntimeException | Error failed) {
@@ -146,6 +157,10 @@ public final class ClientTextInput implements AutoCloseable {
       }
       throw failed;
     }
+  }
+
+  private UiDisclosure thisViewDisclosure(State current) {
+    return view.inputDisclosure(path, current.stamp());
   }
 
   static UiReadKey<State> readKey(long allowance) {

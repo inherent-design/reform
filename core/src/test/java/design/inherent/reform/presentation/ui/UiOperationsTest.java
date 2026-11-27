@@ -173,6 +173,9 @@ class UiOperationsTest {
       assertTrue(source.snapshot().revision() > revision);
       assertEquals(second.id(), source.snapshot().value().current().id());
       allowed.set(false);
+      var deniedPublication = source.disclosure();
+      assertFalse(deniedPublication.allowed(), "Published operation text must stop before polling");
+      assertInstanceOf(UiObservation.Unavailable.class, source.snapshot());
       ui.refreshObservations();
       assertInstanceOf(UiObservation.Unavailable.class, source.snapshot());
       assertTrue(source.evaluationFailure().isEmpty());
@@ -180,6 +183,8 @@ class UiOperationsTest {
       allowed.set(true);
       ui.refreshObservations();
       assertEquals(second.id(), source.snapshot().value().current().id());
+      assertFalse(
+          deniedPublication.allowed(), "Fresh admission must not revive old committed text");
     }
   }
 

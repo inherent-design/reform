@@ -88,6 +88,7 @@ final class ClientIdCompletion implements AutoCloseable {
   private final UiReadKey<Prepared> key;
   private final UiRead<Prepared> admitted;
   private Prepared prepared = Prepared.empty();
+  private UiDisclosure preparedDisclosure = UiDisclosure.OPEN;
   private CompletionPlacement placement;
   private Component label = Component.empty();
   private FormEditBox widget;
@@ -112,7 +113,17 @@ final class ClientIdCompletion implements AutoCloseable {
               parent.limits().maximumStateBytes(),
               Prepared::weight);
       admitted =
-          scope.observe(key, () -> new UiObservation.Available<>(key.capture(prepared), revision));
+          scope.observe(
+              key,
+              new UiRead<Prepared>() {
+                public UiObservation<Prepared> snapshot() {
+                  return new UiObservation.Available<>(key.capture(prepared), revision);
+                }
+
+                public UiDisclosure disclosure() {
+                  return preparedDisclosure;
+                }
+              });
       list = new ChoiceListWidget(Component.empty());
       scope.onRetire(this::retire);
       view.addCompletion(this);
@@ -242,7 +253,7 @@ final class ClientIdCompletion implements AutoCloseable {
           selected -> accept(selected));
       list.active = true;
       list.setFocused(true); // local active descendant; native focus remains the original input
-      widget.completionNarration(Component.literal(prepared.narration()));
+      widget.completionNarration(Component.literal(prepared.narration()), preparedDisclosure);
     } catch (PolicyRefusal failure) {
       fail(failure.report());
     } catch (IllegalArgumentException failure) {
@@ -267,7 +278,12 @@ final class ClientIdCompletion implements AutoCloseable {
   }
 
   private void publish(Prepared next) {
-    if (prepared.equals(next)) return;
+    var nextDisclosure =
+        UiDisclosure.all(
+            List.of(input.state().disclosure(), source.state().disclosure()),
+            scope.disclosureLimit());
+    if (prepared.equals(next) && preparedDisclosure.sameAdmission(nextDisclosure)) return;
+    preparedDisclosure = nextDisclosure;
     prepared = next;
     revision = Math.incrementExact(revision);
     scope.refreshObservation(admitted);
@@ -298,7 +314,8 @@ final class ClientIdCompletion implements AutoCloseable {
   }
 
   private boolean visible() {
-    return !closed
+    return preparedDisclosure.allowed()
+        && !closed
         && attached
         && wanted
         && placement != null
@@ -311,7 +328,12 @@ final class ClientIdCompletion implements AutoCloseable {
   }
 
   Component narration() {
-    return !closed && attached && widget != null && widget.isFocused() && view.isCurrent()
+    return preparedDisclosure.allowed()
+            && !closed
+            && attached
+            && widget != null
+            && widget.isFocused()
+            && view.isCurrent()
         ? Component.literal(
             budgetFailed ? BUDGET_FAILURE.issues().getFirst().fallback() : prepared.narration())
         : Component.empty();
@@ -322,6 +344,7 @@ final class ClientIdCompletion implements AutoCloseable {
     ((NativeCanvas) canvas)
         .foreground(
             () -> {
+              if (!preparedDisclosure.allowed()) return;
               var at = placement;
               canvas.fill(at.x(), at.y(), at.x() + at.width(), at.y() + at.height(), 0xff202020);
               canvas.enableScissor(at.x(), at.y(), at.x() + at.width(), at.y() + at.height());
@@ -416,6 +439,12 @@ final class ClientIdCompletion implements AutoCloseable {
       if (option == null)
         throw new PolicyRefusal(
             "reference.completion_stale", "The suggestions changed. Choose a current ID.");
+      preparedDisclosure
+          .refusal()
+          .ifPresent(
+              failed -> {
+                throw failed;
+              });
       requireCurrentInput();
       source.highlight(option);
       update();
@@ -430,6 +459,12 @@ final class ClientIdCompletion implements AutoCloseable {
       if (option == null)
         throw new PolicyRefusal(
             "reference.completion_stale", "The suggestions changed. Choose a current ID.");
+      preparedDisclosure
+          .refusal()
+          .ifPresent(
+              failed -> {
+                throw failed;
+              });
       requireCurrentInput();
       String replacement = source.requireChoice(option);
       var before = prepared.input().orElseThrow();
@@ -478,7 +513,7 @@ final class ClientIdCompletion implements AutoCloseable {
   }
 
   ValidationReport report() {
-    return closed
+    return closed || !preparedDisclosure.allowed()
         ? ValidationReport.VALID
         : budgetFailed ? atInput(BUDGET_FAILURE) : prepared.report();
   }
@@ -526,7 +561,7 @@ final class ClientIdCompletion implements AutoCloseable {
       if (scope.isOpen()) scope.refreshObservation(admitted);
       message = BUDGET_FAILURE.issues().getFirst().fallback();
     }
-    if (widget != null) widget.completionNarration(Component.literal(message));
+    if (widget != null) widget.completionNarration(Component.literal(message), preparedDisclosure);
   }
 
   private void dismiss(boolean explicit) {

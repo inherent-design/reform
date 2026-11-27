@@ -24,6 +24,11 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 
+FLOW_CASES = tuple(f"{host}-{mode}" for host in ("framework", "caller")
+                   for mode in ("show", "switch", "keyed", "row-failed", "key-failed", "disclosure"))
+FLOW_FLAGS = ("immediateWithdrawal", "noInspectionPolls", "oldPacketsDenied", "predicateCannotRevive",
+              "freshAdmission", "ancestorRetained", "publicNativeAction", "callbacksStopped", "retired")
+
 PICKER_CAPTURES = {"platform-pickers-completion-stale.png","platform-pickers-completion-narrow.png","platform-pickers-completion-returned.png","platform-pickers-completion-standalone.png","platform-pickers-completion.png","platform-pickers-surface-diagnostic.png","platform-pickers-pointer.png","platform-pickers-task.png","platform-pickers-task-returned.png","platform-pickers-inline.png","platform-pickers-narrow.png"}
 
 
@@ -458,6 +463,17 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         for key in ("inputBytes", "inputObjects", "nativeBytes", "sceneBytes"))
                 and type(native["semanticAuditions"].get("peakInputBytes")) is int
                 and native["semanticAuditions"]["peakInputBytes"] > 0))
+            and ("semanticFlows" not in required_scenarios or (
+                native["semanticFlows"].get("status") == "PASS"
+                and all(native["semanticFlows"].get(key) is True for key in ("passed", "sourceUnchanged", "retired"))
+                and isinstance(native["semanticFlows"].get("cases"), list)
+                and len(native["semanticFlows"]["cases"]) == len(FLOW_CASES)
+                and {case.get("case") for case in native["semanticFlows"]["cases"] if isinstance(case, dict)} == set(FLOW_CASES)
+                and all(isinstance(case, dict)
+                        and all(case.get(key) is True for key in FLOW_FLAGS)
+                        and type(case.get("actions")) is int and case["actions"] == 2
+                        and type(case.get("sourcePolls")) is int and case["sourcePolls"] > 0
+                        for case in native["semanticFlows"]["cases"])))
             and ("semanticFieldText" not in required_scenarios or (
                 native["semanticFieldText"].get("status") == "PASS"
                 and all(native["semanticFieldText"].get(key) is True for key in
@@ -635,7 +651,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     target = next((t for t in load_targets(ROOT) if t["project"] == project), None)
     if target is None:
         raise ValueError("Select an admitted native target")
-    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "pickers", "auditions", "previews", "preview-basis", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
+    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "pickers", "auditions", "previews", "preview-basis", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
         raise ValueError("Connector requires a declared dedicated NeoForge target")
@@ -716,7 +732,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     reports = ROOT / "build/reports/native-platform" / project / role / mode
     reports.mkdir(parents=True, exist_ok=True)
     required_scenarios = tuple(name for name, enabled in
-                               [("semanticFieldText",isolated_scene=="field-text"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
+                               [("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
                                 ("nativeCommands", not client), ("nativeSearch", not client),
                                 ("clientCommands", command_client), ("workspace", workspace_client), ("workflow", workflow_client)] if enabled)
@@ -804,6 +820,11 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                 for key in ("semanticPickers","semanticPreviews","semanticPreviewBasis","semanticPreviewSelections","semanticPreviewLayout","semanticPreviewGrid","semanticPreviewSection","sceneFailure"):
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)
+            elif isolated_scene == "flow-disclosure":
+                roles = {f"platform-flow-{host}-disclosure.png" for host in ("framework", "caller")}
+                for key in ("semanticFlows", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "field-text":
                 roles = {f"platform-field-text-{part}.png" for part in ("search", "review", "compact")}
                 for key in ("semanticFieldText", "sceneFailure"):
@@ -923,7 +944,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "pickers", "auditions", "previews", "preview-basis", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
+    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "pickers", "auditions", "previews", "preview-basis", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
     parser.add_argument("--native-recipe-client", action="store_true", help="Actual owner-supplied native book and optional inventory viewer context")
     parser.add_argument("--recipe-links-client", action="store_true", help="Separate optional recipe-viewer and exact parent-return qualification")
     parser.add_argument("--recipe-viewer", choices=["jei", "emi", "both"], help="Recipe client with exact optional runtimes and original-input hash verification")

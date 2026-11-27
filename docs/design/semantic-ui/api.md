@@ -201,6 +201,8 @@ AutomaticPolicy declares allowed triggers,200/120ms search/preparation policies 
 
 All component admission/mount results are `Mounted(handle)` or `Refused(Report)`; runtime projection failure yields a scoped failure observation/fallback. Structural constructor errors can be raised locally and normalized at that boundary. Expected invalid user input never becomes an exception-only error channel. Existing stable owner/preview diagnostics remain unchanged where their meaning is unchanged.
 
+The dev32 observation surface evolves `UiRowFailure` and `UiDisclosureFailure` with an explicit `UiDisclosure` member. Their private identities, reports, and causes require that captured admission on every accessor; `summary()` remains nonprivate. Existing shorter constructors are retained for authored nonprivate diagnostics, not service-derived private failures. Current enumeration excludes unavailable packets. `ClientEditingWorkflow.componentRowFailures` and `.componentDisclosureFailures` mirror the caller-owned mount's read-only diagnostics without opening or refreshing a component. This is a development-cohort API evolution, not a claim that these APIs shipped in public 0.4.0.
+
 The inspector's versioned `UiSnapshot` contains redacted node/relationship/layout/focus/dependency/action metadata and actual operation/basis/resource identities, bounded by UiLimits. It contains no callable closures or authorization tokens. `query` is read-only; optional debug `invoke` must go through an actual UiActionContext and current service admission. Snapshots distinguish requested/mounted/drawn/extracted/presented observations and never infer later stages from earlier ones.
 
 ## Example façade signatures

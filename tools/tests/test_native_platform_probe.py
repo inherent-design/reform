@@ -901,6 +901,33 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.native["semanticLoading"]["captures"] = wrong
             self.assertFalse(accepted())
 
+    def test_flow_requires_both_hosts_all_modes_actual_keys_and_admission_checks(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticFlows",))
+        flags = ("immediateWithdrawal", "noInspectionPolls", "oldPacketsDenied", "predicateCannotRevive",
+                 "freshAdmission", "ancestorRetained", "publicNativeAction", "callbacksStopped", "retired")
+        cases = [{"case": f"{host}-{mode}", "actions": 2, "sourcePolls": 3,
+                  **{key: True for key in flags}} for host in ("framework", "caller")
+                 for mode in ("show", "switch", "keyed", "row-failed", "key-failed", "disclosure")]
+        state = {"status": "PASS", "passed": True, "sourceUnchanged": True, "retired": True, "cases": cases}
+        self.native["semanticFlows"] = state
+        self.assertTrue(accepted())
+        for field in ("passed", "sourceUnchanged", "retired"):
+            state[field] = False
+            self.assertFalse(accepted())
+            state[field] = True
+        for field, bad in [(key, False) for key in flags] + [("case", "caller-show"), ("actions", True),
+                           ("actions", 1), ("sourcePolls", False), ("sourcePolls", 0)]:
+            original = cases[0][field]
+            cases[0][field] = bad
+            self.assertFalse(accepted())
+            cases[0][field] = original
+        state["cases"] = cases[:-1]
+        self.assertFalse(accepted())
+        state["cases"] = cases
+        self.assertTrue(accepted())
+
     def test_field_text_requires_all_fields_search_edit_inspection_and_retirement(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

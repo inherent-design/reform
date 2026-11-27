@@ -142,6 +142,7 @@ final class MountedUiTree implements AutoCloseable {
     private LinkedHashMap<String, Entry> entries = new LinkedHashMap<>();
     private long revision = -1;
     private RuntimeException problem;
+    private UiDisclosure problemDisclosure = UiDisclosure.OPEN;
 
     private final class Entry {
       final UiScope scope;
@@ -170,18 +171,32 @@ final class MountedUiTree implements AutoCloseable {
               new Node(
                   spec.row().build(admitted, current.key(), values.item, values.index),
                   admitted,
-                  owner.propDisclosure);
+                  owner.flowDisclosure);
         } catch (RuntimeException failed) {
-          cleanup(admitted, failed);
-          // A cleanup failure cannot be recast as a usable fallback or a successful retirement.
-          if (admitted.releaseFailure().isPresent()) throw failed;
+          var admission =
+              joinFailureAdmissions(
+                  owner.flowDisclosure, takeProjectionDisclosure(failed, owner.flowDisclosure));
+          try {
+            admission = owner.scope.retireForFailure(admitted, admission);
+          } catch (RuntimeException | Error releaseFailed) {
+            if (releaseFailed != failed) failed.addSuppressed(releaseFailed);
+            rememberRetirementFailure(failed, admission);
+            projectedFailure = new ProjectionFailure(failed, admission);
+            throw new DisclosureRetirementFailure(failed);
+          }
           var report =
               new PolicyRefusal(
                       "ui.row_failed",
                       "This item could not be shown. Update the list to try again.")
                   .report();
-          problem = new UiRowFailure(owner.id, current.key(), report, Optional.of(failed));
           admitted = owner.scope.child();
+          problem =
+              new UiRowFailure(
+                  owner.id,
+                  current.key(),
+                  report,
+                  Optional.of(failed),
+                  joinFailureAdmissions(admission, admitted.captureDisclosure(List.of())));
           values = null;
           try {
             content =
@@ -192,7 +207,7 @@ final class MountedUiTree implements AutoCloseable {
                             "reform.ui.item_unavailable", "Item unavailable"),
                         report(report)),
                     admitted,
-                    owner.propDisclosure);
+                    owner.flowDisclosure);
           } catch (RuntimeException | Error fallbackFailed) {
             fallbackFailed.addSuppressed(failed);
             cleanup(admitted, fallbackFailed);
@@ -223,8 +238,11 @@ final class MountedUiTree implements AutoCloseable {
       try {
         applyVector();
         problem = null;
+        problemDisclosure = UiDisclosure.OPEN;
       } catch (RuntimeException failed) {
         problem = failed;
+        problemDisclosure = takeProjectionDisclosure(failed, owner.flowDisclosure);
+        owner.flowDisclosure = problemDisclosure;
       }
     }
 
@@ -270,6 +288,7 @@ final class MountedUiTree implements AutoCloseable {
         for (var entry : retired.values()) cleanup(entry.scope, missing);
         throw missing;
       }
+      owner.captureFlowDisclosure(List.of(spec.items()));
       if (source.revision() == revision) return;
       var next = new LinkedHashMap<String, Entry>();
       var created = new ArrayList<Entry>();
@@ -277,7 +296,7 @@ final class MountedUiTree implements AutoCloseable {
         for (int i = 0; i < source.items().size(); i++) {
           var current = source.items().get(i);
           var entry = entries.get(current.key());
-          if (entry == null || entry.failure != null) {
+          if (entry == null || entry.failure != null || !entry.node.lifetimeDisclosure.allowed()) {
             entry = new Entry(current, i);
             created.add(entry);
           }
@@ -319,7 +338,8 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void failures(List<UiRowFailure> into) {
-      for (var entry : entries.values()) if (entry.failure != null) into.add(entry.failure);
+      for (var entry : entries.values())
+        if (entry.failure != null && entry.failure.disclosure().allowed()) into.add(entry.failure);
     }
   }
 
@@ -377,6 +397,7 @@ final class MountedUiTree implements AutoCloseable {
     private boolean expanded;
     private boolean expansionObserved;
     private UiDisclosureFailure disclosureFailure;
+    private UiDisclosure flowDisclosure = UiDisclosure.OPEN;
     private List<Row> disclosureRows = List.of();
     private List<Row> boundaryRows = List.of();
     private UiViewFailure boundaryFailure;
@@ -821,17 +842,18 @@ final class MountedUiTree implements AutoCloseable {
                         missing, show.test().evaluationFailure().orElse(null));
                   return current.value();
                 });
+        captureFlowDisclosure(List.of(show.test()));
         selectBranch(selected ? "yes" : "no", selected ? show.yes() : show.no());
       } else if (spec instanceof ViewSpec.Switch choice) {
         var dependencies = new ArrayList<UiRead<?>>();
-        for (var candidate : choice.cases()) add(dependencies, List.of(candidate.test()));
-        var selected =
-            projectFor(
-                this,
-                dependencies,
-                () -> {
-                  ViewSpec.Case first = null;
-                  for (var candidate : choice.cases()) {
+        ViewSpec.Case selected = null;
+        for (var candidate : choice.cases()) {
+          add(dependencies, List.of(candidate.test()));
+          boolean matched =
+              projectFor(
+                  this,
+                  dependencies,
+                  () -> {
                     var current = candidate.test().snapshot();
                     if (current
                         instanceof
@@ -839,15 +861,21 @@ final class MountedUiTree implements AutoCloseable {
                             missing)
                       throw new ReadUnavailable(
                           missing, candidate.test().evaluationFailure().orElse(null));
-                    if (!current.value()) continue;
-                    if (first != null)
-                      throw new PolicyRefusal(
-                          "ui.ambiguous_case", "More than one exclusive view case is selected.");
-                    first = candidate;
-                    if (!choice.exclusive()) break;
-                  }
-                  return first;
-                });
+                    return current.value();
+                  });
+          if (!matched) continue;
+          if (selected != null) {
+            captureFlowDisclosure(dependencies);
+            var failed =
+                new PolicyRefusal(
+                    "ui.ambiguous_case", "More than one exclusive view case is selected.");
+            projectedFailure = new ProjectionFailure(failed, flowDisclosure);
+            throw failed;
+          }
+          selected = candidate;
+          if (!choice.exclusive()) break;
+        }
+        captureFlowDisclosure(dependencies);
         selectBranch(
             selected == null ? "" : selected.key(),
             selected == null ? choice.fallback() : selected.content());
@@ -1142,7 +1170,10 @@ final class MountedUiTree implements AutoCloseable {
             unavailable == null
                 ? null
                 : new UiDisclosureFailure(
-                    id, unavailable.observation.report(), Optional.of(unavailable));
+                    id,
+                    unavailable.observation.report(),
+                    Optional.of(unavailable),
+                    joinFailureAdmissions(branch.committedDisclosure, branch.lifetimeDisclosure));
       } catch (RuntimeException failed) {
         if (failed instanceof DisclosureRetirementFailure) throw failed;
         disclosureRows = List.of();
@@ -1156,7 +1187,8 @@ final class MountedUiTree implements AutoCloseable {
                             "ui.disclosure_failed",
                             "This content could not be shown. Close and reopen it to try again.")
                         .report();
-        disclosureFailure = new UiDisclosureFailure(id, report, Optional.of(failed));
+        var admission = takeProjectionDisclosure(failed, lifetimeDisclosure);
+        disclosureFailure = new UiDisclosureFailure(id, report, Optional.of(failed), admission);
       }
     }
 
@@ -1209,7 +1241,8 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void disclosureFailures(List<UiDisclosureFailure> into) {
-      if (disclosureFailure != null) into.add(disclosureFailure);
+      if (disclosureFailure != null && disclosureFailure.disclosure().allowed())
+        into.add(disclosureFailure);
       if (spec instanceof ViewSpec.Disclosure && !expanded) return;
       for (var child : children) child.disclosureFailures(into);
       if (branch != null) branch.disclosureFailures(into);
@@ -1220,12 +1253,15 @@ final class MountedUiTree implements AutoCloseable {
           key,
           factory,
           UiDisclosure.all(
-              List.of(propDisclosure, root.captureDisclosure(reads)), root.disclosureLimit()));
+              List.of(propDisclosure, root.captureDisclosure(reads), flowDisclosure),
+              root.disclosureLimit()));
     }
 
     private void selectBranch(String key, ViewSpec.Branch factory, UiDisclosure props) {
-      if (Objects.equals(selectedBranch, key)) return;
       requireDisclosure(props);
+      if (Objects.equals(selectedBranch, key)
+          && branch != null
+          && branch.lifetimeDisclosure.allowed()) return;
       var nextScope = scope.child();
       final Node next;
       try {
@@ -1269,6 +1305,23 @@ final class MountedUiTree implements AutoCloseable {
       return branch == null ? Optional.empty() : branch.collectionFailure();
     }
 
+    Optional<UiDisclosure> collectionFailureDisclosure() {
+      if (repeated != null && repeated.problem != null)
+        return Optional.of(repeated.problemDisclosure);
+      for (var child : children) {
+        var result = child.collectionFailureDisclosure();
+        if (result.isPresent()) return result;
+      }
+      return branch == null ? Optional.empty() : branch.collectionFailureDisclosure();
+    }
+
+    private void captureFlowDisclosure(List<? extends UiRead<?>> inputs) {
+      flowDisclosure =
+          UiDisclosure.all(
+              List.of(propDisclosure, root.captureDisclosure(inputs)), root.disclosureLimit());
+      requireDisclosure(flowDisclosure);
+    }
+
     void inputs(List<UiRead<?>> into) {
       add(into, reads);
       add(into, querySubmitReads);
@@ -1310,13 +1363,14 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private UiDisclosure publicationDisclosure() {
-      var current = reads.stream().map(UiRead::disclosure).toList();
+      var current = new ArrayList<>(reads.stream().map(UiRead::disclosure).toList());
+      current.add(flowDisclosure);
       if (!current.equals(disclosureInputs)) {
         var all = new ArrayList<UiDisclosure>();
         all.add(lifetimeDisclosure);
         all.addAll(current);
         committedDisclosure = UiDisclosure.all(all, scope.disclosureLimit());
-        disclosureInputs = current;
+        disclosureInputs = List.copyOf(current);
       }
       return committedDisclosure;
     }
@@ -1328,11 +1382,10 @@ final class MountedUiTree implements AutoCloseable {
         requireDisclosure(lifetimeDisclosure);
         requireDisclosure(ancestor);
         if (repeated == null) for (var input : reads) requireAvailable(List.of(input));
-        rowsAvailable(
-            into,
-            inherited,
-            flow,
-            UiDisclosure.all(List.of(ancestor, publicationDisclosure()), scope.disclosureLimit()));
+        var admission =
+            UiDisclosure.all(List.of(ancestor, publicationDisclosure()), scope.disclosureLimit());
+        requireDisclosure(admission);
+        rowsAvailable(into, inherited, flow, admission);
       } catch (ReadUnavailable missing) {
         if (missing.evaluationFailure != null) throw missing;
         while (into.size() > start) into.removeLast();
@@ -1434,15 +1487,24 @@ final class MountedUiTree implements AutoCloseable {
       }
       if (spec instanceof ViewSpec.Disclosure) {
         if (expanded) {
-          if (disclosureFailure != null)
+          if (disclosureFailure != null) {
+            boolean disclosed = disclosureFailure.disclosure().allowed();
+            var report = disclosed ? disclosureFailure.report() : disclosureFailure.summary();
+            var guard =
+                disclosed
+                    ? UiDisclosure.all(
+                        List.of(admission, disclosureFailure.disclosure()), scope.disclosureLimit())
+                    : admission;
             into.add(
                 new Row(
-                    this,
-                    Kind.TEXT,
-                    Component.translatableWithFallback(
-                        "reform.ui.disclosure_unavailable", "This content is unavailable."),
-                    report(disclosureFailure.report()),
-                    UiAvailability.READY));
+                        this,
+                        Kind.TEXT,
+                        Component.translatableWithFallback(
+                            "reform.ui.disclosure_unavailable", "This content is unavailable."),
+                        report(report),
+                        UiAvailability.READY)
+                    .disclosed(guard));
+          }
           for (var row : disclosureRows) {
             if (!childrenAvailability.available()
                 && (row.kind() == Kind.ACTION
@@ -2815,9 +2877,10 @@ final class MountedUiTree implements AutoCloseable {
   }
 
   private UiDisclosure currentFailureAdmission() {
-    return retirementFailure != null && retirementDisclosure != null
-        ? retirementDisclosure
-        : failureDisclosure;
+    if (retirementFailure != null && retirementDisclosure != null) return retirementDisclosure;
+    if (failure == null && tree != null)
+      return tree.collectionFailureDisclosure().orElse(failureDisclosure);
+    return failureDisclosure;
   }
 
   private void requireHealthyRetirement() {

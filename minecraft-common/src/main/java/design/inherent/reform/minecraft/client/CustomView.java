@@ -132,6 +132,16 @@ final class CustomView {
     return ui == null ? java.util.Optional.empty() : ui.viewFailure();
   }
 
+  List<design.inherent.reform.minecraft.client.ui.UiRowFailure> rowFailures() {
+    context.requireCurrent();
+    return ui == null ? List.of() : ui.rowFailures();
+  }
+
+  List<design.inherent.reform.minecraft.client.ui.UiDisclosureFailure> disclosureFailures() {
+    context.requireCurrent();
+    return ui == null ? List.of() : ui.disclosureFailures();
+  }
+
   void append(FormPanel panel, ClientTheme theme, ClientNavigation navigation, Runnable rebuild) {
     context.requireCurrent();
     this.rebuild = Objects.requireNonNull(rebuild);

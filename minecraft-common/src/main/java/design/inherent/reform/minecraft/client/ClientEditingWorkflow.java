@@ -131,6 +131,24 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     return existing == null ? Optional.empty() : existing.view().viewFailure();
   }
 
+  /**
+   * Reads current admitted row failures without opening or refreshing a component or its source.
+   */
+  public List<design.inherent.reform.minecraft.client.ui.UiRowFailure> componentRowFailures(
+      DestinationId id) {
+    requireOpen();
+    var existing = customViews.get(Objects.requireNonNull(id));
+    return existing == null ? List.of() : existing.view().rowFailures();
+  }
+
+  /** Reads current admitted disclosure failures without opening or refreshing a component. */
+  public List<design.inherent.reform.minecraft.client.ui.UiDisclosureFailure>
+      componentDisclosureFailures(DestinationId id) {
+    requireOpen();
+    var existing = customViews.get(Objects.requireNonNull(id));
+    return existing == null ? List.of() : existing.view().disclosureFailures();
+  }
+
   private CustomView customView(DestinationId id) {
     var declaration = presentation.views().get(id);
     if (declaration == null) throw missingDestination();

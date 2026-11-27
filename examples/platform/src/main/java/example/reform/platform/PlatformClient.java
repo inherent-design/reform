@@ -156,6 +156,7 @@ public final class PlatformClient {
           || "captions".equals(isolatedScene)
           || "entries".equals(isolatedScene)
           || "components".equals(isolatedScene)
+          || "unavailable".equals(isolatedScene)
           || "queued-status".equals(isolatedScene)
           || "flow-disclosure".equals(isolatedScene)
           || "withdrawals".equals(isolatedScene)
@@ -384,6 +385,11 @@ public final class PlatformClient {
           if ("auditions".equals(isolatedScene)) {
             pending = PlatformAuditionChecks.run(clientRegistration).toCompletableFuture();
             stage = 39;
+            return;
+          }
+          if ("unavailable".equals(isolatedScene)) {
+            pending = PlatformUnavailableChecks.run(clientRegistration).toCompletableFuture();
+            stage = 59;
             return;
           }
           if ("queued-status".equals(isolatedScene)) {
@@ -713,6 +719,11 @@ public final class PlatformClient {
         case 39 -> {
           if (!pending.isDone()) return;
           report.add("semanticAuditions", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 59 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticUnavailable", (JsonObject) pending.join());
           beginShutdown();
         }
         case 58 -> {

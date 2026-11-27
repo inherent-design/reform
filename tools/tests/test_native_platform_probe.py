@@ -901,6 +901,27 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.native["semanticLoading"]["captures"] = wrong
             self.assertFalse(accepted())
 
+    def test_unavailable_requires_both_hosts_all_modes_and_honest_cleanup(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticUnavailable",))
+        cases = [{"case": f"{host}-{mode}", "guarded": True, "retired": True,
+                  "inspectionPolls": 0, "cleanup": mode == "cleanup", "recovered": mode != "cleanup"}
+                 for host in ("framework", "caller") for mode in ("plain", "disclosure", "cleanup")]
+        state = {"status": "PASS", "passed": True, "sourceUnchanged": True, "retired": True, "cases": cases}
+        self.native["semanticUnavailable"] = state
+        self.assertTrue(accepted())
+        for index, key, bad in [(0, "case", "caller-plain"), (0, "guarded", False),
+                                (0, "retired", False), (0, "inspectionPolls", True),
+                                (0, "inspectionPolls", 1), (0, "recovered", False),
+                                (0, "cleanup", True), (2, "cleanup", False), (2, "recovered", True)]:
+            previous = cases[index][key]
+            cases[index][key] = bad
+            self.assertFalse(accepted())
+            cases[index][key] = previous
+        state["cases"] = cases[:-1]
+        self.assertFalse(accepted())
+
     def test_queued_status_requires_both_real_boundaries_and_reentrant_packets(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

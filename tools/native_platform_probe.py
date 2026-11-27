@@ -891,7 +891,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and all(isinstance(case, dict) and case.get("guarded") is True and case.get("retired") is True
                         and type(case.get("inspectionPolls")) is int and case["inspectionPolls"] == 0
                         and type(case.get("boundaryInjections")) is int
-                        and (case["boundaryInjections"] == 0 and case.get("reentrant") is True and case.get("recovered") is False
+                        and (case["boundaryInjections"] == 0 and case.get("reentrant") is True and case.get("recovered") is False and case.get("constructionPacketGuarded") is True
                              if case.get("case", "").endswith("-reentrant") else
                              case["boundaryInjections"] == 1 and case.get("reentrant") is False and case.get("recovered") is True)
                         for case in native["semanticQueuedStatus"]["cases"])))

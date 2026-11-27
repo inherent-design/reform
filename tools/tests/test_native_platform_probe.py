@@ -1386,6 +1386,7 @@ class PlatformOutcomeTests(unittest.TestCase):
                                    "0.20.1", required_scenarios=("semanticQueuedStatus",))
         cases = [{"case": f"{host}-{mode}", "boundaryInjections": 0 if mode == "reentrant" else 1,
                   "inspectionPolls": 0, "reentrant": mode == "reentrant", "recovered": mode != "reentrant",
+                  "constructionPacketGuarded": mode == "reentrant",
                   "guarded": True, "retired": True} for host in ("framework", "caller") for mode in ("observe", "poll", "reentrant")]
         state = {"status": "PASS", "passed": True, "sourceUnchanged": True, "retired": True, "cases": cases}
         self.native["semanticQueuedStatus"] = state
@@ -1394,7 +1395,8 @@ class PlatformOutcomeTests(unittest.TestCase):
                                 (0, "boundaryInjections", True), (0, "boundaryInjections", 0),
                                 (0, "inspectionPolls", False), (0, "inspectionPolls", 1),
                                 (0, "recovered", False), (0, "reentrant", True),
-                                (2, "recovered", True), (2, "reentrant", False), (2, "boundaryInjections", 1)]:
+                                (2, "recovered", True), (2, "reentrant", False), (2, "boundaryInjections", 1),
+                                (2, "constructionPacketGuarded", False)]:
             previous = cases[index][key]
             cases[index][key] = bad
             self.assertFalse(accepted())

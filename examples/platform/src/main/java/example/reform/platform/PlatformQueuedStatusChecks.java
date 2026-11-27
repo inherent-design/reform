@@ -86,7 +86,8 @@ public final class PlatformQueuedStatusChecks implements PlatformFormProbe.Scene
         second = new IllegalStateException("Private second cleanup");
     UiScope scope;
     UiLocal<Boolean> live;
-    UiViewFailure early, latest;
+    UiViewFailure early, latest, boundaryPacket;
+    boolean boundaryPacketGuarded;
     int closed, actions, injections, inspectionPolls;
     final int[] updates = new int[2], suspends = new int[2];
     boolean armed;
@@ -209,6 +210,16 @@ public final class PlatformQueuedStatusChecks implements PlatformFormProbe.Scene
     ViewSpec body;
     if (s.mode.equals("reentrant")) {
       var sections = new java.util.ArrayList<ViewSpec>();
+      sections.add(
+          Views.errored(
+              "retained_boundary",
+              child -> {
+                throw s.first;
+              },
+              (child, failure, reset) -> {
+                s.boundaryPacket = failure;
+                return Views.text("unavailable", Component.empty(), text("View unavailable"));
+              }));
       for (int i = 0; i < 2; i++) {
         int item = i;
         var read = i == 0 ? a : b;
@@ -395,6 +406,9 @@ public final class PlatformQueuedStatusChecks implements PlatformFormProbe.Scene
               navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED);
         if (state.mode.equals("reentrant")) {
           if (state.updates[0] == 0 || state.updates[1] == 0) return false;
+          check(
+              "construction boundary retains the actual cause before later cleanup",
+              state.boundaryPacket != null && state.boundaryPacket.cause() == state.first);
           if (state.framework) {
             try {
               workflow.navigation().open(new ClientDestination.Home());
@@ -473,6 +487,10 @@ public final class PlatformQueuedStatusChecks implements PlatformFormProbe.Scene
         check(
             "old packet cannot borrow later aggregate admission",
             denied(state.early::cause) && denied(state.early::report));
+        check(
+            "earlier construction packet cannot expose framework-added cleanup causes",
+            denied(state.boundaryPacket::cause) && denied(state.boundaryPacket::report));
+        state.boundaryPacketGuarded = true;
         state.b.allowed = false;
         check(
             "completed aggregate preserves suppressed source admission",
@@ -508,6 +526,7 @@ public final class PlatformQueuedStatusChecks implements PlatformFormProbe.Scene
     row.addProperty("boundaryInjections", state.injections);
     row.addProperty("inspectionPolls", state.inspectionPolls);
     row.addProperty("reentrant", diagnostic);
+    row.addProperty("constructionPacketGuarded", state.boundaryPacketGuarded);
     row.addProperty("guarded", true);
     row.addProperty("recovered", !diagnostic);
     closeCase();

@@ -93,7 +93,7 @@ Dev.43 adds `Views.background(key, colorRole, content)`. The role must be a `The
 
 This ordered wrapper paints a rectangle behind its original child over the wrapper's measured width and natural height. It does not change the child's offer, add padding, clip overflow, create a control, or contribute a reading entry. `Background(Padding(content))` includes the padding, while `Padding(Background(content))` leaves it outside the paint. Nested backgrounds paint parent before child; remeasurement and vertical alignment use the same retained geometry as controls. The existing host scroll clip still applies.
 
-Painting checks the wrapper's current captured READ admission. A hidden or refused child contributes no descendant background geometry. This does not turn a decorative surface into an owner, effect, native resource, or focus target. Backgrounds are not transparent admission for intrinsic action or viewport parts; wrap the complete component or a measured cell instead. The model/build checks are complete; packaged native paint, reflow, and READ-withdrawal qualification are still pending.
+Painting checks the wrapper's current captured READ admission. A hidden or refused child contributes no descendant background geometry. This does not turn a decorative surface into an owner, effect, native resource, or focus target. Backgrounds are not transparent admission for intrinsic action or viewport parts; wrap the complete component or a measured cell instead. Packaged native initial/reopen pairs qualify opaque rectangular paint bounds, ordinary reflow/input, and withdrawal from visible cached geometry on all four targets. Exact scope and remaining work are recorded in [verification](verification.md#ordered-decorative-backgrounds).
 
 ## Existing operations
 

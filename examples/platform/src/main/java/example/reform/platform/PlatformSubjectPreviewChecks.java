@@ -53,8 +53,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     var active = observing;
     if (active != null
         && graphic instanceof PreparedGraphic prepared
-        && prepared.stamp().provider().equals(PROVIDER)
-        && outcome == ClientMeshGraphic.DrawOutcome.RENDERED) {
+        && prepared.stamp().provider().equals(PROVIDER)) {
+      if (active.clipMode) {
+        active.clipAttempts++;
+        active.clipGraphic = prepared;
+      }
+      if (outcome != ClientMeshGraphic.DrawOutcome.RENDERED) return;
       active.draws++;
       active.lastDraw = prepared.stamp();
       active.drawCamera = camera;
@@ -67,6 +71,250 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(registration, "PREVIEWS", PlatformSubjectPreviewChecks::new);
+  }
+
+  static CompletionStage<JsonObject> runClip(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "CLIP_PREVIEW",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver);
+          scene.clipMode = true;
+          return scene;
+        });
+  }
+
+  private boolean clipMode, clipQuiet, clipResourcesRetained, clipRecovered, clipReleased;
+  private int clipAttempts, clipAttemptBaseline, clipDrawBaseline;
+  private long clipQuietSince, clipOutputBaseline;
+  private PreparedGraphic clipGraphic, clipOriginal;
+  private AbstractWidget clipWidget;
+  private Object clipOwner;
+  private final JsonObject clipSamples = new JsonObject();
+  private static final int CLIP_COLOR = 0xff3f554e;
+
+  private ViewSpec clippedPreviewContent() {
+    var content = preview.content();
+    if (!(content instanceof ViewSpec.Section section)
+        || section.children().stream().filter(ViewSpec.Preview.class::isInstance).count() != 1)
+      throw new AssertionError("Expected one typed public preview leaf in the standard section");
+    return Views.section(
+        section.key(),
+        section.title(),
+        section.children().stream()
+            .map(
+                child ->
+                    child instanceof ViewSpec.Preview
+                        ? Views.clip(
+                            "graphic-crop",
+                            new UiLayout.Insets(0, 0, 0, 500),
+                            Views.theme(
+                                "graphic-color",
+                                ThemePatch.empty()
+                                    .set(ThemeValues.Role.SURFACE_SELECTED, CLIP_COLOR),
+                                Views.background(
+                                    "graphic-background",
+                                    ThemeValues.Role.SURFACE_SELECTED,
+                                    Views.viewport(
+                                        "graphic-height", UiLayout.Offer.fixed(160), child))))
+                        : child)
+            .toList());
+  }
+
+  private boolean clipSize(int width, int height) {
+    int[] w = new int[1], h = new int[1];
+    NativeClientProbe.size(client, w, h);
+    return w[0] == width && h[0] == height;
+  }
+
+  private long clipPaint(String phase) {
+    try {
+      var image =
+          javax.imageio.ImageIO.read(
+              client
+                  .gameDirectory
+                  .toPath()
+                  .resolve("platform-clip-preview-" + phase + ".png")
+                  .toFile());
+      long count = 0;
+      for (int y = 0; y < image.getHeight(); y++)
+        for (int x = 0; x < image.getWidth(); x++) if (image.getRGB(x, y) == CLIP_COLOR) count++;
+      clipSamples.getAsJsonObject(phase).addProperty("markerPixels", count);
+      return count;
+    } catch (Exception failed) {
+      throw new AssertionError(failed);
+    }
+  }
+
+  private void sampleClip(String phase) {
+    var value = new JsonObject();
+    value.addProperty("guiWidth", screen().width);
+    value.addProperty("guiHeight", screen().height);
+    value.addProperty("widgetWidth", clipWidget == null ? -1 : clipWidget.getWidth());
+    value.addProperty("widgetHeight", clipWidget == null ? -1 : clipWidget.getHeight());
+    value.addProperty("componentOpen", componentScope != null && componentScope.isOpen());
+    value.addProperty("draws", draws);
+    value.addProperty("attempts", clipAttempts);
+    value.addProperty("prepares", entries.size());
+    value.addProperty("inputBytes", host.retainedInput().bytes());
+    value.addProperty("outputBytes", host.retainedOutput().bytes());
+    value.addProperty("nativeBytes", host.nativeOwnership().bytes());
+    value.addProperty("phase", preview.state().snapshot().value().phase().name());
+    value.addProperty("closing", clipOriginal.state().closing());
+    value.addProperty("outstandingUses", clipOriginal.state().outstandingUses());
+    value.addProperty("released", clipOriginal.state().released());
+    clipSamples.add(phase, value);
+  }
+
+  private boolean tickClip() throws Exception {
+    if (editor.isOpen() && clipOwner != null && editor.actions() != clipOwner)
+      throw new AssertionError("Actual preview editor changed");
+    switch (stage) {
+      case 2 -> {
+        if (!arrived()
+            || preview == null
+            || preview.state().snapshot().value().phase() != PreviewController.Phase.IDLE
+            || editor.busy()) return false;
+        clipOwner = editor.actions();
+        revision = DraftRevision.of(editor.view().snapshot().orElseThrow());
+        file =
+            client
+                .gameDirectory
+                .toPath()
+                .resolve("config/reform_platform_example/audition_profiles.json");
+        bytes = Files.readAllBytes(file);
+        attributes = Files.readAttributes(file, BasicFileAttributes.class);
+        press("Prepare preview");
+        focusPreview();
+        stage = 3;
+      }
+      case 3 -> {
+        if (!ready(1) || draws < 2) return false;
+        clipOriginal = clipGraphic;
+        clipWidget =
+            widgets(screen()).stream()
+                .filter(w -> w.getMessage().getString().equals("Subject preview"))
+                .findFirst()
+                .orElseThrow();
+        check(
+            "actual prepared graphic owns resident scene/native resources",
+            host.retainedOutput().bytes() > 0
+                && host.nativeOwnership().bytes() > 0
+                && !clipOriginal.state().closing());
+        camera = drawCamera;
+        clipDrawBaseline = draws;
+        press("Rotate right");
+        focusPreview();
+        stage = 4;
+      }
+      case 4 -> {
+        if (draws <= clipDrawBaseline || drawCamera.equals(camera)) return false;
+        camera = drawCamera;
+        check(
+            "native camera edit reuses the original prepared scene",
+            clipGraphic == clipOriginal && entries.size() == 1);
+        sampleClip("visible");
+        driver.capture(
+            "clip-preview-visible.png",
+            () -> {
+              check(
+                  "wide native preview clip has a painted intersection", clipPaint("visible") > 64);
+              NativeClientProbe.resize(client, 480, 900);
+              frames = PlatformFrameObservations.sequence();
+              stage = 5;
+            });
+        stage = -1;
+      }
+      case 5 -> {
+        if (!clipSize(480, 900) || PlatformFrameObservations.sequence() - frames < 8) return false;
+        check(
+            "compact native geometry consumes the entire declared crop without unmounting",
+            clipWidget.getWidth() <= 500 && componentScope.isOpen() && editor.isOpen());
+        sampleClip("empty");
+        driver.capture(
+            "clip-preview-empty.png",
+            () -> {
+              check("actual compact preview clip is entirely empty", clipPaint("empty") == 0);
+              clipAttemptBaseline = clipAttempts;
+              clipDrawBaseline = draws;
+              clipOutputBaseline = host.retainedOutput().bytes();
+              frames = PlatformFrameObservations.sequence();
+              clipQuietSince = System.nanoTime();
+              stage = 6;
+            });
+        stage = -1;
+      }
+      case 6 -> {
+        if (PlatformFrameObservations.sequence() - frames < 12
+            || System.nanoTime() - clipQuietSince < 500_000_000L) return false;
+        check(
+            "empty drawing clip submits no new prepared draw attempt",
+            clipAttempts == clipAttemptBaseline && draws == clipDrawBaseline);
+        clipQuiet = true;
+        check(
+            "clipping retains the logical prepared scene and charged resources",
+            preview.state().snapshot().value().phase() == PreviewController.Phase.READY
+                && !clipOriginal.state().closing()
+                && host.retainedOutput().bytes() == clipOutputBaseline
+                && clipOutputBaseline > 0
+                && host.nativeOwnership().bytes() > 0
+                && entries.size() == 1);
+        clipResourcesRetained = true;
+        sampleClip("settled-empty");
+        check(
+            "already submitted native uses drain without a new draw",
+            clipOriginal.state().outstandingUses() == 0);
+        NativeClientProbe.resize(client, 1280, 900);
+        frames = PlatformFrameObservations.sequence();
+        stage = 7;
+      }
+      case 7 -> {
+        if (!clipSize(1280, 900)
+            || PlatformFrameObservations.sequence() - frames < 8
+            || draws <= clipDrawBaseline) return false;
+        check(
+            "geometric recovery draws the same scene and edited camera without preparation",
+            clipGraphic == clipOriginal
+                && drawCamera.equals(camera)
+                && entries.size() == 1
+                && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        check(
+            "native recovery retains its original viewport attachment",
+            widgets(screen()).contains(clipWidget));
+        clipRecovered = true;
+        sampleClip("returned");
+        driver.capture(
+            "clip-preview-returned.png",
+            () -> {
+              check(
+                  "returned native preview clip paints its intersection",
+                  clipPaint("returned") > 64);
+              closeHost();
+              stage = 8;
+            });
+        stage = -1;
+      }
+      case 8 -> {
+        if (!empty() || !clipOriginal.state().released()) return false;
+        var after = Files.readAttributes(file, BasicFileAttributes.class);
+        check(
+            "real close retires the prepared lease and every ledger",
+            !editor.isOpen()
+                && !workflow.isOpen()
+                && clipOriginal.state().outstandingUses() == 0
+                && host.releaseFailure().isEmpty());
+        check(
+            "clip and camera journey preserve source bytes time identity and whole draft",
+            Arrays.equals(bytes, Files.readAllBytes(file))
+                && attributes.lastModifiedTime().equals(after.lastModifiedTime())
+                && Objects.equals(attributes.fileKey(), after.fileKey()));
+        clipReleased = true;
+        complete = true;
+        return true;
+      }
+      default -> {}
+    }
+    return false;
   }
 
   static CompletionStage<JsonObject> runBrowser(ClientRegistration registration) {
@@ -660,6 +908,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             subjects,
             text("Subject preview"),
             PreviewController.Automatic.ACCEPTED_CHANGES);
+    if (clipMode) return clippedPreviewContent();
     if (!basisMode && !inlineMode) return preview.content();
     sourceContext =
         new OwnerContext(
@@ -888,6 +1137,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public boolean tick() throws Exception {
+    if (clipMode && stage >= 2) return tickClip();
     if (editorCloseMode && stage == 1) {
       if (PlatformFrameObservations.sequence() - frames < 8) return false;
       check(
@@ -903,12 +1153,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (basisMode && stage > 0) return tickBasis();
     switch (stage) {
       case 0 -> {
-        if (browserJourney || layoutMode && !gridMode && !sectionMode) {
+        if (clipMode || browserJourney || layoutMode && !gridMode && !sectionMode) {
           viewportJourney = true;
           NativeClientProbe.size(client, startingWidth, startingHeight);
           startingScale = client.options.guiScale().get();
-          client.options.guiScale().set(1);
-          NativeClientProbe.resize(client, 1280, 1000);
+          client.options.guiScale().set(clipMode ? 2 : 1);
+          NativeClientProbe.resize(client, 1280, clipMode ? 900 : 1000);
         }
         if (callerMode) {
           if (PlatformAuditionChecks.settings.status().lifecycle()
@@ -2337,6 +2587,25 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public JsonObject report() {
+    if (clipMode) {
+      var result = new JsonObject();
+      result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+      result.addProperty("passed", complete);
+      result.addProperty("prepares", entries.size());
+      result.addProperty("clipQuiet", clipQuiet);
+      result.addProperty("resourcesRetained", clipResourcesRetained);
+      result.addProperty("recovered", clipRecovered);
+      result.addProperty("released", clipReleased);
+      result.addProperty("inputBytes", host == null ? 0 : host.retainedInput().bytes());
+      result.addProperty("nativeBytes", host == null ? 0 : host.nativeOwnership().bytes());
+      result.addProperty("sceneBytes", host == null ? 0 : host.retainedOutput().bytes());
+      result.add("samples", clipSamples.deepCopy());
+      result.add("checks", checks.deepCopy());
+      result.addProperty(
+          "scope",
+          "Actual workflow/editor/captured provider/prepared graphic; native resize/painted empty clip, no new prepared draw attempts, charged scene/resources, edited-camera recovery and real close/ledger drain. No physical GPU completion, entered-worker/READ revocation, caller or complete partial-raster-use claim.");
+      return result;
+    }
     if (editorCloseMode) {
       var out = new JsonObject();
       out.addProperty("passed", complete);

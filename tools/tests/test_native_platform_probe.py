@@ -837,6 +837,35 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_clip_preview_requires_charged_scene_quiet_draws_and_real_release(self):
+        import copy
+        sample = {"phase": "READY", "closing": False, "prepares": 1, "componentOpen": True,
+                  "outputBytes": 512, "nativeBytes": 1024, "attempts": 4, "draws": 3,
+                  "widgetWidth": 400, "outstandingUses": 0, "markerPixels": 128}
+        samples = {phase: dict(sample) for phase in ("visible", "empty", "settled-empty", "returned")}
+        samples["empty"]["markerPixels"] = 0
+        samples["returned"]["draws"] = 5
+        facts = {"passed": True, "status": "PASS", "prepares": 1, "clipQuiet": True,
+                 "resourcesRetained": True, "recovered": True, "released": True,
+                 "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0, "samples": samples}
+        self.assertTrue(platform.clip_preview_match(facts))
+        for key, value in (("prepares", 2), ("released", False), ("nativeBytes", 1), ("clipQuiet", False)):
+            wrong = copy.deepcopy(facts); wrong[key] = value
+            self.assertFalse(platform.clip_preview_match(wrong), key)
+        for phase, key, value in (("settled-empty", "attempts", 5), ("settled-empty", "nativeBytes", 0),
+                                  ("settled-empty", "outstandingUses", 1), ("empty", "markerPixels", False),
+                                  ("empty", "widgetWidth", 501), ("returned", "draws", 3),
+                                  ("visible", "componentOpen", False)):
+            wrong = copy.deepcopy(facts); wrong["samples"][phase][key] = value
+            self.assertFalse(platform.clip_preview_match(wrong), (phase, key))
+        self.native["semanticClipPreview"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticClipPreview",)))
+        self.native["semanticClipPreview"]["released"] = False
+        self.assertFalse(successful_boot(self.process, self.native, self.library, self.target,
+                                        "0.20.1", required_scenarios=("semanticClipPreview",)))
+        del self.native["semanticClipPreview"]
+
     def test_popup_only_scope_requires_own_restoration_and_keeps_hover_unqualified(self):
         import copy
         observed = {phase: {"raw": "fixture:profile_00", "cursor": 2, "selected": "xtu", "focused": True,

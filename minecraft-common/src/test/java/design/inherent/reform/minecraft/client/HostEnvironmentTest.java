@@ -14,6 +14,70 @@ import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
 class HostEnvironmentTest {
+  private static <T> UiRead<T> declarationRead() {
+    return () -> {
+      throw new AssertionError("Viewport declaration entered a read");
+    };
+  }
+
+  private static <T> UiCommand<T> declarationCommand() {
+    return new UiCommand<>() {
+      public UiAvailability availability() {
+        throw new AssertionError("Viewport declaration entered a command");
+      }
+
+      public UiActionResult invoke(T value) {
+        throw new AssertionError("Viewport declaration invoked a command");
+      }
+    };
+  }
+
+  @Test
+  void viewportAdmitsTransparentThemesButStillRejectsNonleafGeometry() {
+    var active =
+        new UiBinding<Optional<String>>() {
+          public UiRead<Optional<String>> value() {
+            return declarationRead();
+          }
+
+          public UiCommand<Optional<String>> changes() {
+            return declarationCommand();
+          }
+        };
+    var list =
+        Views.choiceList(
+            "list",
+            new ChoiceListParts(
+                UiText.of(Component.literal("Choices")),
+                UiText.of(Component.empty()),
+                declarationRead(),
+                active,
+                declarationRead(),
+                declarationCommand(),
+                4,
+                1));
+    var patch = ThemePatch.empty().set(ThemeValues.Role.SPACE_INLINE, 0);
+    var themed = Views.theme("outer", patch, Views.themeDefaults("defaults", patch, list));
+    assertDoesNotThrow(() -> Views.viewport("height", UiLayout.Offer.flexible(20, 80), themed));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            Views.viewport(
+                "bad-group",
+                UiLayout.Offer.flexible(20, 80),
+                Views.theme("style", patch, Views.column("group", List.of(list)))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            Views.viewport(
+                "bad-frame",
+                UiLayout.Offer.flexible(20, 80),
+                Views.theme(
+                    "style",
+                    patch,
+                    Views.viewport("nested", UiLayout.Offer.flexible(20, 80), list))));
+  }
+
   @Test
   void scopedHostFactsWithdrawImmediatelyWithTheirBranchReadLease() {
     try (var owner =

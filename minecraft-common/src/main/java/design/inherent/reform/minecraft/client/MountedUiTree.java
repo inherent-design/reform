@@ -607,7 +607,10 @@ final class MountedUiTree implements AutoCloseable {
               children.add(new Node(layer.content(), scope, propDisclosure, themePath));
           case ViewSpec.Viewport viewport -> {
             var leaf = new Node(viewport.content(), scope, propDisclosure, themePath);
-            leaf.viewportHeight = viewport.height();
+            var intrinsic = leaf;
+            while (intrinsic.spec instanceof ViewSpec.Theme)
+              intrinsic = intrinsic.children.getFirst();
+            intrinsic.viewportHeight = viewport.height();
             children.add(leaf);
           }
           case ViewSpec.Managed managed ->

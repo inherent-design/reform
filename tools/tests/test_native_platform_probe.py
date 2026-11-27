@@ -208,6 +208,21 @@ class CaptureRetentionTests(unittest.TestCase):
                 retain_captures(fixture, reports, [names[0], names[0]],
                                 platform.WORKSPACE_CAPTURES, True)
 
+    def test_scoped_theme_capture_roles_are_complete_and_owned(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture, reports = root / "fixture", root / "reports"
+            fixture.mkdir()
+            reports.mkdir()
+            for name in platform.SCOPED_THEME_CAPTURES:
+                (fixture / name).write_bytes(b"capture identity stand-in")
+            for reopen in (False, True):
+                kept = retain_captures(fixture, reports, sorted(platform.SCOPED_THEME_CAPTURES), platform.SCOPED_THEME_CAPTURES, reopen)
+                self.assertEqual(6, len(kept))
+            (fixture / "foreign.png").write_bytes(b"not this scene")
+            with self.assertRaises(ValueError):
+                retain_captures(fixture, reports, ["foreign.png"], platform.SCOPED_THEME_CAPTURES, False)
+
     def test_picker_return_capture_is_retained_but_unknown_roles_refuse(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -821,6 +836,31 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.native["semanticPreviewSelections"]["prepares"] = 5
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
+
+    def test_scoped_theme_requires_both_hosts_and_measured_pixels_after_withdrawal(self):
+        import copy
+        complete = {"passed": True, "status": "PASS", "cases": [
+            {"host": host, "passed": True, "wideListHeight": 120, "factories": 5,
+             "pixels": {phase: {"teal": 20, "yellow": 2, "private": 0 if phase == "withdrawn" else 20}
+                        for phase in ("wide", "compact", "withdrawn")}}
+            for host in ("framework", "caller")]}
+        self.native["semanticThemes"] = complete
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticThemes",)))
+        for key, invalid in (("passed", False), ("cases", []), ("cases", [None, None]),
+                             ("cases", complete["cases"][:1])):
+            wrong = copy.deepcopy(complete)
+            wrong[key] = invalid
+            self.assertFalse(platform.scoped_themes_match(wrong))
+        for key, invalid in (("host", "framework"), ("factories", True), ("wideListHeight", True),
+                             ("pixels", {"wide": {"teal": "20"}})):
+            wrong = copy.deepcopy(complete)
+            wrong["cases"][1][key] = invalid
+            self.assertFalse(platform.scoped_themes_match(wrong))
+        wrong = copy.deepcopy(complete)
+        wrong["cases"][0]["pixels"]["withdrawn"]["private"] = 1
+        self.assertFalse(platform.scoped_themes_match(wrong))
+        del self.native["semanticThemes"]
 
     def test_caller_graphics_requires_exact_draft_and_loaded_entries(self):
         def accepted():

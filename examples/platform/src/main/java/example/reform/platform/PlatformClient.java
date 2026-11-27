@@ -377,6 +377,11 @@ public final class PlatformClient {
             stage = 42;
             return;
           }
+          if ("scoped-themes".equals(isolatedScene)) {
+            pending = PlatformScopedThemeChecks.run(clientRegistration).toCompletableFuture();
+            stage = 63;
+            return;
+          }
           if ("caller-browser".equals(isolatedScene)) {
             pending =
                 PlatformSubjectPreviewChecks.runCallerBrowser(clientRegistration)
@@ -743,6 +748,11 @@ public final class PlatformClient {
         case 39 -> {
           if (!pending.isDone()) return;
           report.add("semanticAuditions", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 63 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticThemes", (JsonObject) pending.join());
           beginShutdown();
         }
         case 62 -> {

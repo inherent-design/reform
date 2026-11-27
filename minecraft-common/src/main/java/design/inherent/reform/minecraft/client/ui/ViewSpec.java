@@ -220,9 +220,10 @@ public sealed interface ViewSpec {
     public Viewport {
       key = identity(key);
       Objects.requireNonNull(height);
-      if (!(content instanceof ChoiceList || content instanceof Preview))
+      var leaf = transparent(content);
+      if (!(leaf instanceof ChoiceList || leaf instanceof Preview))
         throw new IllegalArgumentException(
-            "A viewport offer needs one direct choice-list or preview leaf");
+            "A viewport offer needs one choice-list or preview leaf, optionally inside theme layers");
     }
   }
 
@@ -327,8 +328,14 @@ public sealed interface ViewSpec {
   }
 
   private static boolean actionPart(ViewSpec child) {
-    while (child instanceof Theme theme) child = theme.content();
-    return child instanceof Action || child instanceof Disclosure;
+    var leaf = transparent(child);
+    return leaf instanceof Action || leaf instanceof Disclosure;
+  }
+
+  private static ViewSpec transparent(ViewSpec content) {
+    Objects.requireNonNull(content);
+    while (content instanceof Theme theme) content = theme.content();
+    return content;
   }
 
   record Section(String key, UiText title, List<ViewSpec> children) implements ViewSpec {

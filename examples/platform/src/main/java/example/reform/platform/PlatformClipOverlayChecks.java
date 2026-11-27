@@ -45,6 +45,8 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private ReferenceSuggestions<?> suggestions;
   private EditBox input;
   private Button hover;
+  private Tooltip hoverTooltip;
+  private int hoverAttachments, renderBaseline;
   private Path file;
   private byte[] bytes;
   private BasicFileAttributes attrs;
@@ -342,6 +344,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     pointerY = y;
     pointerFacts.add(pointerObservation("before move"));
     NativeClientProbe.movePointer(client, screen(), x, y);
+    renderBaseline = PlatformClipOverlayObservations.renderCount();
     waitFrames();
   }
 
@@ -379,7 +382,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   }
 
   private boolean hoverFramesReady() {
-    if (!painted()) return false;
+    if (!painted() || PlatformClipOverlayObservations.renderCount() <= renderBaseline) return false;
     if (cursorArrived()) return true;
     if (PlatformFrameObservations.sequence() - frame < 30) return false;
     pointerFacts.add(pointerObservation("native cursor did not arrive"));
@@ -408,6 +411,25 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   public boolean tick() throws Exception {
     if (editor != null && editor.isOpen() && editor.actions() != actions)
       throw new AssertionError("Original editor actions changed");
+    if (stage >= 7 && stage <= 11) {
+      var current = button(screen(), HOVER);
+      if (current != hover) {
+        pointerFacts.add(pointerObservation("native action attachment replaced"));
+        check(
+            "replacement native hover action retains its declared geometry",
+            current.getX() == hover.getX()
+                && current.getY() == hover.getY()
+                && current.getWidth() == hover.getWidth()
+                && current.getHeight() == hover.getHeight());
+        hover = current;
+        hoverAttachments++;
+        hover.setTooltip(hoverTooltip);
+        hover.setTooltipDelay(Duration.ZERO);
+        PlatformClipOverlayObservations.retarget(hover);
+        renderBaseline = PlatformClipOverlayObservations.renderCount();
+        waitFrames();
+      }
+    }
     switch (stage) {
       case 0 -> {
         if (PlatformPickerChecks.settings.runtime().isEmpty()) return false;
@@ -522,10 +544,11 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
             raw().equals(PREFIX));
         key("escape");
         hover = button(screen(), HOVER);
-        var tooltip = Tooltip.create(text("Native clipped hover detail"));
-        hover.setTooltip(tooltip);
+        hoverTooltip = Tooltip.create(text("Native clipped hover detail"));
+        hoverAttachments = 1;
+        hover.setTooltip(hoverTooltip);
         hover.setTooltipDelay(Duration.ZERO);
-        PlatformClipOverlayObservations.watch(tooltip, hover);
+        PlatformClipOverlayObservations.watch(hoverTooltip, hover);
         check("hover target is not keyboard focused", !hover.isFocused());
         move(2, 2);
         stage = 7;
@@ -586,11 +609,12 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         if (!hoverFramesReady()) return false;
         check("clipped pointer cannot acquire native hover", !hover.isHovered());
         hoverBaseline = PlatformClipOverlayObservations.count();
+        renderBaseline = PlatformClipOverlayObservations.renderCount();
         waitFrames();
         stage = 10;
       }
       case 10 -> {
-        if (!painted()) return false;
+        if (!hoverFramesReady()) return false;
         check(
             "settled clipped pointer schedules no native tooltip",
             !hover.isHovered() && PlatformClipOverlayObservations.count() == hoverBaseline);
@@ -668,6 +692,8 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.addProperty("recoveryQuiet", recoveryQuiet);
     r.addProperty("hoverPositive", hoverPositive);
     r.addProperty("hoverNegative", hoverNegative);
+    r.addProperty("hoverAttachments", hoverAttachments);
+    r.addProperty("nativeHoverRenderCalls", PlatformClipOverlayObservations.renderCount());
     r.addProperty("tooltipSchedules", PlatformClipOverlayObservations.count());
     r.addProperty("lastTooltipFrame", PlatformClipOverlayObservations.lastFrame());
     r.add("checks", checks.deepCopy());
@@ -676,7 +702,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.add("facts", facts.deepCopy());
     r.addProperty(
         "scope",
-        "Original standalone reference editor/completion; real resize and explicit original MouseHandler movement events; passive native tooltip scheduling. Backend event delivery remains unqualified. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
+        "Original standalone reference editor/completion; real resize and explicit original MouseHandler movement events on the current declared action attachment; fresh actual widget render and passive native tooltip scheduling. Backend event delivery remains unqualified. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
     return r;
   }
 

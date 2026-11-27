@@ -7,7 +7,7 @@ public final class PlatformClipOverlayObservations {
   private static Tooltip watched;
   private static Object watchedWidget;
   private static com.google.gson.JsonArray renders = new com.google.gson.JsonArray();
-  private static int scheduled;
+  private static int scheduled, renderedCalls;
   private static long lastFrame;
 
   static void watch(Tooltip tooltip, Object widget) {
@@ -15,6 +15,7 @@ public final class PlatformClipOverlayObservations {
     renders = new com.google.gson.JsonArray();
     watched = tooltip;
     scheduled = 0;
+    renderedCalls = 0;
     lastFrame = 0;
   }
 
@@ -26,6 +27,7 @@ public final class PlatformClipOverlayObservations {
 
   public static void rendered(Object widget, int x, int y, boolean inside, boolean hovered) {
     if (widget != watchedWidget) return;
+    renderedCalls++;
     var sample = new com.google.gson.JsonObject();
     sample.addProperty("frame", PlatformFrameObservations.sequence());
     sample.addProperty("x", x);
@@ -38,6 +40,14 @@ public final class PlatformClipOverlayObservations {
 
   static com.google.gson.JsonArray renders() {
     return renders.deepCopy();
+  }
+
+  static void retarget(Object widget) {
+    watchedWidget = widget;
+  }
+
+  static int renderCount() {
+    return renderedCalls;
   }
 
   static int count() {

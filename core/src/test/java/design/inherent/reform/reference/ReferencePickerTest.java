@@ -887,6 +887,49 @@ class ReferencePickerTest {
   }
 
   @Test
+  void emptyListGuidanceDistinguishesPendingCompletedAndFailedSearches() throws Exception {
+    try (var h = new Harness()) {
+      h.admit();
+      h.call(() -> h.picker.query().invoke(PickerState.Query.atEnd("No matching profile")));
+      assertEquals(PickerState.Phase.DEBOUNCING, h.snapshot().searching());
+      var pending = h.call(() -> h.picker.active().availability());
+      assertFalse(pending.available());
+      assertEquals("reference.no_choices", pending.report().issues().getFirst().code());
+      assertEquals(
+          "Wait for the search to finish.", pending.report().issues().getFirst().fallback());
+
+      done(pending(h.call(() -> h.picker.flushSearch().invoke(null))));
+      var empty = awaitState(h, value -> value.searching() == PickerState.Phase.READY);
+      assertTrue(empty.window().choices().isEmpty());
+      assertFalse(empty.window().after());
+      var complete = h.call(() -> h.picker.active().availability());
+      assertFalse(complete.available());
+      assertEquals("reference.no_choices", complete.report().issues().getFirst().code());
+      assertEquals(
+          "No matching choices. Change the search.",
+          complete.report().issues().getFirst().fallback());
+      assertFalse(h.call(() -> h.picker.activate(MODEL_ROLE).availability().available()));
+
+      h.beforeSearch.set(
+          ignored -> {
+            throw new IllegalStateException("Fixture search failed");
+          });
+      h.call(() -> h.picker.query().invoke(PickerState.Query.atEnd("A different query")));
+      done(pending(h.call(() -> h.picker.flushSearch().invoke(null))));
+      awaitState(h, value -> value.searching() == PickerState.Phase.FAILED);
+      var failed = h.call(() -> h.picker.active().availability());
+      assertFalse(failed.available());
+      assertEquals("reference.no_choices", failed.report().issues().getFirst().code());
+      assertEquals(
+          "The search did not finish. Refresh choices to retry.",
+          failed.report().issues().getFirst().fallback());
+      assertEquals("fixture:a", h.raw("models"));
+      assertEquals("fixture:a", h.raw("artwork"));
+      h.unchanged();
+    }
+  }
+
+  @Test
   void initialQueryContinuesEmptyBoundedScanPagesWithoutDeclaringNoMatches() throws Exception {
     try (var h = new Harness()) {
       h.admit();

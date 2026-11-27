@@ -669,10 +669,19 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
   private UiAvailability listAvailability() {
     var ready = sourceAvailability();
     if (!ready.available()) return ready;
-    return !state.snapshot().value().window().choices().isEmpty()
-        ? UiAvailability.READY
-        : UiAvailability.blocked(
-            "reference.no_choices", "Wait for available choices or change the search.");
+    var value = state.snapshot().value();
+    if (!value.window().choices().isEmpty()) return UiAvailability.READY;
+    var reason =
+        switch (value.searching()) {
+          case DEBOUNCING, RUNNING, DRAINING -> "Wait for the search to finish.";
+          case FAILED, REFUSED, CANCELLED -> "The search did not finish. Refresh choices to retry.";
+          case IDLE -> "Search for available choices.";
+          case READY ->
+              value.window().after()
+                  ? "No choices in this window. Continue the search for more results."
+                  : "No matching choices. Change the search.";
+        };
+    return UiAvailability.blocked("reference.no_choices", reason);
   }
 
   private UiAvailability pageAvailability(boolean forward) {

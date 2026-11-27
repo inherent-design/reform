@@ -178,6 +178,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private int querySearchBaseline, queryFactoryBaseline, queryLookupBaseline;
   private boolean queryImmediate, queryTyped, queryRefused, queryRestored, queryRefreshed;
   private final JsonObject queryFacts = new JsonObject();
+  private final JsonObject emptyQuery = new JsonObject();
   private int fieldFactories, fieldRetirements, completionBaselineLookups;
   private long inlineWaitFrame = -1;
   private final JsonObject pointerFacts = new JsonObject();
@@ -1918,6 +1919,60 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 906 -> {
+        queryNative.setValue("No matching profile");
+        stage = 907;
+      }
+      case 907 -> {
+        if (!taskState().query().text().equals("No matching profile")) return false;
+        key("enter");
+        stage = 908;
+      }
+      case 908 -> {
+        if (taskState().searching() != PickerState.Phase.READY) return false;
+        frames = PlatformFrameObservations.sequence();
+        stage = 909;
+      }
+      case 909 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        var value = taskState();
+        var available = task.active().availability();
+        var reading = workflow.screen().getNarrationMessage().getString();
+        emptyQuery.addProperty("source", value.source().name());
+        emptyQuery.addProperty("searching", value.searching().name());
+        emptyQuery.addProperty("choices", value.window().choices().size());
+        emptyQuery.addProperty("after", value.window().after());
+        emptyQuery.addProperty("available", available.available());
+        emptyQuery.addProperty("code", available.report().issues().getFirst().code());
+        emptyQuery.addProperty("reason", available.report().issues().getFirst().fallback());
+        emptyQuery.addProperty("nativeListActive", list().active);
+        emptyQuery.addProperty("reading", reading);
+        check(
+            "completed exhausted empty list offers search change without indefinite waiting",
+            value.source() == PickerState.Source.READY
+                && value.window().choices().isEmpty()
+                && !value.window().after()
+                && !available.available()
+                && available.report().issues().getFirst().code().equals("reference.no_choices")
+                && available
+                    .report()
+                    .issues()
+                    .getFirst()
+                    .fallback()
+                    .equals("No matching choices. Change the search.")
+                && !list().active
+                && reading.contains("No matching choices. Change the search.")
+                && !reading.contains("Wait for available choices"));
+        check(
+            "empty query does not edit either field or admit inspection",
+            !editor.dirty()
+                && raw("models").equals(id(0))
+                && raw("artwork").equals(id(0))
+                && lookups.get() == 0);
+        unchanged();
+        driver.capture("queries-empty.png", () -> stage = 910);
+        stage = -1;
+      }
+      case 910 -> {
         press("Done");
         check(
             "native close retires query view and editor without closing the borrowed source",
@@ -2075,6 +2130,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     out.addProperty("queryRestored", queryRestored);
     out.addProperty("queryRefreshed", queryRefreshed);
     out.add("queryFacts", queryFacts.deepCopy());
+    out.add("emptyQuery", emptyQuery.deepCopy());
     out.addProperty("sourceUnchanged", complete);
     out.addProperty("scopesRetired", complete);
     out.addProperty("pickerReturnVerified", pickerReturnVerified);

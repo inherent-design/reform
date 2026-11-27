@@ -13,6 +13,22 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class EmptyQueryFeedbackTests(unittest.TestCase):
+    def test_requires_completed_exhausted_disabled_native_list_and_current_guidance(self):
+        value = dict(source="READY", searching="READY", choices=0, after=False,
+                     available=False, nativeListActive=False, code="reference.no_choices",
+                     reason="No matching choices. Change the search.",
+                     reading="Available profiles. No matching choices. Change the search.")
+        self.assertTrue(platform.empty_query_feedback_match(value))
+        for key, wrong in (("searching", "RUNNING"), ("source", "UNAVAILABLE"),
+                           ("choices", 1), ("after", True), ("available", True),
+                           ("nativeListActive", True), ("code", "other"),
+                           ("reason", "Wait for available choices or change the search."),
+                           ("reading", value["reading"] + " Wait for available choices")):
+            with self.subTest(key=key):
+                self.assertFalse(platform.empty_query_feedback_match({**value, key: wrong}))
+
+
 class OptionalAdmissionTests(unittest.TestCase):
     def test_recipe_mod_version_uses_exact_verified_loader_metadata(self):
         for loader, name, payload, expected in [

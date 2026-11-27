@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,6 +17,7 @@ abstract class FormHostScreen extends NativeFormScreen {
   private FormView mounted;
   private final List<FormView> views = new ArrayList<>();
   private boolean ticking, rebuildRequested, handingOff;
+  private int pointerDispatches;
   private boolean presentationBorrowed;
 
   final void sealPresentation() {
@@ -190,11 +192,47 @@ abstract class FormHostScreen extends NativeFormScreen {
   }
 
   private void requestRebuild() {
-    if (ticking) rebuildRequested = true;
+    if (ticking || pointerDispatches > 0) rebuildRequested = true;
     else {
+      rebuildRequested = false;
+      boolean dragging = isDragging();
+      var prior = getFocused();
+      GuiEventListener captured = null;
+      if (dragging
+          && prior instanceof ContainerEventHandler container
+          && container.isDragging()
+          && !(container instanceof ScrollFrame frame && frame.scrollbarDragging())) {
+        var child = container.getFocused();
+        if (child != null && container.children().contains(child)) captured = child;
+      }
       beforeRebuild();
       super.rebuildWidgets();
       if (!hasCurrentFocus()) setInitialFocus();
+      if (dragging) {
+        var current = getFocused();
+        if (captured != null
+            && current != null
+            && children().contains(current)
+            && current instanceof ContainerEventHandler container
+            && container.getFocused() == captured
+            && container.children().contains(captured)) {
+          container.setDragging(true);
+          setDragging(true);
+        } else setDragging(false);
+      }
+    }
+  }
+
+  private boolean pointerInput(java.util.function.BooleanSupplier input) {
+    pointerDispatches++;
+    boolean returned = false;
+    try {
+      boolean handled = input.getAsBoolean();
+      returned = true;
+      return handled;
+    } finally {
+      pointerDispatches--;
+      if (returned && pointerDispatches == 0 && !ticking && rebuildRequested) requestRebuild();
     }
   }
 
@@ -267,21 +305,30 @@ abstract class FormHostScreen extends NativeFormScreen {
 
   @Override
   public boolean mouseClicked(double x, double y, int button) {
-    for (var view : List.copyOf(views)) if (view.completionClick(x, y, button)) return true;
-    return super.mouseClicked(x, y, button);
+    return pointerInput(
+        () -> {
+          for (var view : List.copyOf(views)) if (view.completionClick(x, y, button)) return true;
+          return super.mouseClicked(x, y, button);
+        });
   }
 
   @Override
   public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-    for (var view : List.copyOf(views)) if (view.completionDrag(x, y, button)) return true;
-    return super.mouseDragged(x, y, button, dx, dy);
+    return pointerInput(
+        () -> {
+          for (var view : List.copyOf(views)) if (view.completionDrag(x, y, button)) return true;
+          return super.mouseDragged(x, y, button, dx, dy);
+        });
   }
 
   @Override
   public boolean mouseReleased(double x, double y, int button) {
-    boolean handled = false;
-    for (var view : List.copyOf(views)) handled |= view.completionRelease();
-    return super.mouseReleased(x, y, button) || handled;
+    return pointerInput(
+        () -> {
+          boolean handled = false;
+          for (var view : List.copyOf(views)) handled |= view.completionRelease();
+          return super.mouseReleased(x, y, button) || handled;
+        });
   }
 
   @Override

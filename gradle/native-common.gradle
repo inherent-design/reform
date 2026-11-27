@@ -44,6 +44,7 @@ dependencies {
 }
 
 tasks.named('test', Test) {
+    systemProperty 'reform.model.minecraftVersion', target.minecraftVersion
     def runtimeDirectory = layout.buildDirectory.dir('test-runtime')
     workingDir runtimeDirectory
     doFirst { runtimeDirectory.get().asFile.mkdirs() }

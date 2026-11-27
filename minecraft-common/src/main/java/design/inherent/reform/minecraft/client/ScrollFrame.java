@@ -54,6 +54,10 @@ public abstract class ScrollFrame extends NativeViewport {
     return top + (range == 0 ? 0 : Math.round(scrollDistance * (height - thumbHeight()) / range));
   }
 
+  final boolean scrollbarDragging() {
+    return thumbDragging;
+  }
+
   @Override
   public final void render(FormCanvas canvas, int x, int y, float delta) {
     scrollDistance = Math.clamp(scrollDistance, 0, maximumScroll());

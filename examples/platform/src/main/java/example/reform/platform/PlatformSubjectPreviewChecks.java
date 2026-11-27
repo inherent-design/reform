@@ -138,7 +138,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   private boolean editorCloseMode, editorClosedFirst;
   private String closePhase;
-  private int closeCase;
+  private int closeCase, homeProviderBaseline;
   private final JsonArray closeCases = new JsonArray();
   private long closeDraws, closeOutputBytes, closeNativeBytes;
 
@@ -174,6 +174,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         editor = null;
         componentScope = null;
         editorClosedFirst = false;
+        homeProviderBaseline = entries.size();
         host = null;
         stage = 0;
         NativeScreens.open(client, parent);
@@ -891,7 +892,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       if (PlatformFrameObservations.sequence() - frames < 8) return false;
       check(
           "new Home admits no section controller or provider work",
-          preview == null && entries.size() == closeCase);
+          preview == null && entries.size() == homeProviderBaseline);
       navigate(previewDestination(), 2);
       return false;
     }

@@ -15,6 +15,18 @@ public final class FormGeometry {
   }
 
   public record Placement(int x, int y, int width, int height) {
+    /** Half-open native hit bounds; nonfinite pointers and empty regions have no target. */
+    public boolean contains(double pointX, double pointY) {
+      return width > 0
+          && height > 0
+          && Double.isFinite(pointX)
+          && Double.isFinite(pointY)
+          && pointX >= x
+          && pointY >= y
+          && pointX < (long) x + width
+          && pointY < (long) y + height;
+    }
+
     public boolean contains(Placement child) {
       return width > 0
           && height > 0
@@ -25,6 +37,30 @@ public final class FormGeometry {
           && (long) child.x + child.width <= (long) x + width
           && (long) child.y + child.height <= (long) y + height;
     }
+  }
+
+  /**
+   * Intersect finite rectangular clip bounds without changing either layout placement. Zero-area
+   * regions, including touching edges, have no visible or hittable intersection. Invalid extents or
+   * endpoints refuse before their coordinates reach a native scissor adapter.
+   */
+  public static Optional<Placement> intersection(Placement first, Placement second) {
+    checkClipBounds(Objects.requireNonNull(first));
+    checkClipBounds(Objects.requireNonNull(second));
+    int left = Math.max(first.x(), second.x());
+    int top = Math.max(first.y(), second.y());
+    long right = Math.min((long) first.x() + first.width(), (long) second.x() + second.width());
+    long bottom = Math.min((long) first.y() + first.height(), (long) second.y() + second.height());
+    if (right <= left || bottom <= top) return Optional.empty();
+    return Optional.of(new Placement(left, top, (int) (right - left), (int) (bottom - top)));
+  }
+
+  private static void checkClipBounds(Placement bounds) {
+    if (bounds.width() < 0
+        || bounds.height() < 0
+        || (long) bounds.x() + bounds.width() > Integer.MAX_VALUE
+        || (long) bounds.y() + bounds.height() > Integer.MAX_VALUE)
+      throw new IllegalArgumentException("Invalid finite clip rectangle");
   }
 
   /** Outer regions never overlap. Overflowing chrome becomes explicit scrolling content. */

@@ -406,7 +406,7 @@ def clip_completion_match(facts):
             or facts.get("passed") is not True or facts.get("status") != "PASS"
             or any(type(facts.get(key)) is not int or facts[key] != value for key, value in
                    (("factories", 1), ("retirements", 1), ("activations", 0), ("lookups", 0), ("tooltipSchedules", 0)))
-            or any(facts.get(key) is not True for key in ("popupClosed", "recoveryQuiet"))
+            or any(facts.get(key) is not True for key in ("popupClosed", "recoveryQuiet", "clippedEnterPreserved"))
             or any(facts.get(key) is not False for key in ("hoverPositive", "hoverNegative"))):
         return False
     observed = facts.get("facts")
@@ -425,7 +425,15 @@ def clip_completion_match(facts):
         values = [item.get(key) for item in observed.values()]
         if any(type(value) is not int or value < 1 for value in values) or len(set(values)) != 1:
             return False
-    return True
+    enter = facts.get("enter")
+    return (isinstance(enter, dict)
+            and all(enter.get(k) is True for k in ("pressed", "focused", "wholeDraftUnchanged", "sameOwner", "sourceUnchanged"))
+            and type(enter.get("handled")) is bool
+            and all(enter.get(k) is False for k in ("rootPopup", "inputPopup"))
+            and enter.get("raw") == "fixture:profile_00" and type(enter.get("cursor")) is int
+            and enter["cursor"] == 2 and enter.get("selected") == "xtu"
+            and all(type(enter.get(k)) is int and enter[k] == observed["partial"][k]
+                    for k in ("generation", "searches")))
 
 
 def clip_overlays_match(facts):

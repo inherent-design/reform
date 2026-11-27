@@ -35,6 +35,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private final boolean completionOnly;
   private final JsonArray checks = new JsonArray(), pointerFacts = new JsonArray();
   private final JsonObject facts = new JsonObject();
+  private final JsonObject enterFacts = new JsonObject();
   private final int[] width = new int[1], height = new int[1];
   private final int oldScale;
   private ClientEditor<?> editor;
@@ -56,7 +57,13 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private final AtomicInteger searches = new AtomicInteger(), lookups = new AtomicInteger();
   private long frame, quietSince, hiddenGeneration;
   private double clipX, clipRight, pointerX, pointerY;
-  private boolean popupClosed, recoveryQuiet, hoverPositive, hoverNegative, complete, actorReady;
+  private boolean popupClosed,
+      recoveryQuiet,
+      hoverPositive,
+      hoverNegative,
+      complete,
+      actorReady,
+      clippedEnterPreserved;
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(registration, "CLIP_OVERLAYS", PlatformClipOverlayChecks::new);
@@ -504,12 +511,59 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
               popupClosed = true;
               hiddenSearches = searches.get();
               hiddenGeneration = suggestions.state().snapshot().value().generation();
-              NativeClientProbe.resize(client, 1280, 900);
+              enterFacts.addProperty("pressed", true);
+              enterFacts.addProperty(
+                  "handled", NativeClientProbe.key(screen(), "key.keyboard.enter", true));
+              NativeClientProbe.key(screen(), "key.keyboard.enter", false);
               quietSince = System.nanoTime();
               waitFrames();
-              stage = 5;
+              stage = 41;
             });
         stage = -1;
+      }
+      case 41 -> {
+        if (!painted() || editor.busy() || System.nanoTime() - quietSince < 350_000_000L)
+          return false;
+        var after = Files.readAttributes(file, BasicFileAttributes.class);
+        enterFacts.addProperty("raw", input.getValue());
+        enterFacts.addProperty("cursor", input.getCursorPosition());
+        enterFacts.addProperty("selected", input.getHighlighted());
+        enterFacts.addProperty("focused", input.isFocused());
+        enterFacts.addProperty(
+            "wholeDraftUnchanged",
+            DraftRevision.of(editor.view().snapshot().orElseThrow()).equals(typedRevision));
+        enterFacts.addProperty("sameOwner", editor.actions() == actions);
+        enterFacts.addProperty(
+            "sourceUnchanged",
+            Arrays.equals(bytes, Files.readAllBytes(file))
+                && attrs.lastModifiedTime().equals(after.lastModifiedTime())
+                && Objects.equals(attrs.fileKey(), after.fileKey()));
+        enterFacts.addProperty("searches", searches.get());
+        enterFacts.addProperty("generation", suggestions.state().snapshot().value().generation());
+        enterFacts.addProperty(
+            "rootPopup", screen().getNarrationMessage().getString().contains(SUGGEST));
+        enterFacts.addProperty(
+            "inputPopup", NativeClientProbe.narration(input::updateNarration).contains(SUGGEST));
+        check(
+            "native Enter on the clipped anchor preserves the whole draft and source",
+            enterFacts.get("wholeDraftUnchanged").getAsBoolean()
+                && enterFacts.get("sameOwner").getAsBoolean()
+                && enterFacts.get("sourceUnchanged").getAsBoolean()
+                && input.getValue().equals(PREFIX)
+                && input.isFocused()
+                && input.getCursorPosition() == 2
+                && input.getHighlighted().equals(PREFIX.substring(2, 5)));
+        check(
+            "clipped Enter neither exposes the offer nor starts source work",
+            !enterFacts.get("rootPopup").getAsBoolean()
+                && !enterFacts.get("inputPopup").getAsBoolean()
+                && searches.get() == hiddenSearches
+                && suggestions.state().snapshot().value().generation() == hiddenGeneration);
+        clippedEnterPreserved = true;
+        NativeClientProbe.resize(client, 1280, 900);
+        quietSince = System.nanoTime();
+        waitFrames();
+        stage = 5;
       }
       case 5 -> {
         if (!painted() || !nativeSize(1280, 900) || System.nanoTime() - quietSince < 350_000_000L)
@@ -698,6 +752,8 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.addProperty("activations", activations);
     r.addProperty("popupClosed", popupClosed);
     r.addProperty("recoveryQuiet", recoveryQuiet);
+    r.addProperty("clippedEnterPreserved", clippedEnterPreserved);
+    r.add("enter", enterFacts.deepCopy());
     r.addProperty("hoverPositive", hoverPositive);
     r.addProperty("hoverNegative", hoverNegative);
     r.addProperty("hoverAttachments", PlatformClipOverlayObservations.attachments());

@@ -920,11 +920,16 @@ class PlatformOutcomeTests(unittest.TestCase):
                     for phase in ("wide", "partial", "returned")}
         facts = {"scopeMode": "completion-only", "passed": True, "status": "PASS", "factories": 1, "retirements": 1,
                  "activations": 0, "lookups": 0, "popupClosed": True, "recoveryQuiet": True,
+                 "clippedEnterPreserved": True,
+                 "enter": {"pressed": True, "handled": False, "focused": True, "wholeDraftUnchanged": True,
+                           "sameOwner": True, "sourceUnchanged": True, "rootPopup": False, "inputPopup": False,
+                           "raw": "fixture:profile_00", "cursor": 2, "selected": "xtu", "generation": 1, "searches": 1},
                  "hoverPositive": False, "hoverNegative": False, "tooltipSchedules": 0, "facts": observed}
         self.assertTrue(platform.clip_completion_match(facts))
         self.assertFalse(platform.clip_overlays_match(facts))
         for key, value in (("scopeMode", "completion-and-hover"), ("retirements", 0), ("lookups", 1),
-                           ("hoverPositive", True), ("tooltipSchedules", 2), ("passed", False)):
+                           ("hoverPositive", True), ("tooltipSchedules", 2), ("passed", False),
+                           ("clippedEnterPreserved", False)):
             wrong = copy.deepcopy(facts); wrong[key] = value
             self.assertFalse(platform.clip_completion_match(wrong), key)
         for key, value in (("generation", 2), ("searches", 2), ("cursor", True), ("selected", "")):
@@ -932,6 +937,14 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.assertFalse(platform.clip_completion_match(wrong), key)
         wrong = copy.deepcopy(facts); wrong["facts"]["partial"]["inputNarratedPopup"] = True
         self.assertFalse(platform.clip_completion_match(wrong))
+        for key, value in (("wholeDraftUnchanged", False), ("sameOwner", False), ("sourceUnchanged", False),
+                           ("raw", "fixture:profile_000"), ("rootPopup", True), ("inputPopup", True),
+                           ("searches", 2), ("generation", True), ("cursor", 5), ("selected", ""),
+                           ("pressed", False), ("handled", 0)):
+            wrong = copy.deepcopy(facts); wrong["enter"][key] = value
+            self.assertFalse(platform.clip_completion_match(wrong), key)
+        handled = copy.deepcopy(facts); handled["enter"]["handled"] = True
+        self.assertTrue(platform.clip_completion_match(handled))
         self.native["semanticClipCompletion"] = facts
         self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
                                        "0.20.1", required_scenarios=("semanticClipCompletion",)))

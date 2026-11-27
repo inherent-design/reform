@@ -847,8 +847,15 @@ class PlatformOutcomeTests(unittest.TestCase):
         samples["returned"]["draws"] = 5
         facts = {"passed": True, "status": "PASS", "prepares": 1, "clipQuiet": True,
                  "resourcesRetained": True, "recovered": True, "released": True,
+                 "callerOwned": False, "noWorkflow": False, "borrowedEditorRetained": False,
                  "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0, "samples": samples}
         self.assertTrue(platform.clip_preview_match(facts))
+        caller = copy.deepcopy(facts)
+        for key in ("callerOwned", "noWorkflow", "borrowedEditorRetained"): caller[key] = True
+        self.assertTrue(platform.clip_preview_match(caller, caller=True))
+        self.assertFalse(platform.clip_preview_match(caller))
+        caller["borrowedEditorRetained"] = False
+        self.assertFalse(platform.clip_preview_match(caller, caller=True))
         for key, value in (("prepares", 2), ("released", False), ("nativeBytes", 1), ("clipQuiet", False)):
             wrong = copy.deepcopy(facts); wrong[key] = value
             self.assertFalse(platform.clip_preview_match(wrong), key)

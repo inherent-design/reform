@@ -74,17 +74,27 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   static CompletionStage<JsonObject> runClip(ClientRegistration registration) {
+    return runClip(registration, false);
+  }
+
+  static CompletionStage<JsonObject> runClip(ClientRegistration registration, boolean caller) {
     return PlatformFormProbe.run(
         registration,
         "CLIP_PREVIEW",
         driver -> {
           var scene = new PlatformSubjectPreviewChecks(driver);
           scene.clipMode = true;
+          scene.callerMode = caller;
           return scene;
         });
   }
 
-  private boolean clipMode, clipQuiet, clipResourcesRetained, clipRecovered, clipReleased;
+  private boolean clipMode,
+      clipQuiet,
+      clipResourcesRetained,
+      clipRecovered,
+      clipReleased,
+      clipBorrowedEditorRetained;
   private int clipAttempts, clipAttemptBaseline, clipDrawBaseline;
   private long clipQuietSince, clipOutputBaseline;
   private PreparedGraphic clipGraphic, clipOriginal;
@@ -297,10 +307,17 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 8 -> {
         if (!empty() || !clipOriginal.state().released()) return false;
         var after = Files.readAttributes(file, BasicFileAttributes.class);
+        if (callerMode) {
+          check(
+              "caller mount close preserves its borrowed actual editor",
+              !caller.owner.isOpen()
+                  && editor.isOpen()
+                  && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+          clipBorrowedEditorRetained = true;
+        }
         check(
             "real close retires the prepared lease and every ledger",
-            !editor.isOpen()
-                && !workflow.isOpen()
+            (callerMode ? !caller.owner.isOpen() : !editor.isOpen() && !workflow.isOpen())
                 && clipOriginal.state().outstandingUses() == 0
                 && host.releaseFailure().isEmpty());
         check(
@@ -2592,6 +2609,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
       result.addProperty("passed", complete);
       result.addProperty("prepares", entries.size());
+      result.addProperty("callerOwned", callerMode);
+      result.addProperty("noWorkflow", workflow == null);
+      result.addProperty("borrowedEditorRetained", clipBorrowedEditorRetained);
       result.addProperty("clipQuiet", clipQuiet);
       result.addProperty("resourcesRetained", clipResourcesRetained);
       result.addProperty("recovered", clipRecovered);
@@ -2603,7 +2623,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       result.add("checks", checks.deepCopy());
       result.addProperty(
           "scope",
-          "Actual workflow/editor/captured provider/prepared graphic; native resize/painted empty clip, no new prepared draw attempts, charged scene/resources, edited-camera recovery and real close/ledger drain. No physical GPU completion, entered-worker/READ revocation, caller or complete partial-raster-use claim.");
+          "Actual selected framework or caller/editor/captured provider/prepared graphic; native resize/painted empty clip, no new prepared draw attempts, charged scene/resources, edited-camera recovery and real close/ledger drain. No physical GPU completion, entered-worker/READ revocation, caller or complete partial-raster-use claim.");
       return result;
     }
     if (editorCloseMode) {

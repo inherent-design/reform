@@ -181,7 +181,9 @@ public final class PlatformClient {
           || "preview-grid".equals(isolatedScene)
           || "preview-section".equals(isolatedScene)
           || "preview-close".equals(isolatedScene)
-          || "clip-previews".equals(isolatedScene)) PlatformAuditionChecks.register(registration);
+          || "clip-previews".equals(isolatedScene)
+          || "clip-previews-caller".equals(isolatedScene))
+        PlatformAuditionChecks.register(registration);
       if ("captions".equals(isolatedScene)) PlatformChoiceCaptionChecks.register(registration);
       if ("field-text".equals(isolatedScene)) PlatformFieldTextChecks.register(registration);
       if ("entries".equals(isolatedScene)) PlatformEntryPresentationChecks.register(registration);
@@ -401,6 +403,13 @@ public final class PlatformClient {
           if ("child-geometry".equals(isolatedScene)) {
             pending = PlatformPaddingChecks.runGeometry(clientRegistration).toCompletableFuture();
             stage = 66;
+            return;
+          }
+          if ("clip-previews-caller".equals(isolatedScene)) {
+            pending =
+                PlatformSubjectPreviewChecks.runClip(clientRegistration, true)
+                    .toCompletableFuture();
+            stage = 73;
             return;
           }
           if ("clip-previews".equals(isolatedScene)) {
@@ -833,6 +842,11 @@ public final class PlatformClient {
         case 71 -> {
           if (!pending.isDone()) return;
           report.add("semanticClipCompletion", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 73 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticCallerClipPreview", (JsonObject) pending.join());
           beginShutdown();
         }
         case 72 -> {

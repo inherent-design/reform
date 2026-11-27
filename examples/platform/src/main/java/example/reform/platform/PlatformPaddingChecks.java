@@ -83,6 +83,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
     int sourceReads;
     final Map<String, Input> inputs = new LinkedHashMap<>();
     final JsonObject pixels = new JsonObject();
+    final JsonObject layout = new JsonObject();
   }
 
   private UiCommand<Void> action(boolean padded) {
@@ -240,6 +241,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   }
 
   private void open() {
+    NativeClientProbe.resize(client, 1280, 900);
     state = new State();
     if (index == 1) {
       caller = new CallerScreen();
@@ -301,6 +303,14 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         var inner = named("Inner query");
         outsideWidth = outer.getWidth();
         insideWidth = inner.getWidth();
+        state.layout.addProperty("guiWidth", screen().width);
+        state.layout.addProperty("guiHeight", screen().height);
+        state.layout.addProperty("outsideX", outer.getX());
+        state.layout.addProperty("insideX", inner.getX());
+        state.layout.addProperty("outsideY", outer.getY());
+        state.layout.addProperty("insideY", inner.getY());
+        state.layout.addProperty("outsideWidth", outsideWidth);
+        state.layout.addProperty("insideWidth", insideWidth);
         check(
             "frame and padding order retain exact native widths",
             outsideWidth == 220 && insideWidth == 200);
@@ -541,6 +551,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
     out.addProperty("hostIndex", index);
     out.add("checks", checks.deepCopy());
     out.add("cases", cases.deepCopy());
+    if (state != null) out.add("currentLayout", state.layout.deepCopy());
     out.addProperty(
         "scope",
         "Actual native framework/caller per-edge geometry, local width refusal, reading/focus/input recovery. UI-only, no settings source/write, replacement renderer, all-locale/IME/audio/GPU or full modifier/consumer claim.");

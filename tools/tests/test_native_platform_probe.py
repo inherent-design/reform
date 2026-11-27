@@ -862,6 +862,29 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.assertFalse(accepted())
             complete[key] = previous
 
+    def test_composed_caller_browser_requires_no_workflow_and_complete_native_journey(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticCallerBrowser",))
+        flags = ("callerOwned", "noWorkflow", "browserJourney", "browserQueryNative", "browserChoiceNative", "browserRoleNative", "browserCameraRetained",
+                 "wideLayout", "compactLayout", "returnedLayout", "privateWithdrawn", "explicitRecovery", "noReturnPrepare")
+        complete = {"status": "PASS", "passed": True, "prepares": 5, "visiblePixels": 64,
+                    "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0,
+                    "layoutObservations": {key: {} for key in ("wide", "compact", "returned")},
+                    **{key: True for key in flags}}
+        self.native["semanticCallerBrowser"] = complete
+        self.assertTrue(accepted())
+        for key in flags + ("passed",):
+            complete[key] = False
+            self.assertFalse(accepted())
+            complete[key] = True
+        for key, bad in (("prepares", 4), ("prepares", True), ("inputBytes", 1), ("visiblePixels", 0),
+                         ("layoutObservations", {"wide": {}, "compact": {}})):
+            previous = complete[key]
+            complete[key] = bad
+            self.assertFalse(accepted())
+            complete[key] = previous
+
     def test_mounted_basis_requires_privacy_recovery_no_autoreturn_and_actual_release(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

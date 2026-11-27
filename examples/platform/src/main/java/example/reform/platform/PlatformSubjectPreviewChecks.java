@@ -80,6 +80,18 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         });
   }
 
+  static CompletionStage<JsonObject> runCallerBrowser(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "CALLER_BROWSER",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver, true);
+          scene.browserJourney = true;
+          scene.callerMode = true;
+          return scene;
+        });
+  }
+
   static CompletionStage<JsonObject> runBasis(ClientRegistration registration) {
     return PlatformFormProbe.run(
         registration, "PREVIEW_BASIS", driver -> new PlatformSubjectPreviewChecks(driver, true));
@@ -131,8 +143,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     var active = observing;
     if (active == null
         || !active.observingRevocation
+        || active.callerMode
         || active.workflow == null
-        || rendered != active.workflow.screen()) return;
+        || rendered != active.screen()) return;
     try {
       active.sampleRevocation("rendered");
     } catch (RuntimeException | AssertionError failed) {
@@ -147,8 +160,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     sample.addProperty("loop", PlatformFrameObservations.sequence());
     sample.addProperty("hostUpdates", revocationUpdates);
     sample.addProperty(
-        "privateSummary",
-        workflow.screen().getNarrationMessage().getString().contains("Private inherited"));
+        "privateSummary", screen().getNarrationMessage().getString().contains("Private inherited"));
     sample.addProperty(
         "previewAvailable", preview.state().snapshot() instanceof UiObservation.Available<?>);
     var observed = picker.state().snapshot();
@@ -212,6 +224,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private final Set<Subject> combinations = new HashSet<>();
   private volatile CompletableFuture<Void> drain;
   private ClientEditingWorkflow workflow;
+  private boolean callerMode;
+  private CallerScreen caller;
+  private boolean callerExpectedVisible;
   private ClientEditor<PlatformAuditionChecks.Profile> editor;
   private ClientGraphicHost host;
   private PreviewController<PlatformAuditionChecks.Profile, Subject> preview;
@@ -288,19 +303,19 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private void key(String value) {
     check(
         "native key reaches current control: " + value,
-        NativeClientProbe.key(workflow.screen(), "key.keyboard." + value, true));
-    NativeClientProbe.key(workflow.screen(), "key.keyboard." + value, false);
+        NativeClientProbe.key(screen(), "key.keyboard." + value, true));
+    NativeClientProbe.key(screen(), "key.keyboard." + value, false);
   }
 
   private void press(String caption) {
-    var control = button(workflow.screen(), caption);
+    var control = button(screen(), caption);
     check("actual control is enabled: " + caption, control.active);
-    check("actual control accepts focus: " + caption, focus(workflow.screen(), control));
+    check("actual control accepts focus: " + caption, focus(screen(), control));
     key("space");
   }
 
   private Checkbox toggle(String caption) {
-    return widgets(workflow.screen()).stream()
+    return widgets(screen()).stream()
         .filter(Checkbox.class::isInstance)
         .map(Checkbox.class::cast)
         .filter(widget -> widget.getMessage().getString().equals(caption))
@@ -315,19 +330,19 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private void toggle(String caption, boolean selected) {
     var control = toggle(caption);
     if (control.selected() != selected) {
-      check("native checkbox accepts focus: " + caption, focus(workflow.screen(), control));
+      check("native checkbox accepts focus: " + caption, focus(screen(), control));
       key("space");
     }
   }
 
   private void select(int container) {
     var control =
-        widgets(workflow.screen()).stream()
+        widgets(screen()).stream()
             .filter(w -> w.getMessage().getString().equals("Container"))
             .filter(w -> !(w instanceof Button))
             .findFirst()
             .orElseThrow();
-    check("subject list accepts native focus", focus(workflow.screen(), control));
+    check("subject list accepts native focus", focus(screen(), control));
     int before = value().container();
     key("home");
     for (int i = 0; i < container; i++) key("down");
@@ -337,11 +352,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   private void focusPreview() {
     var widget =
-        widgets(workflow.screen()).stream()
+        widgets(screen()).stream()
             .filter(w -> w.getMessage().getString().equals("Subject preview"))
             .findFirst()
             .orElseThrow();
-    check("actual shared viewport accepts focus", focus(workflow.screen(), widget));
+    check("actual shared viewport accepts focus", focus(screen(), widget));
   }
 
   private boolean ready(int count) {
@@ -351,12 +366,34 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         && lastDraw.request().equals(entries.getLast().stamp().request());
   }
 
+  private Screen screen() {
+    return callerMode ? caller : workflow.screen();
+  }
+
+  private void closeHost() {
+    if (callerMode) caller.closeHost();
+    else workflow.close();
+  }
+
   private void navigate(ClientDestination target, int next) {
+    if (callerMode) {
+      callerExpectedVisible = !(target instanceof ClientDestination.Home);
+      if (!callerExpectedVisible && caller.mount != null) caller.mount.visible(false);
+      NativeScreens.open(client, callerExpectedVisible ? caller : parent);
+      stage = next;
+      return;
+    }
     navigation = workflow.navigation().open(target).completion().toCompletableFuture();
     stage = next;
   }
 
   private boolean arrived() {
+    if (callerMode) {
+      check(
+          "caller reveals its own native host without workflow navigation",
+          NativeScreens.current(client) == (callerExpectedVisible ? caller : parent));
+      return true;
+    }
     if (!navigation.isDone()) return false;
     check(
         "actual navigation reveals target: " + navigation.join(),
@@ -405,9 +442,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     new UiLens<>(
                         Subject::open, (s, v) -> new Subject(s.container(), s.looted(), v)))));
     host =
-        sectionParts == null
-            ? workflow.graphics(PlatformAuditionChecks.LIMITS, 1)
-            : sectionParts.graphics(PlatformAuditionChecks.LIMITS, 1);
+        callerMode
+            ? ClientViewContext.borrow(caller.owner)
+                .openGraphics(PlatformAuditionChecks.LIMITS, 1, List.of(admitted))
+            : sectionParts == null
+                ? workflow.graphics(PlatformAuditionChecks.LIMITS, 1)
+                : sectionParts.graphics(PlatformAuditionChecks.LIMITS, 1);
     if (sectionParts != null) {
       canonicalOwner =
           workflow.editor(PlatformAuditionChecks.DEFINITION.id()) == admitted
@@ -747,6 +787,22 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           client.options.guiScale().set(1);
           NativeClientProbe.resize(client, 1280, 1000);
         }
+        if (callerMode) {
+          if (PlatformAuditionChecks.settings.status().lifecycle()
+              != ClientFileSettings.Lifecycle.READY) return false;
+          var original =
+              PlatformAuditionChecks.settings.screen(parent, text("Original caller editor"));
+          if (!(original instanceof SettingsScreen<?> actual))
+            throw new AssertionError("Original generated editor unavailable");
+          @SuppressWarnings("unchecked")
+          var typed = (SettingsScreen<PlatformAuditionChecks.Profile>) actual;
+          editor = ClientEditor.retain(typed);
+          caller = new CallerScreen();
+          NativeScreens.open(client, editor.screen());
+          frames = PlatformFrameObservations.sequence();
+          stage = 1;
+          return false;
+        }
         var form =
             sectionMode
                 ? PlatformAuditionChecks.settings.form(text("Preview settings"), sectionOptions())
@@ -795,7 +851,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     DocumentId.parse("fixture:preview_workspace"), text("Typed preview controls")));
         metadata = metadata.withView(body);
         workflow = ClientEditingWorkflow.open(parent, List.of(form), layout, metadata);
-        NativeScreens.open(client, workflow.screen());
+        NativeScreens.open(client, screen());
         frames = PlatformFrameObservations.sequence();
         stage++;
       }
@@ -811,10 +867,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           return false;
         check(
             "preview entry is idle and cancel inactive",
-            entries.isEmpty() && !button(workflow.screen(), "Cancel preparation").active);
+            entries.isEmpty() && !button(screen(), "Cancel preparation").active);
         check(
             "redundant Show preview is absent",
-            widgets(workflow.screen()).stream()
+            widgets(screen()).stream()
                 .noneMatch(w -> w.getMessage().getString().equals("Show preview")));
         revision = DraftRevision.of(editor.view().snapshot().orElseThrow());
         file =
@@ -839,7 +895,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             "automatic input is debounced and coalesced on actual provider lane",
             entries.getFirst().subject().equals(new Subject(0, true, true))
                 && entries.getFirst().at() - gesture >= 120_000_000L);
-        check("READY cancel is inactive", !button(workflow.screen(), "Cancel preparation").active);
+        check("READY cancel is inactive", !button(screen(), "Cancel preparation").active);
         camera = drawCamera;
         press("Rotate right");
         focusPreview();
@@ -905,7 +961,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 10 -> {
         check(
             "cancel is inactive while actual preparation drains",
-            !button(workflow.screen(), "Cancel preparation").active
+            !button(screen(), "Cancel preparation").active
                 && host.retainedInput().bytes() > 0
                 && !held.completion().toCompletableFuture().isDone());
         drain.complete(null);
@@ -974,7 +1030,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 17 -> {
         if (drain == null) return false;
         held = preview.attempt().orElseThrow();
-        workflow.close();
+        closeHost();
         check(
             "closing mounted preview does not refund entered worker",
             !workflow.isOpen()
@@ -1005,7 +1061,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   private AbstractWidget namedControl(String caption) {
-    return widgets(workflow.screen()).stream()
+    return widgets(screen()).stream()
         .filter(w -> w.getMessage().getString().equals(caption) && !(w instanceof Button))
         .findFirst()
         .orElseThrow();
@@ -1152,7 +1208,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       }
       case 75 -> {
         if (PlatformFrameObservations.sequence() - frames < 4
-            || widgets(workflow.screen()).stream()
+            || widgets(screen()).stream()
                 .anyMatch(w -> w.getMessage().getString().equals("Model profiles"))) return false;
         picker.close();
         frames = PlatformFrameObservations.sequence();
@@ -1173,7 +1229,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           frames = PlatformFrameObservations.sequence();
           stage = 80;
         } else {
-          workflow.close();
+          closeHost();
           stage = 13;
         }
       }
@@ -1187,12 +1243,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 80 -> {
         if (PlatformFrameObservations.sequence() - frames < 4) return false;
         var actual = editor.form().fieldControl(MODELS_PATH).orElseThrow();
-        if (!(actual instanceof EditBox input) || !widgets(workflow.screen()).contains(input))
-          return false;
+        if (!(actual instanceof EditBox input) || !widgets(screen()).contains(input)) return false;
         originalNativeInput = input;
         manualRaw = "fixture:manual";
-        check("actual canonical input accepts focus", focus(workflow.screen(), input));
-        replace(workflow.screen(), input, manualRaw);
+        check("actual canonical input accepts focus", focus(screen(), input));
+        replace(screen(), input, manualRaw);
         stage = 800;
       }
       case 800 -> {
@@ -1202,7 +1257,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             originalNativeInput.getValue().equals(manualRaw) && editor.view().validation().valid());
         var sibling =
             (EditBox) editor.form().fieldControl(FieldPath.ROOT.field("distance")).orElseThrow();
-        replace(workflow.screen(), sibling, "broken");
+        replace(screen(), sibling, "broken");
         stage = 81;
       }
       case 81 -> {
@@ -1250,7 +1305,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && empty());
         check(
             "canonical native input refocuses before window change",
-            focus(workflow.screen(), originalNativeInput));
+            focus(screen(), originalNativeInput));
         originalNativeInput.setCursorPosition(3);
         originalNativeInput.setHighlightPos(5);
         NativeClientProbe.resize(client, 320, 240);
@@ -1291,7 +1346,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         driver.capture(
             "preview-section-input.png",
             () -> {
-              replace(workflow.screen(), originalNativeInput, "fixture:base");
+              replace(screen(), originalNativeInput, "fixture:base");
               stage = 85;
             });
         stage = -1;
@@ -1299,7 +1354,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 85 -> {
         if (editor.busy()) return false;
         replace(
-            workflow.screen(),
+            screen(),
             (EditBox) editor.form().fieldControl(FieldPath.ROOT.field("distance")).orElseThrow(),
             "64");
         stage = 850;
@@ -1323,7 +1378,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         metadataInputObservations.addProperty(
             "beforeSameAsEarlierInput", metadataInputBefore == originalNativeInput);
         metadataInputObservations.addProperty(
-            "beforeMounted", widgets(workflow.screen()).contains(metadataInputBefore));
+            "beforeMounted", widgets(screen()).contains(metadataInputBefore));
         metadataInputObservations.addProperty(
             "beforeRaw", ((EditBox) metadataInputBefore).getValue());
         metadataInputObservations.addProperty(
@@ -1356,11 +1411,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         metadataInputObservations.addProperty(
             "currentSameAsBefore", currentInput == metadataInputBefore);
         metadataInputObservations.addProperty(
-            "earlierInputMounted", widgets(workflow.screen()).contains(originalNativeInput));
+            "earlierInputMounted", widgets(screen()).contains(originalNativeInput));
         metadataInputObservations.addProperty(
-            "beforeInputMounted", widgets(workflow.screen()).contains(metadataInputBefore));
+            "beforeInputMounted", widgets(screen()).contains(metadataInputBefore));
         metadataInputObservations.addProperty(
-            "currentInputMounted", widgets(workflow.screen()).contains(currentInput));
+            "currentInputMounted", widgets(screen()).contains(currentInput));
         metadataInputObservations.addProperty("earlierRaw", originalNativeInput.getValue());
         metadataInputObservations.addProperty("currentRaw", ((EditBox) currentInput).getValue());
         metadataInputObservations.addProperty(
@@ -1374,9 +1429,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && empty()
                 && !editor.dirty()
                 && sectionFactories == 1
-                && widgets(workflow.screen()).contains(currentInput)
+                && widgets(screen()).contains(currentInput)
                 && (currentInput == metadataInputBefore
-                    || !widgets(workflow.screen()).contains(metadataInputBefore))
+                    || !widgets(screen()).contains(metadataInputBefore))
                 && ((EditBox) currentInput)
                     .getValue()
                     .equals(metadataInputObservations.get("beforeRaw").getAsString())
@@ -1389,7 +1444,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check(
             "same-owner view roundtrip restores logical native input without replaying preparation",
             sectionMetadataReturn);
-        workflow.close();
+        closeHost();
         stage = 13;
       }
       default -> throw new IllegalStateException("Unexpected native section input stage " + stage);
@@ -1414,11 +1469,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             .orElseThrow();
     var before = DraftRevision.of(editor.view().snapshot().orElseThrow());
     var list =
-        widgets(workflow.screen()).stream()
+        widgets(screen()).stream()
             .filter(w -> w.getMessage().getString().equals(caption) && !(w instanceof Button))
             .findFirst()
             .orElseThrow();
-    check("native inline list accepts focus: " + caption, focus(workflow.screen(), list));
+    check("native inline list accepts focus: " + caption, focus(screen(), list));
     key("home");
     for (int i = 0; i < index; i++) key("down");
     check(
@@ -1566,7 +1621,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           frames = PlatformFrameObservations.sequence();
           stage = 75;
         } else {
-          workflow.close();
+          closeHost();
           stage++;
         }
       }
@@ -1640,12 +1695,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         attributes = Files.readAttributes(file, BasicFileAttributes.class);
         if (browserJourney) {
           browserQuery = (EditBox) namedControl("Search profiles");
-          check("actual shared search takes focus", focus(workflow.screen(), browserQuery));
+          check("actual shared search takes focus", focus(screen(), browserQuery));
           gesture = System.nanoTime();
           for (char value : "inherited".toCharArray())
-            check(
-                "native search character accepted",
-                NativeClientProbe.character(workflow.screen(), value));
+            check("native search character accepted", NativeClientProbe.character(screen(), value));
           frames = PlatformFrameObservations.sequence();
           stage = 200;
         } else {
@@ -1715,7 +1768,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check("native camera gesture never prepares", entries.size() == 1);
         browserQuery.setCursorPosition(4);
         browserQuery.setHighlightPos(1);
-        check("query focus can be retained through reflow", focus(workflow.screen(), browserQuery));
+        check("query focus can be retained through reflow", focus(screen(), browserQuery));
         browserCaret = browserQuery.getCursorPosition();
         browserSelected = browserQuery.getHighlighted();
         observeBrowser("wide");
@@ -1982,7 +2035,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             "complete original settings and revision survive all auditions",
             !editor.dirty()
                 && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
-        workflow.close();
+        closeHost();
         stage++;
       }
       case 17 -> {
@@ -2010,8 +2063,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       var image =
           javax.imageio.ImageIO.read(
               client.gameDirectory.toPath().resolve("platform-" + filename).toFile());
-      double sx = (double) image.getWidth() / workflow.screen().width;
-      double sy = (double) image.getHeight() / workflow.screen().height;
+      double sx = (double) image.getWidth() / screen().width;
+      double sy = (double) image.getHeight() / screen().height;
       var counts = new long[4];
       for (int y = Math.max(0, (int) Math.ceil((viewportY + 4) * sy));
           y < Math.min(image.getHeight(), (int) Math.floor((viewportY + viewportHeight - 4) * sy));
@@ -2171,6 +2224,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.add("metadataInputObservations", metadataInputObservations.deepCopy());
     result.addProperty("gridMode", gridMode);
     result.addProperty("gridSpans", !gridMode || gridSpans());
+    result.addProperty("callerOwned", callerMode);
+    result.addProperty("noWorkflow", callerMode && workflow == null);
     result.addProperty("browserJourney", browserJourney);
     result.addProperty("browserQueryNative", browserQueryNative);
     result.addProperty("browserChoiceNative", browserChoiceNative);
@@ -2221,7 +2276,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   private String observationDiagnostic() {
-    if (!workflow.isOpen() || !editor.isOpen()) return "closed";
+    if ((callerMode ? caller == null || !caller.owner.isOpen() : !workflow.isOpen())
+        || !editor.isOpen()) return "closed";
     try {
       var observed = preview.state().snapshot();
       return observed instanceof UiObservation.Available<?>
@@ -2232,11 +2288,78 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     }
   }
 
+  private final class CallerScreen extends NativeFormScreen {
+    final OwnerContext owner =
+        new OwnerContext(
+            client::execute,
+            NativeClientProbe.ioPool(),
+            () -> {
+              if (!client.isSameThread())
+                throw new IllegalStateException("Actual native thread required");
+            },
+            OwnerContext.Limits.STANDARD);
+    ClientUiMount mount;
+
+    CallerScreen() {
+      super(text("Caller-owned profile browser"));
+    }
+
+    protected void init() {
+      var bounds =
+          new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
+      if (mount == null) {
+        mount =
+            ClientUiMount.mount(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, ignored) -> component(scope, editor),
+                "browser",
+                bounds,
+                ClientTheme.standard());
+      } else mount.reflow(bounds, ClientTheme.standard());
+      mount.visible(true);
+      addRenderableWidget(mount);
+      mount.statusAnnouncements(this);
+    }
+
+    public void tick() {
+      if (mount != null && mount.isOpen()) mount.update();
+    }
+
+    public Component getNarrationMessage() {
+      return mount == null || !mount.isOpen()
+          ? getTitle()
+          : getTitle().copy().append("\n").append(mount.readingContent().narrationMessage());
+    }
+
+    public void render(FormCanvas canvas, int x, int y, float delta) {
+      super.render(canvas, x, y, delta);
+      if (observingRevocation) {
+        try {
+          sampleRevocation("rendered");
+        } catch (RuntimeException | AssertionError failure) {
+          revocationObserverFailure = failure.toString();
+        }
+      }
+    }
+
+    public void removed() {
+      if (owner.isOpen() && mount != null && mount.isOpen()) mount.visible(false);
+    }
+
+    void closeHost() {
+      if (mount != null) mount.close();
+      owner.close();
+    }
+  }
+
   public void close() {
     // Restore a live parent before GLFW can synchronously resize a just-retired workflow.
     if (viewportJourney) NativeScreens.open(client, parent);
     observing = null;
     if (drain != null) drain.complete(null);
+    if (caller != null) caller.closeHost();
+    if (callerMode && editor != null) editor.close();
     if (workflow != null && workflow.isOpen()) workflow.close();
     if (sourceContext != null) sourceContext.close();
     if (viewportJourney) {

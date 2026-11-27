@@ -162,12 +162,14 @@ public final class PlatformClient {
           || "withdrawals".equals(isolatedScene)
           || "errors".equals(isolatedScene)
           || "loading".equals(isolatedScene)
+          || "caller-browser".equals(isolatedScene)
           || "caller-graphics".equals(isolatedScene))
         PlatformWorkflowExample.register(registration);
       if ("pickers".equals(isolatedScene) || "queries".equals(isolatedScene))
         PlatformPickerChecks.register(registration);
       if ("auditions".equals(isolatedScene)
           || "previews".equals(isolatedScene)
+          || "caller-browser".equals(isolatedScene)
           || "caller-graphics".equals(isolatedScene)
           || "profile-browser".equals(isolatedScene)
           || "preview-basis".equals(isolatedScene)
@@ -373,6 +375,13 @@ public final class PlatformClient {
                 PlatformSubjectPreviewChecks.runSelections(clientRegistration)
                     .toCompletableFuture();
             stage = 42;
+            return;
+          }
+          if ("caller-browser".equals(isolatedScene)) {
+            pending =
+                PlatformSubjectPreviewChecks.runCallerBrowser(clientRegistration)
+                    .toCompletableFuture();
+            stage = 62;
             return;
           }
           if ("caller-graphics".equals(isolatedScene)) {
@@ -734,6 +743,11 @@ public final class PlatformClient {
         case 39 -> {
           if (!pending.isDone()) return;
           report.add("semanticAuditions", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 62 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticCallerBrowser", (JsonObject) pending.join());
           beginShutdown();
         }
         case 61 -> {

@@ -55,6 +55,21 @@ public final class FormGeometry {
     return Optional.of(new Placement(left, top, (int) (right - left), (int) (bottom - top)));
   }
 
+  /** Inset a visible clip region without changing the child's layout border or content offer. */
+  public static Optional<Placement> insetClip(Placement border, UiLayout.Insets edges) {
+    checkClipBounds(Objects.requireNonNull(border));
+    Objects.requireNonNull(edges);
+    int width = border.width() - edges.horizontal();
+    int height = border.height() - edges.vertical();
+    if (width <= 0 || height <= 0) return Optional.empty();
+    return Optional.of(
+        new Placement(
+            Math.addExact(border.x(), edges.left()),
+            Math.addExact(border.y(), edges.top()),
+            width,
+            height));
+  }
+
   private static void checkClipBounds(Placement bounds) {
     if (bounds.width() < 0
         || bounds.height() < 0

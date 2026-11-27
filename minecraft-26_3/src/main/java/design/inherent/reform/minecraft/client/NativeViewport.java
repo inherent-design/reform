@@ -11,6 +11,12 @@ import net.minecraft.client.input.MouseButtonInfo;
 /** Minecraft 26.3 extraction and typed pointer dispatch for native child controls. */
 public abstract class NativeViewport extends AbstractContainerEventHandler
     implements Renderable, NarratableEntry {
+  static net.minecraft.client.gui.navigation.ScreenRectangle focusBorder(
+      net.minecraft.client.gui.components.events.GuiEventListener target,
+      net.minecraft.client.gui.navigation.ScreenDirection direction) {
+    return target.getBorderForArrowNavigation(direction);
+  }
+
   private MouseButtonEvent pointer;
   private boolean doubleClick;
 
@@ -28,7 +34,9 @@ public abstract class NativeViewport extends AbstractContainerEventHandler
 
   public boolean mouseClicked(double x, double y, int button) {
     var event = pointer(x, y, button);
-    return super.mouseClicked(event, event == pointer && doubleClick);
+    return hasPointerBounds()
+        ? new PointerDispatch(x, y).mouseClicked(event, event == pointer && doubleClick)
+        : super.mouseClicked(event, event == pointer && doubleClick);
   }
 
   @Override
@@ -38,6 +46,49 @@ public abstract class NativeViewport extends AbstractContainerEventHandler
 
   public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
     return super.mouseDragged(pointer(x, y, button), dx, dy);
+  }
+
+  /** Only hosts with explicit per-target bounds need a filtered native pointer offer. */
+  protected boolean hasPointerBounds() {
+    return false;
+  }
+
+  protected java.util.List<? extends net.minecraft.client.gui.components.events.GuiEventListener>
+      pointerTargets(double x, double y) {
+    return children();
+  }
+
+  // This delegates the native interface's actual pointer algorithm, not focus or a widget tree.
+  // In particular, 26.3's getChildAt/shouldTakeFocusAfterInteraction policy remains native.
+  private final class PointerDispatch
+      implements net.minecraft.client.gui.components.events.ContainerEventHandler {
+    private final double x, y;
+
+    PointerDispatch(double x, double y) {
+      this.x = x;
+      this.y = y;
+    }
+
+    public java.util.List<? extends net.minecraft.client.gui.components.events.GuiEventListener>
+        children() {
+      return pointerTargets(x, y);
+    }
+
+    public net.minecraft.client.gui.components.events.GuiEventListener getFocused() {
+      return NativeViewport.this.getFocused();
+    }
+
+    public void setFocused(net.minecraft.client.gui.components.events.GuiEventListener value) {
+      NativeViewport.this.setFocused(value);
+    }
+
+    public boolean isDragging() {
+      return NativeViewport.this.isDragging();
+    }
+
+    public void setDragging(boolean value) {
+      NativeViewport.this.setDragging(value);
+    }
   }
 
   protected final boolean dragFocused(double x, double y, int button, double dx, double dy) {

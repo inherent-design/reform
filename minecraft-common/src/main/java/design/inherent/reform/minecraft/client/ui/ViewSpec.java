@@ -305,6 +305,21 @@ public sealed interface ViewSpec {
     }
   }
 
+  /** Rectangular clipping of the measured child border; never a logical mount or hide boundary. */
+  record Clip(
+      String key, design.inherent.reform.presentation.UiLayout.Insets insets, ViewSpec content)
+      implements ViewSpec {
+    public Clip(String key, ViewSpec content) {
+      this(key, new design.inherent.reform.presentation.UiLayout.Insets(0, 0, 0, 0), content);
+    }
+
+    public Clip {
+      key = identity(key);
+      Objects.requireNonNull(insets);
+      Objects.requireNonNull(content);
+    }
+  }
+
   /** A decorative color role over this wrapper's arranged bounds, below its original children. */
   record Background(
       String key, design.inherent.reform.presentation.ThemeValues.Role color, ViewSpec content)

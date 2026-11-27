@@ -1,13 +1,19 @@
 package design.inherent.reform.minecraft.mixin;
 
 import design.inherent.reform.minecraft.client.ClientTheme;
+import design.inherent.reform.minecraft.client.NativeClipFocus;
 import design.inherent.reform.minecraft.client.NativeControlStyle;
+import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** No ambient theme: ordinary native/foreign controls keep a null, inert binding. */
 @Mixin(AbstractWidget.class)
@@ -17,6 +23,12 @@ abstract class ControlStyleMixin implements NativeControlStyle {
   @Unique private ControlGeometry reform$geometry;
   @Unique private RuntimeException reform$geometryFailure;
   @Unique private Object reform$controlOwner;
+
+  @Inject(method = "nextFocusPath", at = @At("HEAD"), cancellable = true)
+  private void reform$visibleFocus(
+      FocusNavigationEvent event, CallbackInfoReturnable<ComponentPath> callback) {
+    if (!NativeClipFocus.visible((GuiEventListener) this)) callback.setReturnValue(null);
+  }
 
   @Override
   public final Object reform$controlOwner() {

@@ -17,6 +17,107 @@ import org.junit.jupiter.api.Test;
 
 class MeasuredCompositionTest {
   @Test
+  void rectangularClipKeepsLogicalOrderAndBorrowedActionThroughUnrelatedUpdates() {
+    try (var owner =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {
+      var local = new AtomicReference<UiLocal<String>>();
+      var calls = new AtomicInteger();
+      var command =
+          new UiCommand<Void>() {
+            public UiAvailability availability() {
+              return UiAvailability.READY;
+            }
+
+            public UiActionResult invoke(Void ignored) {
+              calls.incrementAndGet();
+              return new UiActionResult.Applied();
+            }
+          };
+      var frame = new UiLayout.Frame(UiLayout.Offer.fixed(100), 0, UiLayout.Alignment.START);
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                local.set(
+                    scope.local(
+                        new ViewStateKey<>(DocumentId.parse("test:clip"), ValueTypes.text(32)),
+                        "first"));
+                return Views.column(
+                    "root",
+                    List.of(
+                        Views.clip(
+                            "outside",
+                            Views.frame(
+                                "inner-frame",
+                                frame,
+                                Views.text(
+                                    "first", Component.literal("First"), Component.empty()))),
+                        Views.frame(
+                            "outer-frame",
+                            frame,
+                            Views.clip(
+                                "inside",
+                                Views.action(
+                                    "action",
+                                    UiText.of(Component.literal("Second")),
+                                    UiText.of(Component.empty()),
+                                    command)))));
+              },
+              "fixed")) {
+        assertEquals(
+            List.of(
+                MountedUiTree.Kind.LAYOUT_CLIP,
+                MountedUiTree.Kind.LAYOUT_FRAME,
+                MountedUiTree.Kind.LAYOUT_FRAME,
+                MountedUiTree.Kind.LAYOUT_CLIP),
+            tree.snapshot().stream()
+                .map(MountedUiTree.Row::kind)
+                .filter(
+                    k ->
+                        k == MountedUiTree.Kind.LAYOUT_CLIP || k == MountedUiTree.Kind.LAYOUT_FRAME)
+                .toList());
+        assertEquals(
+            List.of("First", "Second"),
+            tree.snapshot().stream()
+                .map(row -> row.label().getString())
+                .filter(s -> !s.isBlank())
+                .toList());
+        var action =
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow();
+        local.get().replace("second");
+        tree.refresh(false);
+        assertSame(
+            action,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow());
+        assertEquals(0, calls.get());
+        assertTrue(tree.failure().isEmpty());
+      }
+    }
+  }
+
+  @Test
+  void clipRequiresContentAndDoesNotReplaceIntrinsicActionOrViewportParts() {
+    var content = Views.text("text", Component.literal("Text"), Component.empty());
+    var clip = Views.clip("clip", content);
+    assertThrows(NullPointerException.class, () -> Views.clip("missing", null));
+    assertThrows(NullPointerException.class, () -> Views.clip("missing-insets", null, content));
+    var insets = new UiLayout.Insets(3, 7, 11, 13);
+    assertEquals(insets, ((ViewSpec.Clip) Views.clip("inset", insets, content)).insets());
+    assertThrows(IllegalArgumentException.class, () -> Views.clip(" ", content));
+    assertThrows(IllegalArgumentException.class, () -> Views.actions("actions", List.of(clip)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Views.viewport("viewport", UiLayout.Offer.fixed(80), clip));
+  }
+
+  @Test
   void backgroundsKeepWrapperThemeOrderAndOriginalControlAndReadingIdentity() {
     var role = design.inherent.reform.presentation.ThemeValues.Role.SURFACE_FORM;
     var patch = design.inherent.reform.presentation.ThemePatch.empty().set(role, 0xff123456);

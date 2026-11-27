@@ -10,6 +10,17 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  /** Intersect drawing and native target bounds with the immediate measured child border. */
+  public static ViewSpec clip(String key, ViewSpec content) {
+    return new ViewSpec.Clip(key, content);
+  }
+
+  /** Crop inside the measured border without adding padding, moving content, or unmounting it. */
+  public static ViewSpec clip(
+      String key, design.inherent.reform.presentation.UiLayout.Insets insets, ViewSpec content) {
+    return new ViewSpec.Clip(key, insets, content);
+  }
+
   /** Paint a scoped semantic color behind the original content; add no input or reading target. */
   public static ViewSpec background(
       String key, design.inherent.reform.presentation.ThemeValues.Role color, ViewSpec content) {

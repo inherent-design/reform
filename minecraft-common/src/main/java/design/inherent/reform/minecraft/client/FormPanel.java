@@ -208,7 +208,9 @@ final class FormPanel extends ScrollFrame {
   }
 
   private boolean allowed(AbstractWidget widget) {
-    return widgetDisclosures.getOrDefault(widget, UiDisclosure.OPEN).allowed();
+    if (!widgetDisclosures.getOrDefault(widget, UiDisclosure.OPEN).allowed()) return false;
+    var clip = widgetClips.get(widget);
+    return clip == null || clip.disclosure().allowed() && clip.bounds().isPresent();
   }
 
   private Row row(
@@ -295,7 +297,15 @@ final class FormPanel extends ScrollFrame {
   private record Positioned(AbstractWidget widget, int x, int y, String key) {}
 
   private record Layout(
-      Row row, int x, int y, int height, int textWidth, int textY, int summaryY, boolean stacked) {}
+      Row row,
+      int x,
+      int y,
+      int height,
+      int width,
+      int textWidth,
+      int textY,
+      int summaryY,
+      boolean stacked) {}
 
   record EntryArtwork(
       Component eyebrow,
@@ -332,6 +342,139 @@ final class FormPanel extends ScrollFrame {
   }
 
   private record BackgroundSpec(ThemeValues.Role color) {}
+
+  private record ClipSpec(UiLayout.Insets insets) {}
+
+  private record ClipLayout(
+      Row marker,
+      FormGeometry.Placement bounds,
+      UiLayout.Insets insets,
+      MeasuredSlice from,
+      MeasuredSlice to) {}
+
+  private record ClipState(
+      java.util.Optional<FormGeometry.Placement> bounds, UiDisclosure disclosure) {}
+
+  private final List<ClipLayout> clips = new ArrayList<>();
+  private final java.util.Map<Object, ClipState> paintClips = new java.util.IdentityHashMap<>();
+  private final java.util.Map<AbstractWidget, ClipState> widgetClips =
+      new java.util.IdentityHashMap<>();
+  private final java.util.Map<AbstractWidget, String> nativeTargets =
+      new java.util.IdentityHashMap<>();
+
+  void beginClip(String id, UiLayout.Insets insets) {
+    beginMeasured(id, new ClipSpec(java.util.Objects.requireNonNull(insets)));
+  }
+
+  private void applyClip(List<?> entries, int from, int to, ClipState clip) {
+    for (int i = from; i < to; i++) {
+      if (--remainingMeasurements < 0)
+        throw new IllegalStateException("Measured layout exceeds 65536 row visits");
+      var key = entries.get(i);
+      var prior = paintClips.get(key);
+      paintClips.put(
+          key,
+          prior == null
+              ? clip
+              : new ClipState(
+                  prior
+                      .bounds()
+                      .flatMap(a -> clip.bounds().flatMap(b -> FormGeometry.intersection(a, b))),
+                  UiDisclosure.all(
+                      List.of(prior.disclosure(), clip.disclosure()), disclosureLimit)));
+    }
+  }
+
+  private void measureClips() {
+    paintClips.clear();
+    widgetClips.clear();
+    nativeTargets.clear();
+    if (clips.isEmpty()) return;
+    for (var clip : clips) {
+      var state =
+          new ClipState(
+              FormGeometry.insetClip(clip.bounds(), clip.insets()), clip.marker().disclosure());
+      applyClip(positions, clip.from().positions(), clip.to().positions(), state);
+      applyClip(layout, clip.from().layouts(), clip.to().layouts(), state);
+      applyClip(outlines, clip.from().outlines(), clip.to().outlines(), state);
+      applyClip(backgrounds, clip.from().backgrounds(), clip.to().backgrounds(), state);
+    }
+    for (var at : positions) {
+      var clip = paintClips.get(at);
+      if (clip != null)
+        widgetClips.put(
+            at.widget(),
+            new ClipState(
+                clip.bounds()
+                    .flatMap(
+                        b ->
+                            FormGeometry.intersection(
+                                b,
+                                new FormGeometry.Placement(
+                                    at.x(),
+                                    at.y(),
+                                    at.widget().getWidth(),
+                                    at.widget().getHeight()))),
+                clip.disclosure()));
+    }
+    for (var at : layout) {
+      for (var widget : at.row().controls())
+        nativeTargets.put(widget, controlIds.getOrDefault(widget, at.row().key()));
+      var clip = paintClips.get(at);
+      if (clip != null)
+        paintClips.put(
+            at,
+            new ClipState(
+                clip.bounds()
+                    .flatMap(
+                        b ->
+                            FormGeometry.intersection(
+                                b,
+                                new FormGeometry.Placement(
+                                    at.x(), at.y(), at.width(), at.height()))),
+                clip.disclosure()));
+    }
+  }
+
+  /** Geometry currentness for this native attachment, not authority for a service command. */
+  boolean nativeCallbackAllowed(String id) {
+    if (widgetClips.isEmpty()) return true;
+    boolean clippedTarget = false;
+    for (var at : positions) {
+      if (!id.equals(nativeTargets.get(at.widget()))) continue;
+      var clip = widgetClips.get(at.widget());
+      if (clip == null) return true;
+      clippedTarget = true;
+      if (allowed(at.widget())) return true;
+    }
+    return !clippedTarget;
+  }
+
+  @Override
+  protected boolean hasPointerBounds() {
+    return !widgetClips.isEmpty();
+  }
+
+  private boolean pointerAllowed(AbstractWidget widget, double x, double y) {
+    var clip = widgetClips.get(widget);
+    return clip == null
+        || clip.disclosure().allowed()
+            && clip.bounds().isPresent()
+            && x >= left
+            && x < right - SCROLLBAR_GUTTER
+            && y >= top
+            && y < bottom
+            && clip.bounds()
+                .orElseThrow()
+                .contains(x - left - border, y - top - border + (int) scrollDistance);
+  }
+
+  @Override
+  protected List<? extends GuiEventListener> pointerTargets(double x, double y) {
+    return children().stream()
+        .filter(child -> !(child instanceof AbstractWidget widget) || pointerAllowed(widget, x, y))
+        .toList();
+  }
 
   private record BackgroundLayout(Row marker, int x, int y, int width, int height, int argb) {}
 
@@ -392,6 +535,7 @@ final class FormPanel extends ScrollFrame {
         || spec instanceof UiLayout.FrameSpec
         || spec instanceof UiLayout.Insets
         || spec instanceof BackgroundSpec
+        || spec instanceof ClipSpec
         || spec instanceof GridGeometry
         || spec == Cell.INSTANCE))
       throw new IllegalArgumentException("Use a declared measured container");
@@ -422,8 +566,23 @@ final class FormPanel extends ScrollFrame {
   private final List<LayoutProblem> layoutProblems = new ArrayList<>();
 
   UiReadingContent layoutReading(UiReadingContent content, String nativePrefix) {
-    if (layoutProblems.isEmpty()) return content;
+    if (layoutProblems.isEmpty() && clips.isEmpty()) return content;
     var hidden = new java.util.HashSet<String>();
+    for (var at : positions) {
+      if (!widgetClips.containsKey(at.widget()) || allowed(at.widget())) continue;
+      var id = nativeTargets.get(at.widget());
+      if (id != null) hidden.add(id);
+    }
+    for (var at : layout) {
+      var clip = paintClips.get(at);
+      if (clip != null && (clip.bounds().isEmpty() || !clip.disclosure().allowed())) {
+        if (at.row().key() != null) hidden.add(at.row().key());
+        for (var widget : at.row().controls()) {
+          var id = controlIds.get(widget);
+          if (id != null) hidden.add(id);
+        }
+      }
+    }
     var entries = new ArrayList<UiReadingContent.Entry>();
     var order = new java.util.HashMap<String, Integer>();
     for (int i = 0; i < rows.size(); i++)
@@ -948,6 +1107,9 @@ final class FormPanel extends ScrollFrame {
     layout.clear();
     outlines.clear();
     backgrounds.clear();
+    clips.clear();
+    paintClips.clear();
+    widgetClips.clear();
     measuredWidths.clear();
     layoutProblems.clear();
     artworkLayout.clear();
@@ -965,6 +1127,8 @@ final class FormPanel extends ScrollFrame {
     if (!open.isEmpty()) throw new IllegalStateException("Unclosed measured container");
     extent =
         Math.max(1, measureSequence(0, rows.size(), 0, 0, usableWidth(), 0, visibleRowHeight()));
+    measureClips();
+    if (!widgetClips.isEmpty()) position();
     if (getFocused() != null && positions.stream().noneMatch(at -> at.widget == getFocused()))
       setFocused((GuiEventListener) null);
     for (var anchor : measuredAnchors) sections.add(anchor.id(), anchor.y());
@@ -1166,6 +1330,20 @@ final class FormPanel extends ScrollFrame {
   private int measureContainerContent(
       int start, int end, int left, int top, int width, int depth, int availableHeight) {
     var spec = measuredGroups.get(rows.get(start));
+    if (spec instanceof ClipSpec crop) {
+      var before = measuredSlice();
+      int from = measuredWidths.size();
+      int natural = measureSequence(start + 1, end, left, top, width, depth, availableHeight);
+      var child = measuredWidth(from, left);
+      clips.add(
+          new ClipLayout(
+              rows.get(start),
+              new FormGeometry.Placement(child.x(), top, child.width(), natural),
+              crop.insets(),
+              before,
+              measuredSlice()));
+      return natural;
+    }
     if (spec instanceof BackgroundSpec background) {
       var marker = rows.get(start);
       int index = backgrounds.size();
@@ -1309,6 +1487,7 @@ final class FormPanel extends ScrollFrame {
     layout.subList(from.layouts(), layout.size()).clear();
     outlines.subList(from.outlines(), outlines.size()).clear();
     backgrounds.subList(from.backgrounds(), backgrounds.size()).clear();
+    clips.subList(from.clips(), clips.size()).clear();
     measuredWidths.subList(from.widths(), measuredWidths.size()).clear();
     measuredAnchors.subList(from.anchors(), measuredAnchors.size()).clear();
     layoutProblems.subList(from.problems(), layoutProblems.size()).clear();
@@ -1321,7 +1500,8 @@ final class FormPanel extends ScrollFrame {
       int anchors,
       int problems,
       int backgrounds,
-      int widths) {}
+      int widths,
+      int clips) {}
 
   private MeasuredSlice measuredSlice() {
     return new MeasuredSlice(
@@ -1331,11 +1511,24 @@ final class FormPanel extends ScrollFrame {
         measuredAnchors.size(),
         layoutProblems.size(),
         backgrounds.size(),
-        measuredWidths.size());
+        measuredWidths.size(),
+        clips.size());
   }
 
   // Translate the measured original children, including group decoration and native focus anchors.
   private void translateSlice(MeasuredSlice from, MeasuredSlice to, int dy) {
+    for (int i = from.clips(); i < to.clips(); i++) {
+      var at = clips.get(i);
+      var b = at.bounds();
+      clips.set(
+          i,
+          new ClipLayout(
+              at.marker(),
+              new FormGeometry.Placement(b.x(), Math.addExact(b.y(), dy), b.width(), b.height()),
+              at.insets(),
+              at.from(),
+              at.to()));
+    }
     for (int i = from.backgrounds(); i < to.backgrounds(); i++) {
       var at = backgrounds.get(i);
       backgrounds.set(
@@ -1356,6 +1549,7 @@ final class FormPanel extends ScrollFrame {
               at.x,
               Math.addExact(at.y, dy),
               at.height,
+              at.width,
               at.textWidth,
               at.textY,
               at.summaryY,
@@ -1499,6 +1693,7 @@ final class FormPanel extends ScrollFrame {
               at.x,
               at.y,
               sharedHeight,
+              at.width,
               at.textWidth,
               at.textY + (at.stacked ? 0 : delta / 2),
               at.summaryY,
@@ -1585,7 +1780,7 @@ final class FormPanel extends ScrollFrame {
     if (row.anchor != null) measuredAnchors.add(new MeasuredAnchor(row.anchor, y));
     if (row.heading) {
       int height = 12 + client.font.split(row.label, wrap).size() * client.font.lineHeight;
-      layout.add(new Layout(row, left, y + 6, height, wrap, 0, 0, false));
+      layout.add(new Layout(row, left, y + 6, height, wrap, wrap, 0, 0, false));
       return height;
     }
     if (navigation
@@ -1607,7 +1802,7 @@ final class FormPanel extends ScrollFrame {
                       * client.font.lineHeight
                   + 10));
       positions.add(new Positioned(button, left, y, row.key));
-      layout.add(new Layout(row, left, y, button.getHeight(), wrap, 0, 0, false));
+      layout.add(new Layout(row, left, y, button.getHeight(), wrap, wrap, 0, 0, false));
       return button.getHeight();
     }
     int preferredText =
@@ -1705,6 +1900,7 @@ final class FormPanel extends ScrollFrame {
             left,
             y,
             height,
+            wrap,
             textWidth,
             stacked ? 0 : (height - textHeight) / 2,
             summaryY,
@@ -1720,9 +1916,60 @@ final class FormPanel extends ScrollFrame {
     }
   }
 
+  private FormGeometry.Placement screenClip(FormGeometry.Placement clip) {
+    return new FormGeometry.Placement(
+        left + border + clip.x(),
+        top + border + clip.y() - (int) scrollDistance,
+        clip.width(),
+        clip.height());
+  }
+
+  private ComponentPath clippedFocus(
+      GuiEventListener target, net.minecraft.client.gui.navigation.FocusNavigationEvent event) {
+    var clip = target instanceof AbstractWidget widget ? widgetClips.get(widget) : null;
+    if (clip == null) return target.nextFocusPath(event);
+    if (!clip.disclosure().allowed() || clip.bounds().isEmpty()) return null;
+    return NativeClipFocus.within(
+        screenClip(clip.bounds().orElseThrow()), () -> target.nextFocusPath(event));
+  }
+
+  private boolean clearClippedChildFocus(GuiEventListener target, ClipState clip) {
+    if (clip == null || clip.bounds().isEmpty()) return false;
+    var bounds = screenClip(clip.bounds().orElseThrow());
+    var current = target;
+    for (int depth = 0;
+        depth < 64
+            && current
+                instanceof net.minecraft.client.gui.components.events.ContainerEventHandler parent;
+        depth++) {
+      var child = parent.getFocused();
+      if (child == null) return false;
+      if ((child instanceof AbstractWidget
+              || !(child
+                  instanceof net.minecraft.client.gui.components.events.ContainerEventHandler))
+          && !NativeClipFocus.visible(child, bounds)) {
+        parent.setFocused((GuiEventListener) null);
+        parent.setDragging(false);
+        return true;
+      }
+      current = child;
+    }
+    return false;
+  }
+
   boolean completionAnchor(AbstractWidget input) {
     if (positions.stream().noneMatch(at -> at.widget == input)) return false;
     position();
+    var clip = widgetClips.get(input);
+    if (clip != null) {
+      if (!clip.disclosure().allowed() || clip.bounds().isEmpty()) return false;
+      var at = positions.stream().filter(p -> p.widget() == input).findFirst().orElseThrow();
+      if (!clip.bounds()
+          .orElseThrow()
+          .contains(
+              new FormGeometry.Placement(at.x(), at.y(), input.getWidth(), input.getHeight())))
+        return false;
+    }
     return input.getY() >= top + border && input.getY() + input.getHeight() <= bottom - border;
   }
 
@@ -1749,78 +1996,123 @@ final class FormPanel extends ScrollFrame {
     position();
     for (var background : backgrounds) {
       if (!background.marker.disclosure.allowed()) continue;
-      int y = relativeY + background.y;
-      if (y + background.height <= top || y >= bottom) continue;
-      int x = left + border + background.x;
-      graphics.fill(x, y, x + background.width, y + background.height, background.argb);
+      if (!beginPaintClip(graphics, background, relativeY)) continue;
+      try {
+        int y = relativeY + background.y;
+        if (y + background.height <= top || y >= bottom) continue;
+        int x = left + border + background.x;
+        graphics.fill(x, y, x + background.width, y + background.height, background.argb);
+
+      } finally {
+        endPaintClip(graphics, background);
+      }
     }
     for (var outline : outlines) {
-      int x = left + border + outline.left, edge = x + outline.width - 1;
-      int y = relativeY + outline.top, end = relativeY + outline.bottom;
-      if (end < top || y >= bottom) continue;
-      int color = outline.theme.values().value(ThemeValues.Role.LINE);
-      graphics.vLine(x, y, end, color);
-      graphics.vLine(edge, y, end, color);
-      graphics.hLine(x, x + 4, y, color);
-      if (x + outline.labelWidth + 12 < edge)
-        graphics.hLine(x + outline.labelWidth + 12, edge, y, color);
-      graphics.hLine(x, edge, end, color);
+      if (!beginPaintClip(graphics, outline, relativeY)) continue;
+      try {
+        int x = left + border + outline.left, edge = x + outline.width - 1;
+        int y = relativeY + outline.top, end = relativeY + outline.bottom;
+        if (end < top || y >= bottom) continue;
+        int color = outline.theme.values().value(ThemeValues.Role.LINE);
+        graphics.vLine(x, y, end, color);
+        graphics.vLine(edge, y, end, color);
+        graphics.hLine(x, x + 4, y, color);
+        if (x + outline.labelWidth + 12 < edge)
+          graphics.hLine(x + outline.labelWidth + 12, edge, y, color);
+        graphics.hLine(x, edge, end, color);
+
+      } finally {
+        endPaintClip(graphics, outline);
+      }
     }
     for (var at : layout) {
-      int y = relativeY + at.y;
-      if (y + at.height < top || y >= bottom) continue;
       var row = at.row;
       if (!row.disclosure.allowed()) continue;
-      var artwork = artworkLayout.get(row);
-      if (artwork != null) {
-        int ax = left + border + artwork.x;
-        int ay = relativeY + artwork.y;
-        var background = artwork.content.background();
-        if (background != null)
-          drawArtwork(
-              graphics,
-              background,
-              new FormGeometry.Placement(ax, ay, artwork.width, artwork.height),
-              row.theme);
-        var leading = artwork.content.leading();
-        if (leading != null && artwork.leadingWidth > 0)
-          drawArtwork(
-              graphics,
-              leading,
-              new FormGeometry.Placement(ax, ay, artwork.leadingWidth, artwork.leadingHeight),
-              row.theme);
-      }
-      if (navigation && !row.heading && row.controls.size() == 1)
-        graphics.widget(row.controls.getFirst(), mx, my, 0);
-      else {
-        var theme = row.theme;
-        int color =
-            row.anchor != null && row.anchor.equals(highlighted)
-                ? theme.color(ClientTheme.TextRole.ACTIVE)
-                : theme.color(row.labelRole);
-        var lines = client.font.split(row.label, at.textWidth);
-        for (int line = 0; line < lines.size(); line++)
-          graphics.drawArgb(
-              client.font,
-              lines.get(line),
-              left + border + at.x,
-              y + at.textY + line * client.font.lineHeight,
-              color,
-              true);
-        if (row.summaryDisclosure.allowed() && !row.summary.getString().isEmpty())
-          theme.wrap(
-              graphics,
-              client.font,
-              ClientTheme.TextRole.SUPPORT,
-              row.summary,
-              left + border + at.x,
-              y + at.textY + at.summaryY,
-              at.textWidth);
-        for (var widget : row.controls)
-          if (allowed(widget) && widget.getY() + widget.getHeight() > top && widget.getY() < bottom)
-            graphics.widget(widget, mx, my, 0);
+      if (!beginPaintClip(graphics, at, relativeY)) continue;
+      try {
+        int y = relativeY + at.y;
+        if (y + at.height < top || y >= bottom) continue;
+        var artwork = artworkLayout.get(row);
+        if (artwork != null) {
+          int ax = left + border + artwork.x;
+          int ay = relativeY + artwork.y;
+          var background = artwork.content.background();
+          if (background != null)
+            drawArtwork(
+                graphics,
+                background,
+                new FormGeometry.Placement(ax, ay, artwork.width, artwork.height),
+                row.theme);
+          var leading = artwork.content.leading();
+          if (leading != null && artwork.leadingWidth > 0)
+            drawArtwork(
+                graphics,
+                leading,
+                new FormGeometry.Placement(ax, ay, artwork.leadingWidth, artwork.leadingHeight),
+                row.theme);
+        }
+        if (navigation && !row.heading && row.controls.size() == 1)
+          drawWidget(graphics, row.controls.getFirst(), mx, my);
+        else {
+          var theme = row.theme;
+          int color =
+              row.anchor != null && row.anchor.equals(highlighted)
+                  ? theme.color(ClientTheme.TextRole.ACTIVE)
+                  : theme.color(row.labelRole);
+          var lines = client.font.split(row.label, at.textWidth);
+          for (int line = 0; line < lines.size(); line++)
+            graphics.drawArgb(
+                client.font,
+                lines.get(line),
+                left + border + at.x,
+                y + at.textY + line * client.font.lineHeight,
+                color,
+                true);
+          if (row.summaryDisclosure.allowed() && !row.summary.getString().isEmpty())
+            theme.wrap(
+                graphics,
+                client.font,
+                ClientTheme.TextRole.SUPPORT,
+                row.summary,
+                left + border + at.x,
+                y + at.textY + at.summaryY,
+                at.textWidth);
+          for (var widget : row.controls)
+            if (allowed(widget)
+                && widget.getY() + widget.getHeight() > top
+                && widget.getY() < bottom) drawWidget(graphics, widget, mx, my);
+        }
+
+      } finally {
+        endPaintClip(graphics, at);
       }
     }
+  }
+
+  private boolean beginPaintClip(FormCanvas canvas, Object key, int relativeY) {
+    var state = paintClips.get(key);
+    if (state == null) return true;
+    if (!state.disclosure().allowed() || state.bounds().isEmpty()) return false;
+    var bounds = state.bounds().orElseThrow();
+    int x = Math.addExact(Math.addExact(left, border), bounds.x());
+    int y = Math.addExact(relativeY, bounds.y());
+    canvas.enableScissor(x, y, Math.addExact(x, bounds.width()), Math.addExact(y, bounds.height()));
+    return true;
+  }
+
+  private void endPaintClip(FormCanvas canvas, Object key) {
+    if (paintClips.containsKey(key)) canvas.disableScissor();
+  }
+
+  private void drawWidget(FormCanvas canvas, AbstractWidget widget, int x, int y) {
+    if (!allowed(widget)) return;
+    if (widgetClips.containsKey(widget) && !pointerAllowed(widget, x, y)) {
+      // Supply a point outside this original control, rather than letting a clipped-away portion
+      // acquire native hover/tooltip state. Native gesture capture retains its actual event data.
+      x = widget.getX() == Integer.MIN_VALUE ? Integer.MAX_VALUE : widget.getX() - 1;
+      y = widget.getY() == Integer.MIN_VALUE ? Integer.MAX_VALUE : widget.getY() - 1;
+    }
+    canvas.widget(widget, x, y, 0);
   }
 
   private void drawArtwork(
@@ -1849,9 +2141,12 @@ final class FormPanel extends ScrollFrame {
       for (var at : positions) if (at.widget == widget) rememberedFocus = at.key;
       restorePending = true;
       widget.setFocused(false);
+      setDragging(false);
       super.setFocused((GuiEventListener) null);
       return null;
     }
+    if (focused instanceof AbstractWidget widget
+        && clearClippedChildFocus(widget, widgetClips.get(widget))) setDragging(false);
     return focused;
   }
 
@@ -1913,7 +2208,9 @@ final class FormPanel extends ScrollFrame {
   public ComponentPath nextFocusPath(
       net.minecraft.client.gui.navigation.FocusNavigationEvent event) {
     position();
-    return super.nextFocusPath(event);
+    return widgetClips.isEmpty()
+        ? super.nextFocusPath(event)
+        : NativeClipFocus.next(this, event, target -> clippedFocus(target, event));
   }
 
   @Override

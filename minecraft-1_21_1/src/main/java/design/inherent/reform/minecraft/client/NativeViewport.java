@@ -15,6 +15,62 @@ public abstract class NativeViewport extends AbstractContainerEventHandler
 
   public abstract void render(FormCanvas canvas, int x, int y, float delta);
 
+  static net.minecraft.client.gui.navigation.ScreenRectangle focusBorder(
+      net.minecraft.client.gui.components.events.GuiEventListener target,
+      net.minecraft.client.gui.navigation.ScreenDirection direction) {
+    return target.getRectangle().getBorder(direction);
+  }
+
+  @Override
+  public boolean mouseClicked(double x, double y, int button) {
+    return hasPointerBounds()
+        ? new PointerDispatch(x, y).mouseClicked(x, y, button)
+        : super.mouseClicked(x, y, button);
+  }
+
+  /** Only hosts with explicit per-target bounds need a filtered native pointer offer. */
+  protected boolean hasPointerBounds() {
+    return false;
+  }
+
+  protected java.util.List<? extends net.minecraft.client.gui.components.events.GuiEventListener>
+      pointerTargets(double x, double y) {
+    return children();
+  }
+
+  // This delegates the native interface's actual pointer algorithm, not focus or a widget tree.
+  // In particular, 26.3's getChildAt/shouldTakeFocusAfterInteraction policy remains native.
+  private final class PointerDispatch
+      implements net.minecraft.client.gui.components.events.ContainerEventHandler {
+    private final double x, y;
+
+    PointerDispatch(double x, double y) {
+      this.x = x;
+      this.y = y;
+    }
+
+    public java.util.List<? extends net.minecraft.client.gui.components.events.GuiEventListener>
+        children() {
+      return pointerTargets(x, y);
+    }
+
+    public net.minecraft.client.gui.components.events.GuiEventListener getFocused() {
+      return NativeViewport.this.getFocused();
+    }
+
+    public void setFocused(net.minecraft.client.gui.components.events.GuiEventListener value) {
+      NativeViewport.this.setFocused(value);
+    }
+
+    public boolean isDragging() {
+      return NativeViewport.this.isDragging();
+    }
+
+    public void setDragging(boolean value) {
+      NativeViewport.this.setDragging(value);
+    }
+  }
+
   protected final boolean dragFocused(double x, double y, int button, double dx, double dy) {
     return getFocused() != null && getFocused().mouseDragged(x, y, button, dx, dy);
   }

@@ -87,6 +87,7 @@ final class MountedUiTree implements AutoCloseable {
     LAYOUT_FRAME,
     LAYOUT_PADDING,
     LAYOUT_BACKGROUND,
+    LAYOUT_CLIP,
     LAYOUT_CELL,
     LAYOUT_END,
     OPEN,
@@ -658,6 +659,8 @@ final class MountedUiTree implements AutoCloseable {
               children.add(new Node(padding.content(), scope, propDisclosure, themePath));
           case ViewSpec.Background background ->
               children.add(new Node(background.content(), scope, propDisclosure, themePath));
+          case ViewSpec.Clip clip ->
+              children.add(new Node(clip.content(), scope, propDisclosure, themePath));
           case ViewSpec.HeightFrame frame ->
               children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.Actions actions -> construct(actions.children());
@@ -1663,6 +1666,7 @@ final class MountedUiTree implements AutoCloseable {
           || spec instanceof ViewSpec.Frame
           || spec instanceof ViewSpec.Padding
           || spec instanceof ViewSpec.Background
+          || spec instanceof ViewSpec.Clip
           || spec instanceof ViewSpec.HeightFrame)
         into.add(
             new Row(
@@ -1855,6 +1859,13 @@ final class MountedUiTree implements AutoCloseable {
                             Component.empty(),
                             Component.empty(),
                             UiAvailability.READY);
+                    case ViewSpec.Clip ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_CLIP,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
                     case ViewSpec.Section section ->
                         new Row(
                             this,
@@ -1896,6 +1907,7 @@ final class MountedUiTree implements AutoCloseable {
   private Node tree;
   private long sequence, revision = -1;
   private Object attachment;
+  private FormPanel nativeAttachmentPanel;
   private boolean attached;
   private List<Row> rows = List.of();
   private UiReadingContent reading = UiReadingContent.EMPTY;
@@ -1933,6 +1945,7 @@ final class MountedUiTree implements AutoCloseable {
           clearEnvironmentCache();
           layoutReading = java.util.function.UnaryOperator.identity();
           attachment = null;
+          nativeAttachmentPanel = null;
           tree = null;
           rows = List.of();
           reading = UiReadingContent.EMPTY;
@@ -2390,6 +2403,7 @@ final class MountedUiTree implements AutoCloseable {
     if (root.isOpen() && tree != null) environment(Optional.empty());
     attached = false;
     attachment = null;
+    nativeAttachmentPanel = null;
     if (tree != null) {
       tree.retainInputs();
       tree.suspend();
@@ -2469,6 +2483,7 @@ final class MountedUiTree implements AutoCloseable {
     updateReadingContent();
     Object token = new Object();
     attachment = token;
+    nativeAttachmentPanel = panel;
     attached = true;
     layoutReading = content -> panel.layoutReading(content, nativePrefix);
     panel.readingContent(this::readingContent);
@@ -2499,6 +2514,7 @@ final class MountedUiTree implements AutoCloseable {
           && row.kind() != Kind.LAYOUT_FRAME
           && row.kind() != Kind.LAYOUT_PADDING
           && row.kind() != Kind.LAYOUT_BACKGROUND
+          && row.kind() != Kind.LAYOUT_CLIP
           && row.kind() != Kind.LAYOUT_CELL
           && row.kind() != Kind.LAYOUT_END) continue;
       if (row.flow() != actions.node
@@ -2788,6 +2804,8 @@ final class MountedUiTree implements AutoCloseable {
               case LAYOUT_BACKGROUND ->
                   panel.beginBackground(
                       row.node().id, ((ViewSpec.Background) row.node().spec).color());
+              case LAYOUT_CLIP ->
+                  panel.beginClip(row.node().id, ((ViewSpec.Clip) row.node().spec).insets());
               case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
               case LAYOUT_END -> panel.endMeasured();
               case OPEN ->
@@ -2809,7 +2827,8 @@ final class MountedUiTree implements AutoCloseable {
                                   if (!root.isOpen()
                                       || attachment != token
                                       || !row.node().scope.isOpen()
-                                      || !row.disclosure().allowed()) return;
+                                      || !row.disclosure().allowed()
+                                      || !panel.nativeCallbackAllowed(row.node().id)) return;
                                   // Unrelated kernel updates do not change this control's meaning.
                                   // A cached row survives only while its declared inputs are
                                   // unchanged
@@ -2821,7 +2840,8 @@ final class MountedUiTree implements AutoCloseable {
                                     return;
                                   }
                                   if (!row.availability().available()
-                                      || !row.disclosure().allowed()) return;
+                                      || !row.disclosure().allowed()
+                                      || !panel.nativeCallbackAllowed(row.node().id)) return;
                                   panel.restoreFocus(row.node().id + "/0");
                                   focusForAction.run();
                                   invoke(row.node());
@@ -2902,7 +2922,11 @@ final class MountedUiTree implements AutoCloseable {
     guard
         .apply(
             () -> {
-              if (!root.isOpen() || !node.scope.isOpen() || !admission.allowed()) return;
+              if (!root.isOpen()
+                  || !node.scope.isOpen()
+                  || !admission.allowed()
+                  || nativeAttachmentPanel != null
+                      && !nativeAttachmentPanel.nativeCallbackAllowed(node.id)) return;
               // Inline field hosts rebuild on the next frame. Their same live list may receive
               // several native events first. Only a still-attached, semantically retained choice
               // may cross that projection refresh; other controls retain their attachment fence.
@@ -2919,7 +2943,9 @@ final class MountedUiTree implements AutoCloseable {
                   return;
                 }
               }
-              if (!admission.allowed()) return;
+              if (!admission.allowed()
+                  || nativeAttachmentPanel != null
+                      && !nativeAttachmentPanel.nativeCallbackAllowed(node.id)) return;
               action.run();
               if (root.isOpen()) {
                 refresh(true);

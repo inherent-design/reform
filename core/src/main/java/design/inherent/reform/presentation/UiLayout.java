@@ -97,7 +97,7 @@ public final class UiLayout {
     }
   }
 
-  /** Physical GUI-unit edges. Padding is ordered geometry, not a text or theme role. */
+  /** Physical GUI-unit edges for ordered padding and visible clipping; not a text or theme role. */
   public record Insets(int top, int right, int bottom, int left) {
     public Insets {
       if (top < 0
@@ -108,7 +108,7 @@ public final class UiLayout {
           || right > 1024
           || bottom > 1024
           || left > 1024)
-        throw new IllegalArgumentException("Use finite nonnegative padding edges up to 1024");
+        throw new IllegalArgumentException("Use finite nonnegative spacing edges up to 1024");
     }
 
     public static Insets all(int value) {

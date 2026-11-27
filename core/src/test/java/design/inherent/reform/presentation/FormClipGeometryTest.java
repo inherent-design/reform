@@ -8,6 +8,51 @@ import org.junit.jupiter.api.Test;
 
 class FormClipGeometryTest {
   @Test
+  void clipInsetsChangeVisibilityWithoutChangingTheLayoutBorder() {
+    var border = new FormGeometry.Placement(10, 20, 80, 60);
+    var clip = FormGeometry.insetClip(border, new UiLayout.Insets(3, 7, 11, 13)).orElseThrow();
+    assertEquals(new FormGeometry.Placement(23, 23, 60, 46), clip);
+    assertEquals(new FormGeometry.Placement(10, 20, 80, 60), border);
+    assertEquals(border, FormGeometry.insetClip(border, UiLayout.Insets.all(0)).orElseThrow());
+    assertTrue(FormGeometry.insetClip(border, new UiLayout.Insets(0, 80, 0, 0)).isEmpty());
+    assertTrue(FormGeometry.insetClip(border, UiLayout.Insets.all(1024)).isEmpty());
+    var edge = new FormGeometry.Placement(Integer.MAX_VALUE, Integer.MAX_VALUE, 0, 0);
+    assertTrue(FormGeometry.insetClip(edge, UiLayout.Insets.all(1024)).isEmpty());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            FormGeometry.insetClip(
+                new FormGeometry.Placement(0, 0, -1, 1), UiLayout.Insets.all(1024)));
+    assertThrows(
+        NullPointerException.class, () -> FormGeometry.insetClip(null, UiLayout.Insets.all(0)));
+    assertThrows(NullPointerException.class, () -> FormGeometry.insetClip(border, null));
+  }
+
+  @Test
+  void seededInsetsExposeExactlyTheRemainingBorderPoints() {
+    var random = new Random(4602);
+    for (int sample = 0; sample < 1000; sample++) {
+      var border = rectangle(random);
+      var edges =
+          new UiLayout.Insets(
+              random.nextInt(17), random.nextInt(17), random.nextInt(17), random.nextInt(17));
+      var clipped = FormGeometry.insetClip(border, edges);
+      clipped.ifPresent(at -> assertTrue(border.contains(at)));
+      for (int y = -11; y <= 21; y++)
+        for (int x = -11; x <= 21; x++) {
+          double px = x, py = y;
+          boolean expected =
+              border.contains(px, py)
+                  && px >= (long) border.x() + edges.left()
+                  && py >= (long) border.y() + edges.top()
+                  && px < (long) border.x() + border.width() - edges.right()
+                  && py < (long) border.y() + border.height() - edges.bottom();
+          assertEquals(expected, clipped.map(at -> at.contains(px, py)).orElse(false));
+        }
+    }
+  }
+
+  @Test
   void nestedIntersectionKeepsPlacementAndUsesHalfOpenHitBounds() {
     var child = new FormGeometry.Placement(0, 50, 80, 80);
     var parent = new FormGeometry.Placement(10, 20, 100, 80);

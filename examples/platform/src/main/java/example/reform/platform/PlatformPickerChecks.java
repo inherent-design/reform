@@ -23,6 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -180,6 +182,9 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private final JsonObject queryFacts = new JsonObject();
   private final JsonObject emptyQuery = new JsonObject();
   private final JsonObject queryWheel = new JsonObject();
+  private final JsonObject queryThumb = new JsonObject();
+  private double queryThumbX, queryThumbY;
+  private long queryWait;
   private AbstractWidget queryWheelList;
   private int queryWheelY, queryWheelSearches;
   private Optional<String> queryWheelActive;
@@ -1841,6 +1846,72 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 883 -> {
+        queryThumbX = list().getRight() - 2;
+        queryThumbY = list().getY() + 4;
+        queryThumb.addProperty(
+            "parentBefore", System.identityHashCode(workflow.screen().getFocused()));
+        queryThumb.addProperty(
+            "downHandled",
+            NativeClientProbe.pointerDown(workflow.screen(), queryThumbX, queryThumbY));
+        queryThumb.addProperty("capturedAfterDown", queryPointerPath("afterDown", true));
+        check(
+            "native thumb press retains its current focused capture path",
+            queryThumb.get("downHandled").getAsBoolean()
+                && queryThumb.get("capturedAfterDown").getAsBoolean());
+        queryWait = PlatformFrameObservations.sequence();
+        stage = 884;
+      }
+      case 884 -> {
+        if (PlatformFrameObservations.sequence() - queryWait < 4) return false;
+        queryThumb.addProperty("capturedAfterFrames", queryPointerPath("afterFrames", true));
+        queryThumb.addProperty(
+            "parentAfter", System.identityHashCode(workflow.screen().getFocused()));
+        check(
+            "current thumb capture survives completed native update frames",
+            queryThumb.get("capturedAfterFrames").getAsBoolean());
+        double y = list().getY() + list().getHeight() / 4.0;
+        queryThumb.addProperty(
+            "dragHandled",
+            NativeClientProbe.drag(workflow.screen(), queryThumbX, y, 0, y - queryThumbY));
+        queryThumb.addProperty("capturedAfterDrag", queryPointerPath("afterDrag", true));
+        check(
+            "native thumb drag retains capture after its reactive callback",
+            queryThumb.get("dragHandled").getAsBoolean()
+                && queryThumb.get("capturedAfterDrag").getAsBoolean());
+        queryWait = PlatformFrameObservations.sequence();
+        stage = 885;
+      }
+      case 885 -> {
+        queryThumb.addProperty("anchor", task.listAnchor().snapshot().value().orElse(""));
+        if (PlatformFrameObservations.sequence() - queryWait < 4
+            || !task.listAnchor().snapshot().value().equals(Optional.of(id(1)))) return false;
+        NativeClientProbe.pointerUp(workflow.screen(), 0, workflow.screen().height + 2);
+        queryThumb.addProperty("releasedOutside", queryPointerPath("afterRelease", false));
+        queryThumb.addProperty(
+            "postReleaseDragHandled",
+            NativeClientProbe.drag(workflow.screen(), queryThumbX, list().getY() + 10, 0, 1));
+        queryThumb.addProperty("sameList", list() == queryWheelList);
+        queryThumb.addProperty(
+            "sameDraft",
+            queryWheelDraft.equals(
+                design.inherent.reform.edit.DraftRevision.of(
+                    editor.view().snapshot().orElseThrow())));
+        queryThumb.addProperty("activeUnchanged", queryWheelActive.equals(taskState().active()));
+        queryThumb.addProperty(
+            "noSourceWork", searches.get() == queryWheelSearches && lookups.get() == 0);
+        check(
+            "native release outside ends thumb capture without changing owner or selection",
+            queryThumb.get("releasedOutside").getAsBoolean()
+                && !queryThumb.get("postReleaseDragHandled").getAsBoolean()
+                && queryThumb.get("sameList").getAsBoolean()
+                && queryThumb.get("sameDraft").getAsBoolean()
+                && queryThumb.get("activeUnchanged").getAsBoolean()
+                && queryThumb.get("noSourceWork").getAsBoolean());
+        unchanged();
+        driver.capture("queries-thumb.png", () -> stage = 886);
+        stage = -1;
+      }
+      case 886 -> {
         queryNative = search();
         check("native local query gets focus", focus(workflow.screen(), queryNative));
         for (char value : "Profile 00".toCharArray())
@@ -2184,6 +2255,28 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     headerObservations.add(observed);
   }
 
+  private boolean queryPointerPath(String phase, boolean dragging) {
+    var path = new JsonArray();
+    queryThumb.add(phase, path);
+    GuiEventListener current = workflow.screen();
+    for (int depth = 0; depth < 64; depth++) {
+      var at = new JsonObject();
+      at.addProperty("type", current.getClass().getName());
+      at.addProperty("identity", System.identityHashCode(current));
+      at.addProperty("focused", current.isFocused());
+      path.add(at);
+      if (current == queryWheelList) return current.isFocused();
+      if (!(current instanceof ContainerEventHandler parent)) return false;
+      var next = parent.getFocused();
+      at.addProperty("dragging", parent.isDragging());
+      at.addProperty("currentChild", next != null && parent.children().contains(next));
+      if (next == null || !parent.children().contains(next) || parent.isDragging() != dragging)
+        return false;
+      current = next;
+    }
+    return false;
+  }
+
   @Override
   public JsonObject report() {
     var out = new JsonObject();
@@ -2198,6 +2291,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     out.add("queryFacts", queryFacts.deepCopy());
     out.add("emptyQuery", emptyQuery.deepCopy());
     out.add("queryWheel", queryWheel.deepCopy());
+    out.add("queryThumb", queryThumb.deepCopy());
     out.addProperty("sourceUnchanged", complete);
     out.addProperty("scopesRetired", complete);
     out.addProperty("pickerReturnVerified", pickerReturnVerified);

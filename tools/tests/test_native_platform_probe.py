@@ -14,6 +14,17 @@ from tools.native_platform_probe import retain_captures, retain_native_report, s
 
 
 class EmptyQueryFeedbackTests(unittest.TestCase):
+    def test_thumb_requires_current_capture_release_and_unchanged_owner_source(self):
+        value = dict(downHandled=True, capturedAfterDown=True, capturedAfterFrames=True,
+                     dragHandled=True, capturedAfterDrag=True, releasedOutside=True,
+                     sameList=True, sameDraft=True, activeUnchanged=True, noSourceWork=True,
+                     postReleaseDragHandled=False, anchor="fixture:profile_001")
+        self.assertTrue(platform.query_thumb_match(value))
+        for k in value:
+            replacement = "fixture:profile_000" if k == "anchor" else not value[k]
+            with self.subTest(key=k):
+                self.assertFalse(platform.query_thumb_match({**value, k: replacement}))
+
     def test_wheel_requires_child_viewport_movement_without_parent_or_draft_source_changes(self):
         value = dict(handled=True, sameList=True, sameDraft=True, activeUnchanged=True,
                      noSourceWork=True, beforeY=50, afterY=50, anchor="fixture:profile_001")

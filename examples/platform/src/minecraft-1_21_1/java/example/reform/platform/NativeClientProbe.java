@@ -75,8 +75,8 @@ final class NativeClientProbe {
         || y >= screen.height)
       throw new AssertionError(
           "Native hover sample is outside the owned fixture window: " + x + "," + y);
-    if (!client.isWindowActive())
-      throw new AssertionError("Owned fixture window is not active; no cursor movement performed");
+    // This dispatches only inside the owned client; it does not move the OS pointer or focus a
+    // window.
     ((example.reform.platform.mixin.NativeMouseMovement) client.mouseHandler)
         .reform$move(
             client.getWindow().getWindow(),

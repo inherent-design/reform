@@ -698,8 +698,16 @@ class PlatformOutcomeTests(unittest.TestCase):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,
                                    "0.20.1", required_scenarios=("semanticPreviews",))
-        complete = {"status": "PASS", "passed": True, "prepares": 18, "subjects": 12,
-                    "draws": 15, "visiblePixels": 64, "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0}
+        replacement = {
+            "held": {"entries": 18, "inputBytes": 512, "enteredDone": False},
+            "queued": {"entries": 18, "inputBytes": 512, "enteredDone": False, "bEntered": False,
+                       "cEntered": False, "bDone": True, "bState": "STALE"},
+            "drained": {"entries": 19, "enteredDone": True, "oldState": "CANCELLED",
+                        "currentIsC": True, "candidateMatches": True, "cameraMatches": True},
+            "close": {"entries": 20, "inputBytes": 512, "enteredDone": False, "ownerClosed": True}}
+        complete = {"status": "PASS", "passed": True, "prepares": 20, "subjects": 12,
+                    "draws": 15, "visiblePixels": 64, "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0,
+                    "replacement": replacement}
         self.assertFalse(accepted())
         self.native["semanticPreviews"] = dict(complete)
         self.assertTrue(accepted())
@@ -713,6 +721,26 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.native["semanticPreviews"]["draws"] = 14
         self.assertFalse(accepted())
         del self.native["semanticPreviews"]
+
+    def test_preview_replacement_requires_one_entered_worker_latest_only_and_charged_close(self):
+        import copy
+        value = {
+            "held": {"entries": 18, "inputBytes": 512, "enteredDone": False},
+            "queued": {"entries": 18, "inputBytes": 512, "enteredDone": False, "bEntered": False,
+                       "cEntered": False, "bDone": True, "bState": "STALE"},
+            "drained": {"entries": 19, "enteredDone": True, "oldState": "CANCELLED",
+                        "currentIsC": True, "candidateMatches": True, "cameraMatches": True},
+            "close": {"entries": 20, "inputBytes": 512, "enteredDone": False, "ownerClosed": True}}
+        self.assertTrue(platform.preview_replacement_match(value))
+        for phase, key, replacement in (
+                ("held", "enteredDone", True), ("held", "inputBytes", 0), ("held", "inputBytes", True),
+                ("queued", "entries", 19), ("queued", "bEntered", True), ("queued", "cEntered", True),
+                ("queued", "bState", "READY"), ("queued", "bDone", False),
+                ("drained", "entries", 20), ("drained", "oldState", "READY"), ("drained", "oldState", "FAILED"),
+                ("drained", "currentIsC", False), ("drained", "candidateMatches", False),
+                ("close", "inputBytes", 0), ("close", "enteredDone", True), ("close", "ownerClosed", False)):
+            wrong = copy.deepcopy(value); wrong[phase][key] = replacement
+            self.assertFalse(platform.preview_replacement_match(wrong), (phase, key))
 
     def test_grid_requires_observed_spans_not_just_a_claimed_flag(self):
         import copy

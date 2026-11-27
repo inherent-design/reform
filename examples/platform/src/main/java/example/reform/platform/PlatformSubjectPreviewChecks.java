@@ -714,6 +714,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private SubjectForms.Form<Subject> subjects;
   private CompletableFuture<NavigationAttempt.Result> navigation;
   private ClientGraphicHost.Attempt held;
+  private ClientGraphicHost.Attempt replacementB, replacementC;
+  private Subject latestSubject;
+  private final JsonObject replacementObservations = new JsonObject();
   private int stage, draws, viewportX, viewportY, viewportWidth, viewportHeight, combination;
   private long visiblePixels;
   private long frames, gesture, stoppedFrames = -1;
@@ -1525,7 +1528,113 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 17 -> {
         if (drain == null) return false;
         held = preview.attempt().orElseThrow();
+        check(
+            "replacement control holds one actually entered worker",
+            entries.size() == 18
+                && host.retainedInput().bytes() > 0
+                && !held.completion().toCompletableFuture().isDone());
+        var sample = new JsonObject();
+        sample.addProperty("entries", entries.size());
+        sample.addProperty("inputBytes", host.retainedInput().bytes());
+        sample.addProperty("enteredDone", held.completion().toCompletableFuture().isDone());
+        replacementObservations.add("held", sample);
+        toggle("Looted", !value().looted());
+        focusPreview();
+        stage = 19;
+      }
+      case 19 -> {
+        var next = preview.attempt().orElseThrow();
+        if (next == held
+            || preview.state().snapshot().value().phase() != PreviewController.Phase.QUEUED)
+          return false;
+        replacementB = next;
+        check(
+            "first replacement stays unentered behind the charged worker",
+            entries.size() == 18
+                && replacementB.operation().isEmpty()
+                && !replacementB.completion().toCompletableFuture().isDone()
+                && !held.completion().toCompletableFuture().isDone()
+                && host.retainedInput().bytes() > 0);
+        toggle("Open", !value().open());
+        latestSubject = value();
+        focusPreview();
+        stage = 20;
+      }
+      case 20 -> {
+        var next = preview.attempt().orElseThrow();
+        if (next == held
+            || next == replacementB
+            || preview.state().snapshot().value().phase() != PreviewController.Phase.QUEUED)
+          return false;
+        replacementC = next;
+        var sample = new JsonObject();
+        sample.addProperty("entries", entries.size());
+        sample.addProperty("inputBytes", host.retainedInput().bytes());
+        sample.addProperty("enteredDone", held.completion().toCompletableFuture().isDone());
+        sample.addProperty("bEntered", replacementB.operation().isPresent());
+        sample.addProperty("cEntered", replacementC.operation().isPresent());
+        sample.addProperty("bDone", replacementB.completion().toCompletableFuture().isDone());
+        if (replacementB.completion().toCompletableFuture().isDone())
+          sample.addProperty(
+              "bState", replacementB.completion().toCompletableFuture().join().state().name());
+        replacementObservations.add("queued", sample);
+        check(
+            "latest replacement retires only the unentered middle demand",
+            entries.size() == 18
+                && sample.get("bDone").getAsBoolean()
+                && sample.get("bState").getAsString().equals("STALE")
+                && !sample.get("bEntered").getAsBoolean()
+                && !sample.get("cEntered").getAsBoolean()
+                && !sample.get("enteredDone").getAsBoolean()
+                && host.retainedInput().bytes() > 0);
+        frames = PlatformFrameObservations.sequence();
+        stage = 21;
+      }
+      case 21 -> {
+        if (PlatformFrameObservations.sequence() - frames < 6) return false;
+        check(
+            "entered charge and single latest queue survive native update turns",
+            entries.size() == 18
+                && !held.completion().toCompletableFuture().isDone()
+                && replacementC.operation().isEmpty()
+                && host.retainedInput().bytes() > 0);
+        drain.complete(null);
+        stage = 22;
+      }
+      case 22 -> {
+        if (!ready(19) || !held.completion().toCompletableFuture().isDone()) return false;
+        var sample = new JsonObject();
+        sample.addProperty("entries", entries.size());
+        sample.addProperty("enteredDone", held.completion().toCompletableFuture().isDone());
+        sample.addProperty(
+            "oldState", held.completion().toCompletableFuture().join().state().name());
+        sample.addProperty("currentIsC", preview.attempt().orElseThrow() == replacementC);
+        sample.addProperty("candidateMatches", entries.getLast().subject().equals(latestSubject));
+        sample.addProperty("cameraMatches", drawCamera.equals(camera));
+        replacementObservations.add("drained", sample);
+        check(
+            "after actual drain only latest subject enters and draws",
+            sample.get("currentIsC").getAsBoolean()
+                && sample.get("candidateMatches").getAsBoolean()
+                && sample.get("cameraMatches").getAsBoolean()
+                && List.of("CANCELLED", "STALE", "REFUSED")
+                    .contains(sample.get("oldState").getAsString()));
+        drain = null;
+        blockNext.set(true);
+        toggle("Looted", !value().looted());
+        focusPreview();
+        stage = 23;
+      }
+      case 23 -> {
+        if (drain == null) return false;
+        held = preview.attempt().orElseThrow();
         closeHost();
+        var sample = new JsonObject();
+        sample.addProperty("entries", entries.size());
+        sample.addProperty("inputBytes", host.retainedInput().bytes());
+        sample.addProperty("enteredDone", held.completion().toCompletableFuture().isDone());
+        sample.addProperty("ownerClosed", !workflow.isOpen() && !editor.isOpen());
+        replacementObservations.add("close", sample);
         check(
             "closing mounted preview does not refund entered worker",
             !workflow.isOpen()
@@ -1533,7 +1642,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && host.retainedInput().bytes() > 0
                 && !held.completion().toCompletableFuture().isDone());
         drain.complete(null);
-        stage++;
+        stage = 18;
       }
       case 18 -> {
         if (!held.completion().toCompletableFuture().isDone() || !empty()) return false;
@@ -1545,7 +1654,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && Objects.equals(attributes.fileKey(), after.fileKey()));
         check(
             "exact bounded provider entries and all twelve factor combinations",
-            entries.size() == 18 && combinations.size() == 12 && host.releaseFailure().isEmpty());
+            entries.size() == 20 && combinations.size() == 12 && host.releaseFailure().isEmpty());
         complete = true;
         NativeScreens.open(client, parent);
         return true;
@@ -2818,6 +2927,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.addProperty("explicitRecovery", explicitRecovery);
     result.addProperty("noReturnPrepare", noReturnPrepare);
     result.addProperty("draws", draws);
+    result.add("replacement", replacementObservations.deepCopy());
     result.addProperty("viewportX", viewportX);
     result.addProperty("viewportY", viewportY);
     result.addProperty("visiblePixels", visiblePixels);

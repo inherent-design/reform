@@ -401,6 +401,29 @@ def native_clip_composite_match(sample):
                and all(type(n) is int for n in value[k]) and value[k] == expected for k in ("actual", "expected"))
 
 
+def preview_replacement_match(value):
+    if not isinstance(value, dict) or set(value) != {"held", "queued", "drained", "close"}:
+        return False
+    if any(not isinstance(v, dict) for v in value.values()):
+        return False
+    for key, count in (("held", 18), ("queued", 18), ("drained", 19), ("close", 20)):
+        sample = value[key]
+        if type(sample.get("entries")) is not int or sample["entries"] != count:
+            return False
+    for key in ("held", "queued", "close"):
+        sample = value[key]
+        if (type(sample.get("inputBytes")) is not int or sample["inputBytes"] <= 0
+                or sample.get("enteredDone") is not False):
+            return False
+    queued, drained = value["queued"], value["drained"]
+    return (queued.get("bEntered") is False and queued.get("cEntered") is False
+            and queued.get("bDone") is True and queued.get("bState") == "STALE"
+            and drained.get("enteredDone") is True
+            and drained.get("oldState") in ("CANCELLED", "STALE", "REFUSED")
+            and all(drained.get(k) is True for k in ("currentIsC", "candidateMatches", "cameraMatches"))
+            and value["close"].get("ownerClosed") is True)
+
+
 def clip_completion_match(facts):
     if (not isinstance(facts, dict) or facts.get("scopeMode") != "completion-only"
             or facts.get("passed") is not True or facts.get("status") != "PASS"
@@ -656,7 +679,8 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and ("semanticPreviews" not in required_scenarios or (
                 native["semanticPreviews"].get("passed") is True
                 and type(native["semanticPreviews"].get("prepares")) is int
-                and native["semanticPreviews"]["prepares"] == 18
+                and native["semanticPreviews"]["prepares"] == 20
+                and preview_replacement_match(native["semanticPreviews"].get("replacement"))
                 and type(native["semanticPreviews"].get("subjects")) is int
                 and native["semanticPreviews"]["subjects"] == 12
                 and type(native["semanticPreviews"].get("draws")) is int

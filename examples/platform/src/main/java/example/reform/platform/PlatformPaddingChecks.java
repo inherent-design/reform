@@ -22,6 +22,11 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   private static final DocumentId PAGE = DocumentId.parse("fixture:padding");
   private static final DestinationId DESTINATION = new DestinationId(PAGE);
   private static final int COLOR = 0xffe310f3;
+  private static final int OUTER = 0xff197547,
+      INNER = 0xff3652ab,
+      NESTED = 0xffb88814,
+      PRIVATE = 0xff6925a5;
+  private final boolean backgrounds;
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
@@ -39,11 +44,18 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   private boolean complete;
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
-    return PlatformFormProbe.run(registration, "PADDING", PlatformPaddingChecks::new);
+    return PlatformFormProbe.run(
+        registration, "PADDING", driver -> new PlatformPaddingChecks(driver, false));
   }
 
-  private PlatformPaddingChecks(PlatformFormProbe.Driver driver) {
+  static CompletionStage<JsonObject> runBackgrounds(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "BACKGROUND", driver -> new PlatformPaddingChecks(driver, true));
+  }
+
+  private PlatformPaddingChecks(PlatformFormProbe.Driver driver, boolean backgrounds) {
     this.driver = driver;
+    this.backgrounds = backgrounds;
     NativeClientProbe.size(client, width, height);
     oldScale = client.options.guiScale().get();
     client.options.guiScale().set(2);
@@ -80,10 +92,12 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
     UiScope scope;
     int factories, publicActions, paddedActions;
     boolean readAllowed = true;
+    boolean paintedReadWithdrawn;
     int sourceReads;
     final Map<String, Input> inputs = new LinkedHashMap<>();
     final JsonObject pixels = new JsonObject();
     final JsonObject layout = new JsonObject();
+    final JsonObject backgrounds = new JsonObject();
   }
 
   private UiCommand<Void> action(boolean padded) {
@@ -142,6 +156,23 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
     state.factories++;
     var edges = new UiLayout.Insets(3, 7, 11, 13);
     var frameSpec = new UiLayout.Frame(UiLayout.Offer.fixed(220), 0, UiLayout.Alignment.START);
+    ViewSpec outsideQuery = query(scope, "outside", "Outer query");
+    ViewSpec insideQuery = query(scope, "inside", "Inner query");
+    if (backgrounds) {
+      outsideQuery = decorated("nested-background", NESTED, outsideQuery);
+      insideQuery = decorated("inner-background", INNER, insideQuery);
+    }
+    ViewSpec outside =
+        Views.padding("outside", edges, Views.frame("inner-frame", frameSpec, outsideQuery));
+    if (backgrounds) outside = decorated("outer-background", OUTER, outside);
+    ViewSpec privateContent =
+        Views.column(
+            "limited-content",
+            List.of(
+                query(scope, "retained", "Recoverable query"),
+                Views.text("detail", text("Padded detail"), text("Retained UI-only content")),
+                Views.action("padded-action", label("Padded action"), label(""), action(true))));
+    if (backgrounds) privateContent = decorated("private-background", PRIVATE, privateContent);
     return Views.column(
         "root",
         List.of(
@@ -149,37 +180,23 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
                 "order",
                 new UiLayout.Row(8, 8),
                 List.of(
-                    Views.padding(
-                        "outside",
-                        edges,
-                        Views.frame(
-                            "inner-frame", frameSpec, query(scope, "outside", "Outer query"))),
+                    outside,
                     Views.frame(
-                        "outer-frame",
-                        frameSpec,
-                        Views.padding("inside", edges, query(scope, "inside", "Inner query"))))),
+                        "outer-frame", frameSpec, Views.padding("inside", edges, insideQuery)))),
             guarded(
                 scope,
                 Views.theme(
                     "refusal-color",
                     ThemePatch.empty().set(ThemeValues.Role.TEXT, COLOR),
-                    Views.padding(
-                        "limited",
-                        new UiLayout.Insets(3, 140, 5, 140),
-                        Views.column(
-                            "limited-content",
-                            List.of(
-                                query(scope, "retained", "Recoverable query"),
-                                Views.text(
-                                    "detail",
-                                    text("Padded detail"),
-                                    text("Retained UI-only content")),
-                                Views.action(
-                                    "padded-action",
-                                    label("Padded action"),
-                                    label(""),
-                                    action(true))))))),
+                    Views.padding("limited", new UiLayout.Insets(3, 140, 5, 140), privateContent))),
             Views.action("public-action", label("Public action"), label(""), action(false))));
+  }
+
+  private ViewSpec decorated(String key, int color, ViewSpec content) {
+    return Views.theme(
+        key + "-color",
+        ThemePatch.empty().set(ThemeValues.Role.SURFACE_SELECTED, color),
+        Views.background(key, ThemeValues.Role.SURFACE_SELECTED, content));
   }
 
   private ViewSpec guarded(UiScope scope, ViewSpec content) {
@@ -219,7 +236,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   }
 
   private void capture(String phase, int next) {
-    String file = "padding-" + name() + "-" + phase + ".png";
+    String file = (backgrounds ? "background-" : "padding-") + name() + "-" + phase + ".png";
     driver.capture(
         file,
         () -> {
@@ -232,6 +249,36 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
               for (int x = 0; x < image.getWidth(); x++)
                 if ((image.getRGB(x, y) & 0xffffff) == (COLOR & 0xffffff)) colored++;
             state.pixels.addProperty(phase, colored);
+            if (backgrounds) {
+              var facts = new JsonObject();
+              facts.addProperty("imageWidth", image.getWidth());
+              facts.addProperty("imageHeight", image.getHeight());
+              facts.addProperty("guiWidth", screen().width);
+              facts.addProperty("guiHeight", screen().height);
+              for (var entry :
+                  Map.of("outer", OUTER, "inner", INNER, "nested", NESTED, "private", PRIVATE)
+                      .entrySet()) {
+                int minX = image.getWidth(), minY = image.getHeight(), maxX = -1, maxY = -1;
+                long count = 0;
+                for (int y = 0; y < image.getHeight(); y++)
+                  for (int x = 0; x < image.getWidth(); x++)
+                    if (image.getRGB(x, y) == entry.getValue()) {
+                      count++;
+                      minX = Math.min(minX, x);
+                      minY = Math.min(minY, y);
+                      maxX = Math.max(maxX, x);
+                      maxY = Math.max(maxY, y);
+                    }
+                var bounds = new JsonObject();
+                bounds.addProperty("pixels", count);
+                bounds.addProperty("x", count == 0 ? -1 : minX);
+                bounds.addProperty("y", count == 0 ? -1 : minY);
+                bounds.addProperty("width", count == 0 ? 0 : maxX - minX + 1);
+                bounds.addProperty("height", count == 0 ? 0 : maxY - minY + 1);
+                facts.add(entry.getKey(), bounds);
+              }
+              state.backgrounds.add(phase, facts);
+            }
           } catch (Exception failed) {
             throw new AssertionError(failed);
           }
@@ -283,6 +330,38 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
             .open(new ClientDestination.View(DESTINATION))
             .completion()
             .toCompletableFuture();
+  }
+
+  private long background(String phase, String role, String value) {
+    return state.backgrounds.getAsJsonObject(phase).getAsJsonObject(role).get(value).getAsLong();
+  }
+
+  private void checkBackgrounds(String phase) {
+    var facts = state.backgrounds.getAsJsonObject(phase);
+    long imageWidth = facts.get("imageWidth").getAsLong();
+    long imageHeight = facts.get("imageHeight").getAsLong();
+    long guiWidth = facts.get("guiWidth").getAsLong();
+    long guiHeight = facts.get("guiHeight").getAsLong();
+    check(
+        "background outside padding includes exactly both horizontal edges",
+        background(phase, "outer", "width") * guiWidth == (outsideWidth + 20L) * imageWidth);
+    check(
+        "nested background paints above its parent at the child width",
+        background(phase, "nested", "width") * guiWidth == outsideWidth * imageWidth);
+    check(
+        "background inside padding excludes exactly both horizontal edges",
+        background(phase, "inner", "width") * guiWidth == insideWidth * imageWidth);
+    check(
+        "outer background keeps the exact physical left padding",
+        (background(phase, "nested", "x") - background(phase, "outer", "x")) * guiWidth
+            == 13 * imageWidth);
+    check(
+        "background order includes exactly both vertical edges",
+        (background(phase, "outer", "height") - background(phase, "nested", "height")) * guiHeight
+            == 14 * imageHeight);
+    check(
+        "visible private content has an actual decorative background",
+        background(phase, "private", "pixels") > 10);
   }
 
   public boolean tick() {
@@ -337,6 +416,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
       }
       case 3 -> {
         check("wide detail is actually drawn", state.pixels.get("wide").getAsLong() > 10);
+        if (backgrounds) checkBackgrounds("wide");
         var padded = button(screen(), "Padded action");
         check("padded action can be reached through native focus", focus(screen(), padded));
         NativeClientProbe.pointerDown(
@@ -388,6 +468,10 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         check(
             "local refusal feedback has actual visible pixels",
             state.pixels.get("refused").getAsLong() > 10);
+        if (backgrounds)
+          check(
+              "refused child paints no private background",
+              background("refused", "private", "pixels") == 0);
         NativeClientProbe.resize(client, 1280, 900);
         frame = PlatformFrameObservations.sequence();
         stage = 7;
@@ -413,6 +497,19 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         capture("returned", 8);
       }
       case 8 -> {
+        if (backgrounds) {
+          checkBackgrounds("returned");
+          int reads = state.sourceReads;
+          state.readAllowed = false;
+          check(
+              "READ ends while private background geometry is still visible and cached",
+              !screen().getNarrationMessage().getString().contains("Padded detail")
+                  && state.sourceReads == reads);
+          state.paintedReadWithdrawn = true;
+          frame = PlatformFrameObservations.sequence();
+          stage = 10;
+          return false;
+        }
         NativeClientProbe.resize(client, 320, 240);
         frame = PlatformFrameObservations.sequence();
         stage = 9;
@@ -450,6 +547,10 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         check(
             "settled denied frame draws no private diagnostic role",
             state.pixels.get("denied").getAsLong() == 0);
+        if (backgrounds)
+          check(
+              "READ denial paints no private background",
+              background("denied", "private", "pixels") == 0);
         check(
             "denied controls stay outside native traversal",
             widgets(screen()).stream()
@@ -463,6 +564,11 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         result.addProperty("factories", state.factories);
         result.addProperty("readWithdrawn", true);
         result.add("pixels", state.pixels.deepCopy());
+        if (backgrounds) {
+          result.addProperty("backgroundOrder", true);
+          result.addProperty("paintedReadWithdrawn", state.paintedReadWithdrawn);
+          result.add("backgrounds", state.backgrounds.deepCopy());
+        }
         cases.add(result);
         var scope = state.scope;
         closeCase();
@@ -549,12 +655,14 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
     out.addProperty("status", complete ? "PASS" : "INCOMPLETE");
     out.addProperty("stage", stage);
     out.addProperty("hostIndex", index);
+    out.addProperty("decorativeBackgrounds", backgrounds);
     out.add("checks", checks.deepCopy());
     out.add("cases", cases.deepCopy());
     if (state != null) out.add("currentLayout", state.layout.deepCopy());
+    if (state != null && backgrounds) out.add("currentBackgrounds", state.backgrounds.deepCopy());
     out.addProperty(
         "scope",
-        "Actual native framework/caller per-edge geometry, local width refusal, reading/focus/input recovery. UI-only, no settings source/write, replacement renderer, all-locale/IME/audio/GPU or full modifier/consumer claim.");
+        "Actual native framework/caller per-edge geometry, local width refusal, reading/focus/input recovery. Background mode adds exact opaque paint bounds, nested order and READ withdrawal from visible cached geometry. UI-only, no settings source/write, replacement renderer, all-locale/IME/audio/GPU or full modifier/consumer claim.");
     return out;
   }
 

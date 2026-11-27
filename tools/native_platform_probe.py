@@ -322,6 +322,7 @@ WITHDRAWAL_CASES = tuple(f"{host}-{mode}" for host in ("framework", "caller")
 
 SCOPED_THEME_CAPTURES = {f"platform-theme-{host}-{phase}.png" for host in ("framework", "caller") for phase in ("wide", "compact", "withdrawn")}
 PADDING_CAPTURES = {f"platform-padding-{host}-{phase}.png" for host in ("framework", "caller") for phase in ("wide", "refused", "returned", "denied")}
+BACKGROUND_CAPTURES = {name.replace("padding-", "background-") for name in PADDING_CAPTURES}
 
 
 def padding_match(facts):
@@ -342,6 +343,44 @@ def padding_match(facts):
             return False
         hosts.append(case.get("host"))
     return sorted(hosts, key=str) == ["caller", "framework"]
+
+
+def background_match(facts):
+    if not padding_match(facts) or facts.get("decorativeBackgrounds") is not True:
+        return False
+    for case in facts["cases"]:
+        if (case.get("backgroundOrder") is not True or case.get("paintedReadWithdrawn") is not True
+                or not isinstance(case.get("backgrounds"), dict)):
+            return False
+        for phase in ("wide", "refused", "returned", "denied"):
+            frame = case["backgrounds"].get(phase)
+            if not isinstance(frame, dict) or any(type(frame.get(k)) is not int or frame[k] < 1
+                                                for k in ("imageWidth", "imageHeight", "guiWidth", "guiHeight")):
+                return False
+            for role in ("outer", "inner", "nested", "private"):
+                bounds = frame.get(role)
+                if not isinstance(bounds, dict) or any(type(bounds.get(k)) is not int for k in ("pixels", "x", "y", "width", "height")):
+                    return False
+                count, width, height = bounds["pixels"], bounds["width"], bounds["height"]
+                if count == 0:
+                    if (bounds["x"], bounds["y"], width, height) != (-1, -1, 0, 0):
+                        return False
+                elif (count < 1 or width < 1 or height < 1 or count > width * height
+                      or bounds["x"] < 0 or bounds["y"] < 0
+                      or bounds["x"] + width > frame["imageWidth"] or bounds["y"] + height > frame["imageHeight"]):
+                    return False
+            if phase in ("wide", "returned"):
+                if any(frame[role]["pixels"] <= 10 for role in ("outer", "inner", "nested", "private")):
+                    return False
+                iw, ih, gw, gh = (frame[k] for k in ("imageWidth", "imageHeight", "guiWidth", "guiHeight"))
+                if (any(frame[role]["width"] * gw != expected * iw
+                        for role, expected in (("outer", 240), ("nested", 220), ("inner", 200)))
+                        or (frame["nested"]["x"] - frame["outer"]["x"]) * gw != 13 * iw
+                        or (frame["outer"]["height"] - frame["nested"]["height"]) * gh != 14 * ih):
+                    return False
+            elif frame["private"]["pixels"] != 0:
+                return False
+    return True
 
 
 def scoped_themes_match(facts):
@@ -490,6 +529,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         for key in ("inputBytes", "nativeBytes", "sceneBytes"))))
             and ("semanticThemes" not in required_scenarios or scoped_themes_match(native["semanticThemes"]))
             and ("semanticPadding" not in required_scenarios or padding_match(native["semanticPadding"]))
+            and ("semanticBackground" not in required_scenarios or background_match(native["semanticBackground"]))
             and ("semanticCallerGraphics" not in required_scenarios or (
                 native["semanticCallerGraphics"].get("passed") is True
                 and native["semanticCallerGraphics"].get("status") == "PASS"
@@ -761,7 +801,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     target = next((t for t in load_targets(ROOT) if t["project"] == project), None)
     if target is None:
         raise ValueError("Select an admitted native target")
-    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
+    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
         raise ValueError("Connector requires a declared dedicated NeoForge target")
@@ -842,7 +882,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     reports = ROOT / "build/reports/native-platform" / project / role / mode
     reports.mkdir(parents=True, exist_ok=True)
     required_scenarios = tuple(name for name, enabled in
-                               [("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
+                               [("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
                                 ("nativeCommands", not client), ("nativeSearch", not client),
                                 ("clientCommands", command_client), ("workspace", workspace_client), ("workflow", workflow_client)] if enabled)
@@ -925,7 +965,11 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                 for key in ("batchFailures", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
-            if isolated_scene == "padding":
+            if isolated_scene == "background":
+                for key in ("semanticBackground", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), BACKGROUND_CAPTURES, reopen)
+            elif isolated_scene == "padding":
                 for key in ("semanticPadding", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), PADDING_CAPTURES, reopen)
@@ -1073,7 +1117,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
+    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
     parser.add_argument("--native-recipe-client", action="store_true", help="Actual owner-supplied native book and optional inventory viewer context")
     parser.add_argument("--recipe-links-client", action="store_true", help="Separate optional recipe-viewer and exact parent-return qualification")
     parser.add_argument("--recipe-viewer", choices=["jei", "emi", "both"], help="Recipe client with exact optional runtimes and original-input hash verification")

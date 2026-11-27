@@ -305,6 +305,18 @@ public sealed interface ViewSpec {
     }
   }
 
+  /** A decorative color role over this wrapper's arranged bounds, below its original children. */
+  record Background(
+      String key, design.inherent.reform.presentation.ThemeValues.Role color, ViewSpec content)
+      implements ViewSpec {
+    public Background {
+      key = identity(key);
+      Objects.requireNonNull(color);
+      if (!color.color()) throw new IllegalArgumentException("A background needs a color role");
+      Objects.requireNonNull(content);
+    }
+  }
+
   record Frame(
       String key, design.inherent.reform.presentation.UiLayout.Frame layout, ViewSpec content)
       implements ViewSpec {

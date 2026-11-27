@@ -862,6 +862,39 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(platform.padding_match(wrong))
         del self.native["semanticPadding"]
 
+    def test_background_requires_ordered_exact_bounds_and_absent_denied_pixels(self):
+        import copy
+        frames = {}
+        for phase in ("wide", "refused", "returned", "denied"):
+            frames[phase] = {"imageWidth": 2000, "imageHeight": 1000, "guiWidth": 1000, "guiHeight": 500,
+                             **{role: {"pixels": 20, "x": x, "y": 10, "width": width, "height": height}
+                                for role, x, width, height in (("outer", 10, 480, 100), ("nested", 36, 440, 72),
+                                                               ("inner", 600, 400, 72), ("private", 10, 100, 60))}}
+            if phase in ("refused", "denied"):
+                frames[phase]["private"] = {"pixels": 0, "x": -1, "y": -1, "width": 0, "height": 0}
+        facts = {"passed": True, "status": "PASS", "decorativeBackgrounds": True, "cases": [
+            {"host": host, "passed": True, "outsideWidth": 220, "insideWidth": 200, "factories": 1,
+             "readWithdrawn": True, "backgroundOrder": True, "paintedReadWithdrawn": True, "backgrounds": copy.deepcopy(frames),
+             "pixels": {"wide": 20, "refused": 20, "returned": 20, "denied": 0}}
+            for host in ("framework", "caller")]}
+        self.native["semanticBackground"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticBackground",)))
+        for role, field, bad in (("outer", "width", 440), ("nested", "x", 35), ("nested", "height", 73),
+                                 ("inner", "pixels", True), ("inner", "pixels", -1), ("private", "pixels", 0)):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][0]["backgrounds"]["wide"][role][field] = bad
+            self.assertFalse(platform.background_match(wrong))
+        for phase in ("refused", "denied"):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][1]["backgrounds"][phase]["private"] = copy.deepcopy(frames["wide"]["private"])
+            self.assertFalse(platform.background_match(wrong))
+        for field, bad in (("backgroundOrder", False), ("paintedReadWithdrawn", False), ("backgrounds", [])):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][1][field] = bad
+            self.assertFalse(platform.background_match(wrong))
+        del self.native["semanticBackground"]
+
     def test_scoped_theme_requires_both_hosts_and_measured_pixels_after_withdrawal(self):
         import copy
         complete = {"passed": True, "status": "PASS", "cases": [

@@ -17,6 +17,105 @@ import org.junit.jupiter.api.Test;
 
 class MeasuredCompositionTest {
   @Test
+  void backgroundsKeepWrapperThemeOrderAndOriginalControlAndReadingIdentity() {
+    var role = design.inherent.reform.presentation.ThemeValues.Role.SURFACE_FORM;
+    var patch = design.inherent.reform.presentation.ThemePatch.empty().set(role, 0xff123456);
+    var calls = new AtomicInteger();
+    var command =
+        new UiCommand<Void>() {
+          public UiAvailability availability() {
+            return UiAvailability.READY;
+          }
+
+          public UiActionResult invoke(Void ignored) {
+            calls.incrementAndGet();
+            return new UiActionResult.Applied();
+          }
+        };
+    try (var owner =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {
+      var cell = new AtomicReference<UiLocal<String>>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                cell.set(
+                    scope.local(
+                        new ViewStateKey<>(
+                            DocumentId.parse("test:decoration"), ValueTypes.text(32)),
+                        "first"));
+                var content =
+                    Views.column(
+                        "content",
+                        List.of(
+                            Views.text(
+                                "caption", Component.literal("Painted content"), Component.empty()),
+                            Views.action(
+                                "action",
+                                UiText.of(Component.literal("Run")),
+                                UiText.of(Component.empty()),
+                                command)));
+                return Views.background(
+                    "outer",
+                    role,
+                    Views.theme("color", patch, Views.background("inner", role, content)));
+              },
+              "fixed")) {
+        var rows = tree.snapshot();
+        var paint =
+            rows.stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.LAYOUT_BACKGROUND)
+                .toList();
+        assertEquals(2, paint.size());
+        assertEquals(
+            role.libraryDefault(),
+            paint.get(0).node().theme(ClientTheme.standard()).values().value(role));
+        assertEquals(
+            0xff123456, paint.get(1).node().theme(ClientTheme.standard()).values().value(role));
+        assertEquals(
+            List.of("Painted content"),
+            tree.readingContent().entries().stream().map(UiReadingContent.Entry::title).toList());
+        var action =
+            rows.stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow();
+        cell.get().replace("second");
+        tree.refresh(false);
+        assertSame(
+            action,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow());
+        assertEquals(0, calls.get());
+        assertTrue(tree.failure().isEmpty());
+      }
+    }
+  }
+
+  @Test
+  void decorativeBackgroundRequiresAColorAndDoesNotMasqueradeAsAnIntrinsicPart() {
+    var content = Views.text("text", Component.literal("Text"), Component.empty());
+    var role = design.inherent.reform.presentation.ThemeValues.Role.SURFACE_FORM;
+    var background = Views.background("background", role, content);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            Views.background(
+                "invalid",
+                design.inherent.reform.presentation.ThemeValues.Role.SPACE_CONTENT,
+                content));
+    assertThrows(NullPointerException.class, () -> Views.background("missing", null, content));
+    assertThrows(
+        IllegalArgumentException.class, () -> Views.actions("actions", List.of(background)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Views.viewport("viewport", UiLayout.Offer.fixed(80), background));
+  }
+
+  @Test
   void paddingRemainsAnOrderedScopeWithoutEnteringOrReplacingItsChildAction() {
     try (var owner =
         new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {

@@ -86,6 +86,7 @@ final class MountedUiTree implements AutoCloseable {
     LAYOUT_GRID,
     LAYOUT_FRAME,
     LAYOUT_PADDING,
+    LAYOUT_BACKGROUND,
     LAYOUT_CELL,
     LAYOUT_END,
     OPEN,
@@ -655,6 +656,8 @@ final class MountedUiTree implements AutoCloseable {
               children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.Padding padding ->
               children.add(new Node(padding.content(), scope, propDisclosure, themePath));
+          case ViewSpec.Background background ->
+              children.add(new Node(background.content(), scope, propDisclosure, themePath));
           case ViewSpec.HeightFrame frame ->
               children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.Actions actions -> construct(actions.children());
@@ -1659,6 +1662,7 @@ final class MountedUiTree implements AutoCloseable {
           || spec instanceof ViewSpec.Grid
           || spec instanceof ViewSpec.Frame
           || spec instanceof ViewSpec.Padding
+          || spec instanceof ViewSpec.Background
           || spec instanceof ViewSpec.HeightFrame)
         into.add(
             new Row(
@@ -1841,6 +1845,13 @@ final class MountedUiTree implements AutoCloseable {
                         new Row(
                             this,
                             Kind.LAYOUT_PADDING,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.Background ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_BACKGROUND,
                             Component.empty(),
                             Component.empty(),
                             UiAvailability.READY);
@@ -2487,6 +2498,7 @@ final class MountedUiTree implements AutoCloseable {
           && row.kind() != Kind.LAYOUT_GRID
           && row.kind() != Kind.LAYOUT_FRAME
           && row.kind() != Kind.LAYOUT_PADDING
+          && row.kind() != Kind.LAYOUT_BACKGROUND
           && row.kind() != Kind.LAYOUT_CELL
           && row.kind() != Kind.LAYOUT_END) continue;
       if (row.flow() != actions.node
@@ -2773,6 +2785,9 @@ final class MountedUiTree implements AutoCloseable {
                           : ((ViewSpec.HeightFrame) row.node().spec).layout());
               case LAYOUT_PADDING ->
                   panel.beginMeasured(row.node().id, ((ViewSpec.Padding) row.node().spec).edges());
+              case LAYOUT_BACKGROUND ->
+                  panel.beginBackground(
+                      row.node().id, ((ViewSpec.Background) row.node().spec).color());
               case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
               case LAYOUT_END -> panel.endMeasured();
               case OPEN ->

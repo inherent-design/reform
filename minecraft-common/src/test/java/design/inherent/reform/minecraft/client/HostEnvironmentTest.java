@@ -14,6 +14,199 @@ import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
 class HostEnvironmentTest {
+  private static ViewSpec themeProbe(
+      String key, Map<String, UiRead<Optional<UiHostEnvironment>>> reads) {
+    return Views.hostEnvironment(
+        key,
+        (scope, environment) -> {
+          reads.put(key, environment);
+          return Views.text(
+              "value",
+              UiText.of(Component.literal(key)),
+              UiText.from(
+                  environment,
+                  value ->
+                      Component.literal(
+                          value
+                              .map(
+                                  v ->
+                                      Integer.toString(
+                                          v.theme().get(ThemeValues.Role.SPACE_CONTENT)))
+                              .orElse("Detached"))));
+        });
+  }
+
+  private static UiHostEnvironment host(int contentGap) {
+    return new UiHostEnvironment(
+        new FormGeometry.Size(320, 240),
+        9,
+        "en_us",
+        UiHostEnvironment.Direction.LEFT_TO_RIGHT,
+        Optional.empty(),
+        ThemeScope.root(ThemePatch.empty().set(ThemeValues.Role.SPACE_CONTENT, contentGap))
+            .values()
+            .snapshot(),
+        Optional.empty(),
+        Set.of(UiHostEnvironment.Capability.NATIVE_TEXT_INPUT));
+  }
+
+  @Test
+  void subtreeRoleLayersAreIsolatedAndKeepActualHostFactsAndReadOnlyLifetime() {
+    try (var owner =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {
+      var reads = new LinkedHashMap<String, UiRead<Optional<UiHostEnvironment>>>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                var zero =
+                    Views.theme(
+                        "zero",
+                        ThemePatch.empty().set(ThemeValues.Role.SPACE_CONTENT, 0),
+                        Views.themeDefaults(
+                            "defaults",
+                            ThemePatch.empty().set(ThemeValues.Role.SPACE_CONTENT, 70),
+                            themeProbe("explicit-zero", reads)));
+                var nested =
+                    Views.column(
+                        "nested",
+                        List.of(
+                            themeProbe("overridden", reads),
+                            Views.theme(
+                                "inherit",
+                                ThemePatch.empty().inherit(ThemeValues.Role.SPACE_CONTENT),
+                                themeProbe("inherited", reads)),
+                            Views.theme(
+                                "reset",
+                                ThemePatch.empty().libraryDefault(ThemeValues.Role.SPACE_CONTENT),
+                                themeProbe("library", reads)),
+                            zero));
+                return Views.column(
+                    "root",
+                    List.of(
+                        themeProbe("sibling", reads),
+                        Views.theme(
+                            "outer",
+                            ThemePatch.empty().set(ThemeValues.Role.SPACE_CONTENT, 28),
+                            nested)));
+              },
+              "fixed")) {
+        assertTrue(reads.values().stream().allMatch(r -> r.snapshot().value().isEmpty()));
+        var actual = host(18);
+        tree.environment(Optional.of(actual));
+        assertEquals(
+            18,
+            reads
+                .get("sibling")
+                .snapshot()
+                .value()
+                .orElseThrow()
+                .theme()
+                .get(ThemeValues.Role.SPACE_CONTENT));
+        assertEquals(
+            28,
+            reads
+                .get("overridden")
+                .snapshot()
+                .value()
+                .orElseThrow()
+                .theme()
+                .get(ThemeValues.Role.SPACE_CONTENT));
+        assertEquals(
+            28,
+            reads
+                .get("inherited")
+                .snapshot()
+                .value()
+                .orElseThrow()
+                .theme()
+                .get(ThemeValues.Role.SPACE_CONTENT));
+        assertEquals(
+            ThemeValues.standard().value(ThemeValues.Role.SPACE_CONTENT),
+            reads
+                .get("library")
+                .snapshot()
+                .value()
+                .orElseThrow()
+                .theme()
+                .get(ThemeValues.Role.SPACE_CONTENT));
+        assertEquals(
+            0,
+            reads
+                .get("explicit-zero")
+                .snapshot()
+                .value()
+                .orElseThrow()
+                .theme()
+                .get(ThemeValues.Role.SPACE_CONTENT));
+        for (var read : reads.values()) {
+          var value = read.snapshot().value().orElseThrow();
+          assertEquals(actual.body(), value.body());
+          assertEquals(actual.selectedLanguage(), value.selectedLanguage());
+          assertEquals(actual.textResourceEpoch(), value.textResourceEpoch());
+          assertEquals(actual.capabilities(), value.capabilities());
+          assertFalse(read instanceof UiLocal<?>);
+          assertThrows(UnsupportedOperationException.class, () -> value.theme().clear());
+        }
+        long revision = reads.get("overridden").snapshot().revision();
+        tree.environment(Optional.of(actual));
+        assertEquals(revision, reads.get("overridden").snapshot().revision());
+        tree.hide();
+        assertTrue(reads.values().stream().allMatch(r -> r.snapshot().value().isEmpty()));
+      }
+      for (var read : reads.values()) assertThrows(PolicyRefusal.class, read::snapshot);
+    }
+  }
+
+  @Test
+  void branchReplacementKeepsItsDeclaredAncestorThemeAndRetiresOldEnvironmentReads() {
+    try (var owner =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {
+      var reads = new LinkedHashMap<String, UiRead<Optional<UiHostEnvironment>>>();
+      var visible = new AtomicReference<UiLocal<Boolean>>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                visible.set(
+                    scope.local(
+                        new ViewStateKey<>(
+                            DocumentId.parse("test:theme_branch"),
+                            design.inherent.reform.value.ValueTypes.bool()),
+                        true));
+                return Views.theme(
+                    "ancestor",
+                    ThemePatch.empty().set(ThemeValues.Role.SPACE_CONTENT, 29),
+                    Views.show(
+                        "branch",
+                        visible.get(),
+                        branch -> themeProbe("first", reads),
+                        branch -> themeProbe("second", reads)));
+              },
+              "fixed")) {
+        tree.environment(Optional.of(host(18)));
+        var old = reads.get("first");
+        assertEquals(
+            29, old.snapshot().value().orElseThrow().theme().get(ThemeValues.Role.SPACE_CONTENT));
+        visible.get().replace(false);
+        tree.refresh(false);
+        assertThrows(PolicyRefusal.class, old::snapshot);
+        assertEquals(
+            29,
+            reads
+                .get("second")
+                .snapshot()
+                .value()
+                .orElseThrow()
+                .theme()
+                .get(ThemeValues.Role.SPACE_CONTENT));
+        assertEquals("29", tree.readingContent().entries().getFirst().body());
+      }
+    }
+  }
+
   @Test
   void viewportOfferCannotAdmitAnArbitraryControlOrNestedGeometry() {
     var text = Views.text("text", Component.literal("Not a viewport"), Component.empty());

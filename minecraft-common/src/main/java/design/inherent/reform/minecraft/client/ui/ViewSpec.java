@@ -15,6 +15,26 @@ import java.util.function.Function;
 public sealed interface ViewSpec {
   String key();
 
+  enum ThemeMode {
+    OVERRIDE,
+    COMPONENT_DEFAULTS
+  }
+
+  /** An ordered, immutable subtree role layer; never a service or document binding. */
+  record Theme(
+      String key,
+      design.inherent.reform.presentation.ThemePatch patch,
+      ThemeMode mode,
+      ViewSpec content)
+      implements ViewSpec {
+    public Theme {
+      key = identity(key);
+      Objects.requireNonNull(patch);
+      Objects.requireNonNull(mode);
+      Objects.requireNonNull(content);
+    }
+  }
+
   @FunctionalInterface
   interface HostFactory {
     ViewSpec build(
@@ -300,11 +320,15 @@ public sealed interface ViewSpec {
       children = ordered(children);
       if (children.isEmpty()
           || children.size() > 32
-          || children.stream()
-              .anyMatch(child -> !(child instanceof Action || child instanceof Disclosure)))
+          || children.stream().anyMatch(child -> !actionPart(child)))
         throw new IllegalArgumentException(
             "An action row needs one to 32 action or disclosure parts");
     }
+  }
+
+  private static boolean actionPart(ViewSpec child) {
+    while (child instanceof Theme theme) child = theme.content();
+    return child instanceof Action || child instanceof Disclosure;
   }
 
   record Section(String key, UiText title, List<ViewSpec> children) implements ViewSpec {

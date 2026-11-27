@@ -10,6 +10,18 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  /** Apply explicit semantic roles to one subtree, without changing its parent or siblings. */
+  public static ViewSpec theme(
+      String key, design.inherent.reform.presentation.ThemePatch patch, ViewSpec content) {
+    return new ViewSpec.Theme(key, patch, ViewSpec.ThemeMode.OVERRIDE, content);
+  }
+
+  /** Fill otherwise unauthored roles; inherited explicit choices continue to win. */
+  public static ViewSpec themeDefaults(
+      String key, design.inherent.reform.presentation.ThemePatch patch, ViewSpec content) {
+    return new ViewSpec.Theme(key, patch, ViewSpec.ThemeMode.COMPONENT_DEFAULTS, content);
+  }
+
   /** Allocate remaining column height after required text/actions; overflow remains scrollable. */
   public static ViewSpec viewport(
       String key, design.inherent.reform.presentation.UiLayout.Offer height, ViewSpec content) {

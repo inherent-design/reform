@@ -171,7 +171,8 @@ final class MountedUiTree implements AutoCloseable {
               new Node(
                   spec.row().build(admitted, current.key(), values.item, values.index),
                   admitted,
-                  owner.flowDisclosure);
+                  owner.flowDisclosure,
+                  owner.themePath);
         } catch (RuntimeException failed) {
           var admission =
               joinFailureAdmissions(
@@ -207,7 +208,8 @@ final class MountedUiTree implements AutoCloseable {
                             "reform.ui.item_unavailable", "Item unavailable"),
                         report(report)),
                     admitted,
-                    owner.flowDisclosure);
+                    owner.flowDisclosure,
+                    owner.themePath);
           } catch (RuntimeException | Error fallbackFailed) {
             fallbackFailed.addSuppressed(failed);
             cleanup(admitted, fallbackFailed);
@@ -381,7 +383,42 @@ final class MountedUiTree implements AutoCloseable {
     }
   }
 
+  private static final class ThemePath {
+    private final ThemePath parent;
+    private final design.inherent.reform.presentation.ThemePatch patch;
+    private final ViewSpec.ThemeMode mode;
+    private final UiDisclosure admission;
+    private ClientTheme previous, resolved;
+
+    ThemePath(
+        ThemePath parent,
+        design.inherent.reform.presentation.ThemePatch patch,
+        ViewSpec.ThemeMode mode,
+        UiDisclosure admission) {
+      this.parent = parent;
+      this.patch = patch;
+      this.mode = mode;
+      this.admission = admission;
+    }
+
+    ClientTheme resolve(ClientTheme root) {
+      var inherited = parent == null ? root : parent.resolve(root);
+      // A public unavailable/fallback row may retain its old node identity. Never apply private
+      // cached styling after that declaration's actual READ/lifetime admission has withdrawn.
+      if (!admission.allowed()) return inherited;
+      if (previous != inherited) {
+        previous = inherited;
+        resolved =
+            mode == ViewSpec.ThemeMode.COMPONENT_DEFAULTS
+                ? inherited.componentDefaults(patch)
+                : inherited.child(patch);
+      }
+      return resolved;
+    }
+  }
+
   final class Node {
+    final ThemePath themePath;
     final ViewSpec spec;
     final UiScope scope;
     final String id;
@@ -441,10 +478,10 @@ final class MountedUiTree implements AutoCloseable {
     private java.util.Set<String> attachedFocusIds = java.util.Set.of();
 
     Node(ViewSpec spec, UiScope parent) {
-      this(spec, parent, UiDisclosure.OPEN);
+      this(spec, parent, UiDisclosure.OPEN, null);
     }
 
-    Node(ViewSpec spec, UiScope parent, UiDisclosure props) {
+    Node(ViewSpec spec, UiScope parent, UiDisclosure props, ThemePath inheritedTheme) {
       this.spec = Objects.requireNonNull(spec);
       scope = parent.child();
       propDisclosure = props;
@@ -452,6 +489,10 @@ final class MountedUiTree implements AutoCloseable {
           UiDisclosure.all(
               List.of(scope.captureDisclosure(List.of()), props), root.disclosureLimit());
       committedDisclosure = lifetimeDisclosure;
+      themePath =
+          spec instanceof ViewSpec.Theme layer
+              ? new ThemePath(inheritedTheme, layer.patch(), layer.mode(), lifetimeDisclosure)
+              : inheritedTheme;
       id = nativePrefix + (sequence = Math.incrementExact(sequence));
       try {
         var declared = new ArrayList<UiRead<?>>();
@@ -562,17 +603,19 @@ final class MountedUiTree implements AutoCloseable {
               loadingValue = null;
             });
         switch (spec) {
+          case ViewSpec.Theme layer ->
+              children.add(new Node(layer.content(), scope, propDisclosure, themePath));
           case ViewSpec.Viewport viewport -> {
-            var leaf = new Node(viewport.content(), scope, propDisclosure);
+            var leaf = new Node(viewport.content(), scope, propDisclosure, themePath);
             leaf.viewportHeight = viewport.height();
             children.add(leaf);
           }
           case ViewSpec.Managed managed ->
-              children.add(new Node(managed.content(), scope, propDisclosure));
+              children.add(new Node(managed.content(), scope, propDisclosure, themePath));
           case ViewSpec.FieldSurface surface ->
-              children.add(new Node(surface.surface().content(), scope, propDisclosure));
+              children.add(new Node(surface.surface().content(), scope, propDisclosure, themePath));
           case ViewSpec.HostEnvironment environment -> {
-            environmentValue = hostEnvironment;
+            environmentValue = scopedEnvironment(hostEnvironment);
             var key =
                 design.inherent.reform.presentation.UiHostEnvironment.key(
                     DocumentId.parse("reform:host_environment"));
@@ -584,7 +627,10 @@ final class MountedUiTree implements AutoCloseable {
                             key.capture(environmentValue), environmentRevision));
             children.add(
                 new Node(
-                    environment.factory().build(scope, environmentRead), scope, propDisclosure));
+                    environment.factory().build(scope, environmentRead),
+                    scope,
+                    propDisclosure,
+                    themePath));
           }
           case ViewSpec.Column column -> construct(column.children());
           case ViewSpec.FocusRegion region -> construct(region.children());
@@ -593,9 +639,9 @@ final class MountedUiTree implements AutoCloseable {
           case ViewSpec.Grid grid ->
               construct(grid.children().stream().map(ViewSpec.GridChild::content).toList());
           case ViewSpec.Frame frame ->
-              children.add(new Node(frame.content(), scope, propDisclosure));
+              children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.HeightFrame frame ->
-              children.add(new Node(frame.content(), scope, propDisclosure));
+              children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.Actions actions -> construct(actions.children());
           case ViewSpec.Section section -> construct(section.children());
           case ViewSpec.Component<?> component -> children.add(component(component));
@@ -649,10 +695,47 @@ final class MountedUiTree implements AutoCloseable {
           || (loadingValue != null && loadingValue.hasHostEnvironment());
     }
 
+    ClientTheme theme(ClientTheme root) {
+      return themePath == null ? root : themePath.resolve(root);
+    }
+
+    private Optional<design.inherent.reform.presentation.UiHostEnvironment> scopedEnvironment(
+        Optional<design.inherent.reform.presentation.UiHostEnvironment> value) {
+      if (themePath == null) return value;
+      return value.map(
+          host -> {
+            var base = environmentTheme;
+            if (base == null) {
+              // A complete detached host-facts value is authoritative for its supplied roles.
+              var patch = design.inherent.reform.presentation.ThemePatch.empty();
+              for (var role : design.inherent.reform.presentation.ThemeValues.Role.values())
+                patch = patch.set(role, host.theme().get(role));
+              base = ClientTheme.standard().child(patch);
+            }
+            var resolved = theme(base);
+            var roles =
+                new java.util.EnumMap<
+                    design.inherent.reform.presentation.ThemeValues.Role, Integer>(
+                    design.inherent.reform.presentation.ThemeValues.Role.class);
+            for (var role : design.inherent.reform.presentation.ThemeValues.Role.values())
+              roles.put(role, resolved.values().value(role));
+            return new design.inherent.reform.presentation.UiHostEnvironment(
+                host.body(),
+                host.defaultFontLineHeight(),
+                host.selectedLanguage(),
+                host.direction(),
+                host.textResourceEpoch(),
+                roles,
+                host.motion(),
+                host.capabilities());
+          });
+    }
+
     void environment(Optional<design.inherent.reform.presentation.UiHostEnvironment> next) {
       if (!scope.isOpen()) return;
-      if (environmentRead != null && !environmentValue.equals(next)) {
-        environmentValue = next;
+      var own = scopedEnvironment(next);
+      if (environmentRead != null && !environmentValue.equals(own)) {
+        environmentValue = own;
         environmentRevision++;
         scope.refreshObservation(environmentRead);
       }
@@ -663,12 +746,13 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private <P> Node component(ViewSpec.Component<P> component) {
-      return new Node(component.factory().build(scope, component.props()), scope, propDisclosure);
+      return new Node(
+          component.factory().build(scope, component.props()), scope, propDisclosure, themePath);
     }
 
     private void construct(List<ViewSpec> descriptions) {
       for (var description : descriptions)
-        children.add(new Node(description, scope, propDisclosure));
+        children.add(new Node(description, scope, propDisclosure, themePath));
     }
 
     void beforeObserve() {
@@ -937,7 +1021,8 @@ final class MountedUiTree implements AutoCloseable {
                 new Node(
                     factory.build(nextStatusScope, loading.state()),
                     nextStatusScope,
-                    propDisclosure);
+                    propDisclosure,
+                    themePath);
           }
         }
         if (newValue) {
@@ -962,7 +1047,8 @@ final class MountedUiTree implements AutoCloseable {
                 new Node(
                     loading.parts().ready().build(nextValueScope, value),
                     nextValueScope,
-                    propDisclosure);
+                    propDisclosure,
+                    themePath);
           }
         }
       } catch (RuntimeException | Error failed) {
@@ -1285,7 +1371,7 @@ final class MountedUiTree implements AutoCloseable {
       var nextScope = scope.child();
       final Node next;
       try {
-        next = new Node(factory.build(nextScope), nextScope, props);
+        next = new Node(factory.build(nextScope), nextScope, props, themePath);
         next.reconcile();
       } catch (RuntimeException | Error failed) {
         if (failed instanceof RuntimeException problem) {
@@ -1495,7 +1581,10 @@ final class MountedUiTree implements AutoCloseable {
                   Component.empty(),
                   UiAvailability.READY));
         child.rows(
-            into, childrenAvailability, spec instanceof ViewSpec.Actions ? this : null, admission);
+            into,
+            childrenAvailability,
+            spec instanceof ViewSpec.Actions ? this : spec instanceof ViewSpec.Theme ? flow : null,
+            admission);
         if (spec instanceof ViewSpec.Row
             || spec instanceof ViewSpec.Browser
             || spec instanceof ViewSpec.Grid)
@@ -2351,8 +2440,17 @@ final class MountedUiTree implements AutoCloseable {
         panel.disclosure(row.node().id, row.disclosure(), root.disclosureLimit());
     if (failure != null) panel.row(nativePrefix + "failure", failureFeedback(), Component.empty());
     tree.focusRedirects(panel);
-    Node flow = null;
-    var flowParts = new ArrayList<FormPanel.ActionPart>();
+    final class ActionFlow {
+      Node node;
+      final ArrayList<FormPanel.ActionPart> parts = new ArrayList<>();
+
+      void flush() {
+        if (parts.isEmpty()) return;
+        panel.scoped(node.theme(theme), () -> panel.actionFlow(node.id, parts));
+        parts.clear();
+      }
+    }
+    var actions = new ActionFlow();
     for (var row : rows) {
       if (!row.disclosure().allowed()
           && row.kind() != Kind.OPEN
@@ -2362,346 +2460,361 @@ final class MountedUiTree implements AutoCloseable {
           && row.kind() != Kind.LAYOUT_FRAME
           && row.kind() != Kind.LAYOUT_CELL
           && row.kind() != Kind.LAYOUT_END) continue;
-      if (row.flow() != flow || (row.kind() != Kind.ACTION && row.kind() != Kind.DISCLOSURE)) {
-        if (!flowParts.isEmpty()) {
-          panel.actionFlow(flow.id, flowParts);
-          flowParts.clear();
-        }
-        flow = row.flow();
+      if (row.flow() != actions.node
+          || (row.kind() != Kind.ACTION && row.kind() != Kind.DISCLOSURE)) {
+        actions.flush();
+        actions.node = row.flow();
       }
-      switch (row.kind()) {
-        case SURFACE -> {} // Ownership/semantics marker; its children supply the actual surface.
-        case COMPLETION -> {
-          var node = row.node();
-          if (blocksIndependentControls() || !row.availability().available()) {
-            if (node.completion != null) node.completion.suspend();
-            break;
-          }
-          var spec = (ViewSpec.FieldCompletion) node.spec;
-          if (node.completion == null)
-            node.completion =
-                new ClientIdCompletion(
-                    node.scope, spec.surface().field().input().orElseThrow(), spec.parts());
-          node.completion.attach(row.label(), theme);
-          var feedback = node.completion.feedback();
-          if (!feedback.getString().isBlank())
-            panel.anchorRow(node.id + ":completion-feedback", Component.empty(), feedback);
-        }
-        case TEXT -> {
-          if (row.node().spec instanceof ViewSpec.FieldPart part
-              && part.role() == ClientFieldParts.Role.LABEL
-              && part.field().anchor() != null) panel.anchor(part.field().anchor());
-          if (!(row.node().spec instanceof ViewSpec.FieldPart)
-              || !row.label().getString().isBlank()
-              || !row.body().getString().isBlank())
-            panel.anchorRow(row.node().id, row.label(), row.body());
-        }
-        case FIELD -> {
-          var widgets =
-              row.node().spec instanceof ViewSpec.NativeFieldInput input
-                  ? input.surface().field().nativeWidgets()
-                  : ((ViewSpec.FieldPart) row.node().spec).field().widgets();
-          if (blocksIndependentControls() || !row.availability().available()) {
-            for (var widget : widgets) {
-              widget.active = false;
-              if (widget instanceof FormEditBox input) input.setEditable(false);
-            }
-          }
-          panel.field(
-              row.node().id,
-              Component.empty(),
-              row.availability().available()
-                  ? Component.empty()
-                  : report(row.availability().report()),
-              widgets.toArray(net.minecraft.client.gui.components.AbstractWidget[]::new));
-        }
-        case CHOICE_LIST -> {
-          var node = row.node();
-          var parts = ((ViewSpec.ChoiceList) node.spec).parts();
-          if (node.listWidget == null) node.listWidget = new ChoiceListWidget(row.label());
-          var widget = node.listWidget;
-          widget.setMessage(row.label());
-          widget.active = !blocksIndependentControls() && row.availability().available();
-          var data = node.listData;
-          widget.prepare(
-              data,
-              node.listActive,
-              node.listAccepted,
-              parts.visibleRows(),
-              parts.overscan(),
-              theme,
-              key -> {
-                var expectedActive = widget.observedActive();
-                dispatch(
-                    token,
-                    node,
-                    row.disclosure(),
-                    hostGuard,
-                    changed,
-                    () -> {
-                      execute(node, parts.active().changes(), Optional.of(key));
-                      if (node.lastResult instanceof UiActionResult.Applied)
+      var scopedTheme = row.node().theme(theme);
+      panel.scoped(
+          scopedTheme,
+          () -> {
+            switch (row.kind()) {
+              case SURFACE -> {} // Ownership/semantics marker; its children supply the actual
+              // surface.
+              case COMPLETION -> {
+                var node = row.node();
+                if (blocksIndependentControls() || !row.availability().available()) {
+                  if (node.completion != null) node.completion.suspend();
+                  break;
+                }
+                var spec = (ViewSpec.FieldCompletion) node.spec;
+                if (node.completion == null)
+                  node.completion =
+                      new ClientIdCompletion(
+                          node.scope, spec.surface().field().input().orElseThrow(), spec.parts());
+                node.completion.attach(row.label(), scopedTheme);
+                var feedback = node.completion.feedback();
+                if (!feedback.getString().isBlank())
+                  panel.anchorRow(node.id + ":completion-feedback", Component.empty(), feedback);
+              }
+              case TEXT -> {
+                if (row.node().spec instanceof ViewSpec.FieldPart part
+                    && part.role() == ClientFieldParts.Role.LABEL
+                    && part.field().anchor() != null) panel.anchor(part.field().anchor());
+                if (!(row.node().spec instanceof ViewSpec.FieldPart)
+                    || !row.label().getString().isBlank()
+                    || !row.body().getString().isBlank())
+                  panel.anchorRow(row.node().id, row.label(), row.body());
+              }
+              case FIELD -> {
+                var widgets =
+                    row.node().spec instanceof ViewSpec.NativeFieldInput input
+                        ? input.surface().field().nativeWidgets()
+                        : ((ViewSpec.FieldPart) row.node().spec).field().widgets();
+                if (blocksIndependentControls() || !row.availability().available()) {
+                  for (var widget : widgets) {
+                    widget.active = false;
+                    if (widget instanceof FormEditBox input) input.setEditable(false);
+                  }
+                }
+                panel.field(
+                    row.node().id,
+                    Component.empty(),
+                    row.availability().available()
+                        ? Component.empty()
+                        : report(row.availability().report()),
+                    widgets.toArray(net.minecraft.client.gui.components.AbstractWidget[]::new));
+              }
+              case CHOICE_LIST -> {
+                var node = row.node();
+                var parts = ((ViewSpec.ChoiceList) node.spec).parts();
+                if (node.listWidget == null) node.listWidget = new ChoiceListWidget(row.label());
+                var widget = node.listWidget;
+                widget.setMessage(row.label());
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                var data = node.listData;
+                widget.prepare(
+                    data,
+                    node.listActive,
+                    node.listAccepted,
+                    parts.visibleRows(),
+                    parts.overscan(),
+                    scopedTheme,
+                    key -> {
+                      var expectedActive = widget.observedActive();
+                      dispatch(
+                          token,
+                          node,
+                          row.disclosure(),
+                          hostGuard,
+                          changed,
+                          () -> {
+                            execute(node, parts.active().changes(), Optional.of(key));
+                            if (node.lastResult instanceof UiActionResult.Applied)
+                              parts
+                                  .viewport()
+                                  .ifPresent(
+                                      binding ->
+                                          execute(
+                                              node, binding.changes(), widget.observedAnchor()));
+                          },
+                          () ->
+                              retainedChoice(node, data, key)
+                                  && node.listActive.equals(expectedActive));
+                    },
+                    (key, keyboard) -> {
+                      var expectedActive = widget.observedActive();
+                      dispatch(
+                          token,
+                          node,
+                          row.disclosure(),
+                          hostGuard,
+                          changed,
+                          () -> {
+                            if (!retainedChoice(node, data, key)) return;
+                            execute(node, parts.active().changes(), Optional.of(key));
+                            if (root.isOpen()
+                                && node.scope.isOpen()
+                                && node.lastResult instanceof UiActionResult.Applied)
+                              execute(node, parts.accept(), key);
+                          },
+                          () ->
+                              retainedChoice(node, data, key)
+                                  && (!keyboard || node.listActive.equals(expectedActive)));
+                    });
+                widget.viewport(
+                    node.listAnchor,
+                    () ->
                         parts
                             .viewport()
                             .ifPresent(
-                                binding ->
-                                    execute(node, binding.changes(), widget.observedAnchor()));
-                    },
+                                binding -> {
+                                  var anchor = widget.observedAnchor();
+                                  dispatch(
+                                      token,
+                                      node,
+                                      row.disclosure(),
+                                      hostGuard,
+                                      changed,
+                                      () -> execute(node, binding.changes(), anchor),
+                                      () ->
+                                          anchor
+                                              .map(key -> retainedChoice(node, data, key))
+                                              .orElse(false));
+                                }));
+                ControlSizing.offer(
+                    widget,
+                    scopedTheme
+                        .values()
+                        .value(
+                            design.inherent.reform.presentation.ThemeValues.Role
+                                .CONTROL_TEXT_INPUT),
+                    widget.getHeight());
+                var help = row.body().copy();
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused)
+                  join(help, report(refused.report()));
+                panel.blockField(node.id, row.label(), help, widget);
+                if (node.viewportHeight != null) panel.viewportHeight(widget, node.viewportHeight);
+              }
+              case TOGGLE -> {
+                var node = row.node();
+                var parts = ((ViewSpec.Toggle) node.spec).parts();
+                var widget =
+                    net.minecraft.client.gui.components.Checkbox.builder(
+                            scopedTheme.text(ClientTheme.TextRole.VALUE, row.label()),
+                            Minecraft.getInstance().font)
+                        .selected(node.toggleValue)
+                        .maxWidth(Math.max(1, panel.contentWidth()))
+                        .onValueChange(
+                            (button, selected) ->
+                                dispatch(
+                                    token,
+                                    node,
+                                    row.disclosure(),
+                                    hostGuard,
+                                    changed,
+                                    () -> execute(node, parts.binding().changes(), selected),
+                                    () ->
+                                        node.cachedRow != null
+                                            && node.cachedRow.projection() == row.projection()))
+                        .build();
+                ClientControls.theme(widget, scopedTheme);
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                var help = row.body().copy();
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused)
+                  join(help, report(refused.report()));
+                panel.blockField(node.id, Component.empty(), help, widget);
+              }
+              case PREVIEW -> {
+                var slot = row.node().previewSlot;
+                if (blocksIndependentControls() || !row.availability().available()) {
+                  slot.suspend();
+                  break;
+                }
+                slot.widget()
+                    .ifPresent(
+                        widget -> {
+                          int size =
+                              scopedTheme
+                                  .values()
+                                  .value(
+                                      design.inherent.reform.presentation.ThemeValues.Role
+                                          .MEASURE_GRAPHIC_PREFERRED);
+                          ControlSizing.offer(
+                              widget, size, Math.max(1, Math.min(size, panel.visibleRowHeight())));
+                          panel.anchorRow(
+                              row.node().id, Component.empty(), Component.empty(), widget);
+                          if (row.node().viewportHeight != null)
+                            panel.viewportHeight(widget, row.node().viewportHeight);
+                        });
+              }
+              case QUERY_INPUT -> {
+                var node = row.node();
+                var query = (ViewSpec.QueryInput) node.spec;
+                var parts = query.parts();
+                if (node.queryWidget == null)
+                  node.queryWidget =
+                      new NativeQueryInput(Minecraft.getInstance().font, row.label());
+                var widget = node.queryWidget;
+                ClientControls.theme(widget, scopedTheme);
+                widget.setMessage(row.label());
+                widget.setMaxLength(parts.maximumCharacters());
+                if (!widget.getValue().equals(node.queryValue.text()))
+                  widget.setValue(node.queryValue.text());
+                widget.setCursorPosition(node.queryValue.caret());
+                widget.setHighlightPos(node.queryValue.anchor());
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                widget.setEditable(widget.active);
+                widget.changed =
                     () ->
-                        retainedChoice(node, data, key) && node.listActive.equals(expectedActive));
-              },
-              (key, keyboard) -> {
-                var expectedActive = widget.observedActive();
-                dispatch(
-                    token,
-                    node,
-                    row.disclosure(),
-                    hostGuard,
-                    changed,
-                    () -> {
-                      if (!retainedChoice(node, data, key)) return;
-                      execute(node, parts.active().changes(), Optional.of(key));
-                      if (root.isOpen()
-                          && node.scope.isOpen()
-                          && node.lastResult instanceof UiActionResult.Applied)
-                        execute(node, parts.accept(), key);
-                    },
+                        dispatch(
+                            token,
+                            node,
+                            row.disclosure(),
+                            hostGuard,
+                            changed,
+                            () -> node.pollQuery(query));
+                widget.submit =
                     () ->
-                        retainedChoice(node, data, key)
-                            && (!keyboard || node.listActive.equals(expectedActive)));
-              });
-          widget.viewport(
-              node.listAnchor,
-              () ->
-                  parts
-                      .viewport()
-                      .ifPresent(
-                          binding -> {
-                            var anchor = widget.observedAnchor();
-                            dispatch(
-                                token,
-                                node,
-                                row.disclosure(),
-                                hostGuard,
-                                changed,
-                                () -> execute(node, binding.changes(), anchor),
-                                () ->
-                                    anchor
-                                        .map(key -> retainedChoice(node, data, key))
-                                        .orElse(false));
-                          }));
-          ControlSizing.offer(
-              widget,
-              theme
-                  .values()
-                  .value(design.inherent.reform.presentation.ThemeValues.Role.CONTROL_TEXT_INPUT),
-              widget.getHeight());
-          var help = row.body().copy();
-          if (!row.availability().available()) join(help, report(row.availability().report()));
-          if (node.lastResult instanceof UiActionResult.Refused refused)
-            join(help, report(refused.report()));
-          panel.blockField(node.id, row.label(), help, widget);
-          if (node.viewportHeight != null) panel.viewportHeight(widget, node.viewportHeight);
-        }
-        case TOGGLE -> {
-          var node = row.node();
-          var parts = ((ViewSpec.Toggle) node.spec).parts();
-          var widget =
-              net.minecraft.client.gui.components.Checkbox.builder(
-                      theme.text(ClientTheme.TextRole.VALUE, row.label()),
-                      Minecraft.getInstance().font)
-                  .selected(node.toggleValue)
-                  .maxWidth(Math.max(1, panel.contentWidth()))
-                  .onValueChange(
-                      (button, selected) ->
-                          dispatch(
-                              token,
-                              node,
-                              row.disclosure(),
-                              hostGuard,
-                              changed,
-                              () -> execute(node, parts.binding().changes(), selected),
-                              () ->
-                                  node.cachedRow != null
-                                      && node.cachedRow.projection() == row.projection()))
-                  .build();
-          ClientControls.theme(widget, theme);
-          widget.active = !blocksIndependentControls() && row.availability().available();
-          var help = row.body().copy();
-          if (!row.availability().available()) join(help, report(row.availability().report()));
-          if (node.lastResult instanceof UiActionResult.Refused refused)
-            join(help, report(refused.report()));
-          panel.blockField(node.id, Component.empty(), help, widget);
-        }
-        case PREVIEW -> {
-          var slot = row.node().previewSlot;
-          if (blocksIndependentControls() || !row.availability().available()) {
-            slot.suspend();
-            break;
-          }
-          slot.widget()
-              .ifPresent(
-                  widget -> {
-                    int size =
-                        theme
-                            .values()
-                            .value(
-                                design.inherent.reform.presentation.ThemeValues.Role
-                                    .MEASURE_GRAPHIC_PREFERRED);
-                    ControlSizing.offer(
-                        widget, size, Math.max(1, Math.min(size, panel.visibleRowHeight())));
-                    panel.anchorRow(row.node().id, Component.empty(), Component.empty(), widget);
-                    if (row.node().viewportHeight != null)
-                      panel.viewportHeight(widget, row.node().viewportHeight);
-                  });
-        }
-        case QUERY_INPUT -> {
-          var node = row.node();
-          var query = (ViewSpec.QueryInput) node.spec;
-          var parts = query.parts();
-          if (node.queryWidget == null)
-            node.queryWidget = new NativeQueryInput(Minecraft.getInstance().font, row.label());
-          var widget = node.queryWidget;
-          ClientControls.theme(widget, theme);
-          widget.setMessage(row.label());
-          widget.setMaxLength(parts.maximumCharacters());
-          if (!widget.getValue().equals(node.queryValue.text()))
-            widget.setValue(node.queryValue.text());
-          widget.setCursorPosition(node.queryValue.caret());
-          widget.setHighlightPos(node.queryValue.anchor());
-          widget.active = !blocksIndependentControls() && row.availability().available();
-          widget.setEditable(widget.active);
-          widget.changed =
-              () ->
-                  dispatch(
-                      token,
-                      node,
-                      row.disclosure(),
-                      hostGuard,
-                      changed,
-                      () -> node.pollQuery(query));
-          widget.submit =
-              () ->
-                  dispatch(
-                      token,
-                      node,
-                      row.disclosure(),
-                      hostGuard,
-                      changed,
-                      () -> {
-                        node.pollQuery(query);
-                        execute(node, parts.submit(), null);
-                      });
-          var help = row.body().copy();
-          var helpAdmissions = new ArrayList<UiDisclosure>();
-          helpAdmissions.add(row.disclosure());
-          if (!row.availability().available()) join(help, report(row.availability().report()));
-          if (node.lastResult instanceof UiActionResult.Refused refused
-              && node.lastResultDisclosure.allowed()) {
-            join(
-                help,
-                Component.translatableWithFallback(
-                    "reform.ui.query_refused", "Search was refused."));
-            join(help, report(refused.report()));
-            helpAdmissions.add(node.lastResultDisclosure);
-          } else if (node.querySubmission != null
-              && !node.querySubmission.availability().available()) {
-            join(help, report(node.querySubmission.availability().report()));
-            helpAdmissions.add(node.querySubmission.disclosure());
-          }
-          panel.summaryDisclosure(
-              node.id, UiDisclosure.all(helpAdmissions, root.disclosureLimit()));
-          panel.blockField(node.id, row.label(), help, widget);
-        }
-        case LAYOUT_ROW ->
-            panel.beginMeasured(
-                row.node().id,
-                row.node().spec instanceof ViewSpec.Row ordinary
-                    ? ordinary.layout()
-                    : ((ViewSpec.Browser) row.node().spec).layout());
-        case LAYOUT_GRID -> {
-          var grid = (ViewSpec.Grid) row.node().spec;
-          panel.beginGrid(
-              row.node().id,
-              grid.layout(),
-              grid.children().stream().map(ViewSpec.GridChild::position).toList());
-        }
-        case LAYOUT_FRAME ->
-            panel.beginMeasured(
-                row.node().id,
-                row.node().spec instanceof ViewSpec.Frame ordinary
-                    ? ordinary.layout()
-                    : ((ViewSpec.HeightFrame) row.node().spec).layout());
-        case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
-        case LAYOUT_END -> panel.endMeasured();
-        case OPEN ->
-            panel.beginGroup(
-                row.node().id, row.disclosure().allowed() ? row.label() : Component.empty());
-        case CLOSE -> panel.endGroup();
-        case ACTION, DISCLOSURE -> {
-          var body = row.body().copy();
-          if (!row.availability().available()) join(body, report(row.availability().report()));
-          if (row.node().lastResult instanceof UiActionResult.Refused refused)
-            join(body, report(refused.report()));
-          var button =
-              ClientControls.action(
-                      Minecraft.getInstance().font,
-                      row.label(),
-                      hostGuard.apply(
-                          () -> {
-                            if (!root.isOpen()
-                                || attachment != token
-                                || !row.node().scope.isOpen()
-                                || !row.disclosure().allowed()) return;
-                            // Unrelated kernel updates do not change this control's meaning.
-                            // A cached row survives only while its declared inputs are unchanged
-                            // and it remains in the active tree. Changed/withdrawn offers refuse.
-                            if (refresh(false)
-                                && rows.stream().noneMatch(current -> current == row)) {
-                              if (root.isOpen()) changed.run();
-                              return;
-                            }
-                            if (!row.availability().available() || !row.disclosure().allowed())
-                              return;
-                            panel.restoreFocus(row.node().id + "/0");
-                            focusForAction.run();
-                            invoke(row.node());
-                            if (root.isOpen()) changed.run();
-                          }),
-                      theme)
-                  .createNarration(
-                      supplier -> {
-                        var narration = supplier.get().copy();
-                        if (row.kind() == Kind.DISCLOSURE)
-                          join(
-                              narration,
-                              Component.translatableWithFallback(
-                                  row.node().expanded
-                                      ? "reform.ui.expanded"
-                                      : "reform.ui.collapsed",
-                                  row.node().expanded ? "Expanded" : "Collapsed"));
-                        return narration;
-                      })
-                  .build();
-          button.active =
-              !blocksIndependentControls()
-                  && row.node().scope.isOpen()
-                  && row.availability().available();
-          if (!row.availability().available())
-            button.setTooltip(Tooltip.create(report(row.availability().report())));
-          if (flow != null) flowParts.add(new FormPanel.ActionPart(row.node().id, button, body));
-          else panel.row(row.node().id, Component.empty(), body, button);
-        }
-      }
-      if (row.sectionAfter() && row.kind() != Kind.CLOSE) {
-        if (!flowParts.isEmpty()) {
-          panel.actionFlow(flow.id, flowParts);
-          flowParts.clear();
-        }
-        panel.sectionGap();
-      }
+                        dispatch(
+                            token,
+                            node,
+                            row.disclosure(),
+                            hostGuard,
+                            changed,
+                            () -> {
+                              node.pollQuery(query);
+                              execute(node, parts.submit(), null);
+                            });
+                var help = row.body().copy();
+                var helpAdmissions = new ArrayList<UiDisclosure>();
+                helpAdmissions.add(row.disclosure());
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused
+                    && node.lastResultDisclosure.allowed()) {
+                  join(
+                      help,
+                      Component.translatableWithFallback(
+                          "reform.ui.query_refused", "Search was refused."));
+                  join(help, report(refused.report()));
+                  helpAdmissions.add(node.lastResultDisclosure);
+                } else if (node.querySubmission != null
+                    && !node.querySubmission.availability().available()) {
+                  join(help, report(node.querySubmission.availability().report()));
+                  helpAdmissions.add(node.querySubmission.disclosure());
+                }
+                panel.summaryDisclosure(
+                    node.id, UiDisclosure.all(helpAdmissions, root.disclosureLimit()));
+                panel.blockField(node.id, row.label(), help, widget);
+              }
+              case LAYOUT_ROW ->
+                  panel.beginMeasured(
+                      row.node().id,
+                      row.node().spec instanceof ViewSpec.Row ordinary
+                          ? ordinary.layout()
+                          : ((ViewSpec.Browser) row.node().spec).layout());
+              case LAYOUT_GRID -> {
+                var grid = (ViewSpec.Grid) row.node().spec;
+                panel.beginGrid(
+                    row.node().id,
+                    grid.layout(),
+                    grid.children().stream().map(ViewSpec.GridChild::position).toList());
+              }
+              case LAYOUT_FRAME ->
+                  panel.beginMeasured(
+                      row.node().id,
+                      row.node().spec instanceof ViewSpec.Frame ordinary
+                          ? ordinary.layout()
+                          : ((ViewSpec.HeightFrame) row.node().spec).layout());
+              case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
+              case LAYOUT_END -> panel.endMeasured();
+              case OPEN ->
+                  panel.beginGroup(
+                      row.node().id, row.disclosure().allowed() ? row.label() : Component.empty());
+              case CLOSE -> panel.endGroup();
+              case ACTION, DISCLOSURE -> {
+                var body = row.body().copy();
+                if (!row.availability().available())
+                  join(body, report(row.availability().report()));
+                if (row.node().lastResult instanceof UiActionResult.Refused refused)
+                  join(body, report(refused.report()));
+                var button =
+                    ClientControls.action(
+                            Minecraft.getInstance().font,
+                            row.label(),
+                            hostGuard.apply(
+                                () -> {
+                                  if (!root.isOpen()
+                                      || attachment != token
+                                      || !row.node().scope.isOpen()
+                                      || !row.disclosure().allowed()) return;
+                                  // Unrelated kernel updates do not change this control's meaning.
+                                  // A cached row survives only while its declared inputs are
+                                  // unchanged
+                                  // and it remains in the active tree. Changed/withdrawn offers
+                                  // refuse.
+                                  if (refresh(false)
+                                      && rows.stream().noneMatch(current -> current == row)) {
+                                    if (root.isOpen()) changed.run();
+                                    return;
+                                  }
+                                  if (!row.availability().available()
+                                      || !row.disclosure().allowed()) return;
+                                  panel.restoreFocus(row.node().id + "/0");
+                                  focusForAction.run();
+                                  invoke(row.node());
+                                  if (root.isOpen()) changed.run();
+                                }),
+                            scopedTheme)
+                        .createNarration(
+                            supplier -> {
+                              var narration = supplier.get().copy();
+                              if (row.kind() == Kind.DISCLOSURE)
+                                join(
+                                    narration,
+                                    Component.translatableWithFallback(
+                                        row.node().expanded
+                                            ? "reform.ui.expanded"
+                                            : "reform.ui.collapsed",
+                                        row.node().expanded ? "Expanded" : "Collapsed"));
+                              return narration;
+                            })
+                        .build();
+                button.active =
+                    !blocksIndependentControls()
+                        && row.node().scope.isOpen()
+                        && row.availability().available();
+                if (!row.availability().available())
+                  button.setTooltip(Tooltip.create(report(row.availability().report())));
+                if (actions.node != null)
+                  actions.parts.add(
+                      new FormPanel.ActionPart(row.node().id, button, body, scopedTheme));
+                else panel.row(row.node().id, Component.empty(), body, button);
+              }
+            }
+            if (row.sectionAfter() && row.kind() != Kind.CLOSE) {
+              actions.flush();
+              panel.sectionGap();
+            }
+          });
     }
-    if (!flowParts.isEmpty()) panel.actionFlow(flow.id, flowParts);
+    actions.flush();
   }
 
   private boolean retainedChoice(

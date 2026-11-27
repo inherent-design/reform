@@ -161,6 +161,9 @@ final class FormPanel extends ScrollFrame {
     }
   }
 
+  private final java.util.Map<AbstractWidget, ClientTheme> controlThemes =
+      new java.util.IdentityHashMap<>();
+
   private record Row(
       String key,
       Component label,
@@ -264,12 +267,13 @@ final class FormPanel extends ScrollFrame {
           controlIds.containsKey(control) ? disclosureFor(controlIds.get(control)) : admission;
       widgetDisclosures.put(control, own);
       summaryGuards.add(own);
-      if (control instanceof NativeGraphicWidget graphic) graphic.theme(currentTheme);
-      else ClientControls.theme(control, currentTheme);
+      var controlTheme = controlThemes.getOrDefault(control, currentTheme);
+      if (control instanceof NativeGraphicWidget graphic) graphic.theme(controlTheme);
+      else ClientControls.theme(control, controlTheme);
       ControlSizing.protect(control);
       if (control instanceof NavigationButton navigationButton)
-        navigationButton.theme(currentTheme);
-      else if (control instanceof InformationButton information) information.theme(currentTheme);
+        navigationButton.theme(controlTheme);
+      else if (control instanceof InformationButton information) information.theme(controlTheme);
     }
     return new Row(
         key,
@@ -499,16 +503,25 @@ final class FormPanel extends ScrollFrame {
     blocks.put(block, true);
   }
 
-  record ActionPart(String key, AbstractWidget control, Component help) {}
+  record ActionPart(String key, AbstractWidget control, Component help, ClientTheme theme) {
+    ActionPart(String key, AbstractWidget control, Component help) {
+      this(key, control, help, null);
+    }
+  }
 
   void actionFlow(String key, List<ActionPart> parts) {
     var summary = Component.empty();
     for (var part : parts) {
+      if (part.theme() != null) controlThemes.put(part.control(), part.theme());
       controlIds.put(part.control(), part.key());
       controlHelp.put(part.control(), part.help().copy());
       if (!part.help().getString().isBlank()) {
         if (!summary.getString().isEmpty()) summary.append("\n");
-        summary.append(part.control().getMessage()).append(": ").append(part.help());
+        var selected = part.theme() == null ? currentTheme : part.theme();
+        summary
+            .append(actionText(selected, ClientTheme.TextRole.SUPPORT, part.control().getMessage()))
+            .append(": ")
+            .append(actionText(selected, ClientTheme.TextRole.SUPPORT, part.help()));
       }
     }
     var block =
@@ -524,6 +537,14 @@ final class FormPanel extends ScrollFrame {
             null);
     rows.add(block);
     blocks.put(block, false);
+  }
+
+  private static Component actionText(
+      ClientTheme theme, ClientTheme.TextRole role, Component value) {
+    var styled = theme.text(role, value);
+    return styled.getStyle().getColor() == null
+        ? styled.copy().withStyle(style -> style.withColor(theme.color(role)))
+        : styled;
   }
 
   void sectionGap() {

@@ -179,6 +179,11 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private boolean queryImmediate, queryTyped, queryRefused, queryRestored, queryRefreshed;
   private final JsonObject queryFacts = new JsonObject();
   private final JsonObject emptyQuery = new JsonObject();
+  private final JsonObject queryWheel = new JsonObject();
+  private AbstractWidget queryWheelList;
+  private int queryWheelY, queryWheelSearches;
+  private Optional<String> queryWheelActive;
+  private design.inherent.reform.edit.DraftRevision queryWheelDraft;
   private int fieldFactories, fieldRetirements, completionBaselineLookups;
   private long inlineWaitFrame = -1;
   private final JsonObject pointerFacts = new JsonObject();
@@ -641,15 +646,11 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
                 && searches.get() == 1
                 && taskState().window().choices().size() == 4);
         if (queryMode) {
-          queryNative = search();
-          check("native local query gets focus", focus(workflow.screen(), queryNative));
-          for (char value : "Profile 00".toCharArray())
-            check(
-                "native query accepts character " + value,
-                NativeClientProbe.character(workflow.screen(), value));
-          queryNative.setCursorPosition(10);
-          queryNative.setHighlightPos(9);
-          stage = 900;
+          check(
+              "original source admits an additional bounded page before native wheel",
+              task.nextPage().invoke(null)
+                  instanceof design.inherent.reform.presentation.ui.UiActionResult.Pending);
+          stage = 880;
           return false;
         }
         check("native shared list gets focus", focus(workflow.screen(), list()));
@@ -1785,6 +1786,71 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         complete = true;
         return true;
       }
+      case 880 -> {
+        if (taskState().searching() != PickerState.Phase.READY
+            || taskState().window().choices().size() <= 4) return false;
+        check(
+            "original list gets native focus for wheel visibility",
+            focus(workflow.screen(), list()));
+        frames = PlatformFrameObservations.sequence();
+        stage = 881;
+      }
+      case 881 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        queryWheelList = list();
+        queryWheelY = queryWheelList.getY();
+        queryWheelSearches = searches.get();
+        queryWheelActive = taskState().active();
+        queryWheelDraft =
+            design.inherent.reform.edit.DraftRevision.of(editor.view().snapshot().orElseThrow());
+        double x = queryWheelList.getX() + queryWheelList.getWidth() / 2.0;
+        double y = queryWheelList.getY() + queryWheelList.getHeight() / 2.0;
+        check(
+            "native wheel is offered inside a current active visible list",
+            queryWheelList.active && queryWheelList.visible && queryWheelList.isMouseOver(x, y));
+        queryWheel.addProperty("beforeY", queryWheelY);
+        queryWheel.addProperty("handled", workflow.screen().mouseScrolled(x, y, 0, -1));
+        frames = PlatformFrameObservations.sequence();
+        stage = 882;
+      }
+      case 882 -> {
+        var anchor = task.listAnchor().snapshot().value();
+        queryWheel.addProperty("anchor", anchor.orElse(""));
+        queryWheel.addProperty("afterY", list().getY());
+        if (PlatformFrameObservations.sequence() - frames < 4 || !anchor.equals(Optional.of(id(1))))
+          return false;
+        queryWheel.addProperty("sameList", list() == queryWheelList);
+        queryWheel.addProperty(
+            "sameDraft",
+            queryWheelDraft.equals(
+                design.inherent.reform.edit.DraftRevision.of(
+                    editor.view().snapshot().orElseThrow())));
+        queryWheel.addProperty("activeUnchanged", queryWheelActive.equals(taskState().active()));
+        queryWheel.addProperty("noSourceWork", queryWheelSearches == searches.get());
+        check(
+            "native list wheel moves its viewport without parent scroll selection edit or source work",
+            queryWheel.get("handled").getAsBoolean()
+                && list() == queryWheelList
+                && list().getY() == queryWheelY
+                && queryWheel.get("sameDraft").getAsBoolean()
+                && queryWheelActive.equals(taskState().active())
+                && searches.get() == queryWheelSearches
+                && lookups.get() == 0);
+        unchanged();
+        driver.capture("queries-wheel.png", () -> stage = 883);
+        stage = -1;
+      }
+      case 883 -> {
+        queryNative = search();
+        check("native local query gets focus", focus(workflow.screen(), queryNative));
+        for (char value : "Profile 00".toCharArray())
+          check(
+              "native query accepts character " + value,
+              NativeClientProbe.character(workflow.screen(), value));
+        queryNative.setCursorPosition(10);
+        queryNative.setHighlightPos(9);
+        stage = 900;
+      }
       case 900 -> {
         if (!taskState().query().equals(new PickerState.Query("Profile 00", 10, 9))) return false;
         key("enter");
@@ -2131,6 +2197,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     out.addProperty("queryRefreshed", queryRefreshed);
     out.add("queryFacts", queryFacts.deepCopy());
     out.add("emptyQuery", emptyQuery.deepCopy());
+    out.add("queryWheel", queryWheel.deepCopy());
     out.addProperty("sourceUnchanged", complete);
     out.addProperty("scopesRetired", complete);
     out.addProperty("pickerReturnVerified", pickerReturnVerified);

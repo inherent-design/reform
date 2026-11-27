@@ -23,7 +23,8 @@ class NativePointerBoundsTest {
   }
 
   private static final class Target extends Handler {
-    int calls, button;
+    int calls, button, wheelCalls;
+    double horizontal, vertical;
     boolean accepted = true;
     Runnable clicked = () -> {};
 
@@ -40,6 +41,13 @@ class NativePointerBoundsTest {
 
     public boolean shouldTakeFocusAfterInteraction() {
       return true;
+    }
+
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+      wheelCalls++;
+      this.horizontal = horizontal;
+      this.vertical = vertical;
+      return accepted;
     }
   }
 
@@ -70,6 +78,28 @@ class NativePointerBoundsTest {
       if (target != null && !children().contains(target)) return;
       super.setFocused(target);
     }
+  }
+
+  @Test
+  void wheelUsesTheSameFilteredNativeOfferAsClicks() {
+    for (boolean accepted : List.of(false, true)) {
+      var outside = new Target();
+      var target = new Target();
+      target.accepted = accepted;
+      var panel = new Panel(List.of(outside, target), List.of(target), true);
+      panel.setFocused(outside);
+      assertEquals(accepted, panel.mouseScrolled(5, 5, 2.5, -3));
+      assertEquals(0, outside.wheelCalls);
+      assertEquals(1, target.wheelCalls);
+      assertEquals(2.5, target.horizontal);
+      assertEquals(-3, target.vertical);
+      assertSame(outside, panel.getFocused(), "Wheel input does not move keyboard focus");
+      assertEquals(List.of(outside, target), panel.children());
+    }
+    var target = new Target();
+    var empty = new Panel(List.of(target), List.of(), true);
+    assertFalse(empty.mouseScrolled(5, 5, 0, -1));
+    assertEquals(0, target.wheelCalls);
   }
 
   @Test

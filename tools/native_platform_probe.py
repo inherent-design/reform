@@ -413,6 +413,15 @@ def empty_query_feedback_match(value):
             and "Wait for available choices" not in value["reading"])
 
 
+def query_wheel_match(value):
+    return (isinstance(value, dict)
+            and all(value.get(key) is True for key in
+                    ("handled", "sameList", "sameDraft", "activeUnchanged", "noSourceWork"))
+            and type(value.get("beforeY")) is int and type(value.get("afterY")) is int
+            and value["beforeY"] == value["afterY"]
+            and value.get("anchor") == "fixture:profile_001")
+
+
 def preview_replacement_match(value):
     if not isinstance(value, dict) or set(value) != {"held", "queued", "drained", "close"}:
         return False
@@ -929,7 +938,8 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and native["semanticQueries"]["searches"] > 2
                 and native["semanticQueries"].get("factories") == 2
                 and native["semanticQueries"].get("lookups") == 0
-                and empty_query_feedback_match(native["semanticQueries"].get("emptyQuery"))))
+                and empty_query_feedback_match(native["semanticQueries"].get("emptyQuery"))
+                and query_wheel_match(native["semanticQueries"].get("queryWheel"))))
             and ("semanticPickers" not in required_scenarios or (
                 native["semanticPickers"].get("passed") is True
                 and all(native["semanticPickers"].get(field) is True for field in ("completionVerified", "completionDismissed", "completionBlur", "completionPointer", "completionStale", "completionStaleFeedback", "completionReflow", "standaloneCompletion", "completionReadWithdrawal", "completionSourceDrain", "pickerReturnVerified", "pickerFocusOverrideVerified"))
@@ -1312,7 +1322,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "queries":
-                roles = {"platform-queries-unavailable.png", "platform-queries-recovered.png", "platform-queries-empty.png"}
+                roles = {"platform-queries-unavailable.png", "platform-queries-recovered.png", "platform-queries-empty.png", "platform-queries-wheel.png"}
                 for key in ("semanticQueries", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

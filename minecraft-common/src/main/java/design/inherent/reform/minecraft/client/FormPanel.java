@@ -2170,7 +2170,7 @@ final class FormPanel extends ScrollFrame {
 
   @Override
   public boolean mouseScrolled(double x, double y, double dx, double dy) {
-    if (!isMouseOver(x, y) || extent <= height - border) return false;
+    if (!isMouseOver(x, y)) return false;
     boolean result = super.mouseScrolled(x, y, dx, dy);
     position();
     return result;

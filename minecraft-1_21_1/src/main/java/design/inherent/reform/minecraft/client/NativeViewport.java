@@ -28,6 +28,13 @@ public abstract class NativeViewport extends AbstractContainerEventHandler
         : super.mouseClicked(x, y, button);
   }
 
+  @Override
+  public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+    return hasPointerBounds()
+        ? new PointerDispatch(x, y).mouseScrolled(x, y, horizontal, vertical)
+        : super.mouseScrolled(x, y, horizontal, vertical);
+  }
+
   /** Only hosts with explicit per-target bounds need a filtered native pointer offer. */
   protected boolean hasPointerBounds() {
     return false;

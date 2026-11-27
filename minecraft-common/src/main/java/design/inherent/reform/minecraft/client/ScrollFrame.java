@@ -123,7 +123,10 @@ public abstract class ScrollFrame extends NativeViewport {
 
   @Override
   public boolean mouseScrolled(double x, double y, double dx, double dy) {
-    if (!isMouseOver(x, y) || maximumScroll() == 0 || dy == 0 || !Double.isFinite(dy)) return false;
+    if (!isMouseOver(x, y) || !Double.isFinite(dx) || !Double.isFinite(dy) || dx == 0 && dy == 0)
+      return false;
+    if (x < right - 8 && super.mouseScrolled(x, y, dx, dy)) return true;
+    if (maximumScroll() == 0 || dy == 0) return false;
     scrollDistance = Math.clamp((float) (scrollDistance - dy * 20), 0, maximumScroll());
     return true;
   }

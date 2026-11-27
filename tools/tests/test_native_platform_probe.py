@@ -14,6 +14,16 @@ from tools.native_platform_probe import retain_captures, retain_native_report, s
 
 
 class EmptyQueryFeedbackTests(unittest.TestCase):
+    def test_wheel_requires_child_viewport_movement_without_parent_or_draft_source_changes(self):
+        value = dict(handled=True, sameList=True, sameDraft=True, activeUnchanged=True,
+                     noSourceWork=True, beforeY=50, afterY=50, anchor="fixture:profile_001")
+        self.assertTrue(platform.query_wheel_match(value))
+        for key, wrong in (("handled", False), ("sameList", False), ("sameDraft", False),
+                           ("activeUnchanged", False), ("noSourceWork", False),
+                           ("afterY", 30), ("beforeY", True), ("anchor", "fixture:profile_000")):
+            with self.subTest(key=key):
+                self.assertFalse(platform.query_wheel_match({**value, key: wrong}))
+
     def test_requires_completed_exhausted_disabled_native_list_and_current_guidance(self):
         value = dict(source="READY", searching="READY", choices=0, after=False,
                      available=False, nativeListActive=False, code="reference.no_choices",

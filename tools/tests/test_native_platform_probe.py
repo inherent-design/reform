@@ -837,6 +837,33 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_popup_only_scope_requires_own_restoration_and_keeps_hover_unqualified(self):
+        import copy
+        observed = {phase: {"raw": "fixture:profile_00", "cursor": 2, "selected": "xtu", "focused": True,
+                           "narratedPopup": phase != "partial", "inputNarratedPopup": phase != "partial", "generation": 1, "searches": 1}
+                    for phase in ("wide", "partial", "returned")}
+        facts = {"scopeMode": "completion-only", "passed": True, "status": "PASS", "factories": 1, "retirements": 1,
+                 "activations": 0, "lookups": 0, "popupClosed": True, "recoveryQuiet": True,
+                 "hoverPositive": False, "hoverNegative": False, "tooltipSchedules": 0, "facts": observed}
+        self.assertTrue(platform.clip_completion_match(facts))
+        self.assertFalse(platform.clip_overlays_match(facts))
+        for key, value in (("scopeMode", "completion-and-hover"), ("retirements", 0), ("lookups", 1),
+                           ("hoverPositive", True), ("tooltipSchedules", 2), ("passed", False)):
+            wrong = copy.deepcopy(facts); wrong[key] = value
+            self.assertFalse(platform.clip_completion_match(wrong), key)
+        for key, value in (("generation", 2), ("searches", 2), ("cursor", True), ("selected", "")):
+            wrong = copy.deepcopy(facts); wrong["facts"]["returned"][key] = value
+            self.assertFalse(platform.clip_completion_match(wrong), key)
+        wrong = copy.deepcopy(facts); wrong["facts"]["partial"]["inputNarratedPopup"] = True
+        self.assertFalse(platform.clip_completion_match(wrong))
+        self.native["semanticClipCompletion"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticClipCompletion",)))
+        self.native["semanticClipCompletion"]["retirements"] = 0
+        self.assertFalse(successful_boot(self.process, self.native, self.library, self.target,
+                                        "0.20.1", required_scenarios=("semanticClipCompletion",)))
+        del self.native["semanticClipCompletion"]
+
     def test_clip_overlays_require_closed_popup_quiet_recovery_and_both_hover_controls(self):
         import copy
         observed = {phase: {"raw": "fixture:profile_00", "cursor": 2, "selected": "xtu", "focused": True,

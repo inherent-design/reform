@@ -33,6 +33,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
+  private final boolean completionOnly;
   private final JsonArray checks = new JsonArray(), pointerFacts = new JsonArray();
   private final JsonObject facts = new JsonObject();
   private final int[] width = new int[1], height = new int[1];
@@ -64,7 +65,17 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   }
 
   private PlatformClipOverlayChecks(PlatformFormProbe.Driver driver) {
+    this(driver, false);
+  }
+
+  static CompletionStage<JsonObject> runCompletion(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "CLIP_COMPLETION", driver -> new PlatformClipOverlayChecks(driver, true));
+  }
+
+  private PlatformClipOverlayChecks(PlatformFormProbe.Driver driver, boolean completionOnly) {
     this.driver = driver;
+    this.completionOnly = completionOnly;
     NativeClientProbe.size(client, width, height);
     oldScale = client.options.guiScale().get();
     client.options.guiScale().set(2);
@@ -543,6 +554,11 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
             "explicit native Down reopens current source-stamped suggestions without accepting",
             raw().equals(PREFIX));
         key("escape");
+        if (completionOnly) {
+          replace(screen(), input, originalRaw);
+          stage = 12;
+          return false;
+        }
         hover = button(screen(), HOVER);
         hoverTooltip = Tooltip.create(text("Native clipped hover detail"));
         hoverAttachments = 1;
@@ -681,6 +697,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   @Override
   public JsonObject report() {
     var r = new JsonObject();
+    r.addProperty("scopeMode", completionOnly ? "completion-only" : "completion-and-hover");
     r.addProperty("passed", complete);
     r.addProperty("status", complete ? "PASS" : "INCOMPLETE");
     r.addProperty("factories", factories);
@@ -702,7 +719,9 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.add("facts", facts.deepCopy());
     r.addProperty(
         "scope",
-        "Original standalone reference editor/completion; real resize and explicit original MouseHandler movement events on the current declared action attachment; fresh actual widget render and passive native tooltip scheduling. Backend event delivery remains unqualified. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
+        completionOnly
+            ? "Original standalone reference editor/completion only; actual resize/painted anchor bounds/root and input narration/cache recovery, draft and source restoration, real scope/source close. No hover, OS/IME/audio, READ revocation, entered-work, prepared graphics, GPU completion or consumer/full54 claim."
+            : "Original standalone reference editor/completion; real resize and explicit original MouseHandler movement events on the current declared action attachment; fresh actual widget render and passive native tooltip scheduling. Backend event delivery remains unqualified. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
     return r;
   }
 

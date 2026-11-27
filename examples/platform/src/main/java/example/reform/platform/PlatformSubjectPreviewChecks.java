@@ -125,6 +125,67 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         driver -> new PlatformSubjectPreviewChecks(driver, false, true, true, false, true));
   }
 
+  static CompletionStage<JsonObject> runEditorClose(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "PREVIEW_EDITOR_CLOSE",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver, false, true, true, false, true);
+          scene.editorCloseMode = true;
+          return scene;
+        });
+  }
+
+  private boolean editorCloseMode, editorClosedFirst;
+  private String closePhase;
+
+  private boolean tickEditorClose() throws Exception {
+    if (!arrived() || preview == null) return false;
+    var state = preview.state().snapshot().value();
+    if (state.phase() != PreviewController.Phase.IDLE) return false;
+    closePhase = state.phase().name();
+    check(
+        "actual section preview is mounted idle without preparing",
+        editor.isOpen()
+            && componentScope.isOpen()
+            && entries.isEmpty()
+            && widgets(screen()).stream()
+                .anyMatch(w -> w.getMessage().getString().equals("Subject preview")));
+    file =
+        client
+            .gameDirectory
+            .toPath()
+            .resolve("config/reform_platform_example/audition_profiles.json");
+    bytes = Files.readAllBytes(file);
+    attributes = Files.readAttributes(file, BasicFileAttributes.class);
+    editor.close();
+    editorClosedFirst = true;
+    check(
+        "editor-first closure retires its original presentation scope",
+        !editor.isOpen() && !componentScope.isOpen());
+    check("editor-first closure releases all actual preview ledgers", empty());
+    try {
+      editor.actions();
+      throw new AssertionError("A closed editor must not reopen its actor");
+    } catch (PolicyRefusal refused) {
+      check(
+          "closed editor retains its actual refusal",
+          refused.report().issues().getFirst().code().equals("editor.closed"));
+    }
+    workflow.close();
+    check(
+        "subsequent workflow close stays idempotent",
+        !workflow.isOpen() && empty() && entries.isEmpty());
+    var after = Files.readAttributes(file, BasicFileAttributes.class);
+    check(
+        "closing does not write the settings file",
+        Arrays.equals(bytes, Files.readAllBytes(file))
+            && attributes.lastModifiedTime().equals(after.lastModifiedTime())
+            && Objects.equals(attributes.fileKey(), after.fileKey()));
+    complete = true;
+    return true;
+  }
+
   private UiScope componentScope;
   private boolean observingRevocation, immediateRevocationRecorded;
   private long revocationFrame;
@@ -777,6 +838,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public boolean tick() throws Exception {
+    if (editorCloseMode && stage >= 2) return tickEditorClose();
     if (sectionMode && stage >= 80) return tickNativeSection();
     if (layoutMode && stage >= 70) return tickLayout();
     if (inlineMode && stage > 0) return tickSelections();
@@ -2217,6 +2279,24 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public JsonObject report() {
+    if (editorCloseMode) {
+      var out = new JsonObject();
+      out.addProperty("passed", complete);
+      out.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+      out.addProperty("editorFirstClosed", editorClosedFirst);
+      out.addProperty("phaseBeforeClose", closePhase);
+      out.addProperty("providers", entries.size());
+      out.addProperty("scopeClosed", componentScope != null && !componentScope.isOpen());
+      out.addProperty("fileUnchanged", complete);
+      out.addProperty("inputBytes", host == null ? -1 : host.retainedInput().bytes());
+      out.addProperty("outputBytes", host == null ? -1 : host.retainedOutput().bytes());
+      out.addProperty("nativeBytes", host == null ? -1 : host.nativeOwnership().bytes());
+      out.add("checks", checks.deepCopy());
+      out.addProperty(
+          "scope",
+          "Actual mounted section preview IDLE, explicit editor-first and subsequent workflow closure; no preparation, settings write, worker/GPU or whole-consumer acceptance.");
+      return out;
+    }
     var result = new JsonObject();
     result.addProperty("status", complete ? "PASS" : "FAIL");
     result.addProperty("passed", complete);

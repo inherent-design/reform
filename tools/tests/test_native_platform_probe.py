@@ -913,6 +913,20 @@ class PlatformOutcomeTests(unittest.TestCase):
         del self.native["semanticChildGeometry"]
         del self.native["semanticBackground"]
 
+    def test_editor_first_preview_close_requires_real_lifetime_and_empty_ledgers(self):
+        import copy
+        facts = {"passed": True, "status": "PASS", "phaseBeforeClose": "IDLE", "editorFirstClosed": True,
+                 "scopeClosed": True, "fileUnchanged": True, "providers": 0, "inputBytes": 0,
+                 "outputBytes": 0, "nativeBytes": 0}
+        self.native["semanticPreviewClose"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticPreviewClose",)))
+        for field, bad in (("phaseBeforeClose", "HIDDEN"), ("editorFirstClosed", False), ("scopeClosed", False),
+                           ("fileUnchanged", False), ("providers", 1), ("inputBytes", True), ("nativeBytes", 1)):
+            wrong = copy.deepcopy(facts);wrong[field] = bad
+            self.assertFalse(platform.preview_close_match(wrong))
+        del self.native["semanticPreviewClose"]
+
     def test_scoped_theme_requires_both_hosts_and_measured_pixels_after_withdrawal(self):
         import copy
         complete = {"passed": True, "status": "PASS", "cases": [

@@ -155,7 +155,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       boolean prior = updating;
       updating = true;
       try {
-        contribution = Objects.requireNonNull(controlAdapters.get(path).create(binding));
+        contribution = Objects.requireNonNull(nativeAdapter(path).create(binding));
         if (contribution.preferred().height() < nativeControl.widget().getHeight())
           throw new IllegalArgumentException("The adapted control cannot shrink its native height");
         var tree = ControlSizing.nativeTree(contribution.widget());
@@ -399,7 +399,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
               return Optional.of(input);
             }
           },
-          key(path));
+          key(path),
+          nativeAdapter(path));
     }
 
     private ClientFieldParts<?> parts(
@@ -429,6 +430,16 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private Map<FieldPath, ClientControlAdapter> controlAdapters = Map.of();
+
+  private ClientControlAdapter nativeAdapter(FieldPath path) {
+    var standalone = controlAdapters.get(path);
+    if (standalone != null) return standalone;
+    var component = fieldComponents.get(path);
+    return component instanceof NativeControlFieldComponent nativeField
+        ? nativeField.adapter()
+        : null;
+  }
+
   private final Map<FieldPath, AdaptedControl> adaptedControls = new LinkedHashMap<>();
   private final List<design.inherent.reform.validation.Issue> controlIssues = new ArrayList<>();
 
@@ -2810,7 +2821,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     var row = new ArrayList<>(widgets);
     var nativeRow = new ArrayList<>(nativeWidgets);
     var base = controls.get(path);
-    if (base != null && controlAdapters.containsKey(path)) {
+    if (base != null && nativeAdapter(path) != null) {
       var adapted = adaptedControls.get(path);
       if (adapted == null || adapted.token != base.token()) {
         if (adapted != null) {

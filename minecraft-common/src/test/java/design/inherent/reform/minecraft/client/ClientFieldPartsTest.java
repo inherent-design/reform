@@ -38,6 +38,73 @@ class ClientFieldPartsTest {
   @TempDir Path directory;
 
   @Test
+  void combinedNativeContributionArrangesTheActualFieldWithoutAnotherBinding() {
+    try (var h = new Host(directory)) {
+      var nativeCalls = new java.util.concurrent.atomic.AtomicInteger();
+      ClientControlAdapter adapter =
+          binding -> {
+            nativeCalls.incrementAndGet();
+            throw new AssertionError("The logical model must not create native widgets");
+          };
+      var seen = new AtomicReference<ClientFieldParts<?>>();
+      var component =
+          ClientFieldComponent.withNativeControl(
+              adapter,
+              (scope, parts) -> {
+                seen.set(parts);
+                return parts.standard("field");
+              });
+      try (var tree = MountedUiTree.field(h.scope, component, scope -> h.parts(scope, adapter))) {
+        assertTrue(tree.failure().isEmpty());
+        assertEquals(
+            1,
+            tree.snapshot().stream().filter(row -> row.kind() == MountedUiTree.Kind.FIELD).count());
+        assertSame(h.type, seen.get().binding().identity().type());
+        assertEquals(0, nativeCalls.get());
+        assertTrue(h.actions.isOpen());
+      }
+      assertTrue(h.actions.isOpen(), "A field contribution does not own the borrowed document");
+    }
+  }
+
+  @Test
+  void adaptedFieldRejectsASecondSurfaceAndUnregisteredAdapterMetadata() {
+    try (var h = new Host(directory)) {
+      var callbacks = new java.util.concurrent.atomic.AtomicInteger();
+      ClientControlAdapter adapter =
+          binding -> {
+            callbacks.incrementAndGet();
+            throw new AssertionError("No native factory expected");
+          };
+      var component =
+          ClientFieldComponent.withNativeControl(
+              adapter,
+              (scope, parts) -> {
+                callbacks.incrementAndGet();
+                return parts.standard("field");
+              });
+      assertThrows(
+          IllegalArgumentException.class, () -> component.build(h.scope, h.parts(h.scope)));
+      var parts = h.parts(h.scope, adapter);
+      var open =
+          h.scope.local(
+              new design.inherent.reform.presentation.ViewStateKey<>(
+                  DocumentId.parse("test:adapted_open"), ValueTypes.bool()),
+              false);
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              parts.controlSurface(
+                  "control",
+                  Views.text("replacement", Component.literal("Replacement"), Component.empty()),
+                  design.inherent.reform.presentation.ui.UiBindings.local(open),
+                  UiText.of(Component.literal("Edit value"))));
+      assertEquals(0, callbacks.get());
+      assertTrue(h.actions.isOpen());
+    }
+  }
+
+  @Test
   void errorFallbackCannotSubstituteForRequiredActualFieldParts() {
     try (var h = new Host(directory)) {
       var baseline = h.scope.usage();
@@ -429,13 +496,20 @@ class ClientFieldPartsTest {
     }
 
     ClientFieldParts<String> parts(UiScope root) {
+      return parts(root, null);
+    }
+
+    ClientFieldParts<String> parts(UiScope root, ClientControlAdapter adapter) {
       return new ClientFieldParts<>(
           root,
           FieldBinding.bind(root, actions, FieldPath.ROOT, type),
           UiText.of(Component.literal("Actual field")),
           UiText.of(Component.literal("Help")),
           List::of,
-          Optional::empty);
+          List::of,
+          Optional::empty,
+          null,
+          adapter);
     }
 
     @Override

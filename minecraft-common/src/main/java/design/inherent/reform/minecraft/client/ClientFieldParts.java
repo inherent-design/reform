@@ -83,6 +83,7 @@ public final class ClientFieldParts<V> {
   private final FieldBinding<?, V> binding;
   private final UiText label, description;
   private final String anchor;
+  private ClientControlAdapter nativeAdapter;
   private Supplier<List<AbstractWidget>> controls;
   private Supplier<Optional<ClientTextInput>> input;
   private Supplier<List<AbstractWidget>> nativeControls;
@@ -117,7 +118,21 @@ public final class ClientFieldParts<V> {
       Supplier<List<AbstractWidget>> nativeControls,
       Supplier<Optional<ClientTextInput>> input,
       String anchor) {
+    this(owner, binding, label, description, controls, nativeControls, input, anchor, null);
+  }
+
+  ClientFieldParts(
+      UiScope owner,
+      FieldBinding<?, V> binding,
+      UiText label,
+      UiText description,
+      Supplier<List<AbstractWidget>> controls,
+      Supplier<List<AbstractWidget>> nativeControls,
+      Supplier<Optional<ClientTextInput>> input,
+      String anchor,
+      ClientControlAdapter nativeAdapter) {
     this.anchor = anchor;
+    this.nativeAdapter = nativeAdapter;
     this.owner = Objects.requireNonNull(owner);
     this.binding = Objects.requireNonNull(binding);
     this.label = Objects.requireNonNull(label);
@@ -130,7 +145,20 @@ public final class ClientFieldParts<V> {
           this.controls = null;
           this.input = null;
           this.nativeControls = null;
+          this.nativeAdapter = null;
         });
+  }
+
+  boolean usesNativeControl(ClientControlAdapter adapter) {
+    owner.requireCurrent();
+    return nativeAdapter == adapter;
+  }
+
+  private void requireReplaceableSurface() {
+    owner.requireCurrent();
+    if (nativeAdapter != null)
+      throw new IllegalArgumentException(
+          "An adapted native field must arrange its original control part");
   }
 
   public FieldBinding<?, V> binding() {
@@ -172,7 +200,7 @@ public final class ClientFieldParts<V> {
    */
   public ViewSpec controlSurface(
       String key, ViewSpec replacement, UiBinding<Boolean> nativeExpanded, UiText nativeLabel) {
-    owner.requireCurrent();
+    requireReplaceableSurface();
     return new ViewSpec.FieldSurface(
         key,
         new Surface<>(
@@ -190,7 +218,7 @@ public final class ClientFieldParts<V> {
       UiBinding<Boolean> nativeExpanded,
       UiText nativeLabel,
       CompletionParts completion) {
-    owner.requireCurrent();
+    requireReplaceableSurface();
     return new ViewSpec.FieldSurface(
         key,
         new Surface<>(

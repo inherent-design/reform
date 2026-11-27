@@ -126,6 +126,12 @@ SelectionBinding holds separate active/inspected and accepted reads plus explici
 
 The list's acceptance target is explicit: Profiles pins local inspection/audition on click/Enter and exposes separate Use-for-role commands; an embedded Appearance list binds click/Enter to that exact field's guarded edit. Current staged values for all roles remain separate observations. The shared list cannot infer that accepting an inspected row implies persistence or even a document edit.
 
+### Native-adapted field composition
+
+A native adapter is a control strategy below a field's parts, not another field binding. The explicit single-contribution declaration is `ClientFieldComponent.withNativeControl(adapter, content)`, registered through the existing `withComponent(path, component)`. The content arranges the same field's required label, original control, and feedback; the form supplies the adapted native root through that control part. There is one owner, raw-input path, draft, validation pipeline, and native control lifetime. Declaration invokes neither factory. The ordinary bounded native-tree, geometry, synchronization, and disposal contracts still apply.
+
+Separately declaring `withControl` and a field/section component remains a conflict. Nesting adapters or combining an adapted field with a replacement `controlSurface` also refuses: those declarations would give the same field competing control strategies. The explicit contribution must be registered intact, rather than delegated as opaque metadata from an unrelated component. Reflow and clipping may change geometry and native exposure without running edits, recreating an owner, or adding save authority. Actual custom-control input/focus/currentness and cleanup must be qualified through this admitted composition; a constructor or model pass is not native qualification.
+
 ### Generated field text
 
 The selected generated-form seam is `FormPresentation.FieldText`, attached with `withFieldText(List<FieldText>)`. It names an actual static `FieldPath`, caption translation key and fallback, help translation key and fallback, and separately supplied supplemental facts. The help key may differ from the caption key; the ordinary constructor derives `<caption key>.help`. This metadata changes no schema, codec, default, field order, editor, authority, or effect.

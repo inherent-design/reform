@@ -176,7 +176,8 @@ public final class PlatformClient {
           || "preview-selections".equals(isolatedScene)
           || "preview-layout".equals(isolatedScene)
           || "preview-grid".equals(isolatedScene)
-          || "preview-section".equals(isolatedScene)) PlatformAuditionChecks.register(registration);
+          || "preview-section".equals(isolatedScene)
+          || "preview-close".equals(isolatedScene)) PlatformAuditionChecks.register(registration);
       if ("captions".equals(isolatedScene)) PlatformChoiceCaptionChecks.register(registration);
       if ("field-text".equals(isolatedScene)) PlatformFieldTextChecks.register(registration);
       if ("entries".equals(isolatedScene)) PlatformEntryPresentationChecks.register(registration);

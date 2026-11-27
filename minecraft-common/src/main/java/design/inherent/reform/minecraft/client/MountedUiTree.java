@@ -200,7 +200,9 @@ final class MountedUiTree implements AutoCloseable {
                   current.key(),
                   report,
                   Optional.of(failed),
-                  joinFailureAdmissions(admission, admitted.captureDisclosure(List.of())));
+                  diagnosticAdmission(
+                      failed,
+                      joinFailureAdmissions(admission, admitted.captureDisclosure(List.of()))));
           values = null;
           try {
             content =
@@ -1156,7 +1158,7 @@ final class MountedUiTree implements AutoCloseable {
                         .report();
         var cause = evaluation != null ? evaluation.cause() : failed;
         admission = retireBoundary(admission);
-        boundaryFailure = new UiViewFailure(report, cause, admission);
+        boundaryFailure = new UiViewFailure(report, cause, diagnosticAdmission(cause, admission));
         long epoch = boundaryEpoch;
         var reset =
             new UiCommand<Void>() {
@@ -1297,10 +1299,12 @@ final class MountedUiTree implements AutoCloseable {
                     id,
                     unavailable.observation.report(),
                     Optional.of(unavailable),
-                    joinFailureAdmissions(
-                        unavailable.disclosure,
-                        branch.committedDisclosure,
-                        branch.lifetimeDisclosure));
+                    diagnosticAdmission(
+                        unavailable,
+                        joinFailureAdmissions(
+                            unavailable.disclosure,
+                            branch.committedDisclosure,
+                            branch.lifetimeDisclosure)));
       } catch (RuntimeException failed) {
         if (failed instanceof DisclosureRetirementFailure) throw failed;
         disclosureRows = List.of();
@@ -1315,7 +1319,9 @@ final class MountedUiTree implements AutoCloseable {
                             "This content could not be shown. Close and reopen it to try again.")
                         .report();
         var admission = takeProjectionDisclosure(failed, lifetimeDisclosure);
-        disclosureFailure = new UiDisclosureFailure(id, report, Optional.of(failed), admission);
+        disclosureFailure =
+            new UiDisclosureFailure(
+                id, report, Optional.of(failed), diagnosticAdmission(failed, admission));
       }
     }
 

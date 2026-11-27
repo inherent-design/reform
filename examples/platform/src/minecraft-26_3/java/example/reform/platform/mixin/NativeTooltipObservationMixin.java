@@ -2,11 +2,9 @@ package example.reform.platform.mixin;
 
 import example.reform.platform.PlatformClipOverlayObservations;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetTooltipHolder;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -14,8 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Observe the original scheduling branch without changing hover, delay, or tooltip contents. */
 @Mixin(WidgetTooltipHolder.class)
 abstract class NativeTooltipObservationMixin {
-  @Shadow private Tooltip tooltip;
-
   @Inject(
       method = "refreshTooltipForNextRenderPass",
       at =
@@ -31,6 +27,6 @@ abstract class NativeTooltipObservationMixin {
       boolean focused,
       ScreenRectangle rectangle,
       CallbackInfo callback) {
-    PlatformClipOverlayObservations.scheduled(tooltip);
+    PlatformClipOverlayObservations.scheduled(this);
   }
 }

@@ -384,7 +384,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     if (PlatformFrameObservations.sequence() - frame < 30) return false;
     pointerFacts.add(pointerObservation("native cursor did not arrive"));
     throw new AssertionError(
-        "Native backend/handler pointer sample diverged: "
+        "Original native movement handler did not retain its event: "
             + pointerFacts.get(pointerFacts.size() - 1));
   }
 
@@ -675,7 +675,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.add("facts", facts.deepCopy());
     r.addProperty(
         "scope",
-        "Original standalone reference editor/completion; real resize and native backend pointer warp; passive native tooltip scheduling. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
+        "Original standalone reference editor/completion; real resize and explicit original MouseHandler movement events; passive native tooltip scheduling. Backend event delivery remains unqualified. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
     return r;
   }
 

@@ -65,7 +65,7 @@ final class NativeClientProbe {
     GLFW.glfwGetWindowSize(client.getWindow().getWindow(), width, height);
   }
 
-  /** Controlled movement in this fixture's actual native window, not a synthetic hover flag. */
+  /** Controlled original MouseHandler event; not a physical or backend-delivery claim. */
   static void movePointer(Minecraft client, Screen screen, double x, double y) {
     if (!Double.isFinite(x)
         || !Double.isFinite(y)
@@ -77,10 +77,11 @@ final class NativeClientProbe {
           "Native hover sample is outside the owned fixture window: " + x + "," + y);
     if (!client.isWindowActive())
       throw new AssertionError("Owned fixture window is not active; no cursor movement performed");
-    GLFW.glfwSetCursorPos(
-        client.getWindow().getWindow(),
-        x * client.getWindow().getScreenWidth() / screen.width,
-        y * client.getWindow().getScreenHeight() / screen.height);
+    ((example.reform.platform.mixin.NativeMouseMovement) client.mouseHandler)
+        .reform$move(
+            client.getWindow().getWindow(),
+            x * client.getWindow().getScreenWidth() / screen.width,
+            y * client.getWindow().getScreenHeight() / screen.height);
   }
 
   static double[] cursorPosition(Minecraft client) {

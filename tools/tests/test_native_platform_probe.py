@@ -841,16 +841,20 @@ class PlatformOutcomeTests(unittest.TestCase):
         import copy
         facts = {"passed": True, "status": "PASS", "cases": [
             {"host": host, "passed": True, "outsideWidth": 220, "insideWidth": 200,
-             "factories": 1, "pixels": {p: 20 for p in ("wide", "refused", "returned")}}
+             "factories": 1, "readWithdrawn": True,
+             "pixels": {"wide": 20, "refused": 20, "returned": 20, "denied": 0}}
             for host in ("framework", "caller")]}
         self.native["semanticPadding"] = facts
         self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
                                        "0.20.1", required_scenarios=("semanticPadding",)))
-        for field, bad in (("outsideWidth", 200), ("insideWidth", 220), ("factories", True),
+        for field, bad in (("outsideWidth", 200), ("insideWidth", 220), ("factories", True), ("readWithdrawn", False),
                            ("host", "framework"), ("pixels", {"wide": 20, "refused": 0, "returned": 20})):
             wrong = copy.deepcopy(facts)
             wrong["cases"][1][field] = bad
             self.assertFalse(platform.padding_match(wrong))
+        wrong = copy.deepcopy(facts)
+        wrong["cases"][0]["pixels"]["denied"] = 1
+        self.assertFalse(platform.padding_match(wrong))
         wrong = copy.deepcopy(facts)
         wrong["cases"] = wrong["cases"][:1]
         self.assertFalse(platform.padding_match(wrong))

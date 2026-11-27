@@ -321,7 +321,7 @@ WITHDRAWAL_CASES = tuple(f"{host}-{mode}" for host in ("framework", "caller")
                          for mode in ("clean", "failed", "independent-rows", "independent-early")) + ("caller-hide-a", "caller-hide-b")
 
 SCOPED_THEME_CAPTURES = {f"platform-theme-{host}-{phase}.png" for host in ("framework", "caller") for phase in ("wide", "compact", "withdrawn")}
-PADDING_CAPTURES = {f"platform-padding-{host}-{phase}.png" for host in ("framework", "caller") for phase in ("wide", "refused", "returned")}
+PADDING_CAPTURES = {f"platform-padding-{host}-{phase}.png" for host in ("framework", "caller") for phase in ("wide", "refused", "returned", "denied")}
 
 
 def padding_match(facts):
@@ -332,11 +332,13 @@ def padding_match(facts):
     hosts = []
     for case in facts["cases"]:
         if (not isinstance(case, dict) or case.get("passed") is not True
+                or case.get("readWithdrawn") is not True
                 or any(type(case.get(k)) is not int or case[k] != expected
                        for k, expected in (("outsideWidth", 220), ("insideWidth", 200), ("factories", 1)))
                 or not isinstance(case.get("pixels"), dict)
                 or any(type(case["pixels"].get(p)) is not int or case["pixels"][p] <= 10
-                       for p in ("wide", "refused", "returned"))):
+                       for p in ("wide", "refused", "returned"))
+                or type(case["pixels"].get("denied")) is not int or case["pixels"]["denied"] != 0):
             return False
         hosts.append(case.get("host"))
     return sorted(hosts, key=str) == ["caller", "framework"]

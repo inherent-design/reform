@@ -79,6 +79,8 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
   private static final class State {
     UiScope scope;
     int factories, publicActions, paddedActions;
+    boolean readAllowed = true;
+    int sourceReads;
     final Map<String, Input> inputs = new LinkedHashMap<>();
     final JsonObject pixels = new JsonObject();
   }
@@ -154,24 +156,56 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
                         "outer-frame",
                         frameSpec,
                         Views.padding("inside", edges, query(scope, "inside", "Inner query"))))),
-            Views.theme(
-                "refusal-color",
-                ThemePatch.empty().set(ThemeValues.Role.TEXT, COLOR),
-                Views.padding(
-                    "limited",
-                    new UiLayout.Insets(3, 140, 5, 140),
-                    Views.column(
-                        "limited-content",
-                        List.of(
-                            query(scope, "retained", "Recoverable query"),
-                            Views.text(
-                                "detail", text("Padded detail"), text("Retained UI-only content")),
-                            Views.action(
-                                "padded-action",
-                                label("Padded action"),
-                                label(""),
-                                action(true)))))),
+            guarded(
+                scope,
+                Views.theme(
+                    "refusal-color",
+                    ThemePatch.empty().set(ThemeValues.Role.TEXT, COLOR),
+                    Views.padding(
+                        "limited",
+                        new UiLayout.Insets(3, 140, 5, 140),
+                        Views.column(
+                            "limited-content",
+                            List.of(
+                                query(scope, "retained", "Recoverable query"),
+                                Views.text(
+                                    "detail",
+                                    text("Padded detail"),
+                                    text("Retained UI-only content")),
+                                Views.action(
+                                    "padded-action",
+                                    label("Padded action"),
+                                    label(""),
+                                    action(true))))))),
             Views.action("public-action", label("Public action"), label(""), action(false))));
+  }
+
+  private ViewSpec guarded(UiScope scope, ViewSpec content) {
+    var key = new ViewStateKey<>(DocumentId.parse("fixture:padding_read"), ValueTypes.bool());
+    var admission =
+        UiDisclosure.capture(
+            () -> {
+              if (!state.readAllowed)
+                throw new PolicyRefusal("fixture.read_denied", "Read access ended.");
+            });
+    var read =
+        scope.observe(
+            key,
+            new UiRead<Boolean>() {
+              public UiObservation<Boolean> snapshot() {
+                state.sourceReads++;
+                return new UiObservation.Available<>(key.capture(true), 1);
+              }
+
+              public UiDisclosure disclosure() {
+                return admission;
+              }
+            });
+    return Views.show(
+        "guarded",
+        read,
+        branch -> content,
+        branch -> Views.text("closed", text("Closed"), Component.empty()));
   }
 
   private AbstractWidget named(String caption) {
@@ -367,12 +401,55 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         capture("returned", 8);
       }
       case 8 -> {
+        NativeClientProbe.resize(client, 320, 240);
+        frame = PlatformFrameObservations.sequence();
+        stage = 9;
+      }
+      case 9 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        check(
+            "second compact offer actually caches the local refusal",
+            screen().getNarrationMessage().getString().contains("cannot fit its spacing"));
+        int reads = state.sourceReads;
+        state.readAllowed = false;
+        var narration = screen().getNarrationMessage().getString();
+        check(
+            "cached local refusal withdraws immediately with its actual READ lease",
+            !narration.contains("cannot fit its spacing")
+                && !narration.contains("Padded detail")
+                && state.sourceReads == reads);
+        frame = PlatformFrameObservations.sequence();
+        stage = 10;
+      }
+      case 10 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        var independent = button(screen(), "Public action");
+        check("READ withdrawal preserves independent native focus", focus(screen(), independent));
+        check(
+            "independent command remains available after READ withdrawal",
+            NativeClientProbe.key(screen(), "key.keyboard.space", true));
+        NativeClientProbe.key(screen(), "key.keyboard.space", false);
+        check(
+            "only explicit native actions ran",
+            state.publicActions == 2 && state.paddedActions == 1);
+        capture("denied", 11);
+      }
+      case 11 -> {
+        check(
+            "settled denied frame draws no private diagnostic role",
+            state.pixels.get("denied").getAsLong() == 0);
+        check(
+            "denied controls stay outside native traversal",
+            widgets(screen()).stream()
+                .noneMatch(
+                    w -> w == retained || w.getMessage().getString().equals("Padded action")));
         var result = new JsonObject();
         result.addProperty("host", name());
         result.addProperty("passed", true);
         result.addProperty("outsideWidth", outsideWidth);
         result.addProperty("insideWidth", insideWidth);
         result.addProperty("factories", state.factories);
+        result.addProperty("readWithdrawn", true);
         result.add("pixels", state.pixels.deepCopy());
         cases.add(result);
         var scope = state.scope;

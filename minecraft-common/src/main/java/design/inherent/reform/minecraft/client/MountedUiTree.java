@@ -622,9 +622,18 @@ final class MountedUiTree implements AutoCloseable {
             environmentRead =
                 scope.observe(
                     key,
-                    () ->
-                        new design.inherent.reform.presentation.ui.UiObservation.Available<>(
-                            key.capture(environmentValue), environmentRevision));
+                    new UiRead<Optional<design.inherent.reform.presentation.UiHostEnvironment>>() {
+                      public design.inherent.reform.presentation.ui.UiObservation<
+                              Optional<design.inherent.reform.presentation.UiHostEnvironment>>
+                          snapshot() {
+                        return new design.inherent.reform.presentation.ui.UiObservation.Available<>(
+                            key.capture(environmentValue), environmentRevision);
+                      }
+
+                      public UiDisclosure disclosure() {
+                        return lifetimeDisclosure;
+                      }
+                    });
             children.add(
                 new Node(
                     environment.factory().build(scope, environmentRead),

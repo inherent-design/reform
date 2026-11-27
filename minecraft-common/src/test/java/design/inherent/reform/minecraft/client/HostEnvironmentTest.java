@@ -14,6 +14,61 @@ import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
 class HostEnvironmentTest {
+  @Test
+  void scopedHostFactsWithdrawImmediatelyWithTheirBranchReadLease() {
+    try (var owner =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {
+      var allowed = new AtomicBoolean(true);
+      var key =
+          new ViewStateKey<>(
+              DocumentId.parse("test:private_theme"),
+              design.inherent.reform.value.ValueTypes.bool());
+      var admission =
+          UiDisclosure.capture(
+              () -> {
+                if (!allowed.get())
+                  throw new PolicyRefusal("test.read_denied", "Private role access ended");
+              });
+      var source =
+          new UiRead<Boolean>() {
+            public UiObservation<Boolean> snapshot() {
+              return new UiObservation.Available<>(key.capture(true), 1);
+            }
+
+            public UiDisclosure disclosure() {
+              return admission;
+            }
+          };
+      var reads = new LinkedHashMap<String, UiRead<Optional<UiHostEnvironment>>>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) ->
+                  Views.show(
+                      "private",
+                      scope.observe(key, source),
+                      branch ->
+                          Views.theme(
+                              "private-theme",
+                              ThemePatch.empty().set(ThemeValues.Role.SPACE_CONTENT, 29),
+                              themeProbe("private-env", reads)),
+                      branch ->
+                          Views.text("closed", Component.literal("Closed"), Component.empty())),
+              "fixed")) {
+        tree.environment(Optional.of(host(18)));
+        var borrowed = reads.get("private-env");
+        assertEquals(
+            29,
+            borrowed.snapshot().value().orElseThrow().theme().get(ThemeValues.Role.SPACE_CONTENT));
+        allowed.set(false);
+        assertInstanceOf(UiObservation.Unavailable.class, borrowed.snapshot());
+        tree.refresh(false);
+        assertInstanceOf(UiObservation.Unavailable.class, borrowed.snapshot());
+      }
+    }
+  }
+
   private static ViewSpec themeProbe(
       String key, Map<String, UiRead<Optional<UiHostEnvironment>>> reads) {
     return Views.hostEnvironment(

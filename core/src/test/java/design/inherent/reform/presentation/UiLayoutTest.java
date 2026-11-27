@@ -8,6 +8,52 @@ import org.junit.jupiter.api.Test;
 
 class UiLayoutTest {
   @Test
+  void asymmetricPaddingUsesEachEdgeOnceAndPreservesVerticalOverflow() {
+    var edges = new UiLayout.Insets(3, 7, 11, 13);
+    assertEquals(new UiLayout.Padded(13, 3, 80, 36, false), UiLayout.padding(edges, 100, 50, 40));
+    assertEquals(new UiLayout.Padded(13, 3, 80, 1, true), UiLayout.padding(edges, 100, 10, 40));
+    assertEquals(44, edges.outerHeight(30));
+    assertEquals(
+        new UiLayout.Padded(0, 0, 1, 1, false), UiLayout.padding(UiLayout.Insets.all(0), 1, 1, 1));
+    assertEquals(new UiLayout.PaddingRefused(60, 59), UiLayout.padding(edges, 59, 50, 40));
+    assertEquals(new UiLayout.Padded(13, 3, 40, 36, false), UiLayout.padding(edges, 60, 50, 40));
+  }
+
+  @Test
+  void paddingAndFrameOrderChangeContentWithoutChangingTheirAcceptedEdges() {
+    var edges = UiLayout.Insets.all(10);
+    var fixed = new UiLayout.Frame(UiLayout.Offer.fixed(100), 0, UiLayout.Alignment.START);
+    var innerFrame = UiLayout.frame(fixed, 180);
+    var padInside = (UiLayout.Padded) UiLayout.padding(edges, innerFrame.width(), 100, 40);
+    var padOutside = (UiLayout.Padded) UiLayout.padding(edges, 200, 100, 100);
+    var outerFrame = UiLayout.frame(fixed, padOutside.contentWidth());
+    assertEquals(80, padInside.contentWidth());
+    assertEquals(100, outerFrame.contentWidth());
+    assertEquals(UiLayout.Offer.fixed(120), UiLayout.paddedOffer(edges, fixed.width()));
+    assertEquals(
+        new UiLayout.Offer(60, 100, UiLayout.LIMIT, 1, 1),
+        UiLayout.paddedOffer(edges, UiLayout.Offer.flexible(40, 80)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> UiLayout.paddedOffer(edges, UiLayout.Offer.fixed(UiLayout.LIMIT)));
+  }
+
+  @Test
+  void paddingRefusesInvalidGeometryAndDoesNotHideIntegerOverflow() {
+    assertThrows(IllegalArgumentException.class, () -> new UiLayout.Insets(-1, 0, 0, 0));
+    assertThrows(IllegalArgumentException.class, () -> new UiLayout.Insets(0, 1025, 0, 0));
+    assertThrows(
+        IllegalArgumentException.class, () -> UiLayout.padding(UiLayout.Insets.all(0), 0, 10, 1));
+    assertThrows(
+        IllegalArgumentException.class, () -> UiLayout.padding(UiLayout.Insets.all(0), 10, 0, 1));
+    assertThrows(
+        IllegalArgumentException.class, () -> UiLayout.padding(UiLayout.Insets.all(0), 10, 10, 0));
+    assertThrows(IllegalArgumentException.class, () -> UiLayout.Insets.all(1).outerHeight(-1));
+    assertThrows(
+        ArithmeticException.class, () -> UiLayout.Insets.all(1).outerHeight(Integer.MAX_VALUE));
+  }
+
+  @Test
   void weightedGrowthRedistributesAfterSaturationAndGapsStayBounded() {
     var row = new UiLayout.Row(8, 16);
     var result =

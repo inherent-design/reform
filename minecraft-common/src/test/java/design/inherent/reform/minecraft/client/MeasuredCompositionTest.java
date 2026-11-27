@@ -17,6 +17,117 @@ import org.junit.jupiter.api.Test;
 
 class MeasuredCompositionTest {
   @Test
+  void paddingRemainsAnOrderedScopeWithoutEnteringOrReplacingItsChildAction() {
+    try (var owner =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {
+      var local = new AtomicReference<UiLocal<String>>();
+      var calls = new AtomicInteger();
+      var command =
+          new UiCommand<Void>() {
+            public UiAvailability availability() {
+              return UiAvailability.READY;
+            }
+
+            public UiActionResult invoke(Void ignored) {
+              calls.incrementAndGet();
+              return new UiActionResult.Applied();
+            }
+          };
+      var frame = new UiLayout.Frame(UiLayout.Offer.fixed(100), 0, UiLayout.Alignment.START);
+      var edges = new UiLayout.Insets(3, 7, 11, 13);
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                local.set(
+                    scope.local(
+                        new ViewStateKey<>(DocumentId.parse("test:padding"), ValueTypes.text(32)),
+                        "first"));
+                return Views.column(
+                    "root",
+                    List.of(
+                        Views.padding(
+                            "outside",
+                            edges,
+                            Views.frame(
+                                "inner-frame",
+                                frame,
+                                Views.text(
+                                    "first", Component.literal("First"), Component.empty()))),
+                        Views.frame(
+                            "outer-frame",
+                            frame,
+                            Views.padding(
+                                "inside",
+                                edges,
+                                Views.action(
+                                    "action",
+                                    UiText.of(Component.literal("Second")),
+                                    UiText.of(Component.empty()),
+                                    command)))));
+              },
+              "fixed")) {
+        assertEquals(
+            List.of("First", "Second"),
+            tree.snapshot().stream()
+                .map(row -> row.label().getString())
+                .filter(s -> !s.isBlank())
+                .toList());
+        assertEquals(
+            2,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.LAYOUT_PADDING)
+                .count());
+        assertEquals(
+            2,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.LAYOUT_FRAME)
+                .count());
+        var before =
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow();
+        local.get().replace("second");
+        tree.refresh(false);
+        assertSame(
+            before,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow());
+        assertEquals(0, calls.get());
+        assertTrue(tree.failure().isEmpty());
+      }
+    }
+  }
+
+  @Test
+  void paddingIsGeometryRatherThanATransparentIntrinsicActionPart() {
+    var action =
+        Views.action(
+            "action",
+            UiText.of(Component.literal("Action")),
+            UiText.of(Component.empty()),
+            new UiCommand<Void>() {
+              public UiAvailability availability() {
+                throw new AssertionError("No command entry");
+              }
+
+              public UiActionResult invoke(Void ignored) {
+                throw new AssertionError("No command entry");
+              }
+            });
+    var padded = Views.padding("padding", UiLayout.Insets.all(8), action);
+    assertThrows(IllegalArgumentException.class, () -> Views.actions("parts", List.of(padded)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Views.viewport("viewport", UiLayout.Offer.fixed(80), padded));
+    assertThrows(NullPointerException.class, () -> Views.padding("padding", null, action));
+  }
+
+  @Test
   void boundedRowsAndGridsRejectBeforeCopyAndKeepDeclaredCellsUnique() {
     var excessive =
         new java.util.AbstractList<ViewSpec>() {

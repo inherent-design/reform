@@ -10,6 +10,12 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  /** Add each physical GUI-unit edge once; order relative to frames is observable. */
+  public static ViewSpec padding(
+      String key, design.inherent.reform.presentation.UiLayout.Insets edges, ViewSpec content) {
+    return new ViewSpec.Padding(key, edges, content);
+  }
+
   /** Apply explicit semantic roles to one subtree, without changing its parent or siblings. */
   public static ViewSpec theme(
       String key, design.inherent.reform.presentation.ThemePatch patch, ViewSpec content) {

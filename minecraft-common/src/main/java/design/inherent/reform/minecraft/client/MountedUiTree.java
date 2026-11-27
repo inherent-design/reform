@@ -85,6 +85,7 @@ final class MountedUiTree implements AutoCloseable {
     LAYOUT_ROW,
     LAYOUT_GRID,
     LAYOUT_FRAME,
+    LAYOUT_PADDING,
     LAYOUT_CELL,
     LAYOUT_END,
     OPEN,
@@ -652,6 +653,8 @@ final class MountedUiTree implements AutoCloseable {
               construct(grid.children().stream().map(ViewSpec.GridChild::content).toList());
           case ViewSpec.Frame frame ->
               children.add(new Node(frame.content(), scope, propDisclosure, themePath));
+          case ViewSpec.Padding padding ->
+              children.add(new Node(padding.content(), scope, propDisclosure, themePath));
           case ViewSpec.HeightFrame frame ->
               children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.Actions actions -> construct(actions.children());
@@ -1655,6 +1658,7 @@ final class MountedUiTree implements AutoCloseable {
           || spec instanceof ViewSpec.Browser
           || spec instanceof ViewSpec.Grid
           || spec instanceof ViewSpec.Frame
+          || spec instanceof ViewSpec.Padding
           || spec instanceof ViewSpec.HeightFrame)
         into.add(
             new Row(
@@ -1833,6 +1837,13 @@ final class MountedUiTree implements AutoCloseable {
                             Component.empty(),
                             Component.empty(),
                             UiAvailability.READY);
+                    case ViewSpec.Padding ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_PADDING,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
                     case ViewSpec.Section section ->
                         new Row(
                             this,
@@ -1878,6 +1889,8 @@ final class MountedUiTree implements AutoCloseable {
   private List<Row> rows = List.of();
   private UiReadingContent reading = UiReadingContent.EMPTY;
   private UiReadingContent exposedReading = UiReadingContent.EMPTY;
+  private java.util.function.UnaryOperator<UiReadingContent> layoutReading =
+      java.util.function.UnaryOperator.identity();
   private java.util.Map<String, UiDisclosure> readingDisclosures = java.util.Map.of();
   private RuntimeException failure;
   private UiDisclosure failureDisclosure = UiDisclosure.OPEN;
@@ -1907,6 +1920,7 @@ final class MountedUiTree implements AutoCloseable {
     root.onRetire(
         () -> {
           clearEnvironmentCache();
+          layoutReading = java.util.function.UnaryOperator.identity();
           attachment = null;
           tree = null;
           rows = List.of();
@@ -2247,7 +2261,7 @@ final class MountedUiTree implements AutoCloseable {
                       entry ->
                           readingDisclosures.getOrDefault(entry.id(), UiDisclosure.OPEN).allowed())
                   .toList());
-    return exposedReading;
+    return layoutReading.apply(exposedReading);
   }
 
   List<StatusAnnouncements.Offer> announcementOffers() {
@@ -2360,6 +2374,7 @@ final class MountedUiTree implements AutoCloseable {
   }
 
   void hide() {
+    layoutReading = java.util.function.UnaryOperator.identity();
     clearEnvironmentCache();
     if (root.isOpen() && tree != null) environment(Optional.empty());
     attached = false;
@@ -2444,6 +2459,7 @@ final class MountedUiTree implements AutoCloseable {
     Object token = new Object();
     attachment = token;
     attached = true;
+    layoutReading = content -> panel.layoutReading(content, nativePrefix);
     panel.readingContent(this::readingContent);
     for (var row : rows)
       if (row.kind() != Kind.CLOSE
@@ -2470,6 +2486,7 @@ final class MountedUiTree implements AutoCloseable {
           && row.kind() != Kind.LAYOUT_ROW
           && row.kind() != Kind.LAYOUT_GRID
           && row.kind() != Kind.LAYOUT_FRAME
+          && row.kind() != Kind.LAYOUT_PADDING
           && row.kind() != Kind.LAYOUT_CELL
           && row.kind() != Kind.LAYOUT_END) continue;
       if (row.flow() != actions.node
@@ -2754,6 +2771,8 @@ final class MountedUiTree implements AutoCloseable {
                       row.node().spec instanceof ViewSpec.Frame ordinary
                           ? ordinary.layout()
                           : ((ViewSpec.HeightFrame) row.node().spec).layout());
+              case LAYOUT_PADDING ->
+                  panel.beginMeasured(row.node().id, ((ViewSpec.Padding) row.node().spec).edges());
               case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
               case LAYOUT_END -> panel.endMeasured();
               case OPEN ->

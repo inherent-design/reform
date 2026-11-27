@@ -294,6 +294,17 @@ public sealed interface ViewSpec {
     }
   }
 
+  /** Ordered physical-edge padding. It owns no control, source, or document. */
+  record Padding(
+      String key, design.inherent.reform.presentation.UiLayout.Insets edges, ViewSpec content)
+      implements ViewSpec {
+    public Padding {
+      key = identity(key);
+      Objects.requireNonNull(edges);
+      Objects.requireNonNull(content);
+    }
+  }
+
   record Frame(
       String key, design.inherent.reform.presentation.UiLayout.Frame layout, ViewSpec content)
       implements ViewSpec {

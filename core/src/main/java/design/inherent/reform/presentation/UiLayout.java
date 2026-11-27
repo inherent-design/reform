@@ -97,6 +97,78 @@ public final class UiLayout {
     }
   }
 
+  /** Physical GUI-unit edges. Padding is ordered geometry, not a text or theme role. */
+  public record Insets(int top, int right, int bottom, int left) {
+    public Insets {
+      if (top < 0
+          || right < 0
+          || bottom < 0
+          || left < 0
+          || top > 1024
+          || right > 1024
+          || bottom > 1024
+          || left > 1024)
+        throw new IllegalArgumentException("Use finite nonnegative padding edges up to 1024");
+    }
+
+    public static Insets all(int value) {
+      return new Insets(value, value, value, value);
+    }
+
+    public int horizontal() {
+      return left + right;
+    }
+
+    public int vertical() {
+      return top + bottom;
+    }
+
+    public int outerHeight(int naturalContent) {
+      if (naturalContent < 0) throw new IllegalArgumentException("Use nonnegative natural height");
+      return Math.addExact(naturalContent, vertical());
+    }
+  }
+
+  public sealed interface PaddingPlan permits Padded, PaddingRefused {}
+
+  public record Padded(
+      int contentX, int contentY, int contentWidth, int contentHeight, boolean heightOverflow)
+      implements PaddingPlan {}
+
+  /** No child geometry is admitted; the native host keeps a local, recoverable diagnostic. */
+  public record PaddingRefused(int requiredWidth, int availableWidth) implements PaddingPlan {}
+
+  /**
+   * Vertical excess remains scrollable. Horizontal excess never silently changes authored edges.
+   */
+  public static PaddingPlan padding(Insets edges, int width, int height, int minimumContentWidth) {
+    Objects.requireNonNull(edges);
+    finite(width);
+    finite(height);
+    finite(minimumContentWidth);
+    int required = Math.addExact(edges.horizontal(), minimumContentWidth);
+    if (required > width) return new PaddingRefused(required, width);
+    return new Padded(
+        edges.left(),
+        edges.top(),
+        width - edges.horizontal(),
+        Math.max(1, height - edges.vertical()),
+        height <= edges.vertical());
+  }
+
+  /** Include edges in a parent's intrinsic offer, bounded by the common layout envelope. */
+  public static Offer paddedOffer(Insets edges, Offer content) {
+    Objects.requireNonNull(edges);
+    Objects.requireNonNull(content);
+    int inset = edges.horizontal();
+    return new Offer(
+        Math.addExact(content.minimum(), inset),
+        Math.addExact(content.preferred(), inset),
+        (int) Math.min(LIMIT, (long) content.maximum() + inset),
+        content.grow(),
+        content.shrink());
+  }
+
   /** Widths remain in authored order. Stacked children receive individual vertical placements. */
   public record Allocation(List<Integer> widths, int gap, boolean stacked, boolean minimumUnmet) {
     public Allocation {

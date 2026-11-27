@@ -358,6 +358,7 @@ final class FormPanel extends ScrollFrame {
     if (!(spec instanceof UiLayout.Row
         || spec instanceof UiLayout.Browser
         || spec instanceof UiLayout.FrameSpec
+        || spec instanceof UiLayout.Insets
         || spec instanceof GridGeometry
         || spec == Cell.INSTANCE))
       throw new IllegalArgumentException("Use a declared measured container");
@@ -382,6 +383,37 @@ final class FormPanel extends ScrollFrame {
   }
 
   private final List<Outline> outlines = new ArrayList<>();
+
+  private record LayoutProblem(Row marker, Row notice, java.util.Set<String> hidden) {}
+
+  private final List<LayoutProblem> layoutProblems = new ArrayList<>();
+
+  UiReadingContent layoutReading(UiReadingContent content, String nativePrefix) {
+    if (layoutProblems.isEmpty()) return content;
+    var hidden = new java.util.HashSet<String>();
+    var entries = new ArrayList<UiReadingContent.Entry>();
+    var order = new java.util.HashMap<String, Integer>();
+    for (int i = 0; i < rows.size(); i++)
+      if (rows.get(i).key != null) order.putIfAbsent(rows.get(i).key, i);
+    for (var problem : layoutProblems) {
+      if (problem.marker().key == null || !problem.marker().key.startsWith(nativePrefix)) continue;
+      hidden.addAll(problem.hidden());
+      if (!problem.marker().disclosure.allowed()) continue;
+      var notice = problem.notice();
+      order.put(notice.key, order.getOrDefault(problem.marker().key, -1));
+      entries.add(
+          new UiReadingContent.Entry(
+              notice.key,
+              UiReadingContent.Role.ALERT,
+              notice.label.getString(),
+              notice.summary.getString(),
+              false));
+    }
+    for (var entry : content.entries()) if (!hidden.contains(entry.id())) entries.add(entry);
+    entries.sort(java.util.Comparator.comparingInt(entry -> order.getOrDefault(entry.id(), -1)));
+    return new UiReadingContent(entries);
+  }
+
   private String rememberedFocus;
   private boolean restorePending;
 
@@ -882,6 +914,7 @@ final class FormPanel extends ScrollFrame {
     measuredAnchors.clear();
     layout.clear();
     outlines.clear();
+    layoutProblems.clear();
     artworkLayout.clear();
     measuredEnds.clear();
     viewportHeights.clear();
@@ -897,6 +930,8 @@ final class FormPanel extends ScrollFrame {
     if (!open.isEmpty()) throw new IllegalStateException("Unclosed measured container");
     extent =
         Math.max(1, measureSequence(0, rows.size(), 0, 0, usableWidth(), 0, visibleRowHeight()));
+    if (getFocused() != null && positions.stream().noneMatch(at -> at.widget == getFocused()))
+      setFocused((GuiEventListener) null);
     for (var anchor : measuredAnchors) sections.add(anchor.id(), anchor.y());
   }
 
@@ -1068,6 +1103,50 @@ final class FormPanel extends ScrollFrame {
   private int measureContainer(
       int start, int end, int left, int top, int width, int depth, int availableHeight) {
     var spec = measuredGroups.get(rows.get(start));
+    if (spec instanceof UiLayout.Insets edges) {
+      var offer = contentOffer(start, end, depth);
+      var plan = UiLayout.padding(edges, width, availableHeight, offer.minimum());
+      if (plan instanceof UiLayout.PaddingRefused) {
+        var marker = rows.get(start);
+        var hidden = new java.util.HashSet<String>();
+        for (int i = start + 1; i < end; i++)
+          if (rows.get(i).key != null) hidden.add(rows.get(i).key);
+        Row notice;
+        var previous = currentTheme;
+        try {
+          currentTheme = marker.theme;
+          notice =
+              row(
+                  marker.key + ":padding-unavailable",
+                  Component.translatableWithFallback(
+                      "reform.ui.padding_unavailable", "This content cannot fit its spacing."),
+                  Component.translatableWithFallback(
+                      "reform.ui.padding_unavailable.help",
+                      "Widen the window or reduce the declared spacing."),
+                  List.of(),
+                  false,
+                  null,
+                  false,
+                  0,
+                  null);
+        } finally {
+          currentTheme = previous;
+        }
+        layoutProblems.add(new LayoutProblem(marker, notice, java.util.Set.copyOf(hidden)));
+        return measureContentRow(notice, left, top, width);
+      }
+      var at = (UiLayout.Padded) plan;
+      int natural =
+          measureSequence(
+              start + 1,
+              end,
+              left + at.contentX(),
+              top + at.contentY(),
+              at.contentWidth(),
+              depth,
+              at.contentHeight());
+      return edges.outerHeight(natural);
+    }
     if (spec instanceof UiLayout.FrameSpec frame) {
       var at = UiLayout.frame(frame, width);
       var before = measuredSlice();
@@ -1154,13 +1233,19 @@ final class FormPanel extends ScrollFrame {
     layout.subList(from.layouts(), layout.size()).clear();
     outlines.subList(from.outlines(), outlines.size()).clear();
     measuredAnchors.subList(from.anchors(), measuredAnchors.size()).clear();
+    layoutProblems.subList(from.problems(), layoutProblems.size()).clear();
   }
 
-  private record MeasuredSlice(int positions, int layouts, int outlines, int anchors) {}
+  private record MeasuredSlice(
+      int positions, int layouts, int outlines, int anchors, int problems) {}
 
   private MeasuredSlice measuredSlice() {
     return new MeasuredSlice(
-        positions.size(), layout.size(), outlines.size(), measuredAnchors.size());
+        positions.size(),
+        layout.size(),
+        outlines.size(),
+        measuredAnchors.size(),
+        layoutProblems.size());
   }
 
   // Translate the measured original children, including group decoration and native focus anchors.
@@ -1251,9 +1336,16 @@ final class FormPanel extends ScrollFrame {
     if (depth > 16) throw new IllegalStateException("Measured containers exceed depth 16");
     if (measuredGroups.get(rows.get(start)) instanceof UiLayout.FrameSpec ownFrame)
       return ownFrame.frame().width();
-    if (end == measuredEnds.getOrDefault(start + 1, -2) + 1
-        && measuredGroups.get(rows.get(start + 1)) instanceof UiLayout.FrameSpec frame)
-      return frame.frame().width();
+    var content = contentOffer(start, end, depth);
+    return measuredGroups.get(rows.get(start)) instanceof UiLayout.Insets edges
+        ? UiLayout.paddedOffer(edges, content)
+        : content;
+  }
+
+  private UiLayout.Offer contentOffer(int start, int end, int depth) {
+    if (depth > 16) throw new IllegalStateException("Measured containers exceed depth 16");
+    if (end == measuredEnds.getOrDefault(start + 1, -2) + 1)
+      return containerOffer(start + 1, end - 1, depth + 1);
     int minimum = 1, groups = 0;
     for (int i = start + 1; i < end; i++) {
       var row = rows.get(i);

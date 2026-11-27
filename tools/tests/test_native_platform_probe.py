@@ -39,6 +39,33 @@ class EmptyQueryFeedbackTests(unittest.TestCase):
                 self.assertFalse(platform.empty_query_feedback_match({**value, key: wrong}))
 
 
+class LatePreviewReadTests(unittest.TestCase):
+    @staticmethod
+    def sample():
+        return dict(producedBeforeWithdrawal=True, cancelledBeforeDelivery=True,
+                    returnedLateResult=True, sameAttempt=True, sameDraft=True,
+                    restoreDidNotPrepare=True, inputBytesHeld=600, chargedBeforeDelivery=600,
+                    drawsBefore=8, drawsAfter=8, nativeBeforeDelivery=0,
+                    outputBeforeDelivery=0, inputAfterDrain=0, nativeAfterDrain=0,
+                    outputAfterDrain=0, resultState="CANCELLED")
+
+    def test_requires_actual_late_return_and_charge_until_delivery_without_publication(self):
+        value = self.sample()
+        self.assertTrue(platform.late_preview_read_match(value))
+        for key, wrong in (("producedBeforeWithdrawal", False),
+                           ("cancelledBeforeDelivery", False), ("returnedLateResult", False),
+                           ("sameAttempt", False), ("sameDraft", False),
+                           ("restoreDidNotPrepare", False), ("inputBytesHeld", 0),
+                           ("chargedBeforeDelivery", 500), ("drawsAfter", 9),
+                           ("drawsBefore", True), ("resultState", "READY")):
+            with self.subTest(key=key):
+                self.assertFalse(platform.late_preview_read_match({**value, key: wrong}))
+        for key in ("nativeBeforeDelivery", "outputBeforeDelivery", "inputAfterDrain",
+                    "nativeAfterDrain", "outputAfterDrain"):
+            with self.subTest(key=key):
+                self.assertFalse(platform.late_preview_read_match({**value, key: 1}))
+
+
 class OptionalAdmissionTests(unittest.TestCase):
     def test_recipe_mod_version_uses_exact_verified_loader_metadata(self):
         for loader, name, payload, expected in [
@@ -1294,8 +1321,9 @@ class PlatformOutcomeTests(unittest.TestCase):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,
                                    "0.20.1", required_scenarios=("semanticPreviewBasis",))
-        complete = {"status": "PASS", "passed": True, "prepares": 5, "visiblePixels": 64,
+        complete = {"status": "PASS", "passed": True, "prepares": 6, "visiblePixels": 64,
                     "privateWithdrawn": True, "explicitRecovery": True, "noReturnPrepare": True,
+                    "lateReadVerified": True, "lateRead": LatePreviewReadTests.sample(),
                     "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0}
         self.assertFalse(accepted())
         self.native["semanticPreviewBasis"] = dict(complete)

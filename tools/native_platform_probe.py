@@ -422,6 +422,23 @@ def query_wheel_match(value):
             and value.get("anchor") == "fixture:profile_001")
 
 
+def late_preview_read_match(value):
+    if not isinstance(value, dict):
+        return False
+    if not all(value.get(k) is True for k in (
+            "producedBeforeWithdrawal", "cancelledBeforeDelivery", "returnedLateResult",
+            "sameAttempt", "sameDraft", "restoreDidNotPrepare")):
+        return False
+    positive = ("inputBytesHeld", "chargedBeforeDelivery", "drawsBefore", "drawsAfter")
+    zero = ("nativeBeforeDelivery", "outputBeforeDelivery", "inputAfterDrain",
+            "nativeAfterDrain", "outputAfterDrain")
+    return (all(type(value.get(k)) is int and value[k] > 0 for k in positive)
+            and all(type(value.get(k)) is int and value[k] == 0 for k in zero)
+            and value["inputBytesHeld"] == value["chargedBeforeDelivery"]
+            and value["drawsBefore"] == value["drawsAfter"]
+            and value.get("resultState") in ("CANCELLED", "STALE", "REFUSED"))
+
+
 def preview_replacement_match(value):
     if not isinstance(value, dict) or set(value) != {"held", "queued", "drained", "close"}:
         return False
@@ -857,7 +874,9 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and ("semanticPreviewBasis" not in required_scenarios or (
                 native["semanticPreviewBasis"].get("passed") is True
                 and type(native["semanticPreviewBasis"].get("prepares")) is int
-                and native["semanticPreviewBasis"]["prepares"] == 5
+                and native["semanticPreviewBasis"]["prepares"] == 6
+                and native["semanticPreviewBasis"].get("lateReadVerified") is True
+                and late_preview_read_match(native["semanticPreviewBasis"].get("lateRead"))
                 and type(native["semanticPreviewBasis"].get("visiblePixels")) is int
                 and native["semanticPreviewBasis"]["visiblePixels"] >= 64
                 and all(native["semanticPreviewBasis"].get(key) is True

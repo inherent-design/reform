@@ -702,6 +702,13 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private final JsonArray checks = new JsonArray();
   private final CopyOnWriteArrayList<Entry> entries = new CopyOnWriteArrayList<>();
   private final AtomicBoolean blockNext = new AtomicBoolean();
+  private final AtomicBoolean delayDeliveryNext = new AtomicBoolean();
+  private volatile CompletableFuture<GraphicScenePreparation> lateDelivery;
+  private volatile GraphicScenePreparation latePrepared;
+  private volatile boolean lateClosing;
+  private final JsonObject lateReadObservation = new JsonObject();
+  private int lateDraws;
+  private boolean lateReadVerified;
   private final Set<Subject> combinations = new HashSet<>();
   private volatile CompletableFuture<Void> drain;
   private ClientEditingWorkflow workflow;
@@ -971,57 +978,75 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
               CapturedGraphicRequest<PlatformAuditionChecks.Profile, Subject> request,
               ClientGraphicWork work) {
             check("provider entry stays on native thread", client.isSameThread());
-            return work.onWorker(
-                () -> {
-                  if (client.isSameThread())
-                    throw new AssertionError("Material work entered native thread");
-                  if (inlineMode) {
-                    if (request.input().basis().kind() != GraphicSourceStamp.Kind.DRAFT)
-                      throw new AssertionError("Inline selection must prepare the actual DRAFT");
-                    if (request.input().candidate().value().distance() != 64)
-                      throw new AssertionError("Selection discarded an unrelated draft field");
-                  } else if (basisMode) {
-                    var basis = request.input().basis();
-                    if (!(basis instanceof GraphicInputBasis.Audition audition))
-                      throw new AssertionError("A followed profile must not fall back to DRAFT");
-                    var expected =
-                        audition.role().equals("models")
-                            ? new PlatformAuditionChecks.Profile(
-                                "fixture:alternate", "fixture:base", 64)
-                            : new PlatformAuditionChecks.Profile(
-                                "fixture:base", "fixture:alternate", 64);
-                    if (!request.input().candidate().value().equals(expected))
-                      throw new AssertionError(
-                          "Audition must overlay only its actual declared field");
-                  } else if (!request
-                      .input()
-                      .candidate()
-                      .value()
-                      .equals(PlatformAuditionChecks.DEFINITION.defaults()))
-                    throw new AssertionError("Subject controls changed complete settings input");
-                  entries.add(
-                      new Entry(
-                          request.subject(),
-                          request.stamp(),
-                          request.input().candidate().value(),
-                          System.nanoTime()));
-                  if (blockNext.getAndSet(false)) {
-                    var held = new CompletableFuture<Void>();
-                    drain = held;
-                    held.get(15, TimeUnit.SECONDS);
-                  }
-                  work.checkpoint();
-                  return new GraphicScenePreparation.Ready(
-                      new GraphicSceneData(
-                          request.stamp(),
-                          PlatformMeshChecks.pattern(),
-                          new GraphicCamera(0, 0, 0.8, 0, 0),
-                          List.of(
-                              new GraphicSceneData.Fact(
-                                  DocumentId.parse("fixture:subject"),
-                                  "Subject",
-                                  request.subject().toString()))));
-                });
+            var preparation =
+                work.<GraphicScenePreparation>onWorker(
+                    () -> {
+                      if (client.isSameThread())
+                        throw new AssertionError("Material work entered native thread");
+                      if (inlineMode) {
+                        if (request.input().basis().kind() != GraphicSourceStamp.Kind.DRAFT)
+                          throw new AssertionError(
+                              "Inline selection must prepare the actual DRAFT");
+                        if (request.input().candidate().value().distance() != 64)
+                          throw new AssertionError("Selection discarded an unrelated draft field");
+                      } else if (basisMode) {
+                        var basis = request.input().basis();
+                        if (!(basis instanceof GraphicInputBasis.Audition audition))
+                          throw new AssertionError(
+                              "A followed profile must not fall back to DRAFT");
+                        var expected =
+                            audition.role().equals("models")
+                                ? new PlatformAuditionChecks.Profile(
+                                    "fixture:alternate", "fixture:base", 64)
+                                : new PlatformAuditionChecks.Profile(
+                                    "fixture:base", "fixture:alternate", 64);
+                        if (!request.input().candidate().value().equals(expected))
+                          throw new AssertionError(
+                              "Audition must overlay only its actual declared field");
+                      } else if (!request
+                          .input()
+                          .candidate()
+                          .value()
+                          .equals(PlatformAuditionChecks.DEFINITION.defaults()))
+                        throw new AssertionError(
+                            "Subject controls changed complete settings input");
+                      entries.add(
+                          new Entry(
+                              request.subject(),
+                              request.stamp(),
+                              request.input().candidate().value(),
+                              System.nanoTime()));
+                      if (blockNext.getAndSet(false)) {
+                        var held = new CompletableFuture<Void>();
+                        drain = held;
+                        held.get(15, TimeUnit.SECONDS);
+                      }
+                      work.checkpoint();
+                      return new GraphicScenePreparation.Ready(
+                          new GraphicSceneData(
+                              request.stamp(),
+                              PlatformMeshChecks.pattern(),
+                              new GraphicCamera(0, 0, 0.8, 0, 0),
+                              List.of(
+                                  new GraphicSceneData.Fact(
+                                      DocumentId.parse("fixture:subject"),
+                                      "Subject",
+                                      request.subject().toString()))));
+                    });
+            if (delayDeliveryNext.getAndSet(false)) {
+              var delivery = new CompletableFuture<GraphicScenePreparation>();
+              lateDelivery = delivery;
+              preparation.whenComplete(
+                  (prepared, failed) -> {
+                    if (failed != null) delivery.completeExceptionally(failed);
+                    else {
+                      latePrepared = prepared;
+                      if (lateClosing) delivery.complete(prepared);
+                    }
+                  });
+              return delivery;
+            }
+            return preparation;
           }
         };
     preview =
@@ -2662,6 +2687,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             "complete original settings and revision survive all auditions",
             !editor.dirty()
                 && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        if (!browserJourney && !callerMode) {
+          delayDeliveryNext.set(true);
+          press("Prepare preview");
+          focusPreview();
+          held = preview.attempt().orElseThrow();
+          stage = 180;
+          return false;
+        }
         closeHost();
         if (callerMode) NativeScreens.open(client, editor.screen());
         stage++;
@@ -2686,10 +2719,94 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && Objects.equals(attributes.fileKey(), after.fileKey()));
         check(
             "exact bounded audition entries and no cleanup failure",
-            entries.size() == 5 && host.releaseFailure().isEmpty());
+            entries.size() == (!browserJourney && !callerMode ? 6 : 5)
+                && host.releaseFailure().isEmpty());
         complete = true;
         NativeScreens.open(client, parent);
         return true;
+      }
+      case 180 -> {
+        if (latePrepared == null || lateDelivery == null) return false;
+        if (host.nativeOwnership().bytes() != 0 || host.retainedOutput().bytes() != 0) return false;
+        check(
+            "real provider produced a bounded result before withheld delivery",
+            entries.size() == 6
+                && latePrepared instanceof GraphicScenePreparation.Ready
+                && !lateDelivery.isDone()
+                && !held.completion().toCompletableFuture().isDone()
+                && host.retainedInput().bytes() > 0);
+        lateReadObservation.addProperty("producedBeforeWithdrawal", true);
+        lateReadObservation.addProperty("inputBytesHeld", host.retainedInput().bytes());
+        lateDraws = draws;
+        lateReadObservation.addProperty("drawsBefore", lateDraws);
+        sourceRead.set(false);
+        frames = PlatformFrameObservations.sequence();
+        stage = 181;
+      }
+      case 181 -> {
+        if (PlatformFrameObservations.sequence() - frames < 6
+            || held.operation().isEmpty()
+            || !held.operation().orElseThrow().snapshot().cancellationRequested()) return false;
+        check(
+            "source READ loss cancels interest without refunding pending provider delivery",
+            !lateDelivery.isDone()
+                && !held.completion().toCompletableFuture().isDone()
+                && host.retainedInput().bytes() > 0
+                && host.nativeOwnership().bytes() == 0
+                && host.retainedOutput().bytes() == 0
+                && draws == lateDraws
+                && picker.state().snapshot().value().source() == PickerState.Source.UNAVAILABLE);
+        lateReadObservation.addProperty("cancelledBeforeDelivery", true);
+        lateReadObservation.addProperty("chargedBeforeDelivery", host.retainedInput().bytes());
+        lateReadObservation.addProperty("nativeBeforeDelivery", host.nativeOwnership().bytes());
+        lateReadObservation.addProperty("outputBeforeDelivery", host.retainedOutput().bytes());
+        check(
+            "withheld provider stage really returns its produced late result",
+            lateDelivery.complete(latePrepared));
+        lateReadObservation.addProperty("returnedLateResult", true);
+        frames = PlatformFrameObservations.sequence();
+        stage = 182;
+      }
+      case 182 -> {
+        if (!held.completion().toCompletableFuture().isDone()
+            || !empty()
+            || PlatformFrameObservations.sequence() - frames < 4) return false;
+        var result = held.completion().toCompletableFuture().join();
+        check(
+            "late READ-denied result drains without a new native draw or owner edit",
+            List.of(
+                        ClientGraphicHost.State.CANCELLED,
+                        ClientGraphicHost.State.REFUSED,
+                        ClientGraphicHost.State.STALE)
+                    .contains(result.state())
+                && draws == lateDraws
+                && preview.attempt().orElseThrow() == held
+                && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        lateReadObservation.addProperty("resultState", result.state().name());
+        lateReadObservation.addProperty("drawsAfter", draws);
+        lateReadObservation.addProperty("inputAfterDrain", host.retainedInput().bytes());
+        lateReadObservation.addProperty("nativeAfterDrain", host.nativeOwnership().bytes());
+        lateReadObservation.addProperty("outputAfterDrain", host.retainedOutput().bytes());
+        lateReadObservation.addProperty("sameAttempt", true);
+        lateReadObservation.addProperty("sameDraft", true);
+        latePrepared = null;
+        lateDelivery = null;
+        sourceRead.set(true);
+        frames = PlatformFrameObservations.sequence();
+        stage = 183;
+      }
+      case 183 -> {
+        if (PlatformFrameObservations.sequence() - frames < 8) return false;
+        check(
+            "READ restoration does not revive or automatically replace the denied result",
+            entries.size() == 6
+                && empty()
+                && draws == lateDraws
+                && preview.attempt().orElseThrow() == held);
+        lateReadObservation.addProperty("restoreDidNotPrepare", true);
+        lateReadVerified = true;
+        closeHost();
+        stage = 17;
       }
       default -> {}
     }
@@ -2858,6 +2975,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       return out;
     }
     var result = new JsonObject();
+    result.addProperty("lateReadVerified", lateReadVerified);
+    result.add("lateRead", lateReadObservation.deepCopy());
     result.addProperty("status", complete ? "PASS" : "FAIL");
     result.addProperty("passed", complete);
     result.add("checks", checks.deepCopy());
@@ -3038,6 +3157,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (viewportJourney) NativeScreens.open(client, parent);
     observing = null;
     if (drain != null) drain.complete(null);
+    lateClosing = true;
+    if (lateDelivery != null && latePrepared != null) lateDelivery.complete(latePrepared);
     if (caller != null) caller.closeHost();
     if (callerMode && editor != null) editor.close();
     if (workflow != null && workflow.isOpen()) workflow.close();

@@ -166,8 +166,9 @@ public final class PlatformClient {
           || "caller-browser".equals(isolatedScene)
           || "caller-graphics".equals(isolatedScene))
         PlatformWorkflowExample.register(registration);
-      if ("pickers".equals(isolatedScene) || "queries".equals(isolatedScene))
-        PlatformPickerChecks.register(registration);
+      if ("pickers".equals(isolatedScene)
+          || "queries".equals(isolatedScene)
+          || "clip-overlays".equals(isolatedScene)) PlatformPickerChecks.register(registration);
       if ("auditions".equals(isolatedScene)
           || "previews".equals(isolatedScene)
           || "caller-browser".equals(isolatedScene)
@@ -405,6 +406,11 @@ public final class PlatformClient {
                 PlatformSubjectPreviewChecks.runEditorClose(clientRegistration)
                     .toCompletableFuture();
             stage = 67;
+            return;
+          }
+          if ("clip-overlays".equals(isolatedScene)) {
+            pending = PlatformClipOverlayChecks.run(clientRegistration).toCompletableFuture();
+            stage = 70;
             return;
           }
           if ("clip-controls".equals(isolatedScene)) {
@@ -808,6 +814,11 @@ public final class PlatformClient {
         case 67 -> {
           if (!pending.isDone()) return;
           report.add("semanticPreviewClose", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 70 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticClipOverlays", (JsonObject) pending.join());
           beginShutdown();
         }
         case 69 -> {

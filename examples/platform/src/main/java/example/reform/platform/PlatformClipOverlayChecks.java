@@ -1,0 +1,650 @@
+package example.reform.platform;
+
+import static example.reform.platform.PlatformWidgets.*;
+
+import com.google.gson.*;
+import design.inherent.reform.definition.*;
+import design.inherent.reform.edit.*;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.presentation.*;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.reference.*;
+import design.inherent.reform.value.*;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.*;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/** Original reference input, root completion and native tooltip calls through measured clips. */
+final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
+  private static final String PREFIX = "fixture:profile_00";
+  private static final String SUGGEST = "Clipped ID suggestions";
+  private static final String HOVER =
+      "Hover this deliberately long native action through its clipped left region";
+  private static final int BACKGROUND = 0xff315361, INPUT_BACKGROUND = 0xff27535f;
+  private static final FieldPath FIELD = PlatformPickerChecks.ART_ROLE.field();
+  private final Minecraft client = Minecraft.getInstance();
+  private final Screen parent = NativeScreens.current(client);
+  private final PlatformFormProbe.Driver driver;
+  private final JsonArray checks = new JsonArray();
+  private final JsonObject facts = new JsonObject();
+  private final int[] width = new int[1], height = new int[1];
+  private final int oldScale;
+  private ClientEditor<?> editor;
+  private Object actions;
+  private ClientFieldParts<?> parts;
+  private UiScope scope;
+  private ReferenceActions<String, List<String>> source;
+  private ReferenceSuggestions<?> suggestions;
+  private EditBox input;
+  private Button hover;
+  private Path file;
+  private byte[] bytes;
+  private BasicFileAttributes attrs;
+  private DraftTree original;
+  private String originalRaw;
+  private DraftRevision typedRevision;
+  private int stage, factories, retirements, hiddenSearches, hoverBaseline, activations;
+  private final AtomicInteger searches = new AtomicInteger(), lookups = new AtomicInteger();
+  private long frame, quietSince, hiddenGeneration;
+  private double clipX, clipRight, pointerX, pointerY;
+  private boolean popupClosed, recoveryQuiet, hoverPositive, hoverNegative, complete, actorReady;
+
+  static CompletionStage<JsonObject> run(ClientRegistration registration) {
+    return PlatformFormProbe.run(registration, "CLIP_OVERLAYS", PlatformClipOverlayChecks::new);
+  }
+
+  private PlatformClipOverlayChecks(PlatformFormProbe.Driver driver) {
+    this.driver = driver;
+    NativeClientProbe.size(client, width, height);
+    oldScale = client.options.guiScale().get();
+    client.options.guiScale().set(2);
+  }
+
+  private static Component text(String value) {
+    return Component.literal(value);
+  }
+
+  private void check(String label, boolean value) {
+    if (!value) throw new AssertionError(label + ": " + diagnostic());
+    checks.add(label);
+  }
+
+  private Screen screen() {
+    return editor.screen();
+  }
+
+  private DraftTree draft() {
+    return editor.view().snapshot().orElseThrow().draft();
+  }
+
+  private String raw() {
+    return ((DraftNode.Scalar) draft().at(FIELD)).raw();
+  }
+
+  private boolean painted() {
+    return PlatformFrameObservations.sequence() - frame >= 6;
+  }
+
+  private void waitFrames() {
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  private void key(String name) {
+    NativeClientProbe.key(screen(), "key.keyboard." + name, true);
+    NativeClientProbe.key(screen(), "key.keyboard." + name, false);
+  }
+
+  private ReferenceActions<String, List<String>> source() {
+    if (source == null) {
+      source =
+          PlatformPickerChecks.settings.references(
+              PlatformPickerChecks.SOURCE,
+              ValueTypes.text(128),
+              ValueTypes.list(ValueTypes.text(128), 8).snapshotPolicy(),
+              PlatformPickerChecks.LIMITS);
+      source.bind(
+          "clip-overlay-v1",
+          stamp -> {
+            var rows = new ArrayList<ReferenceIndex.Entry<String, List<String>>>();
+            for (int i = 0; i < 4; i++)
+              rows.add(
+                  new ReferenceIndex.Entry<>(
+                      PlatformPickerChecks.id(i),
+                      List.of(),
+                      "Profile " + i,
+                      "Profile " + i,
+                      Map.of()));
+            var index =
+                new ReferenceIndex<>(
+                    stamp,
+                    ValueTypes.text(128),
+                    ValueTypes.list(ValueTypes.text(128), 8).snapshotPolicy(),
+                    PlatformPickerChecks.LIMITS,
+                    rows);
+            return new ReferenceResolver<>() {
+              public ReferenceStamp stamp() {
+                return stamp;
+              }
+
+              public boolean supports(ReferenceQuery.Match match) {
+                return index.supports(match);
+              }
+
+              public ReferencePage<String> search(ReferenceQuery query) {
+                searches.incrementAndGet();
+                return index.search(query);
+              }
+
+              public ReferenceResolution<List<String>> resolve(String key) {
+                lookups.incrementAndGet();
+                return index.resolve(key);
+              }
+            };
+          });
+    }
+    return source;
+  }
+
+  private ViewSpec content(UiScope mounted, ClientFieldParts<?> field) {
+    factories++;
+    scope = mounted;
+    parts = field;
+    mounted.onRetire(() -> retirements++);
+    var picker =
+        ReferencePicker.open(
+            mounted,
+            field.binding(),
+            PlatformPickerChecks.DEFINITION,
+            PlatformPickerChecks.SOURCE,
+            this::source,
+            List.of(PlatformPickerChecks.MODEL_ROLE, PlatformPickerChecks.ART_ROLE),
+            Map.of("artwork", field.frontend()),
+            PlatformPickerChecks.POLICY,
+            System::nanoTime);
+    suggestions = picker.suggestions(ReferenceSuggestions.Policy.STANDARD);
+    var expanded =
+        mounted.local(
+            new ViewStateKey<>(DocumentId.parse("fixture:clip_manual_id"), ValueTypes.bool()),
+            true);
+    var surface =
+        field.controlSurface(
+            "surface",
+            Views.text("purpose", Component.empty(), text("Type an ID without saving.")),
+            UiBindings.local(expanded),
+            UiText.of(text("Artwork ID")),
+            new CompletionParts(suggestions, UiText.of(text(SUGGEST)), 4));
+    var action =
+        Views.action(
+            "hover-action",
+            UiText.of(text(HOVER)),
+            UiText.of(text("Native hover fixture")),
+            new UiCommand<Void>() {
+              public UiAvailability availability() {
+                return UiAvailability.READY;
+              }
+
+              public UiActionResult invoke(Void ignored) {
+                activations++;
+                return new UiActionResult.Applied();
+              }
+            });
+    return Views.column(
+        "field",
+        List.of(
+            field.label("label"),
+            Views.clip(
+                "input-crop",
+                new UiLayout.Insets(0, 0, 0, 100),
+                Views.theme(
+                    "input-color",
+                    ThemePatch.empty().set(ThemeValues.Role.SURFACE_SELECTED, INPUT_BACKGROUND),
+                    Views.background(
+                        "input-background",
+                        ThemeValues.Role.SURFACE_SELECTED,
+                        Views.row(
+                            "responsive",
+                            new UiLayout.Row(6, 6),
+                            List.of(
+                                Views.frame(
+                                    "leading",
+                                    new UiLayout.Frame(
+                                        UiLayout.Offer.fixed(180), 0, UiLayout.Alignment.START),
+                                    Views.text(
+                                        "context",
+                                        text("Original reference input"),
+                                        text("The row stacks in a narrow offer."))),
+                                Views.frame(
+                                    "input-offer",
+                                    new UiLayout.Frame(
+                                        UiLayout.Offer.flexible(160, 240),
+                                        0,
+                                        UiLayout.Alignment.START),
+                                    surface)))))),
+            field.feedback("feedback"),
+            Views.frame(
+                "hover-width",
+                new UiLayout.Frame(UiLayout.Offer.fixed(300), 0, UiLayout.Alignment.START),
+                Views.clip(
+                    "hover-crop",
+                    new UiLayout.Insets(0, 0, 0, 60),
+                    Views.theme(
+                        "hover-color",
+                        ThemePatch.empty().set(ThemeValues.Role.SURFACE_SELECTED, BACKGROUND),
+                        Views.background(
+                            "hover-background",
+                            ThemeValues.Role.SURFACE_SELECTED,
+                            Views.column("hover", List.of(action))))))));
+  }
+
+  private void open() throws Exception {
+    file =
+        client
+            .gameDirectory
+            .toPath()
+            .resolve("config/reform_platform_example/picker_profiles.json");
+    bytes = Files.readAllBytes(file);
+    attrs = Files.readAttributes(file, BasicFileAttributes.class);
+    NativeClientProbe.resize(client, 1280, 900);
+    var options =
+        new ClientFormOptions<PlatformPickerChecks.Profile>(FormPresentation.EMPTY, Map.of())
+            .withComponent(FIELD, this::content);
+    editor =
+        PlatformPickerChecks.settings
+            .form(text("Clipped completion and hover"), options)
+            .open(parent);
+    actions = editor.actions();
+    NativeScreens.open(client, screen());
+  }
+
+  private void observe(String phase) {
+    var item = new JsonObject();
+    item.addProperty("screenWidth", screen().width);
+    item.addProperty("screenHeight", screen().height);
+    item.addProperty("x", input.getX());
+    item.addProperty("y", input.getY());
+    item.addProperty("width", input.getWidth());
+    item.addProperty("focused", input.isFocused());
+    item.addProperty("raw", input.getValue());
+    item.addProperty("cursor", input.getCursorPosition());
+    item.addProperty("selected", input.getHighlighted());
+    item.addProperty("searches", searches.get());
+    item.addProperty("lookups", lookups.get());
+    var state = suggestions.state().snapshot().value();
+    item.addProperty("generation", state.generation());
+    item.addProperty("phase", state.phase().name());
+    item.addProperty("narratedPopup", screen().getNarrationMessage().getString().contains(SUGGEST));
+    item.addProperty("tooltipSchedules", PlatformClipOverlayObservations.count());
+    facts.add(phase, item);
+  }
+
+  private void capture(String phase, int next) {
+    driver.capture("clip-overlay-" + phase + ".png", () -> stage = next);
+    stage = -1;
+  }
+
+  private void popupBounds(String phase, boolean partial) {
+    try {
+      var image =
+          javax.imageio.ImageIO.read(
+              client
+                  .gameDirectory
+                  .toPath()
+                  .resolve("platform-clip-overlay-" + phase + ".png")
+                  .toFile());
+      int left = image.getWidth(), right = -1, top = image.getHeight(), bottom = -1;
+      for (int y = 0; y < image.getHeight(); y++)
+        for (int x = 0; x < image.getWidth(); x++)
+          if (image.getRGB(x, y) == INPUT_BACKGROUND) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+      check(
+          "actual input crop has native painted bounds: " + phase, right >= left && bottom >= top);
+      double x = (double) left * screen().width / image.getWidth(),
+          r = (double) (right + 1) * screen().width / image.getWidth();
+      double y = (double) top * screen().height / image.getHeight(),
+          b = (double) (bottom + 1) * screen().height / image.getHeight();
+      var observed = facts.getAsJsonObject(phase);
+      observed.addProperty("clipLeft", x);
+      observed.addProperty("clipRight", r);
+      observed.addProperty("clipTop", y);
+      observed.addProperty("clipBottom", b);
+      check(
+          "native input is " + (partial ? "partly clipped" : "wholly contained") + ": " + phase,
+          (partial ? input.getX() < x && input.getRight() > x : input.getX() >= x)
+              && input.getRight() <= r
+              && input.getY() >= y
+              && input.getY() + input.getHeight() <= b);
+    } catch (Exception failed) {
+      throw new AssertionError(failed);
+    }
+  }
+
+  private void move(double x, double y) {
+    pointerX = x;
+    pointerY = y;
+    NativeClientProbe.movePointer(client, screen(), x, y);
+    waitFrames();
+  }
+
+  private boolean cursorArrived() {
+    var window = client.getWindow();
+    return Math.abs(
+                client.mouseHandler.xpos() * screen().width / window.getScreenWidth() - pointerX)
+            < 3
+        && Math.abs(
+                client.mouseHandler.ypos() * screen().height / window.getScreenHeight() - pointerY)
+            < 3;
+  }
+
+  @Override
+  public boolean tick() throws Exception {
+    if (editor != null && editor.isOpen() && editor.actions() != actions)
+      throw new AssertionError("Original editor actions changed");
+    switch (stage) {
+      case 0 -> {
+        if (PlatformPickerChecks.settings.runtime().isEmpty()) return false;
+        open();
+        stage = 1;
+      }
+      case 1 -> {
+        if (!actorReady) {
+          if (editor.view().availability()
+                  != design.inherent.reform.owner.EditorActor.Availability.READY
+              || editor.busy()) return false;
+          original = draft();
+          originalRaw = raw();
+          actorReady = true;
+          waitFrames();
+          return false;
+        }
+        if (!painted() || parts == null) return false;
+        input = input(screen(), "Artwork");
+        check("one original field component mounted", factories == 1);
+        replace(screen(), input, PREFIX);
+        stage = 2;
+      }
+      case 2 -> {
+        if (editor.busy() || !raw().equals(PREFIX)) return false;
+        if (suggestions.state().snapshot().value().phase() != PickerState.Phase.READY) return false;
+        check(
+            "actual prefix source supplies four suggestions",
+            suggestions.state().snapshot().value().choices().size() == 4);
+        key("down");
+        input.setCursorPosition(2);
+        input.setHighlightPos(5);
+        key("left.shift");
+        typedRevision = DraftRevision.of(editor.view().snapshot().orElseThrow());
+        waitFrames();
+        stage = 3;
+      }
+      case 3 -> {
+        if (!painted()) return false;
+        check(
+            "current wholly visible original input exposes its native popup",
+            input.isFocused() && screen().getNarrationMessage().getString().contains(SUGGEST));
+        observe("wide");
+        driver.capture(
+            "clip-overlay-wide.png",
+            () -> {
+              popupBounds("wide", false);
+              NativeClientProbe.resize(client, 480, 900);
+              waitFrames();
+              stage = 4;
+            });
+        stage = -1;
+      }
+      case 4 -> {
+        if (!painted() || screen().width >= 300) return false;
+        observe("partial");
+        check(
+            "partial crop preserves the original focused field and buffer",
+            input.isFocused()
+                && input.getValue().equals(PREFIX)
+                && input.getCursorPosition() == 2
+                && input.getHighlighted().equals(PREFIX.substring(2, 5)));
+        check(
+            "clipped anchor closes popup without accepting its active suggestion",
+            !screen().getNarrationMessage().getString().contains(SUGGEST)
+                && DraftRevision.of(editor.view().snapshot().orElseThrow()).equals(typedRevision));
+        popupClosed = true;
+        hiddenSearches = searches.get();
+        hiddenGeneration = suggestions.state().snapshot().value().generation();
+        driver.capture(
+            "clip-overlay-partial.png",
+            () -> {
+              popupBounds("partial", true);
+              NativeClientProbe.resize(client, 1280, 900);
+              quietSince = System.nanoTime();
+              waitFrames();
+              stage = 5;
+            });
+        stage = -1;
+      }
+      case 5 -> {
+        if (!painted() || screen().width < 500 || System.nanoTime() - quietSince < 350_000_000L)
+          return false;
+        observe("returned");
+        check(
+            "geometry recovery alone does not start a new suggestion demand",
+            searches.get() == hiddenSearches
+                && suggestions.state().snapshot().value().generation() == hiddenGeneration);
+        recoveryQuiet = true;
+        check(
+            "same native input owner caret selection and draft survived crop recovery",
+            input == input(screen(), "Artwork")
+                && input.isFocused()
+                && input.getCursorPosition() == 2
+                && input.getHighlighted().equals(PREFIX.substring(2, 5))
+                && DraftRevision.of(editor.view().snapshot().orElseThrow()).equals(typedRevision));
+        driver.capture(
+            "clip-overlay-returned.png",
+            () -> {
+              key("down");
+              stage = 6;
+            });
+        stage = -1;
+      }
+      case 6 -> {
+        if (suggestions.state().snapshot().value().phase() != PickerState.Phase.READY
+            || !screen().getNarrationMessage().getString().contains(SUGGEST)) return false;
+        check(
+            "explicit native Down reopens current source-stamped suggestions without accepting",
+            raw().equals(PREFIX));
+        key("escape");
+        hover = button(screen(), HOVER);
+        var tooltip = Tooltip.create(text("Native clipped hover detail"));
+        hover.setTooltip(tooltip);
+        hover.setTooltipDelay(Duration.ZERO);
+        PlatformClipOverlayObservations.watch(tooltip);
+        check("hover target is not keyboard focused", !hover.isFocused());
+        move(2, 2);
+        stage = 7;
+      }
+      case 7 -> {
+        if (!painted() || !cursorArrived()) return false;
+        driver.capture(
+            "clip-overlay-hover-baseline.png",
+            () -> {
+              try {
+                var image =
+                    javax.imageio.ImageIO.read(
+                        client
+                            .gameDirectory
+                            .toPath()
+                            .resolve("platform-clip-overlay-hover-baseline.png")
+                            .toFile());
+                int min = image.getWidth(), max = -1;
+                for (int y = 0; y < image.getHeight(); y++)
+                  for (int x = 0; x < image.getWidth(); x++)
+                    if (image.getRGB(x, y) == BACKGROUND) {
+                      min = Math.min(min, x);
+                      max = Math.max(max, x);
+                    }
+                check("actual native crop paints a nonempty bounded hover region", max >= min);
+                clipX = (double) min * screen().width / image.getWidth();
+                clipRight = (double) (max + 1) * screen().width / image.getWidth();
+                check(
+                    "native target spans both clipped and visible pointer regions",
+                    hover.getX() + 3 < clipX && hover.getRight() > clipX + 5);
+                hoverBaseline = PlatformClipOverlayObservations.count();
+                move(
+                    Math.min(hover.getRight() - 3, clipRight - 3),
+                    hover.getY() + hover.getHeight() / 2.0);
+                stage = 8;
+              } catch (Exception failed) {
+                throw new AssertionError(failed);
+              }
+            });
+        stage = -1;
+      }
+      case 8 -> {
+        if (!painted() || !cursorArrived()) return false;
+        check(
+            "visible native pointer hover schedules the actual tooltip",
+            hover.isHovered() && PlatformClipOverlayObservations.count() > hoverBaseline);
+        hoverPositive = true;
+        observe("hover-visible");
+        driver.capture(
+            "clip-overlay-hover-visible.png",
+            () -> {
+              move(hover.getX() + 3, hover.getY() + hover.getHeight() / 2.0);
+              stage = 9;
+            });
+        stage = -1;
+      }
+      case 9 -> {
+        if (!painted() || !cursorArrived()) return false;
+        check("clipped pointer cannot acquire native hover", !hover.isHovered());
+        hoverBaseline = PlatformClipOverlayObservations.count();
+        waitFrames();
+        stage = 10;
+      }
+      case 10 -> {
+        if (!painted()) return false;
+        check(
+            "settled clipped pointer schedules no native tooltip",
+            !hover.isHovered() && PlatformClipOverlayObservations.count() == hoverBaseline);
+        hoverNegative = true;
+        observe("hover-clipped");
+        driver.capture(
+            "clip-overlay-hover-clipped.png",
+            () -> {
+              move(
+                  Math.min(hover.getRight() - 3, clipRight - 3),
+                  hover.getY() + hover.getHeight() / 2.0);
+              stage = 11;
+            });
+        stage = -1;
+      }
+      case 11 -> {
+        if (!painted() || !cursorArrived()) return false;
+        check(
+            "visible pointer recovery restores original tooltip without activation",
+            hover.isHovered()
+                && PlatformClipOverlayObservations.count() > hoverBaseline
+                && activations == 0);
+        observe("hover-returned");
+        driver.capture(
+            "clip-overlay-hover-returned.png",
+            () -> {
+              replace(screen(), input, originalRaw);
+              stage = 12;
+            });
+        stage = -1;
+      }
+      case 12 -> {
+        if (editor.busy() || !raw().equals(originalRaw)) return false;
+        check("whole original draft restored without saving", draft().sameValue(original));
+        var now = Files.readAttributes(file, BasicFileAttributes.class);
+        check(
+            "source bytes timestamp and nullable identity unchanged",
+            Arrays.equals(bytes, Files.readAllBytes(file))
+                && now.lastModifiedTime().equals(attrs.lastModifiedTime())
+                && Objects.equals(now.fileKey(), attrs.fileKey()));
+        editor.close();
+        if (source != null) source.close();
+        check(
+            "actual field scope and owned source close once",
+            !scope.isOpen() && retirements == 1 && source != null && !source.isOpen());
+        complete = true;
+        stage = 13;
+      }
+      default -> {}
+    }
+    return complete;
+  }
+
+  @Override
+  public void close() {
+    PlatformClipOverlayObservations.clear();
+    if (editor != null && editor.isOpen()) editor.close();
+    if (source != null) source.close();
+    NativeScreens.open(client, parent);
+    client.options.guiScale().set(oldScale);
+    NativeClientProbe.resize(client, width[0], height[0]);
+  }
+
+  @Override
+  public JsonObject report() {
+    var r = new JsonObject();
+    r.addProperty("passed", complete);
+    r.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+    r.addProperty("factories", factories);
+    r.addProperty("retirements", retirements);
+    r.addProperty("searches", searches.get());
+    r.addProperty("lookups", lookups.get());
+    r.addProperty("activations", activations);
+    r.addProperty("popupClosed", popupClosed);
+    r.addProperty("recoveryQuiet", recoveryQuiet);
+    r.addProperty("hoverPositive", hoverPositive);
+    r.addProperty("hoverNegative", hoverNegative);
+    r.addProperty("tooltipSchedules", PlatformClipOverlayObservations.count());
+    r.addProperty("lastTooltipFrame", PlatformClipOverlayObservations.lastFrame());
+    r.add("checks", checks.deepCopy());
+    r.add("facts", facts.deepCopy());
+    r.addProperty(
+        "scope",
+        "Original standalone reference editor/completion; real resize and native backend pointer warp; passive native tooltip scheduling. No physical HID/IME/audio, READ revocation, prepared graphics, GPU completion or consumer/full54 claim.");
+    return r;
+  }
+
+  @Override
+  public String diagnostic() {
+    return "clip overlays stage="
+        + stage
+        + " factories="
+        + factories
+        + " searches="
+        + searches
+        + " hidden="
+        + hiddenSearches
+        + " tooltip="
+        + PlatformClipOverlayObservations.count()
+        + (input == null
+            ? ""
+            : " input="
+                + input.getX()
+                + ","
+                + input.getY()
+                + ","
+                + input.getWidth()
+                + " focused="
+                + input.isFocused()
+                + " raw="
+                + input.getValue())
+        + (suggestions == null || !scope.isOpen()
+            ? ""
+            : " suggestions=" + suggestions.state().snapshot().value().phase());
+  }
+}

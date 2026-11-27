@@ -837,6 +837,36 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_clip_overlays_require_closed_popup_quiet_recovery_and_both_hover_controls(self):
+        import copy
+        observed = {phase: {"raw": "fixture:profile_00", "cursor": 2, "selected": "xtu", "focused": True,
+                           "narratedPopup": phase == "wide", "generation": 2, "searches": 1}
+                    for phase in ("wide", "partial", "returned", "hover-visible", "hover-clipped", "hover-returned")}
+        facts = {"passed": True, "status": "PASS", "factories": 1, "retirements": 1,
+                 "activations": 0, "lookups": 0, "popupClosed": True, "recoveryQuiet": True,
+                 "hoverPositive": True, "hoverNegative": True, "tooltipSchedules": 5, "facts": observed}
+        self.assertTrue(platform.clip_overlays_match(facts))
+        for key, value in (("recoveryQuiet", False), ("hoverNegative", False), ("tooltipSchedules", 0),
+                           ("lookups", 1), ("retirements", True)):
+            wrong = copy.deepcopy(facts); wrong[key] = value
+            self.assertFalse(platform.clip_overlays_match(wrong), key)
+        cached = copy.deepcopy(facts)
+        cached["facts"]["returned"]["narratedPopup"] = True
+        self.assertTrue(platform.clip_overlays_match(cached))
+        exposed = copy.deepcopy(facts)
+        exposed["facts"]["partial"]["narratedPopup"] = True
+        self.assertFalse(platform.clip_overlays_match(exposed))
+        for key, value in (("generation", 3), ("searches", 2), ("selected", ""), ("cursor", True)):
+            wrong = copy.deepcopy(facts); wrong["facts"]["returned"][key] = value
+            self.assertFalse(platform.clip_overlays_match(wrong), key)
+        self.native["semanticClipOverlays"] = facts
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticClipOverlays",)))
+        self.native["semanticClipOverlays"]["hoverPositive"] = False
+        self.assertFalse(successful_boot(self.process, self.native, self.library, self.target,
+                                        "0.20.1", required_scenarios=("semanticClipOverlays",)))
+        del self.native["semanticClipOverlays"]
+
     def test_clipped_native_controls_require_actual_descendant_retention_and_cleanup(self):
         import copy
         geometry = {phase: {"rootX": 0, "rootY": 0, "rootWidth": 300, "rootHeight": 52,

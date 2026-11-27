@@ -63,6 +63,35 @@ public final class ClientEditor<T> implements AutoCloseable {
     return host == null ? screen : host;
   }
 
+  /**
+   * Opens an auxiliary native screen from this editor's actual current entry, preserving its draft,
+   * native input, and original editing lifetime. Ordinary unannounced screen removal still abandons
+   * editing. This handoff opens no source or editor and grants no write authority.
+   *
+   * <p>The caller owns the auxiliary screen and its cleanup. Return to {@link #screen()} when done,
+   * or close this retained editor explicitly when its lifetime ends. The auxiliary screen does not
+   * become another settings frontend or replace this editor's native entry identity.
+   */
+  public void openAuxiliary(Screen auxiliary) {
+    ClientSettingsRuntime.requireClientThread();
+    Objects.requireNonNull(auxiliary);
+    var entry = screen();
+    if (auxiliary == entry)
+      throw new IllegalArgumentException("An auxiliary screen must differ from the editor entry");
+    var client = net.minecraft.client.Minecraft.getInstance();
+    if (NativeScreens.current(client) != entry)
+      throw new PolicyRefusal(
+          "editor.not_current", "Open the editor before entering its auxiliary screen");
+    if (!(entry instanceof FormHostScreen form))
+      throw new PolicyRefusal(
+          "editor.host", "This editor's host does not support an auxiliary screen");
+    form.externalHandoff(
+        () -> {
+          NativeScreens.open(client, auxiliary);
+          return null;
+        });
+  }
+
   /** The same retained fields and draft, without treating their presentation as another screen. */
   public SettingsForm<T> form() {
     return presentation();

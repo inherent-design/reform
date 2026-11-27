@@ -455,7 +455,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and type(native["semanticCallerBrowser"].get("visiblePixels")) is int
                 and native["semanticCallerBrowser"]["visiblePixels"] >= 64
                 and all(native["semanticCallerBrowser"].get(key) is True for key in (
-                    "callerOwned", "noWorkflow", "browserJourney", "browserQueryNative", "browserChoiceNative", "browserRoleNative", "browserCameraRetained",
+                    "callerOwned", "noWorkflow", "callerHandoffGuards", "callerReturned", "browserJourney", "browserQueryNative", "browserChoiceNative", "browserRoleNative", "browserCameraRetained",
                     "wideLayout", "compactLayout", "returnedLayout", "privateWithdrawn", "explicitRecovery", "noReturnPrepare"))
                 and all(type(native["semanticCallerBrowser"].get(key)) is int and native["semanticCallerBrowser"][key] == 0
                         for key in ("inputBytes", "nativeBytes", "sceneBytes"))

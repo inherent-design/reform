@@ -224,7 +224,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private final Set<Subject> combinations = new HashSet<>();
   private volatile CompletableFuture<Void> drain;
   private ClientEditingWorkflow workflow;
-  private boolean callerMode;
+  private boolean callerMode, callerSelfRefused, callerHandoffGuards, callerReturned;
   private CallerScreen caller;
   private boolean callerExpectedVisible;
   private ClientEditor<PlatformAuditionChecks.Profile> editor;
@@ -379,7 +379,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (callerMode) {
       callerExpectedVisible = !(target instanceof ClientDestination.Home);
       if (!callerExpectedVisible && caller.mount != null) caller.mount.visible(false);
-      NativeScreens.open(client, callerExpectedVisible ? caller : parent);
+      if (callerExpectedVisible && NativeScreens.current(client) == editor.screen()) {
+        editor.openAuxiliary(caller);
+        check("explicit caller handoff retains the original editor", editor.isOpen());
+      } else NativeScreens.open(client, callerExpectedVisible ? caller : parent);
       stage = next;
       return;
     }
@@ -1678,6 +1681,15 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       case 1 -> {
         if (PlatformFrameObservations.sequence() - frames < 8) return false;
         check("Home has no audition source or provider", picker == null && entries.isEmpty());
+        if (callerMode) {
+          try {
+            editor.openAuxiliary(editor.screen());
+            throw new AssertionError("Same-entry auxiliary unexpectedly admitted");
+          } catch (IllegalArgumentException expected) {
+            callerSelfRefused = NativeScreens.current(client) == editor.screen() && editor.isOpen();
+            check("same-entry auxiliary refuses without abandoning the editor", callerSelfRefused);
+          }
+        }
         navigate(previewDestination(), 2);
       }
       case 2 -> {
@@ -1685,6 +1697,20 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             || picker == null
             || picker.state().snapshot().value().source() != PickerState.Source.READY) return false;
         check("opening the browser does not prepare", entries.isEmpty());
+        if (callerMode) {
+          try {
+            editor.openAuxiliary(parent);
+            throw new AssertionError("Noncurrent editor handoff unexpectedly admitted");
+          } catch (PolicyRefusal refused) {
+            callerHandoffGuards =
+                callerSelfRefused
+                    && NativeScreens.current(client) == caller
+                    && editor.isOpen()
+                    && refused.report().issues().stream()
+                        .anyMatch(i -> i.code().equals("editor.not_current"));
+            check("noncurrent entry refuses without replacing caller screen", callerHandoffGuards);
+          }
+        }
         revision = DraftRevision.of(editor.view().snapshot().orElseThrow());
         file =
             client
@@ -2036,10 +2062,21 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             !editor.dirty()
                 && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
         closeHost();
+        if (callerMode) NativeScreens.open(client, editor.screen());
         stage++;
       }
       case 17 -> {
         if (!empty()) return false;
+        if (callerMode) {
+          callerReturned =
+              editor.isOpen()
+                  && NativeScreens.current(client) == editor.screen()
+                  && editor.form().fieldControl(FieldPath.ROOT.field("distance")).isPresent()
+                  && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow()));
+          check(
+              "caller returns to original native editor and same draft after graphics retirement",
+              callerReturned);
+        }
         var after = Files.readAttributes(file, BasicFileAttributes.class);
         check(
             "audition never writes settings",
@@ -2225,6 +2262,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.addProperty("gridMode", gridMode);
     result.addProperty("gridSpans", !gridMode || gridSpans());
     result.addProperty("callerOwned", callerMode);
+    result.addProperty("callerHandoffGuards", callerHandoffGuards);
+    result.addProperty("callerReturned", callerReturned);
     result.addProperty("noWorkflow", callerMode && workflow == null);
     result.addProperty("browserJourney", browserJourney);
     result.addProperty("browserQueryNative", browserQueryNative);

@@ -866,7 +866,7 @@ class PlatformOutcomeTests(unittest.TestCase):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,
                                    "0.20.1", required_scenarios=("semanticCallerBrowser",))
-        flags = ("callerOwned", "noWorkflow", "browserJourney", "browserQueryNative", "browserChoiceNative", "browserRoleNative", "browserCameraRetained",
+        flags = ("callerOwned", "noWorkflow", "callerHandoffGuards", "callerReturned", "browserJourney", "browserQueryNative", "browserChoiceNative", "browserRoleNative", "browserCameraRetained",
                  "wideLayout", "compactLayout", "returnedLayout", "privateWithdrawn", "explicitRecovery", "noReturnPrepare")
         complete = {"status": "PASS", "passed": True, "prepares": 5, "visiblePixels": 64,
                     "inputBytes": 0, "nativeBytes": 0, "sceneBytes": 0,

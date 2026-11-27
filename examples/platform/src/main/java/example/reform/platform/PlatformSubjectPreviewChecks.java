@@ -167,7 +167,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   private boolean tickClip() throws Exception {
-    if (editor.isOpen() && clipOwner != null && editor.actions() != clipOwner)
+    if (editor != null && editor.isOpen() && clipOwner != null && editor.actions() != clipOwner)
       throw new AssertionError("Actual preview editor changed");
     switch (stage) {
       case 2 -> {

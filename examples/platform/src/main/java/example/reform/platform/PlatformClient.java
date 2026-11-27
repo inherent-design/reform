@@ -393,6 +393,11 @@ public final class PlatformClient {
             stage = 65;
             return;
           }
+          if ("child-geometry".equals(isolatedScene)) {
+            pending = PlatformPaddingChecks.runGeometry(clientRegistration).toCompletableFuture();
+            stage = 66;
+            return;
+          }
           if ("caller-browser".equals(isolatedScene)) {
             pending =
                 PlatformSubjectPreviewChecks.runCallerBrowser(clientRegistration)
@@ -774,6 +779,11 @@ public final class PlatformClient {
         case 65 -> {
           if (!pending.isDone()) return;
           report.add("semanticBackground", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 66 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticChildGeometry", (JsonObject) pending.join());
           beginShutdown();
         }
         case 62 -> {

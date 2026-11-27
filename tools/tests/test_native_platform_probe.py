@@ -893,6 +893,24 @@ class PlatformOutcomeTests(unittest.TestCase):
             wrong = copy.deepcopy(facts)
             wrong["cases"][1][field] = bad
             self.assertFalse(platform.background_match(wrong))
+        geometry = copy.deepcopy(facts)
+        geometry["measuredChildGeometry"] = True
+        for case in geometry["cases"]:
+            case["childBoundsChecked"] = True
+            for phase in ("wide", "returned"):
+                case["backgrounds"][phase]["fixedControl"] = {"x": 20, "y": 10, "width": 220, "height": 20}
+                case["backgrounds"][phase]["fixed"] = {"x": 40, "width": 440, "pixels": 20}
+        self.native["semanticChildGeometry"] = geometry
+        self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
+                                       "0.20.1", required_scenarios=("semanticChildGeometry",)))
+        for field, bad in (("width", 2000), ("x", 0), ("pixels", True)):
+            wrong = copy.deepcopy(geometry)
+            wrong["cases"][0]["backgrounds"]["wide"]["fixed"][field] = bad
+            self.assertFalse(platform.child_geometry_match(wrong))
+        wrong = copy.deepcopy(geometry)
+        wrong["cases"][1]["childBoundsChecked"] = False
+        self.assertFalse(platform.child_geometry_match(wrong))
+        del self.native["semanticChildGeometry"]
         del self.native["semanticBackground"]
 
     def test_scoped_theme_requires_both_hosts_and_measured_pixels_after_withdrawal(self):

@@ -383,6 +383,25 @@ def background_match(facts):
     return True
 
 
+def child_geometry_match(facts):
+    if not background_match(facts) or facts.get("measuredChildGeometry") is not True:
+        return False
+    for case in facts["cases"]:
+        if case.get("childBoundsChecked") is not True:
+            return False
+        for phase in ("wide", "returned"):
+            frame = case["backgrounds"][phase]
+            control, paint = frame.get("fixedControl"), frame.get("fixed")
+            if (not isinstance(control, dict) or not isinstance(paint, dict)
+                    or any(type(control.get(k)) is not int for k in ("x", "y", "width", "height"))
+                    or any(type(paint.get(k)) is not int for k in ("x", "width", "pixels"))
+                    or control["width"] != 220 or control["height"] < 1 or paint["pixels"] <= 10
+                    or paint["width"] * frame["guiWidth"] != control["width"] * frame["imageWidth"]
+                    or paint["x"] * frame["guiWidth"] != control["x"] * frame["imageWidth"]):
+                return False
+    return True
+
+
 def scoped_themes_match(facts):
     if (not isinstance(facts, dict) or facts.get("passed") is not True
             or facts.get("status") != "PASS" or not isinstance(facts.get("cases"), list)
@@ -530,6 +549,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and ("semanticThemes" not in required_scenarios or scoped_themes_match(native["semanticThemes"]))
             and ("semanticPadding" not in required_scenarios or padding_match(native["semanticPadding"]))
             and ("semanticBackground" not in required_scenarios or background_match(native["semanticBackground"]))
+            and ("semanticChildGeometry" not in required_scenarios or child_geometry_match(native["semanticChildGeometry"]))
             and ("semanticCallerGraphics" not in required_scenarios or (
                 native["semanticCallerGraphics"].get("passed") is True
                 and native["semanticCallerGraphics"].get("status") == "PASS"
@@ -801,7 +821,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     target = next((t for t in load_targets(ROOT) if t["project"] == project), None)
     if target is None:
         raise ValueError("Select an admitted native target")
-    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
+    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
         raise ValueError("Connector requires a declared dedicated NeoForge target")
@@ -882,7 +902,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     reports = ROOT / "build/reports/native-platform" / project / role / mode
     reports.mkdir(parents=True, exist_ok=True)
     required_scenarios = tuple(name for name, enabled in
-                               [("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
+                               [("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
                                 ("nativeCommands", not client), ("nativeSearch", not client),
                                 ("clientCommands", command_client), ("workspace", workspace_client), ("workflow", workflow_client)] if enabled)
@@ -965,8 +985,8 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                 for key in ("batchFailures", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
-            if isolated_scene == "background":
-                for key in ("semanticBackground", "sceneFailure"):
+            if isolated_scene in ("background", "child-geometry"):
+                for key in ("semanticBackground", "semanticChildGeometry", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), BACKGROUND_CAPTURES, reopen)
             elif isolated_scene == "padding":
@@ -1117,7 +1137,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
+    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-basis", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
     parser.add_argument("--native-recipe-client", action="store_true", help="Actual owner-supplied native book and optional inventory viewer context")
     parser.add_argument("--recipe-links-client", action="store_true", help="Separate optional recipe-viewer and exact parent-return qualification")
     parser.add_argument("--recipe-viewer", choices=["jei", "emi", "both"], help="Recipe client with exact optional runtimes and original-input hash verification")

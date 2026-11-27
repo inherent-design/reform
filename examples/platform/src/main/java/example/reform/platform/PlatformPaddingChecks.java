@@ -27,6 +27,8 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
       NESTED = 0xffb88814,
       PRIVATE = 0xff6925a5;
   private final boolean backgrounds;
+  private static final int FIXED = 0xffa83627;
+  private final boolean geometry;
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
@@ -45,17 +47,24 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(
-        registration, "PADDING", driver -> new PlatformPaddingChecks(driver, false));
+        registration, "PADDING", driver -> new PlatformPaddingChecks(driver, false, false));
   }
 
   static CompletionStage<JsonObject> runBackgrounds(ClientRegistration registration) {
     return PlatformFormProbe.run(
-        registration, "BACKGROUND", driver -> new PlatformPaddingChecks(driver, true));
+        registration, "BACKGROUND", driver -> new PlatformPaddingChecks(driver, true, false));
   }
 
-  private PlatformPaddingChecks(PlatformFormProbe.Driver driver, boolean backgrounds) {
+  static CompletionStage<JsonObject> runGeometry(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "GEOMETRY", driver -> new PlatformPaddingChecks(driver, true, true));
+  }
+
+  private PlatformPaddingChecks(
+      PlatformFormProbe.Driver driver, boolean backgrounds, boolean geometry) {
     this.driver = driver;
     this.backgrounds = backgrounds;
+    this.geometry = geometry;
     NativeClientProbe.size(client, width, height);
     oldScale = client.options.guiScale().get();
     client.options.guiScale().set(2);
@@ -173,8 +182,17 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
                 Views.text("detail", text("Padded detail"), text("Retained UI-only content")),
                 Views.action("padded-action", label("Padded action"), label(""), action(true))));
     if (backgrounds) privateContent = decorated("private-background", PRIVATE, privateContent);
-    return Views.column(
-        "root",
+    var children = new ArrayList<ViewSpec>();
+    if (geometry)
+      children.add(
+          decorated(
+              "fixed-frame-background",
+              FIXED,
+              Views.frame(
+                  "centered-frame",
+                  new UiLayout.Frame(UiLayout.Offer.fixed(220), 0, UiLayout.Alignment.CENTER),
+                  query(scope, "fixed", "Child bounds query"))));
+    children.addAll(
         List.of(
             Views.row(
                 "order",
@@ -190,6 +208,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
                     ThemePatch.empty().set(ThemeValues.Role.TEXT, COLOR),
                     Views.padding("limited", new UiLayout.Insets(3, 140, 5, 140), privateContent))),
             Views.action("public-action", label("Public action"), label(""), action(false))));
+    return Views.column("root", children);
   }
 
   private ViewSpec decorated(String key, int color, ViewSpec content) {
@@ -255,9 +274,20 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
               facts.addProperty("imageHeight", image.getHeight());
               facts.addProperty("guiWidth", screen().width);
               facts.addProperty("guiHeight", screen().height);
-              for (var entry :
-                  Map.of("outer", OUTER, "inner", INNER, "nested", NESTED, "private", PRIVATE)
-                      .entrySet()) {
+              if (geometry) {
+                var input = named("Child bounds query");
+                var bounds = new JsonObject();
+                bounds.addProperty("x", input.getX());
+                bounds.addProperty("y", input.getY());
+                bounds.addProperty("width", input.getWidth());
+                bounds.addProperty("height", input.getHeight());
+                facts.add("fixedControl", bounds);
+              }
+              var colors =
+                  new LinkedHashMap<>(
+                      Map.of("outer", OUTER, "inner", INNER, "nested", NESTED, "private", PRIVATE));
+              if (geometry) colors.put("fixed", FIXED);
+              for (var entry : colors.entrySet()) {
                 int minX = image.getWidth(), minY = image.getHeight(), maxX = -1, maxY = -1;
                 long count = 0;
                 for (int y = 0; y < image.getHeight(); y++)
@@ -364,6 +394,21 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
         background(phase, "private", "pixels") > 10);
   }
 
+  private void checkChildBounds(String phase) {
+    var facts = state.backgrounds.getAsJsonObject(phase);
+    var control = facts.getAsJsonObject("fixedControl");
+    long imageWidth = facts.get("imageWidth").getAsLong();
+    long guiWidth = facts.get("guiWidth").getAsLong();
+    check("fixed child retains its declared native width", control.get("width").getAsInt() == 220);
+    check(
+        "decoration follows measured child width rather than parent offer",
+        background(phase, "fixed", "width") * guiWidth
+            == control.get("width").getAsLong() * imageWidth);
+    check(
+        "decoration follows the actual centered child position",
+        background(phase, "fixed", "x") * guiWidth == control.get("x").getAsLong() * imageWidth);
+  }
+
   public boolean tick() {
     switch (stage) {
       case 0 -> {
@@ -417,6 +462,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
       case 3 -> {
         check("wide detail is actually drawn", state.pixels.get("wide").getAsLong() > 10);
         if (backgrounds) checkBackgrounds("wide");
+        if (geometry) checkChildBounds("wide");
         var padded = button(screen(), "Padded action");
         check("padded action can be reached through native focus", focus(screen(), padded));
         NativeClientProbe.pointerDown(
@@ -499,6 +545,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
       case 8 -> {
         if (backgrounds) {
           checkBackgrounds("returned");
+          if (geometry) checkChildBounds("returned");
           int reads = state.sourceReads;
           state.readAllowed = false;
           check(
@@ -568,6 +615,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
           result.addProperty("backgroundOrder", true);
           result.addProperty("paintedReadWithdrawn", state.paintedReadWithdrawn);
           result.add("backgrounds", state.backgrounds.deepCopy());
+          if (geometry) result.addProperty("childBoundsChecked", true);
         }
         cases.add(result);
         var scope = state.scope;
@@ -656,6 +704,7 @@ final class PlatformPaddingChecks implements PlatformFormProbe.Scene {
     out.addProperty("stage", stage);
     out.addProperty("hostIndex", index);
     out.addProperty("decorativeBackgrounds", backgrounds);
+    out.addProperty("measuredChildGeometry", geometry);
     out.add("checks", checks.deepCopy());
     out.add("cases", cases.deepCopy());
     if (state != null) out.add("currentLayout", state.layout.deepCopy());

@@ -211,7 +211,7 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
         hiddenRevision = revision();
         snapshot("visible");
         driver.capture(
-            "clip-control-visible",
+            "clip-control-visible.png",
             () -> {
               key("key.keyboard.f6");
               afterFrame = PlatformFrameObservations.sequence();
@@ -239,7 +239,7 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
                 && input().getHighlighted().equals("5")
                 && revision().equals(hiddenRevision));
         snapshot("clipped");
-        driver.capture("clip-control-clipped", () -> stage = 4);
+        driver.capture("clip-control-clipped.png", () -> stage = 4);
         stage = 20;
       }
       case 4 -> {
@@ -278,7 +278,7 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
                 && input().getHighlighted().equals("5"));
         snapshot("returned");
         driver.capture(
-            "clip-control-returned",
+            "clip-control-returned.png",
             () -> {
               replace(screen(), input(), original);
               stage = 6;

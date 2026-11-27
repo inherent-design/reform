@@ -171,7 +171,11 @@ final class PlatformClipChecks implements PlatformFormProbe.Scene {
                         text("Private clipped detail"),
                         text("Retained without a logical unmount.")),
                     Views.action(
-                        "hidden", label("Retained private action"), label(""), command(1)))));
+                        "hidden",
+                        label(
+                            "Retained private action with a deliberately long caption spanning the clipped left region"),
+                        label(""),
+                        command(1)))));
     var privateContent = Views.column("private", List.of(partial, responsive));
     var readKey = new ViewStateKey<>(DocumentId.parse("fixture:clip_read"), ValueTypes.bool());
     var admission =
@@ -323,7 +327,10 @@ final class PlatformClipChecks implements PlatformFormProbe.Scene {
               "native destination reveals",
               navigation.join().outcome() == NavigationAttempt.Outcome.REVEALED);
         retained = (EditBox) named("Retained query");
-        capturedAction = (AbstractButton) named("Retained private action");
+        capturedAction =
+            (AbstractButton)
+                named(
+                    "Retained private action with a deliberately long caption spanning the clipped left region");
         check(
             "partly clipped query remains an actual native focus target",
             focus(screen(), retained));

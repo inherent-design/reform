@@ -2,6 +2,7 @@
 """Run one checked target's independent packaged consumer on disposable dedicated servers."""
 
 import argparse
+import math
 import hashlib
 import json
 from pathlib import Path
@@ -354,13 +355,44 @@ def clip_preview_match(facts, caller=False):
            or type(s[k].get("outputBytes")) is not int or s[k]["outputBytes"] <= 0
            or type(s[k].get("nativeBytes")) is not int or s[k]["nativeBytes"] <= 0 for k in s):
         return False
-    return (all(type(s[k].get("markerPixels")) is int for k in ("empty", "visible", "returned"))
+    return (all(native_clip_composite_match(s[k]) for k in ("visible", "returned"))
+            and all(type(s[k].get("nativeComposites")) is int and s[k]["nativeComposites"] > 0
+                    and type(s[k].get("nativeClipMismatches")) is int and s[k]["nativeClipMismatches"] == 0 for k in s)
+            and s["empty"]["nativeComposites"] == s["settled-empty"]["nativeComposites"]
+            and s["returned"]["nativeComposites"] > s["settled-empty"]["nativeComposites"]
+            and all(type(s[k].get("meshInsidePixels")) is int and s[k]["meshInsidePixels"] > 32
+                    for k in ("visible", "returned"))
+            and type(s["empty"].get("meshInsidePixels")) is int and s["empty"]["meshInsidePixels"] == 0
+            and all(type(s[k].get("meshOutsidePixels")) is int and s[k]["meshOutsidePixels"] == 0
+                    for k in ("visible", "empty", "returned"))
+            and all(type(s[k].get("markerPixels")) is int for k in ("empty", "visible", "returned"))
             and s["empty"].get("markerPixels") == 0
             and s["empty"]["widgetWidth"] <= 500
             and s["visible"].get("markerPixels", 0) > 64 and s["returned"].get("markerPixels", 0) > 64
             and s["empty"].get("attempts") == s["settled-empty"].get("attempts")
             and s["returned"].get("draws", 0) > s["settled-empty"].get("draws", 0)
             and s["settled-empty"].get("outstandingUses") == 0)
+
+
+def native_clip_composite_match(sample):
+    value = sample.get("nativeComposite")
+    if (not isinstance(value, dict) or value.get("enabled") is not True or value.get("matches") is not True
+            or any(type(sample.get(k)) is not int for k in ("widgetX", "widgetY", "widgetWidth", "widgetHeight"))):
+        return False
+    expected = [sample["widgetX"] + 500, sample["widgetY"], sample["widgetWidth"] - 500, sample["widgetHeight"]]
+    if min(expected[2:]) <= 0:
+        return False
+    if value.get("path") == "native-gl-composite" and value.get("units") == "framebuffer":
+        scale = sample.get("guiScale")
+        if (type(scale) not in (int, float) or not math.isfinite(scale) or scale <= 0
+                or type(sample.get("framebufferHeight")) is not int):
+            return False
+        expected = [int(expected[0] * scale), int(sample["framebufferHeight"] - (expected[1] + expected[3]) * scale),
+                    int(expected[2] * scale), int(expected[3] * scale)]
+    elif not (value.get("path") == "native-extracted-blit" and value.get("units") == "gui"):
+        return False
+    return all(isinstance(value.get(k), list) and len(value[k]) == 4
+               and all(type(n) is int for n in value[k]) and value[k] == expected for k in ("actual", "expected"))
 
 
 def clip_completion_match(facts):

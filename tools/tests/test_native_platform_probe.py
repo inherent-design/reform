@@ -841,10 +841,21 @@ class PlatformOutcomeTests(unittest.TestCase):
         import copy
         sample = {"phase": "READY", "closing": False, "prepares": 1, "componentOpen": True,
                   "outputBytes": 512, "nativeBytes": 1024, "attempts": 4, "draws": 3,
-                  "widgetWidth": 400, "outstandingUses": 0, "markerPixels": 128}
-        samples = {phase: dict(sample) for phase in ("visible", "empty", "settled-empty", "returned")}
+                  "widgetX": 20, "widgetY": 40, "widgetWidth": 800, "widgetHeight": 160,
+                  "guiScale": 2.0, "framebufferHeight": 1800,
+                  "nativeComposites": 4, "nativeClipMismatches": 0,
+                  "nativeComposite": {"enabled": True, "matches": True,
+                                      "path": "native-extracted-blit", "units": "gui",
+                                      "actual": [520, 40, 300, 160], "expected": [520, 40, 300, 160]},
+                  "meshInsidePixels": 64, "meshOutsidePixels": 0,
+                  "outstandingUses": 0, "markerPixels": 128}
+        samples = {phase: copy.deepcopy(sample) for phase in ("visible", "empty", "settled-empty", "returned")}
         samples["empty"]["markerPixels"] = 0
+        samples["empty"]["meshInsidePixels"] = 0
+        samples["empty"]["widgetWidth"] = 400
+        samples["settled-empty"]["widgetWidth"] = 400
         samples["returned"]["draws"] = 5
+        samples["returned"]["nativeComposites"] = 5
         facts = {"passed": True, "status": "PASS", "prepares": 1, "clipQuiet": True,
                  "resourcesRetained": True, "recovered": True, "released": True,
                  "callerOwned": False, "noWorkflow": False, "borrowedEditorRetained": False,
@@ -862,7 +873,10 @@ class PlatformOutcomeTests(unittest.TestCase):
         for phase, key, value in (("settled-empty", "attempts", 5), ("settled-empty", "nativeBytes", 0),
                                   ("settled-empty", "outstandingUses", 1), ("empty", "markerPixels", False),
                                   ("empty", "widgetWidth", 501), ("returned", "draws", 3),
-                                  ("visible", "componentOpen", False)):
+                                  ("visible", "componentOpen", False), ("visible", "nativeComposites", 0),
+                                  ("returned", "nativeClipMismatches", 1), ("empty", "meshInsidePixels", 2),
+                                  ("visible", "meshOutsidePixels", 1), ("visible", "meshOutsidePixels", False),
+                                  ("settled-empty", "nativeComposites", 5)):
             wrong = copy.deepcopy(facts); wrong["samples"][phase][key] = value
             self.assertFalse(platform.clip_preview_match(wrong), (phase, key))
         self.native["semanticClipPreview"] = facts
@@ -872,6 +886,23 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(successful_boot(self.process, self.native, self.library, self.target,
                                         "0.20.1", required_scenarios=("semanticClipPreview",)))
         del self.native["semanticClipPreview"]
+
+    def test_native_clip_requires_actual_intersection_in_the_native_coordinate_system(self):
+        import copy
+        sample = {"widgetX": 20, "widgetY": 40, "widgetWidth": 800, "widgetHeight": 160,
+                  "guiScale": 2.0, "framebufferHeight": 1800,
+                  "nativeComposite": {"enabled": True, "matches": True,
+                                      "path": "native-gl-composite", "units": "framebuffer",
+                                      "actual": [1040, 1400, 600, 320], "expected": [1040, 1400, 600, 320]}}
+        self.assertTrue(platform.native_clip_composite_match(sample))
+        for key, value in (("actual", [40, 1400, 1600, 320]), ("expected", [1040, 1400, 601, 320]),
+                           ("enabled", False), ("matches", False), ("units", "gui"),
+                           ("actual", [1040, 1400, True, 320])):
+            wrong = copy.deepcopy(sample); wrong["nativeComposite"][key] = value
+            self.assertFalse(platform.native_clip_composite_match(wrong), key)
+        for scale in (True, 0, float("inf"), float("nan")):
+            wrong = copy.deepcopy(sample); wrong["guiScale"] = scale
+            self.assertFalse(platform.native_clip_composite_match(wrong), scale)
 
     def test_popup_only_scope_requires_own_restoration_and_keeps_hover_unqualified(self):
         import copy

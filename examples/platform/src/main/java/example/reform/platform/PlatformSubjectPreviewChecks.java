@@ -47,6 +47,58 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   static final DocumentId PAGE = DocumentId.parse("fixture:semantic_preview"),
       PROVIDER = DocumentId.parse("fixture:semantic_preview_provider");
   private static PlatformSubjectPreviewChecks observing;
+  private static final ThreadLocal<PlatformSubjectPreviewChecks> nativeClipDraw =
+      new ThreadLocal<>();
+
+  /** Scope passive native observations to the exact fixture provider's original draw call. */
+  public static Object beginNativeClip(Object graphic) {
+    var prior = nativeClipDraw.get();
+    var active = observing;
+    if (active != null
+        && active.clipMode
+        && active.clipWidget != null
+        && graphic instanceof PreparedGraphic prepared
+        && prepared.stamp().provider().equals(PROVIDER)) nativeClipDraw.set(active);
+    else nativeClipDraw.remove();
+    return prior;
+  }
+
+  public static void endNativeClip(Object prior) {
+    if (prior == null) nativeClipDraw.remove();
+    else nativeClipDraw.set((PlatformSubjectPreviewChecks) prior);
+  }
+
+  public static boolean nativeClipActive() {
+    return nativeClipDraw.get() != null;
+  }
+
+  /** Read the actual compositing scissor; never replace its rectangle or native submission. */
+  public static void observeNativeClip(
+      String path, boolean pixels, boolean enabled, int left, int top, int width, int height) {
+    var active = nativeClipDraw.get();
+    if (active == null) return;
+    var widget = active.clipWidget;
+    int ex = widget.getX() + 500, ey = widget.getY();
+    int ew = Math.max(0, widget.getWidth() - 500), eh = widget.getHeight();
+    if (pixels) {
+      double scale = active.client.getWindow().getGuiScale();
+      ex = (int) (ex * scale);
+      ey = (int) (active.client.getWindow().getHeight() - (ey + eh) * scale);
+      ew = (int) (ew * scale);
+      eh = (int) (eh * scale);
+    }
+    var value = new JsonObject();
+    value.addProperty("path", path);
+    value.addProperty("units", pixels ? "framebuffer" : "gui");
+    value.addProperty("enabled", enabled);
+    value.add("actual", new Gson().toJsonTree(new int[] {left, top, width, height}));
+    value.add("expected", new Gson().toJsonTree(new int[] {ex, ey, ew, eh}));
+    boolean matches = enabled && left == ex && top == ey && width == ew && height == eh;
+    value.addProperty("matches", matches);
+    active.clipComposites++;
+    if (!matches) active.clipCompositeMismatches++;
+    active.clipComposite = value;
+  }
 
   public static void draw(
       Object graphic, Object outcome, GraphicCamera camera, int x, int y, int width, int height) {
@@ -95,7 +147,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       clipRecovered,
       clipReleased,
       clipBorrowedEditorRetained;
-  private int clipAttempts, clipAttemptBaseline, clipDrawBaseline;
+  private int clipAttempts,
+      clipAttemptBaseline,
+      clipDrawBaseline,
+      clipComposites,
+      clipCompositeMismatches;
+  private JsonObject clipComposite;
   private long clipQuietSince, clipOutputBaseline;
   private PreparedGraphic clipGraphic, clipOriginal;
   private AbstractWidget clipWidget;
@@ -150,6 +207,31 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       for (int y = 0; y < image.getHeight(); y++)
         for (int x = 0; x < image.getWidth(); x++) if (image.getRGB(x, y) == CLIP_COLOR) count++;
       clipSamples.getAsJsonObject(phase).addProperty("markerPixels", count);
+      double scaleX = (double) image.getWidth() / screen().width;
+      double scaleY = (double) image.getHeight() / screen().height;
+      int x0 = (int) (clipWidget.getX() * scaleX);
+      int x1 = (int) ((clipWidget.getX() + clipWidget.getWidth()) * scaleX);
+      int edge = (int) ((clipWidget.getX() + 500) * scaleX);
+      int y0 = (int) (clipWidget.getY() * scaleY);
+      int y1 = (int) ((clipWidget.getY() + clipWidget.getHeight()) * scaleY);
+      long inside = 0, outside = 0;
+      for (int y = Math.max(0, y0); y < Math.min(image.getHeight(), y1); y++)
+        for (int x = Math.max(0, x0); x < Math.min(image.getWidth(), x1); x++) {
+          int color = image.getRGB(x, y);
+          if (color == 0xffff0000
+              || color == 0xff00ff00
+              || color == 0xff0000ff
+              || color == 0xffffff00) {
+            if (x >= edge) inside++;
+            else outside++;
+          }
+        }
+      clipSamples.getAsJsonObject(phase).addProperty("meshInsidePixels", inside);
+      clipSamples.getAsJsonObject(phase).addProperty("meshOutsidePixels", outside);
+      check("native mesh paint stays inside the declared clip", outside == 0);
+      check(
+          "native mesh paint has the expected visible intersection",
+          phase.equals("empty") ? inside == 0 : inside > 32);
       return count;
     } catch (Exception failed) {
       throw new AssertionError(failed);
@@ -162,6 +244,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     value.addProperty("guiHeight", screen().height);
     value.addProperty("widgetWidth", clipWidget == null ? -1 : clipWidget.getWidth());
     value.addProperty("widgetHeight", clipWidget == null ? -1 : clipWidget.getHeight());
+    value.addProperty("widgetX", clipWidget == null ? -1 : clipWidget.getX());
+    value.addProperty("widgetY", clipWidget == null ? -1 : clipWidget.getY());
+    value.addProperty("guiScale", client.getWindow().getGuiScale());
+    value.addProperty("framebufferHeight", client.getWindow().getHeight());
     value.addProperty("componentOpen", componentScope != null && componentScope.isOpen());
     value.addProperty("draws", draws);
     value.addProperty("attempts", clipAttempts);
@@ -173,6 +259,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     value.addProperty("closing", clipOriginal.state().closing());
     value.addProperty("outstandingUses", clipOriginal.state().outstandingUses());
     value.addProperty("released", clipOriginal.state().released());
+    value.addProperty("nativeComposites", clipComposites);
+    value.addProperty("nativeClipMismatches", clipCompositeMismatches);
+    if (clipComposite != null) value.add("nativeComposite", clipComposite.deepCopy());
     clipSamples.add(phase, value);
   }
 
@@ -223,6 +312,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check(
             "native camera edit reuses the original prepared scene",
             clipGraphic == clipOriginal && entries.size() == 1);
+        check(
+            "actual native composite uses the inherited partial clip intersection",
+            clipComposites > 0 && clipCompositeMismatches == 0);
         sampleClip("visible");
         driver.capture(
             "clip-preview-visible.png",
@@ -291,6 +383,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check(
             "native recovery retains its original viewport attachment",
             widgets(screen()).contains(clipWidget));
+        check(
+            "native compositing recovers the same partial intersection",
+            clipComposites > 0 && clipCompositeMismatches == 0);
         clipRecovered = true;
         sampleClip("returned");
         driver.capture(
@@ -2623,7 +2718,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       result.add("checks", checks.deepCopy());
       result.addProperty(
           "scope",
-          "Actual selected framework or caller/editor/captured provider/prepared graphic; native resize/painted empty clip, no new prepared draw attempts, charged scene/resources, edited-camera recovery and real close/ledger drain. No physical GPU completion, entered-worker/READ revocation, caller or complete partial-raster-use claim.");
+          "Actual selected framework or caller/editor/captured provider/prepared graphic; passive native composite scissor, native resize/painted empty clip, no new prepared draw attempts, charged scene/resources, edited-camera recovery and real close/ledger drain. No physical GPU completion, entered-worker/READ revocation or all native raster paths claim.");
       return result;
     }
     if (editorCloseMode) {

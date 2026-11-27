@@ -846,14 +846,17 @@ class PlatformOutcomeTests(unittest.TestCase):
         facts = {"passed": True, "status": "PASS", "cases": [
             {"host": host, "passed": True, "scopeRetired": True,
              "factories": 1, "partialActions": 1, "hiddenActions": 0, "publicActions": 1,
-             "query": "held", "cursor": 1, "highlighted": "el", "pixels": copy.deepcopy(pixels)}
+             "recovered": {"query": "held", "cursor": 1, "highlighted": "el"}, "afterReadWithdrawalQuery": "", "pixels": copy.deepcopy(pixels)}
             for host in ("framework", "caller")]}
         self.assertTrue(platform.clipping_match(facts))
         for key, value in (("scopeRetired", False), ("factories", 2), ("hiddenActions", 1),
-                           ("partialActions", 0), ("query", "lost"), ("cursor", True),
-                           ("highlighted", "")):
+                           ("partialActions", 0), ("recovered", None)):
             wrong = copy.deepcopy(facts)
             wrong["cases"][0][key] = value
+            self.assertFalse(platform.clipping_match(wrong), key)
+        for key, value in (("query", "lost"), ("cursor", True), ("highlighted", "")):
+            wrong = copy.deepcopy(facts)
+            wrong["cases"][0]["recovered"][key] = value
             self.assertFalse(platform.clipping_match(wrong), key)
         for phase, role, key, value in (("wide", "inner", "width", 520),
                                        ("returned", "outer", "pixels", 0),

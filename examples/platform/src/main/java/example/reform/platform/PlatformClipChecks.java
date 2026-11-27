@@ -46,6 +46,7 @@ final class PlatformClipChecks implements PlatformFormProbe.Scene {
     PickerState.Query query = PickerState.Query.atEnd("");
     long revision = 1;
     final JsonObject pixels = new JsonObject();
+    final JsonObject recovered = new JsonObject();
   }
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
@@ -407,6 +408,9 @@ final class PlatformClipChecks implements PlatformFormProbe.Scene {
         check(
             "recovery does not invoke commands or recreate the subtree",
             state.factories == 1 && state.partialActions == 1 && state.hiddenActions == 0);
+        state.recovered.addProperty("query", retained.getValue());
+        state.recovered.addProperty("cursor", retained.getCursorPosition());
+        state.recovered.addProperty("highlighted", retained.getHighlighted());
         capture("returned", 7);
       }
       case 7 -> {
@@ -435,9 +439,8 @@ final class PlatformClipChecks implements PlatformFormProbe.Scene {
         result.addProperty("partialActions", state.partialActions);
         result.addProperty("hiddenActions", state.hiddenActions);
         result.addProperty("publicActions", state.publicActions);
-        result.addProperty("query", retained.getValue());
-        result.addProperty("cursor", retained.getCursorPosition());
-        result.addProperty("highlighted", retained.getHighlighted());
+        result.add("recovered", state.recovered.deepCopy());
+        result.addProperty("afterReadWithdrawalQuery", retained.getValue());
         result.add("pixels", state.pixels.deepCopy());
         cases.add(result);
         var scope = state.scope;

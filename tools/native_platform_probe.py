@@ -336,8 +336,12 @@ def clipping_match(facts):
         if (not isinstance(case, dict) or case.get("passed") is not True
                 or case.get("scopeRetired") is not True
                 or any(type(case.get(key)) is not int or case[key] != value for key, value in
-                       (("factories", 1), ("partialActions", 1), ("hiddenActions", 0), ("publicActions", 1), ("cursor", 1)))
-                or case.get("query") != "held" or case.get("highlighted") != "el"):
+                       (("factories", 1), ("partialActions", 1), ("hiddenActions", 0), ("publicActions", 1)))
+                or not isinstance(case.get("recovered"), dict)
+                or case["recovered"].get("query") != "held"
+                or type(case["recovered"].get("cursor")) is not int
+                or case["recovered"]["cursor"] != 1
+                or case["recovered"].get("highlighted") != "el"):
             return False
         pixels = case.get("pixels")
         if not isinstance(pixels, dict) or set(pixels) != {"wide", "empty", "returned", "denied"}:

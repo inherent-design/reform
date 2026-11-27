@@ -289,7 +289,7 @@ class UiDisclosureTest {
   }
 
   @Test
-  void combinedChecksAreDeduplicatedBoundedAndKeepExactFailure() {
+  void combinedChecksAreDeduplicatedBoundedAndLatchWithoutExposingPrivateCauses() {
     var calls = new AtomicInteger();
     var fail = new AtomicBoolean();
     var cause = new IllegalStateException("Exact cached authority failure");
@@ -304,7 +304,11 @@ class UiDisclosureTest {
     assertEquals(1, calls.get());
     fail.set(true);
     assertFalse(combined.allowed());
-    assertSame(cause, combined.refusal().orElseThrow().getCause());
+    // Unexpected authority failures may contain private data. The public refusal is generic;
+    // retaining the guard's internal cause must not make it available through Throwable chaining.
+    var refused = combined.refusal().orElseThrow();
+    assertEquals("ui.disclosure_unavailable", refused.report().issues().getFirst().code());
+    assertNull(refused.getCause());
     assertFalse(gate.allowed());
     assertEquals(2, calls.get(), "Denied checks latch without another callback");
     assertThrows(

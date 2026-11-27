@@ -34,6 +34,15 @@ public final class Views {
     return new ViewSpec.Errored(key, content, fallback);
   }
 
+  /** Declare cached private inputs consumed while constructing the content factory. */
+  public static ViewSpec errored(
+      String key,
+      List<UiRead<?>> inputs,
+      ViewSpec.Branch content,
+      ViewSpec.ErrorFallback fallback) {
+    return new ViewSpec.Errored(key, inputs, content, fallback);
+  }
+
   public static ViewSpec text(String key, UiText title, UiText body) {
     return new ViewSpec.Text(key, title, body);
   }

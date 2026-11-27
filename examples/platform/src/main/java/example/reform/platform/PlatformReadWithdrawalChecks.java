@@ -203,6 +203,15 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
     return state.framework ? workflow.componentFailure(DESTINATION) : external.mount.viewFailure();
   }
 
+  private boolean denied(java.util.function.Supplier<?> diagnostic) {
+    try {
+      diagnostic.get();
+      return false;
+    } catch (PolicyRefusal refused) {
+      return true;
+    }
+  }
+
   private void openCase() {
     state = new State(index);
     if (!state.framework) {
@@ -330,8 +339,12 @@ final class PlatformReadWithdrawalChecks implements PlatformFormProbe.Scene {
         check(
             "actual local failure preserves projection/cleanup attribution: " + state.name(),
             state.cleanupFails
-                ? failed.cause() == state.cleanupFailure
-                    && failed.report().issues().getFirst().code().equals("ui.cleanup_failed")
+                ? denied(failed::cause)
+                    && denied(failed::report)
+                    && reading()
+                        .narrationMessage()
+                        .getString()
+                        .contains("could not release its resources")
                     && Arrays.asList(state.cleanupFailure.getSuppressed())
                         .contains(state.projectionFailure)
                 : failed.cause() == state.projectionFailure);

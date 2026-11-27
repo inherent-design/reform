@@ -21,10 +21,17 @@ public final class UiDisclosure {
   private static final class Gate {
     final Thread thread = Thread.currentThread();
     final Runnable check;
+    final UiScope lifetimeOwner;
     PolicyRefusal denied;
+    RuntimeException unexpectedCause;
 
     Gate(Runnable check) {
+      this(check, null);
+    }
+
+    Gate(Runnable check, UiScope lifetimeOwner) {
       this.check = check;
+      this.lifetimeOwner = lifetimeOwner;
     }
 
     boolean allowed() {
@@ -37,8 +44,8 @@ public final class UiDisclosure {
       } catch (PolicyRefusal refused) {
         denied = refused;
       } catch (RuntimeException failed) {
+        unexpectedCause = failed;
         denied = new PolicyRefusal("ui.disclosure_unavailable", "This content is unavailable.");
-        denied.initCause(failed);
       }
       return false;
     }
@@ -53,6 +60,18 @@ public final class UiDisclosure {
   /** Capture the actual admitted source/input identity, never a mutable current-source pointer. */
   public static UiDisclosure capture(Runnable requireCurrent) {
     return new UiDisclosure(List.of(new Gate(Objects.requireNonNull(requireCurrent))));
+  }
+
+  static UiDisclosure scopeLifetime(UiScope scope) {
+    return new UiDisclosure(List.of(new Gate(scope::requireCurrent, scope)));
+  }
+
+  UiDisclosure withoutLifetimesWithin(UiScope retired) {
+    var retained =
+        gates.stream()
+            .filter(gate -> gate.lifetimeOwner == null || !gate.lifetimeOwner.within(retired))
+            .toList();
+    return retained.isEmpty() ? OPEN : new UiDisclosure(retained);
   }
 
   /** Flatten and deduplicate once at publication; exposure never walks a dependency graph. */

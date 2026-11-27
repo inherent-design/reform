@@ -39,6 +39,13 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   private static final class State {
     UiScope scope;
     UiLocal<String> input;
+    UiLocal<Boolean> privacy;
+    UiViewFailure privateFailure;
+    UiCommand<Void> privateReset;
+    PrivateSource privateSource;
+    int privateBuilds, privateCloses;
+    boolean privateWithdrawn, privateRecovered;
+    int sourceReadsAtDenial;
     UiLocal<Boolean> focusEnabled;
     net.minecraft.client.gui.components.Button retiredFocus;
     int transientEffects;
@@ -50,6 +57,36 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
     String failedNarration = "", recoveredNarration = "";
     final RuntimeException cause =
         new IllegalArgumentException("fixture presentation calculation failed");
+  }
+
+  private static final String PRIVATE = "Private fixture diagnostic: Cedar";
+  private static final ViewStateKey<String> PRIVATE_INPUT =
+      new ViewStateKey<>(DocumentId.parse("fixture:private_error_input"), ValueTypes.text(128));
+
+  private static final class PrivateSource implements UiRead<String> {
+    boolean readable = true;
+    String value = PRIVATE;
+    long revision = 1;
+    int reads;
+    UiDisclosure admission = fresh();
+
+    UiDisclosure fresh() {
+      return UiDisclosure.capture(
+          () -> {
+            if (!readable)
+              throw new design.inherent.reform.owner.PolicyRefusal(
+                  "fixture.read_denied", "Read access ended.");
+          });
+    }
+
+    public UiObservation<String> snapshot() {
+      reads++;
+      return new UiObservation.Available<>(PRIVATE_INPUT.capture(value), revision);
+    }
+
+    public UiDisclosure disclosure() {
+      return admission;
+    }
   }
 
   private final PlatformFormProbe.Driver driver;
@@ -103,6 +140,10 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
   private ViewSpec content(UiScope scope, State state) {
     state.scope = scope;
     state.input = scope.local(INPUT, "Ready");
+    state.privacy =
+        scope.local(
+            new ViewStateKey<>(DocumentId.parse("fixture:test_error_privacy"), ValueTypes.bool()),
+            false);
     state.focusEnabled =
         scope.local(
             new ViewStateKey<>(DocumentId.parse("fixture:focus_enabled"), ValueTypes.bool()), true);
@@ -203,7 +244,91 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
                                       failure.report().issues().getFirst().fallback()
                                           + " Rebuild this view only.")),
                               reset)));
+                }),
+            Views.show(
+                "private-case",
+                state.privacy,
+                child -> privateCase(child, state),
+                child -> Views.column("unopened", List.of()))));
+  }
+
+  private ViewSpec privateCase(UiScope scope, State state) {
+    state.privateSource = new PrivateSource();
+    var source = scope.observe(PRIVATE_INPUT, state.privateSource);
+    return Views.column(
+        "private-error",
+        List.of(
+            Views.action(
+                "repair-private",
+                UiText.of(text("Recover private view")),
+                UiText.of(text("Refresh the admitted fixture input and reset only this view.")),
+                new UiCommand<Void>() {
+                  public UiAvailability availability() {
+                    return UiAvailability.READY;
+                  }
+
+                  public UiActionResult invoke(Void ignored) {
+                    state.privateSource.value = "Private view recovered";
+                    state.privateSource.revision++;
+                    state.privateSource.admission = state.privateSource.fresh();
+                    return state.privateReset.invoke(null);
+                  }
+                }),
+            Views.errored(
+                "private-boundary",
+                child -> {
+                  state.privateBuilds++;
+                  child.onRetire(() -> state.privateCloses++);
+                  var value =
+                      child.derive(
+                          PROJECTED,
+                          List.of(source),
+                          values -> {
+                            var current = values.value(source);
+                            if (current.equals(PRIVATE))
+                              throw new IllegalArgumentException(PRIVATE);
+                            return current;
+                          });
+                  return Views.text(
+                      "private-value",
+                      UiText.of(text("View result")),
+                      UiText.from(value, Component::literal));
+                },
+                (child, failure, reset) -> {
+                  state.privateFailure = failure;
+                  state.privateReset = reset;
+                  return Views.text(
+                      "copied-diagnostic",
+                      text("Scoped error"),
+                      text(failure.cause().getMessage()));
                 })));
+  }
+
+  private UiReadingContent privateReading(State state) {
+    return state == framework
+        ? workflow.componentReadingContent(new DestinationId(PAGE))
+        : external.mount.readingContent();
+  }
+
+  private void updatePrivate(State state) {
+    if (state == caller) external.mount.update();
+    // Framework updates through its actual screen tick; immediate exposure checks do not force it.
+  }
+
+  private boolean privateDenied(java.util.function.Supplier<?> diagnostic) {
+    try {
+      diagnostic.get();
+      return false;
+    } catch (design.inherent.reform.owner.PolicyRefusal refused) {
+      return refused.report().issues().getFirst().code().equals("fixture.read_denied")
+          || refused.report().issues().getFirst().code().equals("ui.scope_closed");
+    }
+  }
+
+  private void beginPrivate(State state) {
+    state.privacy.replace(true);
+    updatePrivate(state);
+    frame = PlatformFrameObservations.sequence();
   }
 
   private void press(Screen screen, String label) {
@@ -413,16 +538,8 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
       }
       case 5 -> {
         NativeClientProbe.resize(client, width[0], height[0]);
-        workflow.close();
-        check(
-            "framework close retires all child UI data",
-            framework.closes == 2
-                && framework.scope.usage().scopes() == 0
-                && framework.scope.usage().stateBytes() == 0);
-        external = new ExternalScreen();
-        NativeScreens.open(client, external);
-        frame = PlatformFrameObservations.sequence();
-        stage = 6;
+        beginPrivate(framework);
+        stage = 51;
       }
       case 6 -> {
         if (external.mount == null || PlatformFrameObservations.sequence() - frame < 8)
@@ -464,6 +581,79 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 8 -> {
+        beginPrivate(caller);
+        stage = 51;
+      }
+      case 51 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        var state = workflow.isOpen() ? framework : caller;
+        check(
+            "admitted fallback copies useful original cause after failed child retirement",
+            state.privateBuilds == 1
+                && state.privateCloses == 1
+                && state.privateFailure.cause().getMessage().equals(PRIVATE)
+                && privateReading(state).narrationMessage().getString().contains(PRIVATE));
+        state.sourceReadsAtDenial = state.privateSource.reads;
+        state.privateSource.readable = false;
+        check(
+            "private fallback text and current diagnostics withdraw BEFORE host update",
+            !privateReading(state).narrationMessage().getString().contains(PRIVATE)
+                && privateDenied(state.privateFailure::cause)
+                && privateDenied(state.privateFailure::report)
+                && !state.privateFailure.toString().contains(PRIVATE)
+                && state.privateSource.reads == state.sourceReadsAtDenial);
+        state.privateWithdrawn = true;
+        frame = PlatformFrameObservations.sequence();
+        stage = 52;
+      }
+      case 52 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        var state = workflow.isOpen() ? framework : caller;
+        state.privateSource.readable = true;
+        frame = PlatformFrameObservations.sequence();
+        stage = 53;
+      }
+      case 53 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        var state = workflow.isOpen() ? framework : caller;
+        check(
+            "restored predicate cannot revive old copied diagnostics or retry factory",
+            state.privateBuilds == 1
+                && !privateReading(state).narrationMessage().getString().contains(PRIVATE)
+                && privateDenied(state.privateFailure::cause));
+        var current = state == framework ? workflow.screen() : external;
+        press(current, "Recover private view");
+        frame = PlatformFrameObservations.sequence();
+        stage = 54;
+      }
+      case 54 -> {
+        if (PlatformFrameObservations.sequence() - frame < 8) return false;
+        var state = workflow.isOpen() ? framework : caller;
+        check(
+            "explicit native independent recovery constructs one fresh admitted view",
+            state.privateBuilds == 2
+                && state.privateCloses == 1
+                && privateReading(state)
+                    .narrationMessage()
+                    .getString()
+                    .contains("Private view recovered")
+                && state.privateReset.invoke(null) instanceof UiActionResult.Refused);
+        state.privateRecovered = true;
+        if (state == framework) {
+          workflow.close();
+          check(
+              "framework close retires ordinary and private UI children",
+              framework.closes == 2
+                  && framework.privateCloses == 2
+                  && framework.scope.usage().scopes() == 0
+                  && framework.scope.usage().stateBytes() == 0);
+          external = new ExternalScreen();
+          NativeScreens.open(client, external);
+          frame = PlatformFrameObservations.sequence();
+          stage = 6;
+        } else stage = 86;
+      }
+      case 86 -> {
         caller.input.replace("bad");
         external.mount.update();
         requestsAtClose = PlatformStatusObservations.size();
@@ -472,6 +662,7 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
         check(
             "caller close retires all child UI data",
             caller.closes == 2
+                && caller.privateCloses == 2
                 && caller.scope.usage().scopes() == 0
                 && caller.scope.usage().stateBytes() == 0);
         check(
@@ -557,6 +748,12 @@ final class PlatformErrorBoundaryChecks implements PlatformFormProbe.Scene {
     var report = new JsonObject();
     report.addProperty("status", complete ? "PASS" : "INCOMPLETE");
     report.add("checks", checks.deepCopy());
+    report.addProperty("frameworkPrivateWithdrawn", framework.privateWithdrawn);
+    report.addProperty("callerPrivateWithdrawn", caller.privateWithdrawn);
+    report.addProperty("frameworkPrivateRecovered", framework.privateRecovered);
+    report.addProperty("callerPrivateRecovered", caller.privateRecovered);
+    report.addProperty("frameworkPrivateCloses", framework.privateCloses);
+    report.addProperty("callerPrivateCloses", caller.privateCloses);
     report.addProperty("frameworkBuilds", framework.builds);
     report.addProperty("callerBuilds", caller.builds);
     report.addProperty("frameworkFailureNarration", framework.failedNarration);

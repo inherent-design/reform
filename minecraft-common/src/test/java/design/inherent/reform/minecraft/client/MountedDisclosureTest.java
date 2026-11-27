@@ -339,16 +339,366 @@ class MountedDisclosureTest {
             "Denied interests cannot update again or revive when the old READ predicate returns");
         if (cleanupFails) {
           var failure = tree.viewFailure().orElseThrow();
-          assertEquals("ui.cleanup_failed", failure.report().issues().getFirst().code());
-          assertSame(cleanupFailure, failure.cause());
+          assertEquals("ui.cleanup_failed", failure.summary().issues().getFirst().code());
+          assertFalse(failure.disclosure().allowed());
+          assertThrows(PolicyRefusal.class, failure::cause);
+          assertThrows(PolicyRefusal.class, failure::report);
           assertTrue(
               java.util.Arrays.asList(cleanupFailure.getSuppressed()).contains(projectionFailure));
           tree.refresh(true);
           assertArrayEquals(
               new int[] {1, 1, 1}, updates, "Failed cleanup cannot resume managed work");
+          for (int turn = 0; turn < 3; turn++) {
+            tree.refresh(true);
+            var retainedFailure = tree.viewFailure().orElseThrow();
+            assertFalse(
+                retainedFailure.disclosure().allowed(),
+                "Later poisoned-host updates must retain the actual failed-cleanup admission");
+            assertThrows(PolicyRefusal.class, retainedFailure::cause);
+            assertThrows(PolicyRefusal.class, retainedFailure::report);
+            assertEquals("ui.cleanup_failed", retainedFailure.summary().issues().getFirst().code());
+          }
         } else {
           assertSame(projectionFailure, tree.viewFailure().orElseThrow().cause());
         }
+      }
+    }
+  }
+
+  @Test
+  void fallbackLiteralRetainsDirectProjectionDiagnosticAdmission() {
+    privateFallback(false);
+  }
+
+  @Test
+  void fallbackLiteralRetainsDerivedDiagnosticAdmissionAfterChildRetirement() {
+    privateFallback(true);
+  }
+
+  @Test
+  void declaredFactoryInputsGuardConstructionDiagnostics() {
+    privateFallback(2);
+  }
+
+  private void privateFallback(boolean derived) {
+    privateFallback(derived ? 1 : 0);
+  }
+
+  private void privateFallback(int mode) {
+    boolean derived = mode == 1;
+    try (var owner = host()) {
+      var allowed = new AtomicBoolean(true);
+      var key =
+          new ViewStateKey<>(DocumentId.parse("test:private_failure_input"), ValueTypes.text(128));
+      class Source implements UiRead<String> {
+        String value = "Secret source value";
+        long revision = 1;
+        UiDisclosure admission = fresh();
+
+        UiDisclosure fresh() {
+          return UiDisclosure.capture(
+              () -> {
+                if (!allowed.get())
+                  throw new PolicyRefusal("test.read_denied", "Read access ended.");
+              });
+        }
+
+        public UiObservation<String> snapshot() {
+          return new UiObservation.Available<>(key.capture(value), revision);
+        }
+
+        public UiDisclosure disclosure() {
+          return admission;
+        }
+      }
+      var source = new Source();
+      var observed =
+          new java.util.concurrent.atomic.AtomicReference<
+              design.inherent.reform.minecraft.client.ui.UiViewFailure>();
+      var reset = new java.util.concurrent.atomic.AtomicReference<UiCommand<Void>>();
+      var builds = new AtomicInteger();
+      var closes = new AtomicInteger();
+      var cause = new IllegalArgumentException("Private diagnostic: Secret source value");
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                var read = scope.observe(key, source);
+                return Views.column(
+                    "all",
+                    List.of(
+                        Views.text(
+                            "public",
+                            net.minecraft.network.chat.Component.literal(
+                                "Independent public context"),
+                            net.minecraft.network.chat.Component.empty()),
+                        Views.errored(
+                            "boundary",
+                            mode == 2 ? List.of(read) : List.of(),
+                            child -> {
+                              builds.incrementAndGet();
+                              child.onRetire(closes::incrementAndGet);
+                              if (mode == 2 && read.snapshot().value().startsWith("Secret"))
+                                throw cause;
+                              UiRead<String> value =
+                                  derived
+                                      ? child.derive(
+                                          new ViewStateKey<>(
+                                              DocumentId.parse("test:private_failure_derived"),
+                                              ValueTypes.text(128)),
+                                          List.of(read),
+                                          inputs -> {
+                                            if (inputs.value(read).startsWith("Secret"))
+                                              throw cause;
+                                            return inputs.value(read);
+                                          })
+                                      : read;
+                              return Views.text(
+                                  "value",
+                                  UiText.of(net.minecraft.network.chat.Component.empty()),
+                                  UiText.from(
+                                      value,
+                                      current -> {
+                                        if (current.startsWith("Secret")) throw cause;
+                                        return net.minecraft.network.chat.Component.literal(
+                                            current);
+                                      }));
+                            },
+                            (child, failure, retry) -> {
+                              observed.set(failure);
+                              reset.set(retry);
+                              return Views.column(
+                                  "fallback",
+                                  List.of(
+                                      Views.text(
+                                          "diagnostic",
+                                          net.minecraft.network.chat.Component.literal(
+                                              "View failed"),
+                                          net.minecraft.network.chat.Component.literal(
+                                              failure.cause().getMessage())),
+                                      Views.action(
+                                          "reset",
+                                          UiText.of(
+                                              net.minecraft.network.chat.Component.literal(
+                                                  "Reset view")),
+                                          UiText.of(net.minecraft.network.chat.Component.empty()),
+                                          retry)));
+                            })));
+              },
+              "fixed")) {
+        assertEquals(1, builds.get());
+        assertEquals(1, closes.get());
+        assertSame(cause, observed.get().cause());
+        assertTrue(
+            tree.readingContent().narrationMessage().getString().contains("Secret source value"),
+            "An admitted failure must remain useful after failed child retirement");
+        allowed.set(false);
+        assertAll(
+            () ->
+                assertFalse(
+                    tree.readingContent()
+                        .narrationMessage()
+                        .getString()
+                        .contains("Secret source value"),
+                    "Copied fallback literals must retain the failed input's admission"),
+            () ->
+                assertThrows(
+                    PolicyRefusal.class,
+                    () -> observed.get().cause(),
+                    "Current diagnostic access is guarded too"));
+        assertTrue(
+            tree.readingContent()
+                .narrationMessage()
+                .getString()
+                .contains("Independent public context"));
+        tree.refresh(false);
+        allowed.set(true);
+        tree.refresh(false);
+        assertFalse(
+            tree.readingContent().narrationMessage().getString().contains("Secret source value"),
+            "Restoring a predicate cannot revive the old diagnostic");
+        assertEquals(1, builds.get(), "Recovery does not silently rerun the failed factory");
+        source.value = "Recovered";
+        source.revision++;
+        source.admission = source.fresh();
+        tree.refresh(false);
+        var oldReset = reset.get();
+        assertInstanceOf(
+            UiActionResult.Applied.class,
+            oldReset.invoke(null),
+            "Explicit view-only reset remains available independently of private diagnostic content");
+        tree.refresh(false);
+        assertEquals("Recovered", tree.snapshot().getLast().body().getString());
+        assertEquals(2, builds.get());
+        assertEquals(1, closes.get());
+        assertInstanceOf(UiActionResult.Refused.class, oldReset.invoke(null));
+        assertTrue(owner.isOpen());
+      }
+      assertEquals(2, closes.get());
+    }
+  }
+
+  @Test
+  void topLevelDiagnosticAndCopiedPolicyFeedbackRetainInputAdmission() {
+    try (var owner = host()) {
+      var allowed = new AtomicBoolean(true);
+      var key = new ViewStateKey<>(DocumentId.parse("test:top_diagnostic"), ValueTypes.text(64));
+      class Source implements UiRead<String> {
+        String value = "Ready";
+        long revision = 1;
+        UiDisclosure admission =
+            UiDisclosure.capture(
+                () -> {
+                  if (!allowed.get()) throw new PolicyRefusal("test.denied", "Read access ended.");
+                });
+
+        public UiObservation<String> snapshot() {
+          return new UiObservation.Available<>(key.capture(value), revision);
+        }
+
+        public UiDisclosure disclosure() {
+          return admission;
+        }
+      }
+      var source = new Source();
+      var cause = new PolicyRefusal("test.private", "Private top-level diagnostic");
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                var read = scope.observe(key, source);
+                return Views.column(
+                    "all",
+                    List.of(
+                        Views.text(
+                            "public",
+                            net.minecraft.network.chat.Component.literal("Independent context"),
+                            net.minecraft.network.chat.Component.empty()),
+                        Views.text(
+                            "private",
+                            UiText.of(net.minecraft.network.chat.Component.empty()),
+                            UiText.from(
+                                read,
+                                value -> {
+                                  if (value.equals("bad")) throw cause;
+                                  return net.minecraft.network.chat.Component.literal(value);
+                                }))));
+              },
+              "fixed")) {
+        source.value = "bad";
+        source.revision++;
+        tree.refresh(false);
+        var failed = tree.viewFailure().orElseThrow();
+        assertSame(cause, failed.cause());
+        assertTrue(
+            tree.readingContent()
+                .narrationMessage()
+                .getString()
+                .contains("Private top-level diagnostic"));
+        allowed.set(false);
+        assertAll(
+            () -> assertThrows(PolicyRefusal.class, failed::cause),
+            () -> assertThrows(PolicyRefusal.class, failed::report),
+            () -> assertFalse(failed.toString().contains("Private top-level diagnostic")),
+            () ->
+                assertFalse(
+                    tree.readingContent()
+                        .narrationMessage()
+                        .getString()
+                        .contains("Private top-level diagnostic")));
+        assertEquals("ui.projection_failed", failed.summary().issues().getFirst().code());
+        assertTrue(
+            tree.readingContent().narrationMessage().getString().contains("Independent context"));
+      }
+    }
+  }
+
+  @Test
+  void outerFallbackRetainsAdmissionCopiedThroughAFailingInnerFallback() {
+    try (var owner = host()) {
+      var allowed = new AtomicBoolean(true);
+      var key = new ViewStateKey<>(DocumentId.parse("test:nested_diagnostic"), ValueTypes.text(64));
+      var admission =
+          UiDisclosure.capture(
+              () -> {
+                if (!allowed.get()) throw new PolicyRefusal("test.denied", "Read access ended.");
+              });
+      var observed =
+          new java.util.concurrent.atomic.AtomicReference<
+              design.inherent.reform.minecraft.client.ui.UiViewFailure>();
+      var outerCause = new IllegalStateException("Private outer fallback");
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, ignored) -> {
+                var read =
+                    scope.observe(
+                        key,
+                        new UiRead<String>() {
+                          public UiObservation<String> snapshot() {
+                            return new UiObservation.Available<>(key.capture("Secret"), 1);
+                          }
+
+                          public UiDisclosure disclosure() {
+                            return admission;
+                          }
+                        });
+                var trigger =
+                    scope.local(
+                        new ViewStateKey<>(
+                            DocumentId.parse("test:nested_trigger"), ValueTypes.bool()),
+                        true);
+                return Views.errored(
+                    "outer",
+                    outer ->
+                        Views.errored(
+                            "inner",
+                            inner ->
+                                Views.text(
+                                    "value",
+                                    UiText.of(net.minecraft.network.chat.Component.empty()),
+                                    UiText.from(
+                                        read,
+                                        value -> {
+                                          throw new IllegalArgumentException(value);
+                                        })),
+                            (inner, failure, reset) -> {
+                              assertEquals("Secret", failure.cause().getMessage());
+                              return Views.text(
+                                  "failed-again",
+                                  UiText.of(net.minecraft.network.chat.Component.empty()),
+                                  UiText.from(
+                                      trigger,
+                                      value -> {
+                                        throw outerCause;
+                                      }));
+                            }),
+                    (outer, failure, reset) -> {
+                      observed.set(failure);
+                      return Views.text(
+                          "outer-diagnostic",
+                          net.minecraft.network.chat.Component.empty(),
+                          net.minecraft.network.chat.Component.literal(
+                              failure.cause().getMessage()));
+                    });
+              },
+              "fixed")) {
+        assertSame(outerCause, observed.get().cause());
+        assertTrue(
+            tree.readingContent()
+                .narrationMessage()
+                .getString()
+                .contains("Private outer fallback"));
+        allowed.set(false);
+        assertFalse(
+            tree.readingContent()
+                .narrationMessage()
+                .getString()
+                .contains("Private outer fallback"));
+        assertThrows(PolicyRefusal.class, observed.get()::cause);
       }
     }
   }

@@ -20,6 +20,7 @@ import design.inherent.reform.presentation.ui.UiDisclosure;
 import design.inherent.reform.presentation.ui.UiEvaluationFailure;
 import design.inherent.reform.presentation.ui.UiLimits;
 import design.inherent.reform.presentation.ui.UiLocal;
+import design.inherent.reform.presentation.ui.UiProjectionAttempt;
 import design.inherent.reform.presentation.ui.UiRead;
 import design.inherent.reform.presentation.ui.UiScope;
 import design.inherent.reform.validation.ValidationReport;
@@ -167,7 +168,9 @@ final class MountedUiTree implements AutoCloseable {
           values = new UiLocalPair(admitted.child(), current, position);
           content =
               new Node(
-                  spec.row().build(admitted, current.key(), values.item, values.index), admitted);
+                  spec.row().build(admitted, current.key(), values.item, values.index),
+                  admitted,
+                  owner.propDisclosure);
         } catch (RuntimeException failed) {
           cleanup(admitted, failed);
           // A cleanup failure cannot be recast as a usable fallback or a successful retirement.
@@ -188,7 +191,8 @@ final class MountedUiTree implements AutoCloseable {
                         Component.translatableWithFallback(
                             "reform.ui.item_unavailable", "Item unavailable"),
                         report(report)),
-                    admitted);
+                    admitted,
+                    owner.propDisclosure);
           } catch (RuntimeException | Error fallbackFailed) {
             fallbackFailed.addSuppressed(failed);
             cleanup(admitted, fallbackFailed);
@@ -228,7 +232,8 @@ final class MountedUiTree implements AutoCloseable {
       final Vector<I> source;
       try {
         source =
-            root.project(
+            projectFor(
+                owner,
                 List.of(spec.items()),
                 () -> {
                   var observation = spec.items().snapshot();
@@ -354,6 +359,7 @@ final class MountedUiTree implements AutoCloseable {
     ForMount<?> repeated;
     final List<UiRead<?>> reads;
     final UiDisclosure lifetimeDisclosure;
+    final UiDisclosure propDisclosure;
     private List<UiDisclosure> disclosureInputs = List.of();
     private UiDisclosure committedDisclosure;
     private ReadUnavailable readUnavailable;
@@ -397,21 +403,30 @@ final class MountedUiTree implements AutoCloseable {
     private java.util.Set<String> attachedFocusIds = java.util.Set.of();
 
     Node(ViewSpec spec, UiScope parent) {
+      this(spec, parent, UiDisclosure.OPEN);
+    }
+
+    Node(ViewSpec spec, UiScope parent, UiDisclosure props) {
       this.spec = Objects.requireNonNull(spec);
       scope = parent.child();
-      lifetimeDisclosure = UiDisclosure.capture(scope::requireCurrent);
+      propDisclosure = props;
+      lifetimeDisclosure =
+          UiDisclosure.all(
+              List.of(scope.captureDisclosure(List.of()), props), root.disclosureLimit());
       committedDisclosure = lifetimeDisclosure;
       id = nativePrefix + (sequence = Math.incrementExact(sequence));
       try {
         var declared = new ArrayList<UiRead<?>>();
         switch (spec) {
           case ViewSpec.Loading<?> loading -> add(declared, List.of(loading.state()));
-          case ViewSpec.Errored ignored ->
-              resetSignal =
-                  scope.local(
-                      new ViewStateKey<>(
-                          DocumentId.parse("reform:ui_error_reset"), ValueTypes.bool()),
-                      false);
+          case ViewSpec.Errored errored -> {
+            add(declared, errored.inputs());
+            resetSignal =
+                scope.local(
+                    new ViewStateKey<>(
+                        DocumentId.parse("reform:ui_error_reset"), ValueTypes.bool()),
+                    false);
+          }
           case ViewSpec.Text text -> {
             add(declared, text.title().dependencies());
             add(declared, text.body().dependencies());
@@ -510,13 +525,14 @@ final class MountedUiTree implements AutoCloseable {
             });
         switch (spec) {
           case ViewSpec.Viewport viewport -> {
-            var leaf = new Node(viewport.content(), scope);
+            var leaf = new Node(viewport.content(), scope, propDisclosure);
             leaf.viewportHeight = viewport.height();
             children.add(leaf);
           }
-          case ViewSpec.Managed managed -> children.add(new Node(managed.content(), scope));
+          case ViewSpec.Managed managed ->
+              children.add(new Node(managed.content(), scope, propDisclosure));
           case ViewSpec.FieldSurface surface ->
-              children.add(new Node(surface.surface().content(), scope));
+              children.add(new Node(surface.surface().content(), scope, propDisclosure));
           case ViewSpec.HostEnvironment environment -> {
             environmentValue = hostEnvironment;
             var key =
@@ -528,7 +544,9 @@ final class MountedUiTree implements AutoCloseable {
                     () ->
                         new design.inherent.reform.presentation.ui.UiObservation.Available<>(
                             key.capture(environmentValue), environmentRevision));
-            children.add(new Node(environment.factory().build(scope, environmentRead), scope));
+            children.add(
+                new Node(
+                    environment.factory().build(scope, environmentRead), scope, propDisclosure));
           }
           case ViewSpec.Column column -> construct(column.children());
           case ViewSpec.FocusRegion region -> construct(region.children());
@@ -536,8 +554,10 @@ final class MountedUiTree implements AutoCloseable {
           case ViewSpec.Browser browser -> construct(browser.children());
           case ViewSpec.Grid grid ->
               construct(grid.children().stream().map(ViewSpec.GridChild::content).toList());
-          case ViewSpec.Frame frame -> children.add(new Node(frame.content(), scope));
-          case ViewSpec.HeightFrame frame -> children.add(new Node(frame.content(), scope));
+          case ViewSpec.Frame frame ->
+              children.add(new Node(frame.content(), scope, propDisclosure));
+          case ViewSpec.HeightFrame frame ->
+              children.add(new Node(frame.content(), scope, propDisclosure));
           case ViewSpec.Actions actions -> construct(actions.children());
           case ViewSpec.Section section -> construct(section.children());
           case ViewSpec.Component<?> component -> children.add(component(component));
@@ -605,11 +625,12 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private <P> Node component(ViewSpec.Component<P> component) {
-      return new Node(component.factory().build(scope, component.props()), scope);
+      return new Node(component.factory().build(scope, component.props()), scope, propDisclosure);
     }
 
     private void construct(List<ViewSpec> descriptions) {
-      for (var description : descriptions) children.add(new Node(description, scope));
+      for (var description : descriptions)
+        children.add(new Node(description, scope, propDisclosure));
     }
 
     void beforeObserve() {
@@ -654,7 +675,7 @@ final class MountedUiTree implements AutoCloseable {
                         .paging()
                         .ifPresent(
                             command -> {
-                              if (root.project(command.dependencies(), command::availability)
+                              if (projectFor(this, command.dependencies(), command::availability)
                                   .available()) execute(this, command, boundary);
                             }));
       if (spec instanceof ViewSpec.Managed managed) {
@@ -668,7 +689,8 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private UiAsyncState<?> currentLoading(ViewSpec.Loading<?> loading) {
-      return root.project(
+      return projectFor(
+          this,
           List.of(loading.state()),
           () -> {
             var observed = loading.state().snapshot();
@@ -732,8 +754,10 @@ final class MountedUiTree implements AutoCloseable {
     void reconcile() {
       try {
         readUnavailable = null;
+        requireDisclosure(lifetimeDisclosure);
         if (repeated == null)
-          root.project(
+          projectFor(
+              this,
               reads,
               () -> {
                 requireAvailable(reads);
@@ -753,6 +777,7 @@ final class MountedUiTree implements AutoCloseable {
         reconcileAvailable();
       } catch (ReadUnavailable missing) {
         if (missing.evaluationFailure != null) throw missing;
+        takeProjectionDisclosure(missing, lifetimeDisclosure);
         withdrawRead(missing);
       }
     }
@@ -773,7 +798,8 @@ final class MountedUiTree implements AutoCloseable {
       if (repeated != null) repeated.reconcile();
       if (spec instanceof ViewSpec.Show show) {
         boolean selected =
-            root.project(
+            projectFor(
+                this,
                 List.of(show.test()),
                 () -> {
                   var current = show.test().snapshot();
@@ -790,7 +816,8 @@ final class MountedUiTree implements AutoCloseable {
         var dependencies = new ArrayList<UiRead<?>>();
         for (var candidate : choice.cases()) add(dependencies, List.of(candidate.test()));
         var selected =
-            root.project(
+            projectFor(
+                this,
                 dependencies,
                 () -> {
                   ViewSpec.Case first = null;
@@ -821,7 +848,8 @@ final class MountedUiTree implements AutoCloseable {
 
     private <T> void reconcileLoading(ViewSpec.Loading<T> loading) {
       var observed =
-          root.project(
+          projectFor(
+              this,
               List.of(loading.state()),
               () -> {
                 requireAvailable(List.of(loading.state()));
@@ -852,7 +880,11 @@ final class MountedUiTree implements AutoCloseable {
                   case CANCELLED -> loading.parts().cancelled();
                   case READY -> loading.parts().readyStatus().orElseThrow();
                 };
-            nextStatus = new Node(factory.build(nextStatusScope, loading.state()), nextStatusScope);
+            nextStatus =
+                new Node(
+                    factory.build(nextStatusScope, loading.state()),
+                    nextStatusScope,
+                    propDisclosure);
           }
         }
         if (newValue) {
@@ -874,7 +906,10 @@ final class MountedUiTree implements AutoCloseable {
                           return current.orElseThrow().result().orElseThrow().value();
                         });
             nextValue =
-                new Node(loading.parts().ready().build(nextValueScope, value), nextValueScope);
+                new Node(
+                    loading.parts().ready().build(nextValueScope, value),
+                    nextValueScope,
+                    propDisclosure);
           }
         }
       } catch (RuntimeException | Error failed) {
@@ -949,18 +984,19 @@ final class MountedUiTree implements AutoCloseable {
           throw failed; // READ/context loss is not a retryable view-construction failure.
         var evaluation =
             failed instanceof ReadUnavailable missing ? missing.evaluationFailure : null;
-        boundaryFailure =
+        var admission = takeProjectionDisclosure(failed, lifetimeDisclosure);
+        var report =
             evaluation != null
-                ? new UiViewFailure(evaluation.report(), evaluation.cause())
-                : new UiViewFailure(
-                    failed instanceof PolicyRefusal refused
-                        ? refused.report()
-                        : new PolicyRefusal(
-                                "ui.view_failed",
-                                "This view could not be shown. Reset the view to try again.")
-                            .report(),
-                    failed);
-        retireBoundary();
+                ? evaluation.report()
+                : failed instanceof PolicyRefusal refused
+                    ? refused.report()
+                    : new PolicyRefusal(
+                            "ui.view_failed",
+                            "This view could not be shown. Reset the view to try again.")
+                        .report();
+        var cause = evaluation != null ? evaluation.cause() : failed;
+        admission = retireBoundary(admission);
+        boundaryFailure = new UiViewFailure(report, cause, admission);
         long epoch = boundaryEpoch;
         var reset =
             new UiCommand<Void>() {
@@ -984,12 +1020,20 @@ final class MountedUiTree implements AutoCloseable {
                 return new UiActionResult.Applied();
               }
             };
-        selectBranch("fallback", child -> errored.fallback().build(child, boundaryFailure, reset));
+        if (boundaryFailure.disclosure().allowed())
+          selectBranch(
+              "fallback",
+              child -> errored.fallback().build(child, boundaryFailure, reset),
+              boundaryFailure.disclosure());
         projectBoundary();
       }
     }
 
     private void retireBoundary() {
+      retireBoundary(null);
+    }
+
+    private UiDisclosure retireBoundary(UiDisclosure diagnostic) {
       boundaryEpoch++;
       boundaryRows = List.of();
       var previous = branchScope;
@@ -998,14 +1042,21 @@ final class MountedUiTree implements AutoCloseable {
       selectedBranch = null;
       if (previous != null) {
         try {
-          retire(previous);
+          if (diagnostic == null) retire(previous);
+          else diagnostic = scope.retireForFailure(previous, diagnostic);
         } catch (RuntimeException failed) {
+          if (retirementFailure == null) retirementFailure = failed;
           throw new DisclosureRetirementFailure(failed);
         }
       }
+      return diagnostic == null ? lifetimeDisclosure : diagnostic;
     }
 
     private void projectBoundary() {
+      if (branch == null) {
+        boundaryRows = List.of();
+        return;
+      }
       branch.reconcile();
       requireHealthyRetirement();
       var inputs = new ArrayList<UiRead<?>>();
@@ -1022,7 +1073,8 @@ final class MountedUiTree implements AutoCloseable {
 
     private void reconcileDisclosure(ViewSpec.Disclosure disclosure) {
       boolean next =
-          root.project(
+          projectFor(
+              this,
               List.of(disclosure.expanded().value()),
               () -> {
                 var value = disclosure.expanded().value().snapshot();
@@ -1067,7 +1119,8 @@ final class MountedUiTree implements AutoCloseable {
         var inputs = new ArrayList<UiRead<?>>();
         branch.inputs(inputs);
         disclosureRows =
-            root.project(
+            projectFor(
+                this,
                 inputs,
                 () -> {
                   var current = new ArrayList<Row>();
@@ -1153,14 +1206,34 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private void selectBranch(String key, ViewSpec.Branch factory) {
+      selectBranch(
+          key,
+          factory,
+          UiDisclosure.all(
+              List.of(propDisclosure, root.captureDisclosure(reads)), root.disclosureLimit()));
+    }
+
+    private void selectBranch(String key, ViewSpec.Branch factory, UiDisclosure props) {
       if (Objects.equals(selectedBranch, key)) return;
+      requireDisclosure(props);
       var nextScope = scope.child();
       final Node next;
       try {
-        next = new Node(factory.build(nextScope), nextScope);
+        next = new Node(factory.build(nextScope), nextScope, props);
         next.reconcile();
       } catch (RuntimeException | Error failed) {
-        cleanup(nextScope, failed);
+        if (failed instanceof RuntimeException problem) {
+          var admission = takeProjectionDisclosure(problem, props);
+          try {
+            admission = scope.retireForFailure(nextScope, admission);
+          } catch (RuntimeException | Error releaseFailed) {
+            if (releaseFailed != problem) problem.addSuppressed(releaseFailed);
+            if (retirementFailure == null) retirementFailure = problem;
+            projectedFailure = new ProjectionFailure(problem, admission);
+            throw new DisclosureRetirementFailure(problem);
+          }
+          projectedFailure = new ProjectionFailure(problem, admission);
+        } else cleanup(nextScope, failed);
         if (nextScope.releaseFailure().isPresent()) throw new DisclosureRetirementFailure(failed);
         throw failed;
       }
@@ -1242,6 +1315,8 @@ final class MountedUiTree implements AutoCloseable {
       if (readUnavailable != null) return;
       int start = into.size();
       try {
+        requireDisclosure(lifetimeDisclosure);
+        requireDisclosure(ancestor);
         if (repeated == null) for (var input : reads) requireAvailable(List.of(input));
         rowsAvailable(
             into,
@@ -1264,7 +1339,12 @@ final class MountedUiTree implements AutoCloseable {
       // Even a failed release must withdraw cached native content. Local state remains owned;
       // neither the callback attempt nor cache withdrawal proves a resource was released.
       cleanup.run(this::clearProjectedRows);
-      cleanup.finish();
+      try {
+        cleanup.finish();
+      } catch (RuntimeException failed) {
+        projectedFailure = new ProjectionFailure(failed, committedDisclosure);
+        throw failed;
+      }
     }
 
     private void drainReadWithdrawals() {
@@ -1400,179 +1480,189 @@ final class MountedUiTree implements AutoCloseable {
       for (int i = 0; i < reads.size(); i++) revisions[i] = reads.get(i).snapshot().revision();
       if (observed != null && java.util.Arrays.equals(observed, revisions)) return cachedRow;
       var next =
-          switch (spec) {
-            case ViewSpec.Text text -> {
-              statusStamp = text.announcement().map(read -> read.snapshot().value()).orElse(null);
-              yield new Row(
-                  this,
-                  Kind.TEXT,
-                  text.title().resolve(),
-                  text.body().resolve(),
-                  UiAvailability.READY);
-            }
-            case ViewSpec.ChoiceList list -> {
-              var parts = list.parts();
-              listData = parts.data().snapshot().value();
-              listActive = parts.active().value().snapshot().value();
-              listAccepted = java.util.Set.copyOf(parts.accepted().snapshot().value());
-              listAnchor =
-                  parts
-                      .viewport()
-                      .map(binding -> binding.value().snapshot().value())
-                      .orElse(Optional.empty());
-              yield new Row(
-                  this,
-                  Kind.CHOICE_LIST,
-                  parts.label().resolve(),
-                  parts.help().resolve(),
-                  parts.active().changes().availability());
-            }
-            case ViewSpec.QueryInput query -> {
-              var parts = query.parts();
-              queryValue = parts.value().snapshot().value();
-              if (queryValue.text().length() > parts.maximumCharacters())
-                throw new PolicyRefusal(
-                    "ui.query_limit", "The query exceeds this control's declared text allowance.");
-              yield new Row(
-                  this,
-                  Kind.QUERY_INPUT,
-                  parts.label().resolve(),
-                  parts.help().resolve(),
-                  parts.changes().availability());
-            }
-            case ViewSpec.Toggle toggle -> {
-              var parts = toggle.parts();
-              toggleValue = parts.binding().value().snapshot().value();
-              yield new Row(
-                  this,
-                  Kind.TOGGLE,
-                  parts.label().resolve(),
-                  parts.help().resolve(),
-                  parts.binding().changes().availability());
-            }
-            case ViewSpec.Preview preview ->
-                new Row(
-                    this,
-                    Kind.PREVIEW,
-                    preview.controller().title(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.Disclosure disclosure -> {
-              var label = disclosure.parts().label().resolve();
-              var body = disclosure.parts().description().resolve().copy();
-              if (!expanded) join(body, disclosure.parts().collapsedSummary().resolve());
-              yield new Row(
-                  this,
-                  Kind.DISCLOSURE,
-                  Component.translatableWithFallback(
-                      expanded ? "reform.ui.disclosure_hide" : "reform.ui.disclosure_show",
-                      expanded ? "Hide %s" : "Show %s",
-                      label),
-                  body,
-                  disclosureCommand.availability());
-            }
-            case ViewSpec.Action action ->
-                new Row(
-                    this,
-                    Kind.ACTION,
-                    action.label().resolve(),
-                    action.help().resolve(),
-                    Objects.requireNonNull(action.command().availability()));
-            case ViewSpec.FieldPart part -> {
-              var field = part.field();
-              var state = field.state().snapshot().value();
-              yield switch (part.role()) {
-                case LABEL ->
-                    new Row(
-                        this,
-                        Kind.TEXT,
-                        field.labelText().resolve(),
-                        Component.empty(),
-                        UiAvailability.READY);
-                case DESCRIPTION ->
-                    new Row(
-                        this,
-                        Kind.TEXT,
-                        Component.empty(),
-                        field.descriptionText().resolve(),
-                        UiAvailability.READY);
-                case FEEDBACK ->
-                    new Row(
-                        this,
-                        Kind.TEXT,
-                        Component.empty(),
-                        report(state.validation()),
-                        UiAvailability.READY);
-                case CONTROL ->
-                    new Row(
-                        this,
-                        Kind.FIELD,
-                        field.labelText().resolve(),
-                        Component.empty(),
-                        UiAvailability.READY);
-              };
-            }
-            case ViewSpec.Browser ignored ->
-                new Row(
-                    this,
-                    Kind.LAYOUT_ROW,
-                    Component.empty(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.HeightFrame ignored ->
-                new Row(
-                    this,
-                    Kind.LAYOUT_FRAME,
-                    Component.empty(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.Row ignored ->
-                new Row(
-                    this,
-                    Kind.LAYOUT_ROW,
-                    Component.empty(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.Grid ignored ->
-                new Row(
-                    this,
-                    Kind.LAYOUT_GRID,
-                    Component.empty(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.Frame ignored ->
-                new Row(
-                    this,
-                    Kind.LAYOUT_FRAME,
-                    Component.empty(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.Section section ->
-                new Row(
-                    this,
-                    Kind.OPEN,
-                    section.title().resolve(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.FieldSurface surface ->
-                new Row(
-                    this, Kind.SURFACE, Component.empty(), Component.empty(), UiAvailability.READY);
-            case ViewSpec.FieldCompletion input ->
-                new Row(
-                    this,
-                    Kind.COMPLETION,
-                    input.parts().label().resolve(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            case ViewSpec.NativeFieldInput input ->
-                new Row(
-                    this,
-                    Kind.FIELD,
-                    input.surface().field().labelText().resolve(),
-                    Component.empty(),
-                    UiAvailability.READY);
-            default -> null;
-          };
+          projectFor(
+              this,
+              reads,
+              () ->
+                  switch (spec) {
+                    case ViewSpec.Text text -> {
+                      statusStamp =
+                          text.announcement().map(read -> read.snapshot().value()).orElse(null);
+                      yield new Row(
+                          this,
+                          Kind.TEXT,
+                          text.title().resolve(),
+                          text.body().resolve(),
+                          UiAvailability.READY);
+                    }
+                    case ViewSpec.ChoiceList list -> {
+                      var parts = list.parts();
+                      listData = parts.data().snapshot().value();
+                      listActive = parts.active().value().snapshot().value();
+                      listAccepted = java.util.Set.copyOf(parts.accepted().snapshot().value());
+                      listAnchor =
+                          parts
+                              .viewport()
+                              .map(binding -> binding.value().snapshot().value())
+                              .orElse(Optional.empty());
+                      yield new Row(
+                          this,
+                          Kind.CHOICE_LIST,
+                          parts.label().resolve(),
+                          parts.help().resolve(),
+                          parts.active().changes().availability());
+                    }
+                    case ViewSpec.QueryInput query -> {
+                      var parts = query.parts();
+                      queryValue = parts.value().snapshot().value();
+                      if (queryValue.text().length() > parts.maximumCharacters())
+                        throw new PolicyRefusal(
+                            "ui.query_limit",
+                            "The query exceeds this control's declared text allowance.");
+                      yield new Row(
+                          this,
+                          Kind.QUERY_INPUT,
+                          parts.label().resolve(),
+                          parts.help().resolve(),
+                          parts.changes().availability());
+                    }
+                    case ViewSpec.Toggle toggle -> {
+                      var parts = toggle.parts();
+                      toggleValue = parts.binding().value().snapshot().value();
+                      yield new Row(
+                          this,
+                          Kind.TOGGLE,
+                          parts.label().resolve(),
+                          parts.help().resolve(),
+                          parts.binding().changes().availability());
+                    }
+                    case ViewSpec.Preview preview ->
+                        new Row(
+                            this,
+                            Kind.PREVIEW,
+                            preview.controller().title(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.Disclosure disclosure -> {
+                      var label = disclosure.parts().label().resolve();
+                      var body = disclosure.parts().description().resolve().copy();
+                      if (!expanded) join(body, disclosure.parts().collapsedSummary().resolve());
+                      yield new Row(
+                          this,
+                          Kind.DISCLOSURE,
+                          Component.translatableWithFallback(
+                              expanded ? "reform.ui.disclosure_hide" : "reform.ui.disclosure_show",
+                              expanded ? "Hide %s" : "Show %s",
+                              label),
+                          body,
+                          disclosureCommand.availability());
+                    }
+                    case ViewSpec.Action action ->
+                        new Row(
+                            this,
+                            Kind.ACTION,
+                            action.label().resolve(),
+                            action.help().resolve(),
+                            Objects.requireNonNull(action.command().availability()));
+                    case ViewSpec.FieldPart part -> {
+                      var field = part.field();
+                      var state = field.state().snapshot().value();
+                      yield switch (part.role()) {
+                        case LABEL ->
+                            new Row(
+                                this,
+                                Kind.TEXT,
+                                field.labelText().resolve(),
+                                Component.empty(),
+                                UiAvailability.READY);
+                        case DESCRIPTION ->
+                            new Row(
+                                this,
+                                Kind.TEXT,
+                                Component.empty(),
+                                field.descriptionText().resolve(),
+                                UiAvailability.READY);
+                        case FEEDBACK ->
+                            new Row(
+                                this,
+                                Kind.TEXT,
+                                Component.empty(),
+                                report(state.validation()),
+                                UiAvailability.READY);
+                        case CONTROL ->
+                            new Row(
+                                this,
+                                Kind.FIELD,
+                                field.labelText().resolve(),
+                                Component.empty(),
+                                UiAvailability.READY);
+                      };
+                    }
+                    case ViewSpec.Browser ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_ROW,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.HeightFrame ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_FRAME,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.Row ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_ROW,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.Grid ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_GRID,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.Frame ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_FRAME,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.Section section ->
+                        new Row(
+                            this,
+                            Kind.OPEN,
+                            section.title().resolve(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.FieldSurface surface ->
+                        new Row(
+                            this,
+                            Kind.SURFACE,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.FieldCompletion input ->
+                        new Row(
+                            this,
+                            Kind.COMPLETION,
+                            input.parts().label().resolve(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    case ViewSpec.NativeFieldInput input ->
+                        new Row(
+                            this,
+                            Kind.FIELD,
+                            input.surface().field().labelText().resolve(),
+                            Component.empty(),
+                            UiAvailability.READY);
+                    default -> null;
+                  });
       cachedRow = next;
       observed = revisions;
       return next;
@@ -1590,6 +1680,12 @@ final class MountedUiTree implements AutoCloseable {
   private UiReadingContent exposedReading = UiReadingContent.EMPTY;
   private java.util.Map<String, UiDisclosure> readingDisclosures = java.util.Map.of();
   private RuntimeException failure;
+  private UiDisclosure failureDisclosure = UiDisclosure.OPEN;
+  private UiDisclosure retirementDisclosure;
+
+  private record ProjectionFailure(RuntimeException cause, UiDisclosure disclosure) {}
+
+  private ProjectionFailure projectedFailure;
   private Throwable retirementFailure;
   private Optional<design.inherent.reform.presentation.UiHostEnvironment> hostEnvironment =
       Optional.empty();
@@ -1761,6 +1857,7 @@ final class MountedUiTree implements AutoCloseable {
 
   private boolean refresh(boolean force, boolean observe) {
     root.requireCurrent();
+    projectedFailure = null;
     try {
       requireHealthyRetirement();
       if (observe) {
@@ -1770,6 +1867,7 @@ final class MountedUiTree implements AutoCloseable {
       if (!force && root.revision() == revision) return false;
       attachment = null;
       Throwable updateFailure = null;
+      UiDisclosure updateFailureDisclosure = UiDisclosure.OPEN;
       try {
         tree.reconcile();
         var inputs = new ArrayList<UiRead<?>>();
@@ -1798,17 +1896,41 @@ final class MountedUiTree implements AutoCloseable {
                 });
       } catch (RuntimeException | Error failed) {
         updateFailure = failed;
+        if (failed instanceof RuntimeException problem) {
+          updateFailureDisclosure = takeProjectionDisclosure(problem, tree.lifetimeDisclosure);
+          projectedFailure = new ProjectionFailure(problem, updateFailureDisclosure);
+        }
         throw failed;
       } finally {
         try {
           tree.drainReadWithdrawals();
         } catch (RuntimeException | Error failed) {
           if (updateFailure != null && updateFailure != failed) failed.addSuppressed(updateFailure);
+          if (failed instanceof RuntimeException problem) {
+            var cleanupDisclosure = takeProjectionDisclosure(problem, tree.lifetimeDisclosure);
+            projectedFailure =
+                new ProjectionFailure(
+                    problem,
+                    UiDisclosure.all(
+                        List.of(updateFailureDisclosure, cleanupDisclosure),
+                        root.disclosureLimit()));
+          }
           throw failed;
         }
       }
       failure = retirementFailure instanceof RuntimeException failed ? failed : tree.missingRead();
     } catch (RuntimeException failed) {
+      if (retirementDisclosure == null) {
+        failureDisclosure =
+            takeProjectionDisclosure(
+                retirementFailure instanceof RuntimeException retired ? retired : failed,
+                tree.lifetimeDisclosure);
+        if (retirementFailure != null) retirementDisclosure = failureDisclosure;
+      } else {
+        // A poisoned host rethrows its retained cleanup cause before another projection runs.
+        // That later exit must not replace the cause's original private input admission.
+        failureDisclosure = retirementDisclosure;
+      }
       // Initial admission failures must not cache a partially constructed destination.
       if (revision < 0 && !(failed instanceof ReadUnavailable)) throw failed;
       failure = failed;
@@ -1868,7 +1990,14 @@ final class MountedUiTree implements AutoCloseable {
                 : new PolicyRefusal(
                         "ui.projection_failed", "This view could not update. Try again.")
                     .report();
-    return Optional.of(new UiViewFailure(report, cause));
+    return Optional.of(
+        new UiViewFailure(
+            report,
+            cause,
+            failureDisclosure,
+            retirementFailure != null
+                ? UiViewFailure.Kind.CLEANUP
+                : UiViewFailure.Kind.PROJECTION));
   }
 
   private boolean blocksIndependentControls() {
@@ -1898,7 +2027,10 @@ final class MountedUiTree implements AutoCloseable {
     var entries = new ArrayList<UiReadingContent.Entry>();
     var guards = new java.util.HashMap<String, UiDisclosure>();
     if (failure != null) {
+      boolean admittedDiagnostic = failureDisclosure.allowed();
       var feedback = failureFeedback();
+      guards.put(
+          nativePrefix + "failure", admittedDiagnostic ? failureDisclosure : UiDisclosure.OPEN);
       entries.add(
           new UiReadingContent.Entry(
               nativePrefix + "failure",
@@ -1943,7 +2075,8 @@ final class MountedUiTree implements AutoCloseable {
       join(message, report(missing.observation.report()));
       return message;
     }
-    var feedback = viewFailure().orElseThrow().report();
+    var diagnostic = viewFailure().orElseThrow();
+    var feedback = diagnostic.disclosure().allowed() ? diagnostic.report() : diagnostic.summary();
     if (retirementFailure != null)
       return Component.translatableWithFallback(
           "reform.ui.cleanup_failed", feedback.issues().getFirst().fallback());
@@ -2509,6 +2642,36 @@ final class MountedUiTree implements AutoCloseable {
       return;
     }
     node.listWidget.observe(node.listData, node.listActive, node.listAccepted);
+  }
+
+  private void requireDisclosure(UiDisclosure admission) {
+    var denied = admission.refusal();
+    if (denied.isPresent())
+      throw new ReadUnavailable(
+          new design.inherent.reform.presentation.ui.UiObservation.Unavailable<>(
+              denied.get().report(), Optional.of(denied.get()), root.revision()));
+  }
+
+  private <T> T projectFor(
+      Node node, List<? extends UiRead<?>> inputs, java.util.function.Supplier<T> work) {
+    requireDisclosure(node.lifetimeDisclosure);
+    var attempted = root.attemptProjection(inputs, work);
+    var admission =
+        UiDisclosure.all(
+            List.of(node.lifetimeDisclosure, attempted.disclosure()), root.disclosureLimit());
+    requireDisclosure(admission);
+    if (attempted instanceof UiProjectionAttempt.Value<T> value) return value.value();
+    var failed = ((UiProjectionAttempt.Failed<T>) attempted).cause();
+    if (projectedFailure == null || projectedFailure.cause() != failed)
+      projectedFailure = new ProjectionFailure(failed, admission);
+    throw failed;
+  }
+
+  private UiDisclosure takeProjectionDisclosure(RuntimeException failed, UiDisclosure fallback) {
+    if (projectedFailure == null || projectedFailure.cause() != failed) return fallback;
+    var admission = projectedFailure.disclosure();
+    projectedFailure = null;
+    return admission;
   }
 
   private record CommandReadiness(UiAvailability availability, UiDisclosure disclosure) {}

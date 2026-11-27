@@ -370,13 +370,13 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and len(native["semanticLoading"]["captures"]) == 13))
             and ("semanticErrors" not in required_scenarios or (
                 all(type(native["semanticErrors"].get(key)) is int and native["semanticErrors"][key] == 2
-                    for key in ("frameworkBuilds", "callerBuilds", "frameworkCloses", "callerCloses"))
+                    for key in ("frameworkBuilds", "callerBuilds", "frameworkCloses", "callerCloses", "frameworkPrivateCloses", "callerPrivateCloses"))
                 and all(type(native["semanticErrors"].get(key)) is int and native["semanticErrors"][key] == 0
                     for key in ("frameworkBytes", "callerBytes"))
                 and native["semanticErrors"].get("sourceUnchanged") is True
                 and native["semanticErrors"].get("retired") is True
                 and all(native["semanticErrors"].get(key) is True for key in
-                    ("frameworkFocusRecovered", "callerFocusRecovered", "frameworkDisabledFocusRecovered", "callerDisabledFocusRecovered", "frameworkStatusRequested", "callerStatusRequested", "editingDeferred", "lateStatusSuppressed"))
+                    ("frameworkPrivateWithdrawn", "callerPrivateWithdrawn", "frameworkPrivateRecovered", "callerPrivateRecovered", "frameworkFocusRecovered", "callerFocusRecovered", "frameworkDisabledFocusRecovered", "callerDisabledFocusRecovered", "frameworkStatusRequested", "callerStatusRequested", "editingDeferred", "lateStatusSuppressed"))
                 and type(native["semanticErrors"].get("transientEffects")) is int
                 and native["semanticErrors"]["transientEffects"] == 0
                 and isinstance(native["semanticErrors"].get("nativeStatusRequests"), list)

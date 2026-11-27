@@ -48,9 +48,15 @@ public sealed interface ViewSpec {
   }
 
   /** Rebuilds only its child declaration after an explicit, lifetime-guarded reset. */
-  record Errored(String key, Branch content, ErrorFallback fallback) implements ViewSpec {
+  record Errored(String key, List<UiRead<?>> inputs, Branch content, ErrorFallback fallback)
+      implements ViewSpec {
+    public Errored(String key, Branch content, ErrorFallback fallback) {
+      this(key, List.of(), content, fallback);
+    }
+
     public Errored {
       key = identity(key);
+      inputs = List.copyOf(inputs);
       Objects.requireNonNull(content);
       Objects.requireNonNull(fallback);
     }

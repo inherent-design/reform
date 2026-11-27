@@ -433,7 +433,7 @@ public final class UiScope implements AutoCloseable {
   private final int depth;
   private final Map<Object, UiScope> children = new LinkedHashMap<>();
   private final Map<DocumentId, Node<?>> nodes = new LinkedHashMap<>();
-  private final UiDisclosure lifetime = UiDisclosure.capture(this::requireCurrent);
+  private final UiDisclosure lifetime = UiDisclosure.scopeLifetime(this);
   private final Set<CloseHook> hooks = new LinkedHashSet<>();
   private volatile boolean open = true;
   private volatile Throwable releaseFailure;
@@ -528,6 +528,85 @@ public final class UiScope implements AutoCloseable {
     T result = kernel.pure(admitted, projection);
     requireCurrent();
     return result;
+  }
+
+  /**
+   * A read-only, explicitly dependent projection attempt. Nested attempts may narrow, never expand,
+   * the enclosing declared reads. No state, source observation, or lifecycle mutation is admitted.
+   */
+  public <T> UiProjectionAttempt<T> attemptProjection(
+      List<? extends UiRead<?>> inputs, Supplier<T> projection) {
+    requireCurrent();
+    Objects.requireNonNull(projection);
+    if (inputs.size() > kernel.limits.maximumDependencies())
+      throw budget("Presentation projection input admission is full");
+    Set<UiRead<?>> admitted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    for (var input : inputs) {
+      if (!(input instanceof UiScope.Node<?> node)
+          || node.scope().kernel != kernel
+          || !node.scope().isOpen()) throw mismatch();
+      if (kernel.reading != null && !kernel.reading.contains(input))
+        throw refusal(
+            "ui.undeclared_dependency", "Nested projections cannot add undeclared inputs");
+      admitted.add(input);
+    }
+    var disclosure =
+        kernel.pure(
+            admitted,
+            () -> {
+              var leases = new ArrayList<UiDisclosure>();
+              leases.add(lifetime);
+              for (var input : inputs) leases.add(input.disclosure());
+              return UiDisclosure.all(leases, disclosureLimit());
+            });
+    var refused = kernel.pure(Set.of(), disclosure::refusal);
+    if (refused.isPresent()) return new UiProjectionAttempt.Failed<>(refused.get(), disclosure);
+    try {
+      T value = kernel.pure(admitted, projection);
+      requireCurrent();
+      return new UiProjectionAttempt.Value<>(value, disclosure);
+    } catch (RuntimeException failed) {
+      return new UiProjectionAttempt.Failed<>(failed, disclosure);
+    }
+  }
+
+  /**
+   * Retire an owned child subtree before transferring an already captured diagnostic admission.
+   * Only this kernel's lifetime checks inside that consumed subtree are removed. Actual source,
+   * host, and opaque extension guards remain. A failed retirement yields no successful transfer. If
+   * diagnostic admission exceeds its finite allowance, retirement still runs and the returned
+   * diagnostic admission is denied; it never exposes details through an unguarded replacement.
+   */
+  public UiDisclosure retireForFailure(UiScope child, UiDisclosure diagnostic) {
+    requireWrite();
+    Objects.requireNonNull(child);
+    Objects.requireNonNull(diagnostic);
+    if (child == this || child.kernel != kernel || !child.within(this)) throw mismatch();
+    UiDisclosure retained;
+    try {
+      retained =
+          UiDisclosure.all(
+              List.of(lifetime, diagnostic.withoutLifetimesWithin(child)), disclosureLimit());
+    } catch (PolicyRefusal full) {
+      retained =
+          UiDisclosure.all(
+              List.of(
+                  lifetime,
+                  UiDisclosure.capture(
+                      () -> {
+                        throw full;
+                      })),
+              disclosureLimit());
+    }
+    child.close();
+    requireCurrent();
+    return retained;
+  }
+
+  boolean within(UiScope ancestor) {
+    for (UiScope current = this; current != null; current = current.parent)
+      if (current == ancestor) return true;
+    return false;
   }
 
   public void requireCurrent() {

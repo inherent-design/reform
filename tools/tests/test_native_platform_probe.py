@@ -907,6 +907,9 @@ class PlatformOutcomeTests(unittest.TestCase):
                                    "0.20.1", required_scenarios=("semanticErrors",))
         complete = {"status": "PASS", "frameworkBuilds": 2, "callerBuilds": 2,
                     "frameworkCloses": 2, "callerCloses": 2,
+                    "frameworkPrivateCloses": 2, "callerPrivateCloses": 2,
+                    "frameworkPrivateWithdrawn": True, "callerPrivateWithdrawn": True,
+                    "frameworkPrivateRecovered": True, "callerPrivateRecovered": True,
                     "frameworkBytes": 0, "callerBytes": 0,
                     "sourceUnchanged": True, "retired": True, "captures": list(range(5)),
                     "frameworkFocusRecovered": True, "callerFocusRecovered": True,

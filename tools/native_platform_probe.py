@@ -403,11 +403,20 @@ def child_geometry_match(facts):
 
 
 def preview_close_match(facts):
-    return (isinstance(facts, dict) and facts.get("passed") is True and facts.get("status") == "PASS"
-            and facts.get("phaseBeforeClose") == "IDLE"
-            and all(facts.get(key) is True for key in ("editorFirstClosed", "scopeClosed", "fileUnchanged"))
-            and all(type(facts.get(key)) is int and facts[key] == 0
-                    for key in ("providers", "inputBytes", "outputBytes", "nativeBytes")))
+    if (not isinstance(facts, dict) or facts.get("passed") is not True or facts.get("status") != "PASS"
+            or not isinstance(facts.get("cases"), list) or len(facts["cases"]) != 2):
+        return False
+    for index, phase in enumerate(("IDLE", "READY")):
+        case = facts["cases"][index]
+        if (not isinstance(case, dict) or case.get("phase") != phase
+                or any(case.get(key) is not True for key in ("editorClosed", "scopeClosed", "workflowClosed", "fileUnchanged"))
+                or any(type(case.get(key)) is not int or case[key] != 0 for key in ("inputBytes", "outputBytes", "nativeBytes"))
+                or type(case.get("providerEntries")) is not int or case["providerEntries"] != index):
+            return False
+        for key in ("drawsBeforeClose", "outputBytesBeforeClose", "nativeBytesBeforeClose"):
+            if type(case.get(key)) is not int or (case[key] <= 0 if index else case[key] != 0):
+                return False
+    return True
 
 
 def scoped_themes_match(facts):

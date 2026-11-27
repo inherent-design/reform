@@ -657,6 +657,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private void publish() {
+    // Descendant attachments retire before this controller. Their cleanup must still release the
+    // view after its editor/scope ends, but it cannot publish through that closed owner's actions.
+    if (ended || !scope.isOpen() || !editor.isOpen()) return;
     basisLabel = basisDescription.getString();
     var hostState = view == null ? ClientGraphicHost.State.IDLE : view.snapshot().state();
     var report = failure.valid() && view != null ? view.snapshot().report() : failure;

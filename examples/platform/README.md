@@ -72,6 +72,8 @@ The world flow also stops actual integrated servers during held preparation and 
 
 After building the matching local library coordinate, run `python3 tools/native_platform_probe.py --target neoforge-1_21_1 --library-version 0.4.1-dev.48 --client --isolated-scene clip-completion --timeout 180` from the repository root. The same mode accepts the other three declared targets. It checks the original standalone ID input, native resizing and painted clip bounds, current root/input narration, cached source recovery, full draft/source preservation, and real scope closure in initial/reopen JVMs. It does not qualify hover, READ withdrawal, entered work, prepared graphics, or physical input delivery.
 
+The current observer also presses native Enter on the painted partial anchor and checks settled draft, source, buffer/selection, popup reading, and source-demand preservation. That supplement passes all four initial/reopen pairs. It does not establish whole-hidden focus behavior or an after-Enter pixel result. See [the clipped-Enter qualification](../../docs/development/verification.md#enter-on-a-partially-clipped-completion-anchor).
+
 `clip-overlays` is a separate mixed popup/tooltip fixture with stricter hover requirements. Its declared unavailable-action variant observes the current native widget/tooltip holder and passes scoped four-target initial/reopen checks; earlier observer/backend negatives remain retained. It uses controlled original MouseHandler events and does not establish physical or OS event delivery. A passing `clip-completion` report cannot satisfy that mode. See [the scoped qualification](../../docs/development/verification.md#clipped-completion-exposure-and-cached-recovery).
 
 ## Clipped prepared graphics

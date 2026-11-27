@@ -1,8 +1,10 @@
 package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.owner.OwnerContext;
+import design.inherent.reform.presentation.graphics.GraphicLimits;
 import design.inherent.reform.presentation.ui.UiLimits;
 import design.inherent.reform.presentation.ui.UiScope;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -30,6 +32,22 @@ public final class ClientViewContext {
   public UiScope openScope(UiLimits limits) {
     requireCurrent();
     return UiScope.borrow(owner, limits);
+  }
+
+  /**
+   * Opens an independent bounded graphics lane for this borrowed lifetime. Only the supplied actual
+   * retained editors are admitted; their documents, sources, and editor lifetimes remain borrowed.
+   * The list is copied by identity, admits at most 32 distinct open editors, and may be empty for
+   * loaded-resource-only views. Opening a host does not open an editor or enter a provider.
+   *
+   * <p>Close the host explicitly when its interest ends. This unregisters its lifetime hook without
+   * closing this context or the editors. Otherwise, closing the owner context retires the host.
+   * Keep the aggregate budget explicit: each call creates an independent lane and allowance.
+   */
+  public ClientGraphicHost openGraphics(
+      GraphicLimits limits, int maximumViews, List<? extends ClientEditor<?>> editors) {
+    requireCurrent();
+    return ClientGraphicHost.borrow(owner, limits, maximumViews, editors);
   }
 
   /** Cached lifetime observation. Activation still requires the current native owner thread. */

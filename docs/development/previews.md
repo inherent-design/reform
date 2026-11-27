@@ -2,6 +2,16 @@
 
 The 0.4 development API supplies read-only input capture, bounded graphics data, a shared workflow host, and private native mesh adapters. Exact native and consumer qualification belongs in [verification](verification.md); implementation alone does not qualify every provider or the complete system. The [presentation contract](../design/presentation-0.4-api.md) owns the complete selected behavior.
 
+## Caller-owned graphics lifetime
+
+`ClientViewContext.openGraphics(limits, maximumViews, editors)` opens an explicit independent graphics lane without creating a workflow. Borrow a native-thread `OwnerContext` and supply the actual retained `ClientEditor` identities. The host copies at most 32 distinct open editors; mutating the supplied list cannot change admission. The existing limits admit between 1 and 16 views. Each host has its own aggregate allowance, so callers must account for every host they open rather than treating separate hosts as one shared budget.
+
+Use an empty editor list with `openLoaded(provider)` for loaded-resource inspection. It does not manufacture a document or grant draft capture. A draft view still captures through its admitted editor's original form and actions; the same pending-input, revision, validation, source, and READ checks apply. Admission does not prepare a preview or save a draft.
+
+The host reserves an owner-close hook before subscribing to native updates. Explicit `close()` unregisters that hook and retires its own views and preparation interests; it does not close the borrowed editors, sources, or context. Closing the owner context also closes the host. Entered provider work must still drain, and late results cannot revive a closed view. The caller owns closing each retained editor at the end of its actual editing lifetime. Use one host when multiple views must share one bounded preparation lane.
+
+This API's exact packaged qualification belongs in [verification](verification.md). A graphics host is not itself a mounted browser, a native screen, or a second editor frontend.
+
 ## Capture the actual draft
 
 Call `ClientEditor.capturePreview(entryPoint, expectedDraftRevision)` on the client thread. It uses the same retained form and `DocumentActions` as editing and saving. Unaccepted native input, pending native edits, unavailable sources, and an old revision refuse capture. The underlying actor performs complete validation and checks actual READ authority before and after preparation. Capture neither saves nor applies values, and it does not require WRITE authority or approval of a save review.

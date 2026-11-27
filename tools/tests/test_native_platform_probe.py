@@ -822,6 +822,23 @@ class PlatformOutcomeTests(unittest.TestCase):
         self.assertFalse(accepted())
         del self.native["semanticPreviewSelections"]
 
+    def test_caller_graphics_requires_exact_draft_and_loaded_entries(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticCallerGraphics",))
+        complete = {"status": "PASS", "passed": True, "draftPrepares": 2, "loadedPrepares": 1}
+        self.assertFalse(accepted())
+        self.native["semanticCallerGraphics"] = complete
+        self.assertTrue(accepted())
+        for key, invalid in (("passed", False), ("status", "INCOMPLETE"),
+                             ("draftPrepares", True), ("draftPrepares", 1),
+                             ("loadedPrepares", True), ("loadedPrepares", 0)):
+            old = complete[key]
+            complete[key] = invalid
+            self.assertFalse(accepted())
+            complete[key] = old
+        del self.native["semanticCallerGraphics"]
+
     def test_composed_profile_browser_requires_native_journey_reflow_and_guarded_basis(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

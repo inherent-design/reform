@@ -161,11 +161,14 @@ public final class PlatformClient {
           || "flow-disclosure".equals(isolatedScene)
           || "withdrawals".equals(isolatedScene)
           || "errors".equals(isolatedScene)
-          || "loading".equals(isolatedScene)) PlatformWorkflowExample.register(registration);
+          || "loading".equals(isolatedScene)
+          || "caller-graphics".equals(isolatedScene))
+        PlatformWorkflowExample.register(registration);
       if ("pickers".equals(isolatedScene) || "queries".equals(isolatedScene))
         PlatformPickerChecks.register(registration);
       if ("auditions".equals(isolatedScene)
           || "previews".equals(isolatedScene)
+          || "caller-graphics".equals(isolatedScene)
           || "profile-browser".equals(isolatedScene)
           || "preview-basis".equals(isolatedScene)
           || "preview-selections".equals(isolatedScene)
@@ -370,6 +373,11 @@ public final class PlatformClient {
                 PlatformSubjectPreviewChecks.runSelections(clientRegistration)
                     .toCompletableFuture();
             stage = 42;
+            return;
+          }
+          if ("caller-graphics".equals(isolatedScene)) {
+            pending = PlatformCallerGraphicsChecks.run(clientRegistration).toCompletableFuture();
+            stage = 61;
             return;
           }
           if ("profile-browser".equals(isolatedScene)) {
@@ -726,6 +734,11 @@ public final class PlatformClient {
         case 39 -> {
           if (!pending.isDone()) return;
           report.add("semanticAuditions", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 61 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticCallerGraphics", (JsonObject) pending.join());
           beginShutdown();
         }
         case 60 -> {

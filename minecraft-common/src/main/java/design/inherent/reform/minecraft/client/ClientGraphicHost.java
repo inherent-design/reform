@@ -18,7 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
 
-/** Workflow-owned preview admission and observation over actual OperationScope jobs. */
+/** Explicitly owned preview admission and observation over actual OperationScope jobs. */
 public final class ClientGraphicHost implements AutoCloseable {
   public enum State {
     IDLE,
@@ -122,6 +122,7 @@ public final class ClientGraphicHost implements AutoCloseable {
   private final Map<UUID, View<?, ?>> views = new LinkedHashMap<>();
   private final LinkedHashMap<UUID, Pending> pending = new LinkedHashMap<>();
   private final ClientRegistration.Subscription ticking;
+  private OwnerContext.CloseHook lifetimeHook;
   private Pending active;
   private boolean closed;
   private Throwable releaseFailure;
@@ -135,6 +136,41 @@ public final class ClientGraphicHost implements AutoCloseable {
     return releaseFailures;
   }
 
+  static ClientGraphicHost borrow(
+      OwnerContext context,
+      GraphicLimits limits,
+      int maximumViews,
+      List<? extends ClientEditor<?>> editors) {
+    ClientSettingsRuntime.requireClientThread();
+    Objects.requireNonNull(limits);
+    Objects.requireNonNull(editors);
+    if (editors.size() > 32)
+      throw new IllegalArgumentException("A graphics host admits at most 32 retained editors");
+    Set<ClientEditor<?>> admitted = Collections.newSetFromMap(new IdentityHashMap<>());
+    for (var editor : editors) {
+      Objects.requireNonNull(editor);
+      if (!editor.isOpen() || !admitted.add(editor))
+        throw new IllegalArgumentException("Supply distinct open retained editors");
+    }
+    // Reserve cleanup admission before subscribing to the native tick service. No owner/editor is
+    // opened here. The copied identity set cannot be changed by the caller after admission.
+    var selected = new ClientGraphicHost[1];
+    var hook =
+        context.onClose(
+            () -> {
+              if (selected[0] != null) selected[0].close();
+            });
+    try {
+      var host = new ClientGraphicHost(context, admitted::contains, limits, maximumViews);
+      selected[0] = host;
+      host.lifetimeHook = hook;
+      return host;
+    } catch (RuntimeException | Error failed) {
+      hook.close();
+      throw failed;
+    }
+  }
+
   ClientGraphicHost(
       OwnerContext context,
       Predicate<ClientEditor<?>> owns,
@@ -142,7 +178,7 @@ public final class ClientGraphicHost implements AutoCloseable {
       int maximumViews) {
     ClientSettingsRuntime.requireClientThread();
     if (maximumViews < 1 || maximumViews > 16)
-      throw new IllegalArgumentException("A workflow supports between1and16 preview views");
+      throw new IllegalArgumentException("A graphics host supports between 1 and 16 preview views");
     this.context = context;
     this.owns = owns;
     this.maximumViews = maximumViews;
@@ -184,9 +220,11 @@ public final class ClientGraphicHost implements AutoCloseable {
   public <T, S> View<T, S> open(ClientEditor<T> editor, ClientGraphicProvider<T, S> provider) {
     requireOpen();
     if (!owns.test(editor) || !editor.isOpen())
-      throw new IllegalArgumentException("Use this workflow's actual retained editor");
+      throw new IllegalArgumentException(
+          "Use an actual retained editor admitted by this graphics host");
     if (views.size() >= maximumViews)
-      throw new PolicyRefusal("preview.budget", "The workflow preview-view allowance is full");
+      throw new PolicyRefusal(
+          "preview.budget", "The graphics host's preview-view allowance is full");
     var view = new View<T, S>(editor, Objects.requireNonNull(provider), null);
     views.put(view.id, view);
     return view;
@@ -196,10 +234,23 @@ public final class ClientGraphicHost implements AutoCloseable {
   public <S> View<Void, S> openLoaded(ClientLoadedGraphicProvider<S> provider) {
     requireOpen();
     if (views.size() >= maximumViews)
-      throw new PolicyRefusal("preview.budget", "The workflow preview-view allowance is full");
+      throw new PolicyRefusal(
+          "preview.budget", "The graphics host's preview-view allowance is full");
     var view = new View<Void, S>(null, null, Objects.requireNonNull(provider));
     views.put(view.id, view);
     return view;
+  }
+
+  private OperationScope openOperations(OwnerContext.Access access) {
+    try {
+      return new OperationScope(
+          context,
+          access,
+          new OperationScope.Limits(1, 1, 1, OperationScope.Limits.STANDARD.input()));
+    } catch (RuntimeException | Error failed) {
+      access.close();
+      throw failed;
+    }
   }
 
   public final class View<T, S> implements AutoCloseable {
@@ -238,11 +289,7 @@ public final class ClientGraphicHost implements AutoCloseable {
       inputs = inputLedger.child(GraphicLedger.inputs(source.limits()).limits());
       var subjectType = Objects.requireNonNull(source.subjectType());
       access = context.access(this::readable, () -> false);
-      operations =
-          new OperationScope(
-              context,
-              access,
-              new OperationScope.Limits(1, 1, 1, OperationScope.Limits.STANDARD.input()));
+      operations = openOperations(access);
       descriptor =
           new OperationDescriptor<>(
               DocumentId.parse("reform:graphic/" + id),
@@ -1047,7 +1094,7 @@ public final class ClientGraphicHost implements AutoCloseable {
   private void requireOpen() {
     ClientSettingsRuntime.requireClientThread();
     if (closed || !context.isOpen())
-      throw new PolicyRefusal("preview.closed", "The preview workflow is closed");
+      throw new PolicyRefusal("preview.closed", "The graphics host is closed");
   }
 
   private static ValidationReport problem(String code, String text) {
@@ -1085,7 +1132,17 @@ public final class ClientGraphicHost implements AutoCloseable {
         if (failure == null) failure = failed;
         else failure.addSuppressed(failed);
       }
-    ticking.close();
+    try {
+      ticking.close();
+    } catch (RuntimeException | Error failed) {
+      if (failure == null) failure = failed;
+      else if (failure != failed) failure.addSuppressed(failed);
+    } finally {
+      if (lifetimeHook != null) {
+        lifetimeHook.close();
+        lifetimeHook = null;
+      }
+    }
     if (failure instanceof RuntimeException failed) throw failed;
     if (failure instanceof Error failed) throw failed;
   }

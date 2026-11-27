@@ -43,7 +43,7 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
   private DraftRevision hiddenRevision;
   private int stage, factories, components, disposals, tabs;
   private long afterFrame;
-  private boolean complete;
+  private boolean complete, actorReady;
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(registration, "CLIP_CONTROLS", PlatformClipControlChecks::new);
@@ -135,8 +135,6 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
             .form(Component.literal("Clipped native field"), options)
             .open(parent);
     actions = editor.actions();
-    originalDraft = draft();
-    original = raw();
     NativeScreens.open(client, screen());
     afterFrame = PlatformFrameObservations.sequence();
   }
@@ -172,7 +170,17 @@ final class PlatformClipControlChecks implements PlatformFormProbe.Scene {
         stage = 1;
       }
       case 1 -> {
-        if (!painted()) return false;
+        if (!actorReady) {
+          if (editor.view().availability()
+                  != design.inherent.reform.owner.EditorActor.Availability.READY
+              || editor.busy()) return false;
+          originalDraft = draft();
+          original = raw();
+          actorReady = true;
+          afterFrame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        if (binding == null || !binding.state().editable() || !painted()) return false;
         check(
             "one native adapter and one composed field factory mounted",
             factories == 1 && components == 1);

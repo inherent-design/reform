@@ -318,6 +318,27 @@ final class MountedUiTree implements AutoCloseable {
     }
   }
 
+  /** Attempt every owned release, then retain the first failure with the others attached. */
+  private final class CleanupAttempts {
+    private Throwable failed;
+
+    void run(Runnable action) {
+      try {
+        action.run();
+      } catch (RuntimeException | Error problem) {
+        if (failed == null) failed = problem;
+        else if (failed != problem) failed.addSuppressed(problem);
+      }
+    }
+
+    void finish() {
+      if (failed == null) return;
+      if (retirementFailure == null) retirementFailure = failed;
+      if (failed instanceof RuntimeException problem) throw problem;
+      throw (Error) failed;
+    }
+  }
+
   final class Node {
     final ViewSpec spec;
     final UiScope scope;
@@ -597,6 +618,7 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void retainInputs() {
+      if (readUnavailable != null || !committedDisclosure.allowed()) return;
       if (spec instanceof ViewSpec.Loading<?> loading) {
         var current = currentLoading(loading);
         if (loadingStatus != null && current != null && current.phase() == loadingPhase)
@@ -613,6 +635,7 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     private void updateManaged() {
+      if (readUnavailable != null || !committedDisclosure.allowed()) return;
       if (spec instanceof ViewSpec.Loading<?> loading) {
         var current = currentLoading(loading);
         if (loadingStatus != null && current != null && current.phase() == loadingPhase)
@@ -683,23 +706,27 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void suspend() {
-      if (previewSlot != null) previewSlot.suspend();
-      if (completion != null) completion.suspend();
+      var cleanup = new CleanupAttempts();
+      if (previewSlot != null) cleanup.run(previewSlot::suspend);
+      if (completion != null) cleanup.run(completion::suspend);
       if (lifecycleActive && spec instanceof ViewSpec.Managed managed) {
         lifecycleActive = false;
-        managed.lifecycle().suspend();
+        cleanup.run(managed.lifecycle()::suspend);
       }
-      if (listWidget != null) {
-        if (spec instanceof ViewSpec.ChoiceList list && list.parts().viewport().isPresent())
-          listWidget.clear();
-        else listWidget.detach();
-      }
+      if (listWidget != null)
+        cleanup.run(
+            () -> {
+              if (spec instanceof ViewSpec.ChoiceList list && list.parts().viewport().isPresent())
+                listWidget.clear();
+              else listWidget.detach();
+            });
       if (queryWidget != null) {
         queryWidget.changed = () -> {};
         queryWidget.submit = () -> {};
       }
-      for (var child : children) child.suspend();
-      if (branch != null) branch.suspend();
+      for (var child : children) cleanup.run(child::suspend);
+      if (branch != null) cleanup.run(branch::suspend);
+      cleanup.finish();
     }
 
     void reconcile() {
@@ -1232,15 +1259,12 @@ final class MountedUiTree implements AutoCloseable {
     private void withdrawRead(ReadUnavailable missing) {
       readUnavailable = missing;
       readWithdrawalPending = false;
-      try {
-        suspend();
-        clearProjectedRows();
-        // The kernel withdraws derived private payloads. Retain mounted presentation state;
-        // recovery still needs a new actual admission, and old row leases stay denied.
-      } catch (RuntimeException | Error failed) {
-        if (retirementFailure == null) retirementFailure = failed;
-        throw failed;
-      }
+      var cleanup = new CleanupAttempts();
+      cleanup.run(this::suspend);
+      // Even a failed release must withdraw cached native content. Local state remains owned;
+      // neither the callback attempt nor cache withdrawal proves a resource was released.
+      cleanup.run(this::clearProjectedRows);
+      cleanup.finish();
     }
 
     private void drainReadWithdrawals() {
@@ -1248,8 +1272,10 @@ final class MountedUiTree implements AutoCloseable {
         withdrawRead(readUnavailable);
         return;
       }
-      for (var child : children) child.drainReadWithdrawals();
-      if (branch != null) branch.drainReadWithdrawals();
+      var cleanup = new CleanupAttempts();
+      for (var child : children) cleanup.run(child::drainReadWithdrawals);
+      if (branch != null) cleanup.run(branch::drainReadWithdrawals);
+      cleanup.finish();
     }
 
     private void rowsAvailable(
@@ -1743,32 +1769,44 @@ final class MountedUiTree implements AutoCloseable {
       }
       if (!force && root.revision() == revision) return false;
       attachment = null;
-      tree.reconcile();
-      var inputs = new ArrayList<UiRead<?>>();
-      tree.inputs(inputs);
-      for (var field : requiredFields)
-        if (!inputs.contains(field.state())) add(inputs, List.of(field.state()));
-      rows =
-          root.project(
-              inputs,
-              () -> {
-                var current = new ArrayList<Row>();
-                tree.rows(current);
-                fieldParts(current);
-                // Geometry decoration must not retire an unchanged action/read projection.
-                // The projection token still changes when its actual declared reads change.
-                var prior = new java.util.IdentityHashMap<Object, Row>();
-                for (var row : rows) prior.put(row.projection(), row);
-                current.replaceAll(
-                    row -> {
-                      var old = prior.get(row.projection());
-                      if (old == null || !row.disclosure().sameAdmission(old.disclosure()))
-                        return row;
-                      return row.withDisclosure(old.disclosure()).equals(old) ? old : row;
-                    });
-                return List.copyOf(current);
-              });
-      tree.drainReadWithdrawals();
+      Throwable updateFailure = null;
+      try {
+        tree.reconcile();
+        var inputs = new ArrayList<UiRead<?>>();
+        tree.inputs(inputs);
+        for (var field : requiredFields)
+          if (!inputs.contains(field.state())) add(inputs, List.of(field.state()));
+        rows =
+            root.project(
+                inputs,
+                () -> {
+                  var current = new ArrayList<Row>();
+                  tree.rows(current);
+                  fieldParts(current);
+                  // Geometry decoration must not retire an unchanged action/read projection.
+                  // The projection token still changes when its actual declared reads change.
+                  var prior = new java.util.IdentityHashMap<Object, Row>();
+                  for (var row : rows) prior.put(row.projection(), row);
+                  current.replaceAll(
+                      row -> {
+                        var old = prior.get(row.projection());
+                        if (old == null || !row.disclosure().sameAdmission(old.disclosure()))
+                          return row;
+                        return row.withDisclosure(old.disclosure()).equals(old) ? old : row;
+                      });
+                  return List.copyOf(current);
+                });
+      } catch (RuntimeException | Error failed) {
+        updateFailure = failed;
+        throw failed;
+      } finally {
+        try {
+          tree.drainReadWithdrawals();
+        } catch (RuntimeException | Error failed) {
+          if (updateFailure != null && updateFailure != failed) failed.addSuppressed(updateFailure);
+          throw failed;
+        }
+      }
       failure = retirementFailure instanceof RuntimeException failed ? failed : tree.missingRead();
     } catch (RuntimeException failed) {
       // Initial admission failures must not cache a partially constructed destination.

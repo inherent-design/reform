@@ -278,7 +278,20 @@ options.withComponent(FieldPath.ROOT.field("enabled"), (scope, parts) ->
         parts.control("control"), parts.feedback("feedback"))));
 ```
 
-Field components share one form-owned `UiLimits.STANDARD` aggregate root, rather than multiplying the payload allowance for every field. Their local state survives native reflow and temporary hiding while the same owner/session/path remains. Hidden attachments cannot dispatch; removed paths, replaced sessions, and form closure retire their scopes. Cleanup closes the presentation root and leaves domain ownership to the existing editor lifecycle. A native replacement adapter or dedicated editor cannot also declare this component for the same field.
+Field components share one form-owned `UiLimits.STANDARD` aggregate root, rather than multiplying the payload allowance for every field. Their local state survives native reflow and temporary hiding while the same owner/session/path remains. Hidden attachments cannot dispatch; removed paths, replaced sessions, and form closure retire their scopes. Cleanup closes the presentation root and leaves domain ownership to the existing editor lifecycle. A separately declared native adapter or dedicated editor cannot also declare this component for the same field. Dev.47 adds the explicit single-contribution option below; it preserves the original field parts and native input lifetime.
+
+### Composing an adapted native control
+
+`ClientFieldComponent.withNativeControl(adapter, content)` declares one adapted field contribution, registered intact with the existing `withComponent`. The form mounts the adapter through its ordinary bounded native-control pipeline and supplies that root through `parts.control`. The content arranges the same field's required label, original control, and feedback, including measured frames or clips. Neither factory runs during declaration. It creates no second owner, draft, responder, or save action.
+
+```java
+options.withComponent(distancePath,
+    ClientFieldComponent.withNativeControl(nativeAdapter, (scope, parts) ->
+        Views.column("distance", List.of(
+            parts.label("label"), parts.control("control"), parts.feedback("feedback")))));
+```
+
+The adapter still owns native child input, narration, and consumed-event behavior; it cannot replace a borrowed input's responder. Existing native tree, geometry, currentness, synchronization, fallback, and disposal rules remain in force. `controlSurface` is a competing control strategy and refuses for an adapted contribution. Nested native contributions and delegating this registration marker from an unrelated component also refuse. Separate `withControl` plus field/section declarations remain conflicts in either order. Section-wide adapted composition is not added by this factory. [Verification](verification.md) records the actual qualified targets and limits.
 
 This is the actual-form field-parts host. Arbitrary field mounting in caller-owned component trees, complete loading/error-boundary accessibility and lifecycle qualification, and the remaining revised layout/preview contracts are still in progress. Native and model qualification is recorded separately in verification.
 

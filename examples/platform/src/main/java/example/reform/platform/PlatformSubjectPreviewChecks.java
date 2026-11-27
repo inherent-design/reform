@@ -47,25 +47,29 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   static final DocumentId PAGE = DocumentId.parse("fixture:semantic_preview"),
       PROVIDER = DocumentId.parse("fixture:semantic_preview_provider");
   private static PlatformSubjectPreviewChecks observing;
-  private static final ThreadLocal<PlatformSubjectPreviewChecks> nativeClipDraw =
-      new ThreadLocal<>();
+
+  private record NativeClipDraw(
+      PlatformSubjectPreviewChecks scene, int x, int y, int width, int height) {}
+
+  private static final ThreadLocal<NativeClipDraw> nativeClipDraw = new ThreadLocal<>();
 
   /** Scope passive native observations to the exact fixture provider's original draw call. */
-  public static Object beginNativeClip(Object graphic) {
+  public static Object beginNativeClip(Object graphic, int x, int y, int width, int height) {
     var prior = nativeClipDraw.get();
     var active = observing;
     if (active != null
         && active.clipMode
         && active.clipWidget != null
         && graphic instanceof PreparedGraphic prepared
-        && prepared.stamp().provider().equals(PROVIDER)) nativeClipDraw.set(active);
+        && prepared.stamp().provider().equals(PROVIDER))
+      nativeClipDraw.set(new NativeClipDraw(active, x, y, width, height));
     else nativeClipDraw.remove();
     return prior;
   }
 
   public static void endNativeClip(Object prior) {
     if (prior == null) nativeClipDraw.remove();
-    else nativeClipDraw.set((PlatformSubjectPreviewChecks) prior);
+    else nativeClipDraw.set((NativeClipDraw) prior);
   }
 
   public static boolean nativeClipActive() {
@@ -75,11 +79,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   /** Read the actual compositing scissor; never replace its rectangle or native submission. */
   public static void observeNativeClip(
       String path, boolean pixels, boolean enabled, int left, int top, int width, int height) {
-    var active = nativeClipDraw.get();
-    if (active == null) return;
+    var draw = nativeClipDraw.get();
+    if (draw == null) return;
+    var active = draw.scene();
     var widget = active.clipWidget;
-    int ex = widget.getX() + 500, ey = widget.getY();
-    int ew = Math.max(0, widget.getWidth() - 500), eh = widget.getHeight();
+    int ex = Math.max(widget.getX() + 500, draw.x());
+    int ey = Math.max(widget.getY(), draw.y());
+    int ew = Math.max(0, Math.min(widget.getRight(), draw.x() + draw.width()) - ex);
+    int eh = Math.max(0, Math.min(widget.getBottom(), draw.y() + draw.height()) - ey);
     if (pixels) {
       double scale = active.client.getWindow().getGuiScale();
       ex = (int) (ex * scale);
@@ -91,6 +98,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     value.addProperty("path", path);
     value.addProperty("units", pixels ? "framebuffer" : "gui");
     value.addProperty("enabled", enabled);
+    value.add(
+        "raster",
+        new Gson().toJsonTree(new int[] {draw.x(), draw.y(), draw.width(), draw.height()}));
     value.add("actual", new Gson().toJsonTree(new int[] {left, top, width, height}));
     value.add("expected", new Gson().toJsonTree(new int[] {ex, ey, ew, eh}));
     boolean matches = enabled && left == ex && top == ey && width == ew && height == eh;

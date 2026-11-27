@@ -30,7 +30,9 @@ abstract class GraphicDrawMixin {
       int height,
       GraphicCamera camera,
       Operation<ClientMeshGraphic.DrawOutcome> original) {
-    Object prior = example.reform.platform.PlatformSubjectPreviewChecks.beginNativeClip(this);
+    Object prior =
+        example.reform.platform.PlatformSubjectPreviewChecks.beginNativeClip(
+            this, x, y, width, height);
     try {
       return original.call(canvas, x, y, width, height, camera);
     } catch (RuntimeException | Error failed) {

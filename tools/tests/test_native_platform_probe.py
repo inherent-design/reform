@@ -845,6 +845,7 @@ class PlatformOutcomeTests(unittest.TestCase):
                   "guiScale": 2.0, "framebufferHeight": 1800,
                   "nativeComposites": 4, "nativeClipMismatches": 0,
                   "nativeComposite": {"enabled": True, "matches": True,
+                                      "raster": [20, 40, 800, 160],
                                       "path": "native-extracted-blit", "units": "gui",
                                       "actual": [520, 40, 300, 160], "expected": [520, 40, 300, 160]},
                   "meshInsidePixels": 64, "meshOutsidePixels": 0,
@@ -892,9 +893,17 @@ class PlatformOutcomeTests(unittest.TestCase):
         sample = {"widgetX": 20, "widgetY": 40, "widgetWidth": 800, "widgetHeight": 160,
                   "guiScale": 2.0, "framebufferHeight": 1800,
                   "nativeComposite": {"enabled": True, "matches": True,
+                                      "raster": [20, 40, 800, 160],
                                       "path": "native-gl-composite", "units": "framebuffer",
                                       "actual": [1040, 1400, 600, 320], "expected": [1040, 1400, 600, 320]}}
         self.assertTrue(platform.native_clip_composite_match(sample))
+        fitted = copy.deepcopy(sample)
+        fitted["nativeComposite"]["raster"] = [60, 50, 700, 140]
+        fitted["nativeComposite"]["actual"] = [1040, 1420, 480, 280]
+        fitted["nativeComposite"]["expected"] = [1040, 1420, 480, 280]
+        self.assertTrue(platform.native_clip_composite_match(fitted))
+        fitted["nativeComposite"]["actual"] = [1040, 1400, 600, 320]
+        self.assertFalse(platform.native_clip_composite_match(fitted))
         for key, value in (("actual", [40, 1400, 1600, 320]), ("expected", [1040, 1400, 601, 320]),
                            ("enabled", False), ("matches", False), ("units", "gui"),
                            ("actual", [1040, 1400, True, 320])):

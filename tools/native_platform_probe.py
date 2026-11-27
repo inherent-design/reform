@@ -379,7 +379,13 @@ def native_clip_composite_match(sample):
     if (not isinstance(value, dict) or value.get("enabled") is not True or value.get("matches") is not True
             or any(type(sample.get(k)) is not int for k in ("widgetX", "widgetY", "widgetWidth", "widgetHeight"))):
         return False
-    expected = [sample["widgetX"] + 500, sample["widgetY"], sample["widgetWidth"] - 500, sample["widgetHeight"]]
+    raster = value.get("raster")
+    if (not isinstance(raster, list) or len(raster) != 4 or any(type(n) is not int for n in raster)
+            or min(raster[2:]) <= 0):
+        return False
+    left, top = max(sample["widgetX"] + 500, raster[0]), max(sample["widgetY"], raster[1])
+    expected = [left, top, min(sample["widgetX"] + sample["widgetWidth"], raster[0] + raster[2]) - left,
+                min(sample["widgetY"] + sample["widgetHeight"], raster[1] + raster[3]) - top]
     if min(expected[2:]) <= 0:
         return False
     if value.get("path") == "native-gl-composite" and value.get("units") == "framebuffer":

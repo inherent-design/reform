@@ -79,12 +79,30 @@ final class NativeClientProbe {
 
   /** Controlled movement in this fixture's actual native window, not a synthetic hover flag. */
   static void movePointer(Minecraft client, Screen screen, double x, double y) {
+    if (!Double.isFinite(x)
+        || !Double.isFinite(y)
+        || x < 0
+        || y < 0
+        || x >= screen.width
+        || y >= screen.height)
+      throw new AssertionError(
+          "Native hover sample is outside the owned fixture window: " + x + "," + y);
     if (!client.isWindowActive())
       throw new AssertionError("Owned fixture window is not active; no cursor movement performed");
     org.lwjgl.sdl.SDLMouse.SDL_WarpMouseInWindow(
         client.getWindow().handle(),
         (float) (x * client.getWindow().getScreenWidth() / screen.width),
         (float) (y * client.getWindow().getScreenHeight() / screen.height));
+  }
+
+  static double[] cursorPosition(Minecraft client) {
+    if (!client.isWindowActive()) return new double[] {Double.NaN, Double.NaN};
+    try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+      var x = stack.mallocFloat(1);
+      var y = stack.mallocFloat(1);
+      org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(x, y);
+      return new double[] {x.get(0), y.get(0)};
+    }
   }
 
   static boolean click(Screen screen, AbstractWidget widget) {

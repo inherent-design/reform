@@ -67,12 +67,27 @@ final class NativeClientProbe {
 
   /** Controlled movement in this fixture's actual native window, not a synthetic hover flag. */
   static void movePointer(Minecraft client, Screen screen, double x, double y) {
+    if (!Double.isFinite(x)
+        || !Double.isFinite(y)
+        || x < 0
+        || y < 0
+        || x >= screen.width
+        || y >= screen.height)
+      throw new AssertionError(
+          "Native hover sample is outside the owned fixture window: " + x + "," + y);
     if (!client.isWindowActive())
       throw new AssertionError("Owned fixture window is not active; no cursor movement performed");
     GLFW.glfwSetCursorPos(
         client.getWindow().getWindow(),
         x * client.getWindow().getScreenWidth() / screen.width,
         y * client.getWindow().getScreenHeight() / screen.height);
+  }
+
+  static double[] cursorPosition(Minecraft client) {
+    if (!client.isWindowActive()) return new double[] {Double.NaN, Double.NaN};
+    double[] x = new double[1], y = new double[1];
+    GLFW.glfwGetCursorPos(client.getWindow().getWindow(), x, y);
+    return new double[] {x[0], y[0]};
   }
 
   static boolean click(Screen screen, AbstractWidget widget) {

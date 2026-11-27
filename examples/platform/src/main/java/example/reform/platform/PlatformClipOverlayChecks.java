@@ -33,7 +33,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
-  private final JsonArray checks = new JsonArray();
+  private final JsonArray checks = new JsonArray(), pointerFacts = new JsonArray();
   private final JsonObject facts = new JsonObject();
   private final int[] width = new int[1], height = new int[1];
   private final int oldScale;
@@ -340,8 +340,52 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private void move(double x, double y) {
     pointerX = x;
     pointerY = y;
+    pointerFacts.add(pointerObservation("before move"));
     NativeClientProbe.movePointer(client, screen(), x, y);
     waitFrames();
+  }
+
+  private JsonObject pointerObservation(String phase) {
+    var r = new JsonObject();
+    var pos = NativeClientProbe.cursorPosition(client);
+    var window = client.getWindow();
+    r.addProperty("phase", phase);
+    r.addProperty("stage", stage);
+    r.addProperty("activeWindow", client.isWindowActive());
+    r.addProperty("requestedX", pointerX);
+    r.addProperty("requestedY", pointerY);
+    r.addProperty("backendX", Double.isFinite(pos[0]) ? Double.toString(pos[0]) : "unavailable");
+    r.addProperty("backendY", Double.isFinite(pos[1]) ? Double.toString(pos[1]) : "unavailable");
+    r.addProperty("handlerX", client.mouseHandler.xpos());
+    r.addProperty("handlerY", client.mouseHandler.ypos());
+    r.addProperty(
+        "scaledHandlerX", client.mouseHandler.xpos() * screen().width / window.getScreenWidth());
+    r.addProperty(
+        "scaledHandlerY", client.mouseHandler.ypos() * screen().height / window.getScreenHeight());
+    r.addProperty("screenWidth", screen().width);
+    r.addProperty("screenHeight", screen().height);
+    r.addProperty("windowWidth", window.getScreenWidth());
+    r.addProperty("windowHeight", window.getScreenHeight());
+    r.addProperty("clipLeft", clipX);
+    r.addProperty("clipRight", clipRight);
+    if (hover != null) {
+      r.addProperty("hoverX", hover.getX());
+      r.addProperty("hoverY", hover.getY());
+      r.addProperty("hoverWidth", hover.getWidth());
+      r.addProperty("hoverHeight", hover.getHeight());
+      r.addProperty("hovered", hover.isHovered());
+    }
+    return r;
+  }
+
+  private boolean hoverFramesReady() {
+    if (!painted()) return false;
+    if (cursorArrived()) return true;
+    if (PlatformFrameObservations.sequence() - frame < 30) return false;
+    pointerFacts.add(pointerObservation("native cursor did not arrive"));
+    throw new AssertionError(
+        "Native backend/handler pointer sample diverged: "
+            + pointerFacts.get(pointerFacts.size() - 1));
   }
 
   private boolean nativeSize(int w, int h) {
@@ -487,7 +531,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         stage = 7;
       }
       case 7 -> {
-        if (!painted() || !cursorArrived()) return false;
+        if (!hoverFramesReady()) return false;
         driver.capture(
             "clip-overlay-hover-baseline.png",
             () -> {
@@ -524,7 +568,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 8 -> {
-        if (!painted() || !cursorArrived()) return false;
+        if (!hoverFramesReady()) return false;
         check(
             "visible native pointer hover schedules the actual tooltip",
             hover.isHovered() && PlatformClipOverlayObservations.count() > hoverBaseline);
@@ -539,7 +583,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 9 -> {
-        if (!painted() || !cursorArrived()) return false;
+        if (!hoverFramesReady()) return false;
         check("clipped pointer cannot acquire native hover", !hover.isHovered());
         hoverBaseline = PlatformClipOverlayObservations.count();
         waitFrames();
@@ -563,7 +607,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
         stage = -1;
       }
       case 11 -> {
-        if (!painted() || !cursorArrived()) return false;
+        if (!hoverFramesReady()) return false;
         check(
             "visible pointer recovery restores original tooltip without activation",
             hover.isHovered()
@@ -627,6 +671,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.addProperty("tooltipSchedules", PlatformClipOverlayObservations.count());
     r.addProperty("lastTooltipFrame", PlatformClipOverlayObservations.lastFrame());
     r.add("checks", checks.deepCopy());
+    r.add("pointerFacts", pointerFacts.deepCopy());
     r.add("facts", facts.deepCopy());
     r.addProperty(
         "scope",

@@ -481,6 +481,21 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         });
   }
 
+  static CompletionStage<JsonObject> runCancellation(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "PREVIEW_CANCELLATION",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver);
+          scene.cancellationMode = true;
+          return scene;
+        });
+  }
+
+  private boolean cancellationMode, cancellationSourceUnchanged;
+  private final JsonObject cancellationObservations = new JsonObject();
+  private ClientGraphicHost.Attempt cancelledQueued;
+  private long cancellationCharge, cancellationQuietAt;
   private boolean readOnlyMode,
       reviewPreviewVerified,
       readOnlyPreviewVerified,
@@ -1543,6 +1558,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public boolean tick() throws Exception {
+    if (cancellationMode && stage >= 2) return tickCancellation();
     if (readOnlyMode && stage > 0) return tickReadOnly();
     if (clipMode && stage >= 2) return tickClip();
     if (editorCloseMode && stage == 1) {
@@ -1964,6 +1980,253 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         return true;
       }
       default -> {}
+    }
+    return false;
+  }
+
+  private JsonObject cancellationSample(String name) {
+    var state = preview.state().snapshot().value();
+    var value = new JsonObject();
+    value.addProperty("phase", state.phase().name());
+    value.addProperty("host", state.host().name());
+    value.addProperty("pending", state.pending());
+    value.addProperty("cancelable", state.cancelable());
+    value.addProperty("cancelActive", button(screen(), "Cancel preparation").active);
+    value.addProperty("prepares", entries.size());
+    value.addProperty("inputBytes", host.retainedInput().bytes());
+    value.addProperty("nativeBytes", host.nativeOwnership().bytes());
+    value.addProperty("sceneBytes", host.retainedOutput().bytes());
+    cancellationObservations.add(name, value);
+    return value;
+  }
+
+  private boolean tickCancellation() throws Exception {
+    switch (stage) {
+      case 2 -> {
+        if (!arrived()
+            || preview == null
+            || preview.state().snapshot().value().phase() != PreviewController.Phase.IDLE)
+          return false;
+        cancellationSample("idle");
+        check(
+            "idle has no cancelable work or provider entry",
+            entries.isEmpty() && !button(screen(), "Cancel preparation").active);
+        revision = DraftRevision.of(editor.view().snapshot().orElseThrow());
+        file =
+            client
+                .gameDirectory
+                .toPath()
+                .resolve("config/reform_platform_example/audition_profiles.json");
+        bytes = Files.readAllBytes(file);
+        attributes = Files.readAttributes(file, BasicFileAttributes.class);
+        press("Prepare preview");
+        focusPreview();
+        stage++;
+      }
+      case 3 -> {
+        if (!ready(1)) return false;
+        cancellationSample("ready");
+        check("drawn READY is not cancelable work", !button(screen(), "Cancel preparation").active);
+        camera = drawCamera;
+        press("Rotate right");
+        focusPreview();
+        stage = 30;
+      }
+      case 30 -> {
+        if (drawCamera.yaw() != camera.yaw() + 15) return false;
+        check("edited camera redraws without another provider entry", entries.size() == 1);
+        camera = drawCamera;
+        gesture = System.nanoTime();
+        toggle("Open", true);
+        stage = 4;
+      }
+      case 4 -> {
+        var state = preview.state().snapshot().value();
+        var sample = cancellationSample("debounceBefore");
+        sample.addProperty("gestureElapsedNanos", System.nanoTime() - gesture);
+        check("real pending subject update has not entered its provider", entries.size() == 1);
+        if (state.phase() != PreviewController.Phase.DEBOUNCING
+            || !button(screen(), "Cancel preparation").active) return false;
+        check(
+            "native Cancel is available during the real debounce window",
+            state.pending() && state.cancelable() && button(screen(), "Cancel preparation").active);
+        press("Cancel preparation");
+        cancellationQuietAt = System.nanoTime();
+        frames = PlatformFrameObservations.sequence();
+        stage++;
+      }
+      case 5 -> {
+        if (System.nanoTime() - cancellationQuietAt < 240_000_000L
+            || PlatformFrameObservations.sequence() - frames < 8
+            || !empty()) return false;
+        var sample = cancellationSample("debounceAfter");
+        sample.addProperty(
+            "quietMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cancellationQuietAt));
+        check(
+            "cancelled debounce enters no provider and leaves no pending demand",
+            entries.size() == 1
+                && !preview.state().snapshot().value().pending()
+                && !button(screen(), "Cancel preparation").active);
+        driver.capture(
+            "preview-cancellation-debounced.png",
+            () -> {
+              press("Prepare preview");
+              focusPreview();
+              stage = 6;
+            });
+        stage = 80;
+      }
+      case 6 -> {
+        if (!ready(2)) return false;
+        check("explicit recovery retains the original camera", drawCamera.equals(camera));
+        blockNext.set(true);
+        drain = null;
+        toggle("Open", false);
+        stage++;
+      }
+      case 7 -> {
+        if (drain == null || entries.size() != 3) return false;
+        held = preview.attempt().orElseThrow();
+        cancellationCharge = host.retainedInput().bytes();
+        check(
+            "original worker is entered and input charged",
+            cancellationCharge > 0 && !held.completion().toCompletableFuture().isDone());
+        toggle("Looted", true);
+        stage++;
+      }
+      case 8 -> {
+        var next = preview.attempt().orElseThrow();
+        if (next == held || !button(screen(), "Cancel preparation").active) return false;
+        cancelledQueued = next;
+        var sample = cancellationSample("queuedBefore");
+        sample.addProperty("oldDone", held.completion().toCompletableFuture().isDone());
+        sample.addProperty("queuedDone", next.completion().toCompletableFuture().isDone());
+        check(
+            "latest queued successor has not entered behind the held worker",
+            entries.size() == 3
+                && !held.completion().toCompletableFuture().isDone()
+                && !next.completion().toCompletableFuture().isDone()
+                && host.retainedInput().bytes() == cancellationCharge);
+        check(
+            "native Cancel is available for the queued successor",
+            preview.state().snapshot().value().phase() == PreviewController.Phase.QUEUED
+                && button(screen(), "Cancel preparation").active);
+        driver.capture(
+            "preview-cancellation-queued.png",
+            () -> {
+              press("Cancel preparation");
+              stage = 9;
+            });
+        stage = 80;
+      }
+      case 9 -> {
+        if (!cancelledQueued.completion().toCompletableFuture().isDone()) return false;
+        var sample = cancellationSample("queuedAfter");
+        sample.addProperty("oldDone", held.completion().toCompletableFuture().isDone());
+        sample.addProperty("queuedDone", true);
+        sample.addProperty(
+            "queuedState",
+            cancelledQueued.completion().toCompletableFuture().join().state().name());
+        check(
+            "explicit queued cancellation has its own cancelled acknowledgement",
+            cancelledQueued.completion().toCompletableFuture().join().state()
+                == ClientGraphicHost.State.CANCELLED);
+        check(
+            "queued cancellation neither enters work nor refunds the older worker",
+            entries.size() == 3
+                && !held.completion().toCompletableFuture().isDone()
+                && host.retainedInput().bytes() == cancellationCharge
+                && !button(screen(), "Cancel preparation").active);
+        drain.complete(null);
+        stage++;
+      }
+      case 10 -> {
+        if (!held.completion().toCompletableFuture().isDone() || !empty()) return false;
+        var sample = cancellationSample("queuedDrained");
+        sample.addProperty("oldDone", true);
+        sample.addProperty(
+            "oldState", held.completion().toCompletableFuture().join().state().name());
+        check(
+            "actual old worker drains without entering the cancelled successor",
+            entries.size() == 3
+                && held.completion().toCompletableFuture().join().state()
+                    == ClientGraphicHost.State.CANCELLED);
+        press("Prepare preview");
+        focusPreview();
+        stage++;
+      }
+      case 11 -> {
+        if (!ready(4)) return false;
+        check("queued cancellation requires explicit fresh preparation", drawCamera.equals(camera));
+        blockNext.set(true);
+        drain = null;
+        toggle("Open", true);
+        stage++;
+      }
+      case 12 -> {
+        if (drain == null || entries.size() != 5) return false;
+        held = preview.attempt().orElseThrow();
+        cancellationCharge = host.retainedInput().bytes();
+        var sample = cancellationSample("enteredBefore");
+        sample.addProperty("attemptDone", held.completion().toCompletableFuture().isDone());
+        check(
+            "entered preparation exposes the actual enabled Cancel",
+            cancellationCharge > 0
+                && !held.completion().toCompletableFuture().isDone()
+                && button(screen(), "Cancel preparation").active);
+        press("Cancel preparation");
+        stage++;
+      }
+      case 13 -> {
+        var sample = cancellationSample("enteredAfter");
+        sample.addProperty("attemptDone", held.completion().toCompletableFuture().isDone());
+        check(
+            "draining cancellation is disabled while real input stays charged",
+            preview.state().snapshot().value().phase() == PreviewController.Phase.CANCELLING
+                && !button(screen(), "Cancel preparation").active
+                && !held.completion().toCompletableFuture().isDone()
+                && host.retainedInput().bytes() == cancellationCharge);
+        drain.complete(null);
+        stage++;
+      }
+      case 14 -> {
+        if (!held.completion().toCompletableFuture().isDone() || !empty()) return false;
+        if (preview.state().snapshot().value().phase() != PreviewController.Phase.CANCELLED)
+          return false;
+        var sample = cancellationSample("terminal");
+        sample.addProperty("attemptDone", true);
+        check(
+            "terminal cancellation is inactive without a new provider entry",
+            entries.size() == 5 && !button(screen(), "Cancel preparation").active);
+        cancellationSourceUnchanged =
+            revision.matches(editor.view().snapshot().orElseThrow())
+                && Arrays.equals(bytes, Files.readAllBytes(file));
+        var after = Files.readAttributes(file, BasicFileAttributes.class);
+        cancellationSourceUnchanged &=
+            attributes.lastModifiedTime().equals(after.lastModifiedTime())
+                && Objects.equals(attributes.fileKey(), after.fileKey());
+        check(
+            "cancellation preserves the complete original draft and source identity",
+            cancellationSourceUnchanged);
+        driver.capture(
+            "preview-cancellation-terminal.png",
+            () -> {
+              closeHost();
+              stage = 16;
+            });
+        stage = 15;
+      }
+      case 15, 80 -> {}
+      case 16 -> {
+        if (!empty()) return false;
+        check(
+            "explicit workflow close retires the original owner and all ledgers",
+            !editor.isOpen() && !workflow.isOpen());
+        complete = true;
+        NativeScreens.open(client, parent);
+        return true;
+      }
+      default -> throw new AssertionError("Unknown preview cancellation stage " + stage);
     }
     return false;
   }
@@ -3214,6 +3477,23 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public JsonObject report() {
+    if (cancellationMode) {
+      var result = new JsonObject();
+      result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+      result.addProperty("passed", complete);
+      result.addProperty("stage", stage);
+      result.addProperty("prepares", entries.size());
+      result.addProperty("sourceUnchanged", cancellationSourceUnchanged);
+      result.addProperty(
+          "scopesRetired",
+          editor != null && !editor.isOpen() && workflow != null && !workflow.isOpen());
+      result.addProperty("inputBytes", host == null ? 0 : host.retainedInput().bytes());
+      result.addProperty("nativeBytes", host == null ? 0 : host.nativeOwnership().bytes());
+      result.addProperty("sceneBytes", host == null ? 0 : host.retainedOutput().bytes());
+      result.add("cancellation", cancellationObservations.deepCopy());
+      result.add("checks", checks.deepCopy());
+      return result;
+    }
     if (clipMode) {
       var result = new JsonObject();
       result.addProperty("status", complete ? "PASS" : "INCOMPLETE");

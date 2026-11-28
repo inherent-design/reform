@@ -172,6 +172,7 @@ public final class PlatformClient {
           || "clip-completion".equals(isolatedScene)) PlatformPickerChecks.register(registration);
       if ("auditions".equals(isolatedScene)
           || "previews".equals(isolatedScene)
+          || "preview-cancel".equals(isolatedScene)
           || "caller-browser".equals(isolatedScene)
           || "caller-graphics".equals(isolatedScene)
           || "profile-browser".equals(isolatedScene)
@@ -479,6 +480,13 @@ public final class PlatformClient {
           }
           if ("previews".equals(isolatedScene)) {
             pending = PlatformSubjectPreviewChecks.run(clientRegistration).toCompletableFuture();
+            stage = 40;
+            return;
+          }
+          if ("preview-cancel".equals(isolatedScene)) {
+            pending =
+                PlatformSubjectPreviewChecks.runCancellation(clientRegistration)
+                    .toCompletableFuture();
             stage = 40;
             return;
           }
@@ -817,7 +825,9 @@ public final class PlatformClient {
         }
         case 40 -> {
           if (!pending.isDone()) return;
-          report.add("semanticPreviews", (JsonObject) pending.join());
+          report.add(
+              "preview-cancel".equals(isolatedScene) ? "semanticPreviewCancel" : "semanticPreviews",
+              (JsonObject) pending.join());
           beginShutdown();
         }
         case 39 -> {

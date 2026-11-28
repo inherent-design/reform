@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from tools.native_platform_probe import preview_cancellation_match
+from tools.native_platform_probe import preview_cancellation_match, preview_feedback_match
 
 
 def observed_cancellation():
@@ -26,7 +26,57 @@ def observed_cancellation():
                 inputBytes=0, nativeBytes=0, sceneBytes=0, cancellation=samples)
 
 
+def observed_feedback():
+    value = observed_cancellation()
+    value["feedbackVersion"] = 2
+    value["cancellation"]["debounceAfter"]["phase"] = "CANCELLED"
+    rows = {}
+    for name in ("pending", "terminal", "standalone"):
+        standalone = name == "standalone"
+        text = "Prepare a preview" if standalone else "No prepared preview."
+        row = dict(frame=103, requestedAfterFrame=100, frameSequence=104,
+                   paneTexts=[text], narration="Standalone preview " + text if standalone else "Actual cause")
+        if standalone:
+            row.update(hostPhase="IDLE", unexpectedSourceCalls=0, viewClosed=True, editorStillOpen=True)
+        else:
+            row.update(taskPhase="CANCELLED", hostPhase="STALE" if name == "pending" else "CANCELLED",
+                       issues=[dict(code="preview.stale" if name == "pending" else "operation.cancelled",
+                                    text="Actual cause")])
+        rows[name] = row
+    value["feedback"] = rows
+    return value
+
+
 class NativePreviewCancellationTests(unittest.TestCase):
+    def test_composed_and_standalone_feedback_packets_are_distinct(self):
+        value = observed_feedback()
+        self.assertTrue(preview_cancellation_match(value))
+        self.assertTrue(preview_feedback_match(value))
+        self.assertFalse(preview_feedback_match(observed_cancellation()))
+        for name, row in value["feedback"].items():
+            for field in row:
+                if field not in ("rootNarration",):
+                    broken = copy.deepcopy(value)
+                    del broken["feedback"][name][field]
+                    self.assertFalse(preview_feedback_match(broken), (name, field))
+
+    def test_missing_acknowledgement_duplicate_cause_and_lost_default_feedback_fail(self):
+        value = observed_feedback()
+        value["cancellation"]["debounceAfter"]["phase"] = "STALE"
+        self.assertFalse(preview_feedback_match(value))
+        for name, field, wrong in (("pending", "paneTexts", ["Actual cause"]),
+                                    ("terminal", "paneTexts", []),
+                                    ("terminal", "narration", "Cause hidden"),
+                                    ("pending", "frame", 100),
+                                    ("pending", "frame", True),
+                                    ("standalone", "paneTexts", ["No prepared preview."]),
+                                    ("standalone", "unexpectedSourceCalls", 1),
+                                    ("standalone", "viewClosed", False),
+                                    ("standalone", "editorStillOpen", False)):
+            value = observed_feedback()
+            value["feedback"][name][field] = wrong
+            self.assertFalse(preview_feedback_match(value), (name, field))
+
     def test_complete_observed_state_sequence_passes(self):
         self.assertTrue(preview_cancellation_match(observed_cancellation()))
 

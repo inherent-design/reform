@@ -25,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 
 /**
  * Real native subject controls and mounted host viewport; no alternate actor/render coordinator.
@@ -494,6 +495,13 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   private boolean cancellationMode, cancellationSourceUnchanged;
   private final JsonObject cancellationObservations = new JsonObject();
+  private final JsonObject feedbackObservations = new JsonObject();
+  private final List<String> feedbackTexts = new ArrayList<>();
+  private long feedbackFrame = -1;
+  private AbstractWidget feedbackViewport;
+  private ClientGraphicHost.View<Void, Subject> idleFeedbackView;
+  private IdleFeedbackScreen idleFeedbackScreen;
+  private int unexpectedIdleSourceCalls;
   private ClientGraphicHost.Attempt cancelledQueued;
   private long cancellationCharge, cancellationQuietAt;
   private boolean readOnlyMode,
@@ -1095,6 +1103,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             .findFirst()
             .orElseThrow();
     check("actual shared viewport accepts focus", focus(screen(), widget));
+    if (cancellationMode) feedbackViewport = widget;
   }
 
   private boolean ready(int count) {
@@ -2000,6 +2009,67 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     return value;
   }
 
+  /** Observe only this fixture's actual viewport at its original native text bounds. */
+  public static void observeFeedback(FormattedText text, int x, int y, int width) {
+    var active = observing;
+    if (active == null || !active.cancellationMode || active.feedbackViewport == null) return;
+    Screen expected =
+        active.idleFeedbackScreen == null ? active.screen() : active.idleFeedbackScreen;
+    var widget = active.feedbackViewport;
+    if (NativeScreens.current(active.client) != expected
+        || x != widget.getX() + 4
+        || y != widget.getY() + 4
+        || width != Math.max(1, widget.getWidth() - 8)) return;
+    long frame = PlatformFrameObservations.sequence();
+    if (active.feedbackFrame != frame) {
+      active.feedbackFrame = frame;
+      active.feedbackTexts.clear();
+    }
+    if (active.feedbackTexts.size() >= 16)
+      throw new AssertionError("Unexpected unbounded viewport feedback draws");
+    active.feedbackTexts.add(text.getString());
+  }
+
+  private JsonObject feedbackSample(String name) {
+    var sample = new JsonObject();
+    sample.addProperty("frame", feedbackFrame);
+    sample.addProperty("requestedAfterFrame", frames);
+    sample.addProperty("frameSequence", PlatformFrameObservations.sequence());
+    sample.add("paneTexts", new Gson().toJsonTree(feedbackTexts));
+    sample.addProperty("narration", NativeNarrationProbe.read(feedbackViewport));
+    sample.addProperty(
+        "rootNarration", NativeScreens.current(client).getNarrationMessage().getString());
+    if (idleFeedbackScreen == null) {
+      var state = preview.state().snapshot().value();
+      sample.addProperty("taskPhase", state.phase().name());
+      sample.addProperty("hostPhase", state.host().name());
+      var issues = new JsonArray();
+      for (var issue : state.report().issues()) {
+        var problem = new JsonObject();
+        problem.addProperty("code", issue.code());
+        problem.addProperty("text", issue.fallback());
+        issues.add(problem);
+      }
+      sample.add("issues", issues);
+    }
+    feedbackObservations.add(name, sample);
+    return sample;
+  }
+
+  private void checkComposedFeedback(String name) {
+    var sample = feedbackSample(name);
+    check("composed feedback has a fresh native pane draw: " + name, feedbackFrame >= frames + 2);
+    check(
+        "composed viewport leaves complete preparation status in its original text: " + name,
+        !feedbackTexts.isEmpty()
+            && feedbackTexts.stream().allMatch("No prepared preview."::equals));
+    var report = preview.state().snapshot().value().report();
+    if (!report.issues().isEmpty())
+      check(
+          "focused viewport retains its actual cause narration: " + name,
+          sample.get("narration").getAsString().contains(report.issues().getFirst().fallback()));
+  }
+
   private boolean tickCancellation() throws Exception {
     switch (stage) {
       case 2 -> {
@@ -2067,6 +2137,17 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             entries.size() == 1
                 && !preview.state().snapshot().value().pending()
                 && !button(screen(), "Cancel preparation").active);
+        focusPreview();
+        frames = PlatformFrameObservations.sequence();
+        stage = 50;
+      }
+      case 50 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        feedbackSample("pending");
+        check(
+            "cancelled pending demand has an explicit task acknowledgement",
+            preview.state().snapshot().value().phase() == PreviewController.Phase.CANCELLED);
+        checkComposedFeedback("pending");
         driver.capture(
             "preview-cancellation-debounced.png",
             () -> {
@@ -2193,6 +2274,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         if (!held.completion().toCompletableFuture().isDone() || !empty()) return false;
         if (preview.state().snapshot().value().phase() != PreviewController.Phase.CANCELLED)
           return false;
+        frames = PlatformFrameObservations.sequence();
+        stage = 140;
+      }
+      case 140 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        checkComposedFeedback("terminal");
         var sample = cancellationSample("terminal");
         sample.addProperty("attemptDone", true);
         check(
@@ -2211,6 +2298,75 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         driver.capture(
             "preview-cancellation-terminal.png",
             () -> {
+              frames = PlatformFrameObservations.sequence();
+              navigate(new ClientDestination.Home(), 81);
+            });
+        stage = 15;
+      }
+      case 81 -> {
+        if (!arrived() || PlatformFrameObservations.sequence() - frames < 8 || !empty())
+          return false;
+        idleFeedbackView =
+            host.openLoaded(
+                new ClientLoadedGraphicProvider<Subject>() {
+                  public DocumentId id() {
+                    return DocumentId.parse("fixture:idle_feedback");
+                  }
+
+                  public ValueType<Subject> subjectType() {
+                    return SUBJECT;
+                  }
+
+                  public GraphicLimits limits() {
+                    return PlatformAuditionChecks.LIMITS;
+                  }
+
+                  public ReferenceStamp resourceStamp() {
+                    unexpectedIdleSourceCalls++;
+                    throw new AssertionError("Idle widget must not read resources");
+                  }
+
+                  public CompletionStage<GraphicScenePreparation> prepare(
+                      LoadedGraphicRequest<Subject> request, ClientGraphicWork work) {
+                    unexpectedIdleSourceCalls++;
+                    throw new AssertionError("Idle widget must not prepare resources");
+                  }
+                });
+        idleFeedbackScreen = new IdleFeedbackScreen();
+        NativeScreens.open(client, idleFeedbackScreen);
+        check(
+            "original standalone widget accepts native focus",
+            focus(idleFeedbackScreen, feedbackViewport));
+        frames = PlatformFrameObservations.sequence();
+        stage = 82;
+      }
+      case 82 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        var sample = feedbackSample("standalone");
+        sample.addProperty("unexpectedSourceCalls", unexpectedIdleSourceCalls);
+        sample.addProperty("hostPhase", idleFeedbackView.snapshot().state().name());
+        check(
+            "standalone viewport retains its original visible idle status",
+            feedbackFrame >= frames + 2
+                && !feedbackTexts.isEmpty()
+                && feedbackTexts.stream().allMatch("Prepare a preview"::equals)
+                && sample.get("narration").getAsString().contains("Prepare a preview"));
+        check(
+            "standalone idle display admits no resource read or preparation",
+            unexpectedIdleSourceCalls == 0 && entries.size() == 5 && empty());
+        driver.capture(
+            "preview-cancellation-standalone.png",
+            () -> {
+              idleFeedbackView.close();
+              sample.addProperty(
+                  "viewClosed",
+                  idleFeedbackView.snapshot().state() == ClientGraphicHost.State.CLOSED);
+              sample.addProperty("editorStillOpen", editor.isOpen());
+              check(
+                  "standalone view close leaves its borrowed editor open",
+                  editor.isOpen()
+                      && idleFeedbackView.snapshot().state() == ClientGraphicHost.State.CLOSED);
+              NativeScreens.open(client, workflow.screen());
               closeHost();
               stage = 16;
             });
@@ -3479,6 +3635,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   public JsonObject report() {
     if (cancellationMode) {
       var result = new JsonObject();
+      result.addProperty("feedbackVersion", 2);
       result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
       result.addProperty("passed", complete);
       result.addProperty("stage", stage);
@@ -3491,6 +3648,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       result.addProperty("nativeBytes", host == null ? 0 : host.nativeOwnership().bytes());
       result.addProperty("sceneBytes", host == null ? 0 : host.retainedOutput().bytes());
       result.add("cancellation", cancellationObservations.deepCopy());
+      result.add("feedback", feedbackObservations.deepCopy());
       result.add("checks", checks.deepCopy());
       return result;
     }
@@ -3651,6 +3809,24 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     }
   }
 
+  private final class IdleFeedbackScreen extends NativeFormScreen {
+    private AbstractWidget widget;
+
+    IdleFeedbackScreen() {
+      super(text("Standalone preview feedback"));
+    }
+
+    protected void init() {
+      if (widget == null) widget = idleFeedbackView.widget(text("Standalone preview"));
+      widget.setX(20);
+      widget.setY(40);
+      widget.setWidth(240);
+      widget.setHeight(120);
+      feedbackViewport = widget;
+      addRenderableWidget(widget);
+    }
+  }
+
   private final class CallerScreen extends NativeFormScreen {
     final OwnerContext owner =
         new OwnerContext(
@@ -3720,6 +3896,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     // Restore a live parent before GLFW can synchronously resize a just-retired workflow.
     if (viewportJourney) NativeScreens.open(client, parent);
     observing = null;
+    if (idleFeedbackView != null) idleFeedbackView.close();
     if (drain != null) drain.complete(null);
     lateClosing = true;
     if (lateDelivery != null && latePrepared != null) lateDelivery.complete(latePrepared);

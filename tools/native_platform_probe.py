@@ -516,6 +516,49 @@ def preview_cancellation_match(value):
                for k in ("inputBytes", "nativeBytes", "sceneBytes"))
 
 
+def preview_feedback_match(value):
+    if (not isinstance(value, dict) or type(value.get("feedbackVersion")) is not int
+            or value["feedbackVersion"] != 2):
+        return False
+    samples = value.get("feedback")
+    if not isinstance(samples, dict) or set(samples) != {"pending", "terminal", "standalone"}:
+        return False
+    cancellation = value.get("cancellation")
+    if (not isinstance(cancellation, dict) or not isinstance(cancellation.get("debounceAfter"), dict)
+            or cancellation["debounceAfter"].get("phase") != "CANCELLED"):
+        return False
+    for name, row in samples.items():
+        if not isinstance(row, dict):
+            return False
+        frames = [row.get(k) for k in ("frame", "requestedAfterFrame", "frameSequence")]
+        if (any(type(v) is not int for v in frames) or frames[1] < 0
+                or frames[0] < frames[1] + 2 or not 0 <= frames[2] - frames[0] <= 2):
+            return False
+        texts = row.get("paneTexts")
+        expected = "Prepare a preview" if name == "standalone" else "No prepared preview."
+        if (not isinstance(texts, list) or not texts or len(texts) > 16
+                or any(text != expected for text in texts)
+                or not isinstance(row.get("narration"), str)):
+            return False
+        if name == "standalone":
+            if (row.get("hostPhase") != "IDLE" or row.get("viewClosed") is not True
+                    or row.get("editorStillOpen") is not True
+                    or type(row.get("unexpectedSourceCalls")) is not int
+                    or row["unexpectedSourceCalls"] != 0 or expected not in row["narration"]):
+                return False
+        else:
+            if (row.get("taskPhase") != "CANCELLED"
+                    or row.get("hostPhase") != ("STALE" if name == "pending" else "CANCELLED")):
+                return False
+            issues = row.get("issues")
+            if (not isinstance(issues, list) or not issues
+                    or any(not isinstance(issue, dict) or not isinstance(issue.get("code"), str)
+                           or not issue["code"] or not isinstance(issue.get("text"), str) or not issue["text"]
+                           or issue["text"] not in row["narration"] for issue in issues)):
+                return False
+    return True
+
+
 def preview_replacement_match(value):
     if not isinstance(value, dict) or set(value) != {"held", "queued", "drained", "close"}:
         return False
@@ -792,7 +835,8 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                     "nativeDisconnectDeferredOutsideObserverTick", "nativeDisconnectOriginRetained",
                     "nativeDisconnectCompleted")))
             and ("semanticPreviewCancel" not in required_scenarios
-                 or preview_cancellation_match(native.get("semanticPreviewCancel")))
+                 or (preview_cancellation_match(native.get("semanticPreviewCancel"))
+                     and preview_feedback_match(native.get("semanticPreviewCancel"))))
             and ("semanticPreviews" not in required_scenarios or (
                 native["semanticPreviews"].get("passed") is True
                 and type(native["semanticPreviews"].get("prepares")) is int
@@ -1393,7 +1437,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene in ("pickers", "previews", "preview-cancel", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "preview-selections", "preview-layout", "preview-grid", "preview-section"):
-                roles=PICKER_CAPTURES | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
+                roles=PICKER_CAPTURES | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-cancellation-standalone.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
                 for key in ("semanticCallerBrowser","semanticProfileBrowser","semanticPickers","semanticPreviews","semanticPreviewCancel","semanticPreviewBasis","semanticPreviewReadonly","semanticPreviewSelections","semanticPreviewLayout","semanticPreviewGrid","semanticPreviewSection","sceneFailure"):
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)

@@ -10,6 +10,8 @@ Use an empty editor list with `openLoaded(provider)` for loaded-resource inspect
 
 The host reserves an owner-close hook before subscribing to native updates. Explicit `close()` unregisters that hook and retires its own views and preparation interests; it does not close the borrowed editors, sources, or context. Closing the owner context also closes the host. Entered provider work must still drain, and late results cannot revive a closed view. The caller owns closing each retained editor at the end of its actual editing lifetime. Use one host when multiple views must share one bounded preparation lane.
 
+Explicitly cancelling queued preparation completes that request as `CANCELLED`; replacing queued preparation completes the replaced request as `STALE`. Neither outcome means an earlier entered provider has stopped. Its copied input and native resources remain charged until their actual users drain. Cancelling entered preparation reports `CANCELLING` until its operation finishes. The mounted controller also permits cancellation during its automatic debounce window, before provider entry; idle or ready output alone does not enable Cancel.
+
 This API's exact packaged qualification belongs in [verification](verification.md). A graphics host is not itself a mounted browser, a native screen, or a second editor frontend.
 
 ## Capture the actual draft

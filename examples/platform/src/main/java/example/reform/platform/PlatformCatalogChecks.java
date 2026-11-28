@@ -429,11 +429,19 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
         replace(form, search(), "");
         check("history departure focuses its sibling field", focus(form, field(delay)));
         press(navigation(form, "Profiles"));
+        check(
+            "history departure selects the actual collection destination",
+            form.selectedSection().filter(PlatformCatalogExample.PROFILES::equals).isPresent()
+                && version() == version);
         press(button(form, "Back"));
         history.addProperty(
             "historyBackSection", form.selectedSection().map(Object::toString).orElse("none"));
-        history.addProperty("historyBackDelayFocused", field(delay).isFocused());
-        history.addProperty("historyBackWeightFocused", field(weight).isFocused());
+        history.addProperty(
+            "historyBackDelayFocused",
+            form.fieldControl(delay).map(w -> w.isFocused()).orElse(false));
+        history.addProperty(
+            "historyBackWeightFocused",
+            form.fieldControl(weight).map(w -> w.isFocused()).orElse(false));
         check(
             "standalone Back restores the remembered sibling field without editing",
             form.selectedSection().filter(role::equals).isPresent()

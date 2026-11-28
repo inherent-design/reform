@@ -110,6 +110,8 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     void superseded();
 
+    void cancelBeforeStart();
+
     void cancel();
 
     boolean current();
@@ -431,14 +433,15 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     public void cancel() {
       ClientSettingsRuntime.requireClientThread();
+      var requested = latest;
       var waiting = pending.remove(id);
       if (waiting != null) {
-        state = State.STALE;
-        waiting.superseded();
+        state = State.CANCELLED;
+        waiting.cancelBeforeStart();
       }
-      if (latest != null && active == latest) {
+      if (requested != null && active == requested) {
         state = State.CANCELLING;
-        latest.cancel();
+        requested.cancel();
       }
     }
 
@@ -790,6 +793,13 @@ public final class ClientGraphicHost implements AutoCloseable {
               State.STALE,
               problem("preview.stale", "The preview request was replaced before preparation"),
               null));
+    }
+
+    @Override
+    public void cancelBeforeStart() {
+      // Only a request removed from the pending lane reaches this branch. Entered operations
+      // retain their existing cancellation/drain path and all copied-input/native charges.
+      completion.complete(Result.plain(State.CANCELLED, ValidationReport.VALID, null));
     }
 
     @Override

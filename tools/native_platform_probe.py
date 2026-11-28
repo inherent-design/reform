@@ -550,11 +550,15 @@ def preview_feedback_match(value):
             if (row.get("taskPhase") != "CANCELLED"
                     or row.get("hostPhase") != ("STALE" if name == "pending" else "CANCELLED")):
                 return False
+            reading = row.get("rootNarration")
+            if (not isinstance(reading, str) or "Preview preparation cancelled." not in reading
+                    or name == "pending" and row.get("newDemandReset") is not True):
+                return False
             issues = row.get("issues")
             if (not isinstance(issues, list) or not issues
                     or any(not isinstance(issue, dict) or not isinstance(issue.get("code"), str)
                            or not issue["code"] or not isinstance(issue.get("text"), str) or not issue["text"]
-                           or issue["text"] not in row["narration"] for issue in issues)):
+                           or issue["text"] not in row["narration"] or issue["text"] not in reading for issue in issues)):
                 return False
     return True
 

@@ -535,8 +535,16 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     /** Shared read-only focusable viewport. Preparation and camera controls remain explicit. */
     public AbstractWidget widget(Component description) {
+      return widget(description, true);
+    }
+
+    // Composed controllers already disclose the complete report above the viewport. Their empty
+    // pane needs a placeholder, while standalone callers retain the original detailed feedback.
+    AbstractWidget widget(Component description, boolean showPreparationStatus) {
       ClientSettingsRuntime.requireClientThread();
       return new NativeGraphicWidget(description) {
+        private final Component unprepared =
+            Component.translatableWithFallback("reform.preview.unprepared", "No prepared preview.");
         private GraphicRasterViewport raster;
         private int rasterWidth, rasterHeight;
         private double rasterScale;
@@ -618,7 +626,8 @@ public final class ClientGraphicHost implements AutoCloseable {
               closeGraphic();
             }
           }
-          feedback(canvas, statusText());
+          if (showPreparationStatus) feedback(canvas, statusText());
+          else feedback(canvas, unprepared);
         }
 
         private String statusText() {
@@ -630,11 +639,15 @@ public final class ClientGraphicHost implements AutoCloseable {
         }
 
         private void feedback(FormCanvas canvas, String message) {
+          feedback(canvas, Component.literal(message));
+        }
+
+        private void feedback(FormCanvas canvas, Component message) {
           canvas.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
           try {
             canvas.drawWordWrap(
                 Minecraft.getInstance().font,
-                Component.literal(message),
+                message,
                 getX() + 4,
                 getY() + 4,
                 Math.max(1, getWidth() - 8),

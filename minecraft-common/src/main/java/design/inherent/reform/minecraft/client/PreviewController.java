@@ -62,7 +62,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       require();
       if (closed) throw new PolicyRefusal("preview.closed", "This preview attachment has ended.");
       if (view == null) return Optional.empty();
-      if (widget == null) widget = view.widget(title);
+      if (widget == null) widget = view.widget(title, false);
       return Optional.of(widget);
     }
 
@@ -100,6 +100,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private boolean privateBasis;
   private long revision = 1, subjectRevision, deadline;
   private boolean mounted, activated, pending, ended, explicitRequired;
+  private boolean cancelledPending;
   private ClientGraphicHost.View<T, S> view;
   private ClientGraphicHost.Attempt attempt;
   private ReferenceAudition<T> audition;
@@ -304,6 +305,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     basisDescription = auditionUnavailable();
     privateBasis = false;
     pending = false;
+    cancelledPending = false;
     if (view != null) view.invalidate();
     try {
       if (mounted) followInspection(true);
@@ -386,6 +388,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       audition = Objects.requireNonNull(requested);
       basisDescription = ClientReferenceTask.caption(description, 1024, false);
       privateBasis = true;
+      cancelledPending = false;
       if (automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
       else if (view != null) view.invalidate();
       return new UiActionResult.Applied();
@@ -401,6 +404,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     require();
     picker = null;
     auditionRequested = false;
+    cancelledPending = false;
     audition = null;
     basisDescription = currentDraft();
     privateBasis = false;
@@ -418,6 +422,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
                     "preview.hidden", "Open this preview before preparing it."),
         () -> {
           pending = false;
+          cancelledPending = false;
           explicitRequired = false;
           if (picker == null || followInspection(false)) request();
           return new UiActionResult.Applied();
@@ -432,6 +437,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 : UiAvailability.blocked(
                     "preview.not_cancelable", "No cancelable preparation is active."),
         () -> {
+          cancelledPending = pending;
           pending = false;
           activated = false;
           if (view != null) view.cancel();
@@ -507,6 +513,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
         mounted = true;
         activated = false;
         pending = false;
+        cancelledPending = false;
         failure = ValidationReport.VALID;
         subjectRevision = subjects.value().snapshot().revision();
         input = currentInput();
@@ -520,9 +527,11 @@ public final class PreviewController<T, S> implements AutoCloseable {
         resources = nextResources;
         pending = false;
         activated = false;
+        cancelledPending = false;
         explicitRequired = true;
       }
       var next = currentInput();
+      if (!Objects.equals(input, next)) cancelledPending = false;
       if (!entering) pollSelections();
       if (picker != null && !followInspection(false)) {
         publish();
@@ -531,6 +540,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       if (audition != null) audition.requireCurrent(editor.actions(), next.draft());
       var subject = subjects.value().snapshot();
       if (subject.revision() != subjectRevision) {
+        cancelledPending = false;
         subjectRevision = subject.revision();
         if (automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
         else view.invalidate();
@@ -585,6 +595,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
             choice.title().orElse(choice.key()),
             roleTitle);
     if (changed) {
+      cancelledPending = false;
       failure = ValidationReport.VALID;
       if ((roleGesture || nextGesture != inspectionGesture)
           && automatic == Automatic.ACCEPTED_CHANGES
@@ -602,6 +613,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private void schedule() {
+    cancelledPending = false;
     activated = true;
     pending = true;
     deadline = clock.getAsLong() + 120_000_000L;
@@ -611,6 +623,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private void request() {
+    cancelledPending = false;
     if (view == null)
       throw new PolicyRefusal("preview.hidden", "Open this preview before preparing it.");
     var frozen = subjects.value().snapshot().value();
@@ -626,6 +639,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private UiActionResult refuse(PolicyRefusal refused) {
+    cancelledPending = false;
     pending = false;
     failure = refused.report();
     if (failure.issues().stream().anyMatch(issue -> !issue.code().startsWith("preview.input_"))) {
@@ -647,6 +661,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     mounted = false;
     pending = false;
     activated = false;
+    cancelledPending = false;
     if (view != null) {
       if (camera != null) camera = view.camera();
       view.close();
@@ -671,6 +686,10 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 : !failure.valid()
                     ? Phase.REFUSED
                     : pending ? Phase.DEBOUNCING : Phase.valueOf(hostState.name());
+    // Debounce cancellation has no invented host operation. Retain its task acknowledgement,
+    // while any actual unfinished attempt still reports draining and keeps its reservations.
+    if (cancelledPending && (phase == Phase.IDLE || phase == Phase.STALE))
+      phase = attempt != null && !attempt.completion.isDone() ? Phase.CANCELLING : Phase.CANCELLED;
     boolean cancelable =
         pending
             || hostState == ClientGraphicHost.State.QUEUED

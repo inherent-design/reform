@@ -40,8 +40,11 @@ def observed_feedback():
             row.update(hostPhase="IDLE", unexpectedSourceCalls=0, viewClosed=True, editorStillOpen=True)
         else:
             row.update(taskPhase="CANCELLED", hostPhase="STALE" if name == "pending" else "CANCELLED",
+                       rootNarration="Preview preparation cancelled. Actual cause",
                        issues=[dict(code="preview.stale" if name == "pending" else "operation.cancelled",
                                     text="Actual cause")])
+            if name == "pending":
+                row["newDemandReset"] = True
         rows[name] = row
     value["feedback"] = rows
     return value
@@ -55,10 +58,9 @@ class NativePreviewCancellationTests(unittest.TestCase):
         self.assertFalse(preview_feedback_match(observed_cancellation()))
         for name, row in value["feedback"].items():
             for field in row:
-                if field not in ("rootNarration",):
-                    broken = copy.deepcopy(value)
-                    del broken["feedback"][name][field]
-                    self.assertFalse(preview_feedback_match(broken), (name, field))
+                broken = copy.deepcopy(value)
+                del broken["feedback"][name][field]
+                self.assertFalse(preview_feedback_match(broken), (name, field))
 
     def test_missing_acknowledgement_duplicate_cause_and_lost_default_feedback_fail(self):
         value = observed_feedback()
@@ -67,6 +69,8 @@ class NativePreviewCancellationTests(unittest.TestCase):
         for name, field, wrong in (("pending", "paneTexts", ["Actual cause"]),
                                     ("terminal", "paneTexts", []),
                                     ("terminal", "narration", "Cause hidden"),
+                                    ("terminal", "rootNarration", "Actual cause"),
+                                    ("pending", "newDemandReset", False),
                                     ("pending", "frame", 100),
                                     ("pending", "frame", True),
                                     ("standalone", "paneTexts", ["No prepared preview."]),

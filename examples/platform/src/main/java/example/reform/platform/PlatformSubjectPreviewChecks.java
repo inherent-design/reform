@@ -502,6 +502,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private ClientGraphicHost.View<Void, Subject> idleFeedbackView;
   private IdleFeedbackScreen idleFeedbackScreen;
   private int unexpectedIdleSourceCalls;
+  private boolean feedbackRescheduled;
   private ClientGraphicHost.Attempt cancelledQueued;
   private long cancellationCharge, cancellationQuietAt;
   private boolean readOnlyMode,
@@ -2043,6 +2044,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       var state = preview.state().snapshot().value();
       sample.addProperty("taskPhase", state.phase().name());
       sample.addProperty("hostPhase", state.host().name());
+      if (name.equals("pending")) sample.addProperty("newDemandReset", feedbackRescheduled);
       var issues = new JsonArray();
       for (var issue : state.report().issues()) {
         var problem = new JsonObject();
@@ -2064,10 +2066,18 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         !feedbackTexts.isEmpty()
             && feedbackTexts.stream().allMatch("No prepared preview."::equals));
     var report = preview.state().snapshot().value().report();
+    var reading = sample.get("rootNarration").getAsString();
+    check(
+        "composed task status acknowledges cancellation in native reading: " + name,
+        reading.contains("Preview preparation cancelled."));
     if (!report.issues().isEmpty())
       check(
-          "focused viewport retains its actual cause narration: " + name,
-          sample.get("narration").getAsString().contains(report.issues().getFirst().fallback()));
+          "complete cause remains in task reading and viewport narration: " + name,
+          report.issues().stream()
+              .allMatch(
+                  issue ->
+                      reading.contains(issue.fallback())
+                          && sample.get("narration").getAsString().contains(issue.fallback())));
   }
 
   private boolean tickCancellation() throws Exception {
@@ -2148,6 +2158,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             "cancelled pending demand has an explicit task acknowledgement",
             preview.state().snapshot().value().phase() == PreviewController.Phase.CANCELLED);
         checkComposedFeedback("pending");
+        if (!feedbackRescheduled) {
+          select(1);
+          stage = 51;
+          return false;
+        }
         driver.capture(
             "preview-cancellation-debounced.png",
             () -> {
@@ -2156,6 +2171,29 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
               stage = 6;
             });
         stage = 80;
+      }
+      case 51 -> {
+        if (preview.state().snapshot().value().phase() != PreviewController.Phase.DEBOUNCING
+            || !button(screen(), "Cancel preparation").active) return false;
+        check(
+            "new accepted subject gesture replaces the cancelled task status", entries.size() == 1);
+        feedbackRescheduled = true;
+        press("Cancel preparation");
+        cancellationQuietAt = System.nanoTime();
+        frames = PlatformFrameObservations.sequence();
+        stage = 52;
+      }
+      case 52 -> {
+        if (System.nanoTime() - cancellationQuietAt < 240_000_000L
+            || PlatformFrameObservations.sequence() - frames < 8
+            || !empty()) return false;
+        check(
+            "second pending cancellation does not enter the provider",
+            entries.size() == 1
+                && preview.state().snapshot().value().phase() == PreviewController.Phase.CANCELLED);
+        focusPreview();
+        frames = PlatformFrameObservations.sequence();
+        stage = 50;
       }
       case 6 -> {
         if (!ready(2)) return false;

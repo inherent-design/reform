@@ -134,7 +134,9 @@ Opening an unopened document or field requests the existing owner's admission an
 
 An operation link reveals the declared effect without invoking it. An operation-result link must name the UUID of a currently retained handle and satisfy its observation policy. It never starts or repeats that effect; a successful external screen request is `HANDED_OFF`, not proof that the result rendered. Explicit effect buttons continue through the existing operation scope.
 
-A request made during mounted view ticks is coalesced until their queued rebuilds settle. Actual admission and target existence are rechecked before selection; `REVEALED` completes only after the target has mounted. A newer selection supersedes the earlier one, and context closure clears deferred selection.
+A request made during mounted view ticks or native pointer callbacks is coalesced until their queued rebuilds settle. Actual admission and target existence are rechecked before selection; `REVEALED` completes only after the target has mounted. A newer selection supersedes the earlier one, and context closure clears deferred selection. History retains the original departure bookmark through intermediate rebuilds, independently of temporary fallback focus.
+
+A declared document action returns to its original owner view before invoking the action. One latest follow-up waits for a pending native return rebuild or selection; replacement, cancellation, and failed input or transition retire it. After returning, availability and the original current-view, source, and operation guards still decide whether the action can run. Returning does not itself authorize an effect or retry a failed action.
 
 These development links do not yet implement all selected 0.4 consumer-view, optional-viewer, bookmark, and responsive task contracts. Native evidence and exact candidate identities belong in [verification](verification.md).
 

@@ -112,7 +112,7 @@ class FormHostInputRebuildTest {
     final Control control = new Control(0), other = new Control(40);
     Panel panel;
     GuiEventListener bookmark;
-    boolean admitted = true, redirect;
+    boolean admitted = true, redirect, failRebuild;
     int builds, buildsInsideCallback;
 
     Host() {
@@ -137,6 +137,7 @@ class FormHostInputRebuildTest {
     }
 
     protected void beforeRebuild() {
+      if (failRebuild) throw new IllegalStateException("Native return rebuild refused");
       bookmark = redirect ? other : panel.getFocused();
     }
 
@@ -207,6 +208,151 @@ class FormHostInputRebuildTest {
         };
     assertTrue(host.mouseClicked(5, 5, PRIMARY));
     assertEquals(1, selections[0]);
+  }
+
+  @Test
+  void returnedOwnerCommandRunsOnceAfterItsActualNativeViewIsRebuilt() {
+    var host = new Host();
+    var original = host.panel;
+    var commands = new int[1];
+    var insideCallback = new boolean[1];
+    host.control.pressed =
+        () -> {
+          insideCallback[0] = true;
+          assertTrue(
+              host.deferNavigation(
+                  () -> {
+                    host.redirect = true;
+                    host.refresh();
+                  }));
+          assertTrue(
+              host.afterNativeTransition(
+                  () -> {
+                    assertFalse(insideCallback[0]);
+                    assertNotSame(original, host.panel);
+                    assertSame(host.other, host.panel.getFocused());
+                    commands[0]++;
+                  }));
+          assertEquals(0, commands[0]);
+          insideCallback[0] = false;
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(1, commands[0]);
+    assertFalse(host.isDragging());
+  }
+
+  @Test
+  void rebuiltOwnerCommandWaitsForTheNativeCallbackWithoutASeparateNavigation() {
+    var host = new Host();
+    var original = host.panel;
+    var commands = new int[1];
+    host.control.pressed =
+        () -> {
+          host.redirect = true;
+          host.refresh();
+          assertSame(original, host.panel);
+          assertTrue(
+              host.afterNativeTransition(
+                  () -> {
+                    assertNotSame(original, host.panel);
+                    assertSame(host.other, host.panel.getFocused());
+                    commands[0]++;
+                  }));
+          assertEquals(0, commands[0]);
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(1, commands[0]);
+    assertFalse(host.isDragging());
+  }
+
+  @Test
+  void latestReturnCommandIsBoundedAndNewNavigationRetiresIt() {
+    var host = new Host();
+    var commands = new int[1];
+    assertFalse(host.afterNativeTransition(() -> commands[0] += 100));
+    host.control.pressed =
+        () -> {
+          assertTrue(host.deferNavigation(() -> {}));
+          assertTrue(host.afterNativeTransition(() -> commands[0] += 100));
+          assertTrue(host.afterNativeTransition(() -> commands[0] += 10));
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    assertEquals(10, commands[0]);
+    host.control.pressed =
+        () -> {
+          assertTrue(host.deferNavigation(() -> {}));
+          assertTrue(host.afterNativeTransition(() -> commands[0] += 100));
+          assertTrue(host.deferNavigation(() -> commands[0]++));
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(11, commands[0]);
+  }
+
+  @Test
+  void cancelledReturnRetiresItsCommand() {
+    var host = new Host();
+    var commands = new int[1];
+    host.control.pressed =
+        () -> {
+          assertTrue(host.deferNavigation(() -> commands[0] += 100));
+          assertTrue(host.afterNativeTransition(() -> commands[0]++));
+          host.cancelDeferredNavigation();
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(0, commands[0]);
+  }
+
+  @Test
+  void failedNativeCallbackRetiresItsReturnAndCommand() {
+    var host = new Host();
+    var commands = new int[1];
+    host.control.pressed =
+        () -> {
+          assertTrue(host.deferNavigation(() -> commands[0] += 100));
+          assertTrue(host.afterNativeTransition(() -> commands[0]++));
+          throw new IllegalStateException("Native callback refused");
+        };
+    assertThrows(IllegalStateException.class, () -> host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(0, commands[0]);
+  }
+
+  @Test
+  void failedReturnRebuildCannotLeakItsCommandToALaterTick() {
+    var host = new Host();
+    var commands = new int[1];
+    host.control.pressed =
+        () -> {
+          host.failRebuild = true;
+          host.refresh();
+          assertTrue(host.afterNativeTransition(() -> commands[0]++));
+        };
+    assertThrows(IllegalStateException.class, () -> host.mouseClicked(5, 5, PRIMARY));
+    host.failRebuild = false;
+    host.tick();
+    assertEquals(0, commands[0]);
+  }
+
+  @Test
+  void failedReturnNeverRunsItsCommandOrReplaysItOnTheNextTick() {
+    var host = new Host();
+    var commands = new int[1];
+    host.control.pressed =
+        () -> {
+          assertTrue(
+              host.deferNavigation(
+                  () -> {
+                    throw new IllegalStateException("Return refused");
+                  }));
+          assertTrue(host.afterNativeTransition(() -> commands[0]++));
+        };
+    assertThrows(IllegalStateException.class, () -> host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(0, commands[0]);
   }
 
   @Test

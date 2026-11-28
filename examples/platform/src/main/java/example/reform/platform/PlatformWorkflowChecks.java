@@ -77,6 +77,9 @@ final class PlatformWorkflowChecks implements PlatformFormProbe.Scene {
   private final BiConsumer<String, Runnable> capture;
   private final JsonArray checks = new JsonArray();
   private JsonObject cachedSearchCost;
+  private JsonObject nativeSearchObservation;
+  private JsonObject nativeUndoObservation;
+  private int nativeUndoObservations;
   private final PlatformPreviewChecks preview;
   private final DocumentId preferences = PlatformWorkflowExample.DEFINITION.id();
   private ClientEditingWorkflow workflow, independent, shutdown;
@@ -114,6 +117,9 @@ final class PlatformWorkflowChecks implements PlatformFormProbe.Scene {
     report.add("sourceEvidence", PlatformWorkflowSources.sourceReport());
     report.add("graphics", preview.graphicsReport());
     if (cachedSearchCost != null) report.add("cachedSearchCost", cachedSearchCost);
+    if (nativeSearchObservation != null)
+      report.add("nativeSearchObservation", nativeSearchObservation);
+    if (nativeUndoObservation != null) report.add("nativeUndoObservation", nativeUndoObservation);
     report.addProperty("workflowClosed", workflow != null && !workflow.isOpen());
     report.addProperty("independentClosed", independent == null || !independent.isOpen());
     report.addProperty("shutdownClosed", shutdown != null && !shutdown.isOpen());
@@ -294,6 +300,31 @@ final class PlatformWorkflowChecks implements PlatformFormProbe.Scene {
         check(
             "search retains native keyboard focus across every typed rebuild",
             input(workflow.screen(), "Search settings").getValue().equals("Controls"));
+        nativeSearchObservation = new JsonObject();
+        nativeSearchObservation.addProperty(
+            "query", input(workflow.screen(), "Search settings").getValue());
+        var observedRows = new JsonArray();
+        widgets(workflow.screen()).stream()
+            .filter(NativeNavigationButton.class::isInstance)
+            .limit(128)
+            .forEach(
+                widget -> {
+                  var row = new JsonObject();
+                  row.addProperty("label", widget.getMessage().getString());
+                  row.addProperty("type", widget.getClass().getSimpleName());
+                  row.addProperty("active", widget.active);
+                  row.addProperty("narration", NativeNarrationProbe.read(widget));
+                  observedRows.add(row);
+                });
+        nativeSearchObservation.add("rows", observedRows);
+        var observedOwners = new JsonArray();
+        for (var state : workflow.documents()) {
+          var owner = new JsonObject();
+          owner.addProperty("document", state.document().toString());
+          owner.addProperty("opened", state.opened());
+          observedOwners.add(owner);
+        }
+        nativeSearchObservation.add("owners", observedOwners);
         check(
             "search exposes the matching native document without opening its source",
             navigation(workflow.screen(), "Native Controls") != null
@@ -304,11 +335,21 @@ final class PlatformWorkflowChecks implements PlatformFormProbe.Scene {
                     .noneMatch(
                         widget ->
                             widget instanceof NativeNavigationButton
+                                && widget.active
                                 && widget
                                     .getMessage()
                                     .getString()
                                     .strip()
                                     .equals("Client preferences")));
+        check(
+            "filtered navigation retains a separately narrated noninteractive current breadcrumb",
+            widgets(workflow.screen()).stream()
+                .anyMatch(
+                    widget ->
+                        widget instanceof NativeNavigationButton
+                            && !widget.active
+                            && widget.getMessage().getString().equals("Client preferences")
+                            && NativeNarrationProbe.read(widget).contains("Current location")));
         for (int remaining = 8;
             // Native typing above checked filtering; clear it through actual Backspace events.
             remaining > 0 && !input(workflow.screen(), "Search settings").getValue().isEmpty();
@@ -455,7 +496,29 @@ final class PlatformWorkflowChecks implements PlatformFormProbe.Scene {
         progress.accept("retained undo history repairs invalid input");
       }
       case 9 -> {
-        if (!ready() || !raw(json, "distance").equals(initialDistance)) return false;
+        boolean currentReady = ready();
+        nativeUndoObservation = new JsonObject();
+        nativeUndoObservation.addProperty("observations", ++nativeUndoObservations);
+        nativeUndoObservation.addProperty("ready", currentReady);
+        nativeUndoObservation.addProperty("initialDistance", initialDistance);
+        nativeUndoObservation.addProperty("actualDistance", raw(json, "distance"));
+        nativeUndoObservation.addProperty("busy", json.busy());
+        nativeUndoObservation.addProperty("canUndo", json.view().canUndo());
+        nativeUndoObservation.addProperty("canRedo", json.view().canRedo());
+        nativeUndoObservation.addProperty("operationValid", json.view().operationReport().valid());
+        var controls = new JsonArray();
+        widgets(host).stream()
+            .filter(Button.class::isInstance)
+            .limit(96)
+            .forEach(
+                widget -> {
+                  var control = new JsonObject();
+                  control.addProperty("label", widget.getMessage().getString());
+                  control.addProperty("active", widget.active);
+                  controls.add(control);
+                });
+        nativeUndoObservation.add("controls", controls);
+        if (!currentReady || !raw(json, "distance").equals(initialDistance)) return false;
         check("undo preserves redo across views", json.view().canRedo());
         edit("distance", "128");
         next("JSON valid draft can save separately");

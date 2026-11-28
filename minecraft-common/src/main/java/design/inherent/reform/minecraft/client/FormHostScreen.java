@@ -30,6 +30,7 @@ abstract class FormHostScreen extends NativeFormScreen {
   }
 
   private Runnable deferredNavigation;
+  private Runnable deferredNavigationFollowup;
   private final FormView.Host host =
       new FormView.Host() {
         public Screen screen() {
@@ -186,11 +187,21 @@ abstract class FormHostScreen extends NativeFormScreen {
   protected final boolean deferNavigation(Runnable selection) {
     if (!ticking && pointerDispatches == 0) return false;
     deferredNavigation = java.util.Objects.requireNonNull(selection);
+    deferredNavigationFollowup = null;
+    return true;
+  }
+
+  /** One latest continuation after a pending native rebuild or selection has settled. */
+  final boolean afterNativeTransition(Runnable continuation) {
+    java.util.Objects.requireNonNull(continuation);
+    if (!rebuildRequested && deferredNavigation == null) return false;
+    deferredNavigationFollowup = continuation;
     return true;
   }
 
   protected final void cancelDeferredNavigation() {
     deferredNavigation = null;
+    deferredNavigationFollowup = null;
   }
 
   private void requestRebuild() {
@@ -227,6 +238,7 @@ abstract class FormHostScreen extends NativeFormScreen {
 
   private boolean pointerInput(java.util.function.BooleanSupplier input) {
     var priorNavigation = deferredNavigation;
+    var priorFollowup = deferredNavigationFollowup;
     pointerDispatches++;
     boolean returned = false;
     try {
@@ -235,10 +247,11 @@ abstract class FormHostScreen extends NativeFormScreen {
       return handled;
     } finally {
       pointerDispatches--;
-      if (!returned) deferredNavigation = priorNavigation;
-      else if (pointerDispatches == 0 && !ticking) {
-        if (rebuildRequested) requestRebuild();
-        revealDeferredNavigation();
+      if (!returned) {
+        deferredNavigation = priorNavigation;
+        deferredNavigationFollowup = priorFollowup;
+      } else if (pointerDispatches == 0 && !ticking) {
+        settleNativeTransition();
       }
     }
   }
@@ -246,8 +259,22 @@ abstract class FormHostScreen extends NativeFormScreen {
   private void revealDeferredNavigation() {
     if (ticking || pointerDispatches > 0) return;
     var selected = deferredNavigation;
+    var followup = deferredNavigationFollowup;
     deferredNavigation = null;
+    deferredNavigationFollowup = null;
     if (selected != null) selected.run();
+    if (followup != null) followup.run();
+  }
+
+  private void settleNativeTransition() {
+    if (ticking || pointerDispatches > 0) return;
+    try {
+      if (rebuildRequested) requestRebuild();
+      revealDeferredNavigation();
+    } catch (RuntimeException | Error failed) {
+      cancelDeferredNavigation();
+      throw failed;
+    }
   }
 
   private boolean nativeControlDown() {
@@ -288,14 +315,13 @@ abstract class FormHostScreen extends NativeFormScreen {
     ticking = true;
     try {
       for (var view : List.copyOf(views)) view.tick();
+    } catch (RuntimeException | Error failed) {
+      cancelDeferredNavigation();
+      throw failed;
     } finally {
       ticking = false;
     }
-    if (rebuildRequested) {
-      rebuildRequested = false;
-      requestRebuild();
-    }
-    revealDeferredNavigation();
+    settleNativeTransition();
   }
 
   @Override

@@ -146,7 +146,14 @@ final class DocumentActionsView extends MetadataView {
                                       || !action.enabled().getAsBoolean()) return;
                                   departed = true;
                                   back.run();
-                                  action.run().run();
+                                  Runnable selected =
+                                      () -> {
+                                        if (available.getAsBoolean()
+                                            && action.enabled().getAsBoolean()) action.run().run();
+                                      };
+                                  if (ownerScreen() instanceof FormHostScreen host
+                                      && host.afterNativeTransition(selected)) return;
+                                  selected.run();
                                 },
                                 theme())
                             .createNarration(

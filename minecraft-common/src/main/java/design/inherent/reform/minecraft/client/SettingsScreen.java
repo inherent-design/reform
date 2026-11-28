@@ -85,6 +85,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
   private boolean drawerOpen;
   private FormTarget displayedSection = new FormTarget.Field(FieldPath.ROOT);
   private WorkspaceNavigation.Position returningBody;
+  private WorkspaceNavigation.Position departingBody;
 
   /** No implicit initialization, actor lookup or settings ownership is inferred by the screen. */
   public SettingsScreen(
@@ -481,15 +482,19 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
   private void navigate(FormTarget target) {
     var position =
         navigation.restoring() ? navigation.position(navigationKey(target)).orElse(null) : null;
-    navigate(target, position);
+    navigate(target, position, view.navigationPosition());
   }
 
-  private void navigate(FormTarget target, WorkspaceNavigation.Position position) {
+  private void navigate(
+      FormTarget target,
+      WorkspaceNavigation.Position position,
+      WorkspaceNavigation.Position departure) {
     // The Categories drawer can keep this host current while its document body is unmounted.
     if (minecraft == null
         || NativeScreens.current(minecraft) != this
-        || deferNavigation(() -> navigate(target, position))) return;
+        || deferNavigation(() -> navigate(target, position, departure))) return;
     drawerOpen = false;
+    departingBody = departure;
     returningBody = position;
     boolean returning = returningBody != null;
     view.deferTarget(target);
@@ -521,7 +526,12 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
     navigation.preserve(getFocused());
     information.preserve(getFocused());
     view.preserveStandalone();
-    navigation.remember(navigationKey(displayedSection), view.navigationPosition());
+    // A pending native rebuild can move fallback focus before the selected route executes.
+    // Keep the bookmark captured by the original navigation gesture for this departure.
+    var departure = departingBody;
+    departingBody = null;
+    navigation.remember(
+        navigationKey(displayedSection), departure != null ? departure : view.navigationPosition());
   }
 
   @Override

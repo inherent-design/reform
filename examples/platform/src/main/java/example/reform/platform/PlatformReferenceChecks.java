@@ -207,8 +207,9 @@ final class PlatformReferenceChecks implements PlatformFormProbe.Scene {
         step("native malformed key inspected");
       }
       case 5 -> {
-        if (!NativeScreens.current(client).getNarrationMessage().getString().contains("malformed"))
-          return false;
+        String narration = NativeScreens.current(client).getNarrationMessage().getString();
+        report.addProperty("malformedLookupNarration", narration);
+        if (!narration.contains("Malformed\nReference syntax is not admissible")) return false;
         check(
             "native malformed response is not selectable",
             !button(NativeScreens.current(client), "Use selection").active);
@@ -232,7 +233,7 @@ final class PlatformReferenceChecks implements PlatformFormProbe.Scene {
         if (!NativeScreens.current(client)
             .getNarrationMessage()
             .getString()
-            .contains("unknown reference")) return false;
+            .contains("Unknown reference")) return false;
         check(
             "native unknown response is not selectable",
             !button(NativeScreens.current(client), "Use selection").active);
@@ -322,7 +323,7 @@ final class PlatformReferenceChecks implements PlatformFormProbe.Scene {
             || !NativeScreens.current(client)
                 .getNarrationMessage()
                 .getString()
-                .contains("missing dependency")) return false;
+                .contains("Missing dependency")) return false;
         check(
             "missing dependency is not selectable",
             !button(NativeScreens.current(client), "Use selection").active);

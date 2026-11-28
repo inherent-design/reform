@@ -479,6 +479,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
   }
 
   private void navigate(FormTarget target) {
+    if (!view.isCurrent() || deferNavigation(() -> navigate(target))) return;
     drawerOpen = false;
     returningBody =
         navigation.restoring() ? navigation.position(navigationKey(target)).orElse(null) : null;

@@ -149,6 +149,67 @@ class FormHostInputRebuildTest {
   }
 
   @Test
+  void latestNativePointerNavigationWaitsForItsCallbackAndPendingRebuild() {
+    var host = new Host();
+    var original = host.panel;
+    var insideCallback = new boolean[1];
+    var selections = new int[1];
+    host.control.pressed =
+        () -> {
+          insideCallback[0] = true;
+          host.refresh();
+          Runnable obsolete = () -> selections[0] += 100;
+          Runnable selected =
+              () -> {
+                assertFalse(insideCallback[0]);
+                assertNotSame(original, host.panel);
+                selections[0]++;
+                host.redirect = true;
+                host.refresh();
+              };
+          if (!host.deferNavigation(obsolete)) obsolete.run();
+          if (!host.deferNavigation(selected)) selected.run();
+          insideCallback[0] = false;
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    assertEquals(1, selections[0]);
+    assertSame(host.other, host.panel.getFocused());
+    assertFalse(host.isDragging());
+    assertFalse(host.panel.isDragging());
+    assertFalse(host.mouseDragged(45, 5, PRIMARY, 40, 0));
+    assertEquals(0, host.other.drags);
+  }
+
+  @Test
+  void failedNativePointerInputDoesNotPublishItsQueuedSelectionLater() {
+    var host = new Host();
+    var selections = new int[1];
+    host.control.pressed =
+        () -> {
+          Runnable selected = () -> selections[0]++;
+          if (!host.deferNavigation(selected)) selected.run();
+          throw new IllegalStateException("Native callback refused");
+        };
+    assertThrows(IllegalStateException.class, () -> host.mouseClicked(5, 5, PRIMARY));
+    host.tick();
+    assertEquals(0, selections[0]);
+  }
+
+  @Test
+  void reentrantTickCannotRevealSelectionBeforeNativePointerDispatchCompletes() {
+    var host = new Host();
+    var selections = new int[1];
+    host.control.pressed =
+        () -> {
+          assertTrue(host.deferNavigation(() -> selections[0]++));
+          host.tick();
+          assertEquals(0, selections[0]);
+        };
+    assertTrue(host.mouseClicked(5, 5, PRIMARY));
+    assertEquals(1, selections[0]);
+  }
+
+  @Test
   void nativePressFinishesBeforeRebuildAndSameControlKeepsCapture() {
     var host = new Host();
     var original = host.panel;

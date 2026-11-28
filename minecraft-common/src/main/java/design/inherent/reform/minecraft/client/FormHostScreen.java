@@ -180,9 +180,11 @@ abstract class FormHostScreen extends NativeFormScreen {
     views.clear();
   }
 
-  /** Coalesce the latest selection until mounted view ticks and their rebuilds have settled. */
+  /**
+   * Coalesce selection until native pointer dispatch or mounted ticks and rebuilds have settled.
+   */
   protected final boolean deferNavigation(Runnable selection) {
-    if (!ticking) return false;
+    if (!ticking && pointerDispatches == 0) return false;
     deferredNavigation = java.util.Objects.requireNonNull(selection);
     return true;
   }
@@ -224,6 +226,7 @@ abstract class FormHostScreen extends NativeFormScreen {
   }
 
   private boolean pointerInput(java.util.function.BooleanSupplier input) {
+    var priorNavigation = deferredNavigation;
     pointerDispatches++;
     boolean returned = false;
     try {
@@ -232,8 +235,19 @@ abstract class FormHostScreen extends NativeFormScreen {
       return handled;
     } finally {
       pointerDispatches--;
-      if (returned && pointerDispatches == 0 && !ticking && rebuildRequested) requestRebuild();
+      if (!returned) deferredNavigation = priorNavigation;
+      else if (pointerDispatches == 0 && !ticking) {
+        if (rebuildRequested) requestRebuild();
+        revealDeferredNavigation();
+      }
     }
+  }
+
+  private void revealDeferredNavigation() {
+    if (ticking || pointerDispatches > 0) return;
+    var selected = deferredNavigation;
+    deferredNavigation = null;
+    if (selected != null) selected.run();
   }
 
   private boolean nativeControlDown() {
@@ -281,9 +295,7 @@ abstract class FormHostScreen extends NativeFormScreen {
       rebuildRequested = false;
       requestRebuild();
     }
-    var selected = deferredNavigation;
-    deferredNavigation = null;
-    if (selected != null) selected.run();
+    revealDeferredNavigation();
   }
 
   @Override

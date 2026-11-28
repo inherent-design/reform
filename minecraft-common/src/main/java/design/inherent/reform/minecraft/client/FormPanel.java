@@ -962,6 +962,12 @@ final class FormPanel extends ScrollFrame {
         : null;
   }
 
+  void rememberFocus(String key) {
+    // A replacement may remember the body target while another pane owns keyboard focus.
+    // rememberedFocusKey() still checks that the target exists and is available.
+    rememberedFocus = key;
+  }
+
   private final java.util.Map<String, java.util.List<String>> focusRedirects =
       new java.util.LinkedHashMap<>();
 

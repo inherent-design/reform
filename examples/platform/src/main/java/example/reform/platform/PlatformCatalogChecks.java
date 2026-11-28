@@ -49,6 +49,7 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
   private final SettingsScreen<PlatformCatalogExample.Profiles> form;
   private final JsonArray checks = new JsonArray();
   private final JsonObject history = new JsonObject();
+  private final JsonArray historyTrace = new JsonArray();
   private final boolean reopen;
   private final Consumer<String> progress;
   private final BiConsumer<String, Runnable> capture;
@@ -427,8 +428,11 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
         check(
             "source still matches before explicit Save", Files.readString(path()).equals(original));
         replace(form, search(), "");
+        PlatformHistoryObservation.listener = this::historyObservation;
         check("history departure focuses its sibling field", focus(form, field(delay)));
+        historyObservation("departure focused", "");
         press(navigation(form, "Profiles"));
+        historyObservation("departure returned", "");
         check(
             "history departure selects the actual collection destination",
             form.selectedSection().filter(PlatformCatalogExample.PROFILES::equals).isPresent()
@@ -602,9 +606,40 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
     return false;
   }
 
+  private void historyObservation(String phase, String value) {
+    if (stage != 9) return;
+    if (historyTrace.size() >= 128) {
+      history.addProperty("traceOverflow", true);
+      return;
+    }
+    var entry = new JsonObject();
+    entry.addProperty("phase", phase);
+    entry.addProperty("value", value);
+    entry.addProperty("section", form.selectedSection().map(Object::toString).orElse("none"));
+    entry.addProperty(
+        "delayFocused", form.fieldControl(delay).map(w -> w.isFocused()).orElse(false));
+    var chain = new JsonArray();
+    net.minecraft.client.gui.components.events.GuiEventListener current = form;
+    for (int depth = 0; current != null && depth < 32; depth++) {
+      var node = new JsonObject();
+      node.addProperty("type", current.getClass().getSimpleName());
+      node.addProperty("identity", System.identityHashCode(current));
+      node.addProperty("focused", current.isFocused());
+      if (current
+          instanceof net.minecraft.client.gui.components.events.ContainerEventHandler parent) {
+        node.addProperty("childAdmitted", parent.children().contains(parent.getFocused()));
+        current = parent.getFocused();
+      } else current = null;
+      chain.add(node);
+    }
+    entry.add("focusChain", chain);
+    historyTrace.add(entry);
+  }
+
   public JsonObject report() {
     var result = new JsonObject();
     result.add("history", history.deepCopy());
+    result.add("historyTrace", historyTrace.deepCopy());
     result.addProperty("status", complete ? "PASS" : "RUNNING");
     result.addProperty("stage", stage);
     result.addProperty(

@@ -944,7 +944,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   void preserveStandalone() {
     if (composition != null || panel == null) return;
     retainedBodyScroll = panel.bookmark();
-    retainedBodyFocus = panel.focusKey();
+    retainedBodyFocus = panel.rememberedFocusKey();
     retainedBodyFocused = getFocused() == panel;
   }
 
@@ -1963,6 +1963,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     retainModelInputs();
     if (bodyVisible) addRenderableWidget(panel);
     panel.finish(scroll);
+    panel.rememberFocus(retainedBodyFocus);
     panel.restoreFocus(focus);
     if (focus != null) setFocused(panel);
     if (retainedBodyScroll != null) panel.restore(retainedBodyScroll);

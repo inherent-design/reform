@@ -48,6 +48,7 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
   private final Screen parent = NativeScreens.current(client);
   private final SettingsScreen<PlatformCatalogExample.Profiles> form;
   private final JsonArray checks = new JsonArray();
+  private final JsonObject history = new JsonObject();
   private final boolean reopen;
   private final Consumer<String> progress;
   private final BiConsumer<String, Runnable> capture;
@@ -429,10 +430,10 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
         check("history departure focuses its sibling field", focus(form, field(delay)));
         press(navigation(form, "Profiles"));
         press(button(form, "Back"));
-        report.addProperty(
+        history.addProperty(
             "historyBackSection", form.selectedSection().map(Object::toString).orElse("none"));
-        report.addProperty("historyBackDelayFocused", field(delay).isFocused());
-        report.addProperty("historyBackWeightFocused", field(weight).isFocused());
+        history.addProperty("historyBackDelayFocused", field(delay).isFocused());
+        history.addProperty("historyBackWeightFocused", field(weight).isFocused());
         check(
             "standalone Back restores the remembered sibling field without editing",
             form.selectedSection().filter(role::equals).isPresent()
@@ -595,6 +596,7 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
 
   public JsonObject report() {
     var result = new JsonObject();
+    result.add("history", history.deepCopy());
     result.addProperty("status", complete ? "PASS" : "RUNNING");
     result.addProperty("stage", stage);
     result.addProperty(

@@ -1328,6 +1328,33 @@ class PlatformOutcomeTests(unittest.TestCase):
             self.assertFalse(accepted())
             complete[key] = previous
 
+    def test_readonly_native_provider_requires_real_charged_both_permissions_and_drain(self):
+        def accepted():
+            return successful_boot(self.process, self.native, self.library, self.target,
+                                   "0.20.1", required_scenarios=("semanticPreviewReadonly",))
+        complete = dict(status="PASS", passed=True, reviewPreviewVerified=True, readOnlyPreviewVerified=True,
+                        readOnlySourceUnchanged=True, prepares=2, readOnlyEditorOpens=1,
+                        visiblePixels=128, inputBytes=0, nativeBytes=0, sceneBytes=0,
+                        readOnlyProviderFacts=[dict(writable=w, inputBytes=625, distance=77,
+                                                   basis="DRAFT") for w in (True, False)])
+        self.assertFalse(accepted())
+        self.native["semanticPreviewReadonly"] = complete
+        self.assertTrue(accepted())
+        for key, bad in (("status", "INCOMPLETE"), ("prepares", 1), ("readOnlyEditorOpens", True), ("visiblePixels", 127),
+                         ("reviewPreviewVerified", False), ("readOnlyPreviewVerified", False),
+                         ("readOnlySourceUnchanged", False), ("inputBytes", 1),
+                         ("nativeBytes", 1), ("sceneBytes", 1), ("passed", False)):
+            old = complete[key]
+            complete[key] = bad
+            self.assertFalse(accepted())
+            complete[key] = old
+        for key, bad in (("writable", True), ("distance", 64), ("basis", "AUDITION"),
+                         ("inputBytes", 0)):
+            old = complete["readOnlyProviderFacts"][1][key]
+            complete["readOnlyProviderFacts"][1][key] = bad
+            self.assertFalse(accepted())
+            complete["readOnlyProviderFacts"][1][key] = old
+
     def test_mounted_basis_requires_privacy_recovery_no_autoreturn_and_actual_release(self):
         def accepted():
             return successful_boot(self.process, self.native, self.library, self.target,

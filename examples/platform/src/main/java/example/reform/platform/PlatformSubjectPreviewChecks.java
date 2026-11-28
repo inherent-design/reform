@@ -7,6 +7,9 @@ import design.inherent.reform.definition.*;
 import design.inherent.reform.edit.DraftRevision;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.operation.DocumentActions;
+import design.inherent.reform.operation.DocumentBatch;
+import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
 import design.inherent.reform.owner.*;
 import design.inherent.reform.presentation.*;
 import design.inherent.reform.presentation.graphics.*;
@@ -465,6 +468,235 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   static CompletionStage<JsonObject> runBasis(ClientRegistration registration) {
     return PlatformFormProbe.run(
         registration, "PREVIEW_BASIS", driver -> new PlatformSubjectPreviewChecks(driver, true));
+  }
+
+  static CompletionStage<JsonObject> runReadOnly(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "PREVIEW_READONLY",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver);
+          scene.readOnlyMode = true;
+          return scene;
+        });
+  }
+
+  private boolean readOnlyMode,
+      reviewPreviewVerified,
+      readOnlyPreviewVerified,
+      readOnlySourceUnchanged;
+  private final AtomicBoolean readOnlyWritable = new AtomicBoolean(true);
+  private OwnerContext readOnlyOwner;
+  private OwnerContext.Access readOnlyAccess;
+  private DocumentSession<PlatformAuditionChecks.Profile> readOnlySession;
+  private DocumentDefinition<PlatformAuditionChecks.Profile> readOnlyDefinition;
+  private CompletableFuture<?> readOnlyInitialization, readOnlyEdit;
+  private int readOnlyEditorOpens;
+  private final JsonArray readOnlyProviderFacts = new JsonArray();
+
+  private void initializeReadOnlySource() {
+    readOnlyDefinition =
+        new DocumentDefinition<>(
+            DocumentId.parse("reform_platform_example:readonly_preview"),
+            1,
+            PlatformAuditionChecks.DEFINITION.type(),
+            PlatformAuditionChecks.DEFINITION::defaults);
+    readOnlyOwner =
+        new OwnerContext(
+            client::execute,
+            NativeClientProbe.ioPool(),
+            () -> {
+              if (!client.isSameThread()) throw new IllegalStateException("Client thread required");
+            },
+            OwnerContext.Limits.STANDARD);
+    readOnlyAccess = readOnlyOwner.access(() -> true, readOnlyWritable::get);
+    var json =
+        new design.inherent.reform.serialization.JsonLimits(262144, 128, 16384, 32768, 128, 4096);
+    var config = client.gameDirectory.toPath().toAbsolutePath().resolve("config");
+    var binding =
+        design.inherent.reform.storage.StorageBinding.newJson(config, readOnlyDefinition.id());
+    file = binding.path();
+    var store =
+        new design.inherent.reform.storage.JsonStore<>(
+            readOnlyDefinition,
+            new design.inherent.reform.storage.OwnedFile(binding, json.maximumBytes()),
+            design.inherent.reform.storage.JsonStore.Format.NEW_ENVELOPE,
+            json,
+            design.inherent.reform.edit.DraftLimits.CONFIGURATION);
+    var owner =
+        FileOwner.stagedFile(
+            readOnlyOwner,
+            store,
+            32,
+            FileOwner.Initialization.CREATE_DEFAULTS,
+            ApplicationEffects.root(
+                ApplicationEffects.Timing.OWNER_MANAGED, "Fixture settings are not applied."));
+    var session = owner.open(readOnlyAccess);
+    readOnlySession = session;
+    readOnlyInitialization = session.initialize().toCompletableFuture();
+  }
+
+  private ClientForm readOnlyForm() {
+    return ClientForm.of(
+        readOnlyDefinition.id(),
+        text("Protected preview settings"),
+        () -> new ClientForm.Availability(readOnlyOwner.isOpen(), false, Component.empty()),
+        from -> {
+          check("protected form opens exactly one original editor", ++readOnlyEditorOpens == 1);
+          var json =
+              new design.inherent.reform.serialization.JsonLimits(
+                  262144, 128, 16384, 32768, 128, 4096);
+          return ClientEditors.open(
+              readOnlyOwner,
+              readOnlyAccess,
+              readOnlySession,
+              readOnlyDefinition,
+              json,
+              actions ->
+                  new ClientFormOptions<PlatformAuditionChecks.Profile>(
+                          FormPresentation.EMPTY, Map.of())
+                      .open(
+                          from,
+                          text("Protected preview settings"),
+                          text("Owned fixture source"),
+                          readOnlyDefinition,
+                          actions,
+                          new SettingsScreen.SubmissionLabels(
+                              text("Save fixture settings"),
+                              text("Save reviewed fixture settings"),
+                              text("Save fixture settings and close"))));
+        },
+        Optional.empty());
+  }
+
+  private boolean tickReadOnly() throws Exception {
+    switch (stage) {
+      case 1 -> {
+        if (PlatformFrameObservations.sequence() - frames < 8) return false;
+        check(
+            "protected Home admits no editor controller or provider",
+            readOnlyEditorOpens == 0 && preview == null && entries.isEmpty());
+        navigate(previewDestination(), 2);
+      }
+      case 2 -> {
+        if (!arrived() || preview == null || editor.busy()) return false;
+        editor.actions().requireEditing();
+        check(
+            "required save review alone blocks ordinary submit but not preview admission",
+            readOnlyWritable.get()
+                && editor.view().validation().valid()
+                && !editor.canSubmit()
+                && entries.isEmpty()
+                && !button(screen(), "Cancel preparation").active);
+        readOnlyEdit =
+            DocumentActions.result(editor.actions().edit(EntryPoint.GUI, "distance", "77"))
+                .toCompletableFuture();
+        stage = 300;
+      }
+      case 300 -> {
+        if (!readOnlyEdit.isDone() || editor.busy()) return false;
+        readOnlyEdit.join();
+        revision = DraftRevision.of(editor.view().snapshot().orElseThrow());
+        check(
+            "protected preview retains a valid unsaved complete candidate",
+            editor
+                        .view()
+                        .snapshot()
+                        .orElseThrow()
+                        .inspect()
+                        .candidate()
+                        .orElseThrow()
+                        .value()
+                        .distance()
+                    == 77
+                && editor.view().dirty()
+                && !editor.canSubmit());
+        press("Prepare preview");
+        focusPreview();
+        stage = 301;
+      }
+      case 301 -> {
+        if (!ready(1)) return false;
+        reviewPreviewVerified = true;
+        driver.capture(
+            "preview-readonly-review.png",
+            () -> {
+              pixels("preview-readonly-review.png");
+              stage = 302;
+            });
+        stage = -1;
+      }
+      case 302 -> {
+        readOnlyWritable.set(false);
+        boolean refused = false;
+        try {
+          editor.actions().requireEditing();
+        } catch (PolicyRefusal expected) {
+          refused = true;
+        }
+        check(
+            "actual owner refuses WRITE while the retained editor remains readable",
+            refused && editor.isOpen());
+        toggle("Open", true);
+        check(
+            "read-only subject gesture is local and leaves the complete draft unchanged",
+            value().open()
+                && revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow())));
+        press("Prepare preview");
+        focusPreview();
+        stage = 303;
+      }
+      case 303 -> {
+        if (!ready(2)) return false;
+        readOnlyPreviewVerified = true;
+        check(
+            "both protected preparations use the same complete unsaved draft",
+            entries.stream()
+                .allMatch(
+                    e ->
+                        e.candidate()
+                                .equals(
+                                    new PlatformAuditionChecks.Profile(
+                                        "fixture:base", "fixture:base", 77))
+                            && e.stamp().kind() == GraphicSourceStamp.Kind.DRAFT));
+        driver.capture(
+            "preview-readonly-nowrite.png",
+            () -> {
+              pixels("preview-readonly-nowrite.png");
+              stage = 304;
+            });
+        stage = -1;
+      }
+      case 304 -> {
+        check(
+            "protected preparations leave original draft and source unchanged",
+            revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow()))
+                && Arrays.equals(bytes, Files.readAllBytes(file)));
+        workflow.close();
+        stage = 305;
+      }
+      case 305 -> {
+        if (!empty()) return false;
+        var after = Files.readAttributes(file, BasicFileAttributes.class);
+        check(
+            "protected native closure drains without source changes or borrowing owner lifetime",
+            !workflow.isOpen()
+                && !editor.isOpen()
+                && !componentScope.isOpen()
+                && readOnlyOwner.isOpen()
+                && host.releaseFailure().isEmpty()
+                && Arrays.equals(bytes, Files.readAllBytes(file))
+                && attributes.lastModifiedTime().equals(after.lastModifiedTime())
+                && Objects.equals(attributes.fileKey(), after.fileKey()));
+        readOnlySourceUnchanged = true;
+        readOnlyOwner.close();
+        complete = true;
+        NativeScreens.open(client, parent);
+        return true;
+      }
+      default -> throw new AssertionError("Unexpected protected preview stage " + stage);
+    }
+    return false;
   }
 
   static CompletionStage<JsonObject> runSelections(ClientRegistration registration) {
@@ -978,12 +1210,34 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
               CapturedGraphicRequest<PlatformAuditionChecks.Profile, Subject> request,
               ClientGraphicWork work) {
             check("provider entry stays on native thread", client.isSameThread());
+            if (readOnlyMode) {
+              var observed = new JsonObject();
+              observed.addProperty("writable", readOnlyWritable.get());
+              observed.addProperty("inputBytes", host.retainedInput().bytes());
+              observed.addProperty("distance", request.input().candidate().value().distance());
+              observed.addProperty("basis", request.input().basis().kind().name());
+              readOnlyProviderFacts.add(observed);
+              check(
+                  "protected provider receives a budgeted current DRAFT input",
+                  host.retainedInput().bytes() > 0
+                      && request.input().basis().kind() == GraphicSourceStamp.Kind.DRAFT);
+            }
             var preparation =
                 work.<GraphicScenePreparation>onWorker(
                     () -> {
                       if (client.isSameThread())
                         throw new AssertionError("Material work entered native thread");
-                      if (inlineMode) {
+                      if (readOnlyMode) {
+                        if (!request
+                            .input()
+                            .candidate()
+                            .value()
+                            .equals(
+                                new PlatformAuditionChecks.Profile(
+                                    "fixture:base", "fixture:base", 77)))
+                          throw new AssertionError(
+                              "Protected preview lost the actual complete unsaved candidate");
+                      } else if (inlineMode) {
                         if (request.input().basis().kind() != GraphicSourceStamp.Kind.DRAFT)
                           throw new AssertionError(
                               "Inline selection must prepare the actual DRAFT");
@@ -1057,7 +1311,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             provider,
             subjects,
             text("Subject preview"),
-            PreviewController.Automatic.ACCEPTED_CHANGES);
+            readOnlyMode
+                ? PreviewController.Automatic.DISABLED
+                : PreviewController.Automatic.ACCEPTED_CHANGES);
     if (clipMode) return clippedPreviewContent();
     if (!basisMode && !inlineMode) return preview.content();
     sourceContext =
@@ -1287,6 +1543,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public boolean tick() throws Exception {
+    if (readOnlyMode && stage > 0) return tickReadOnly();
     if (clipMode && stage >= 2) return tickClip();
     if (editorCloseMode && stage == 1) {
       if (PlatformFrameObservations.sequence() - frames < 8) return false;
@@ -1303,6 +1560,16 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (basisMode && stage > 0) return tickBasis();
     switch (stage) {
       case 0 -> {
+        if (readOnlyMode) {
+          if (readOnlyInitialization == null) {
+            initializeReadOnlySource();
+            return false;
+          }
+          if (!readOnlyInitialization.isDone()) return false;
+          readOnlyInitialization.join();
+          bytes = Files.readAllBytes(file);
+          attributes = Files.readAttributes(file, BasicFileAttributes.class);
+        }
         if (clipMode || browserJourney || layoutMode && !gridMode && !sectionMode) {
           viewportJourney = true;
           NativeClientProbe.size(client, startingWidth, startingHeight);
@@ -1327,9 +1594,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           return false;
         }
         var form =
-            sectionMode
-                ? PlatformAuditionChecks.settings.form(text("Preview settings"), sectionOptions())
-                : PlatformAuditionChecks.settings.form(text("Preview settings"));
+            readOnlyMode
+                ? readOnlyForm()
+                : sectionMode
+                    ? PlatformAuditionChecks.settings.form(
+                        text("Preview settings"), sectionOptions())
+                    : PlatformAuditionChecks.settings.form(text("Preview settings"));
         var layout =
             new ClientWorkflowLayout(
                 List.of(
@@ -1349,7 +1619,16 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                             new ClientWorkflowLayout.Placement(
                                 form.route(), form.route(), form.title(), Optional.empty())),
                         List.of())),
-                List.of());
+                readOnlyMode
+                    ? List.of(
+                        new ClientWorkflowLayout.ReviewScope(
+                            DocumentId.parse("fixture:protected_preview_review"),
+                            text("Protected preview settings"),
+                            Set.of(form.route()),
+                            Set.of(),
+                            true,
+                            ignored -> DocumentBatch.Check.VALID))
+                    : List.of());
         var body =
             ClientCustomView.documentComponent(
                 new ViewKey<>(
@@ -1359,7 +1638,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 0,
                 UiLimits.STANDARD,
                 form.route(),
-                PlatformAuditionChecks.DEFINITION,
+                readOnlyMode ? readOnlyDefinition : PlatformAuditionChecks.DEFINITION,
                 (scope, owner, state) -> {
                   if (!sectionMode) return component(scope, owner);
                   sectionMetadataOwner = owner == editor;
@@ -2976,6 +3255,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     }
     var result = new JsonObject();
     result.addProperty("lateReadVerified", lateReadVerified);
+    result.addProperty("reviewPreviewVerified", reviewPreviewVerified);
+    result.addProperty("readOnlyPreviewVerified", readOnlyPreviewVerified);
+    result.addProperty("readOnlySourceUnchanged", readOnlySourceUnchanged);
+    result.addProperty("readOnlyEditorOpens", readOnlyEditorOpens);
+    result.add("readOnlyProviderFacts", readOnlyProviderFacts.deepCopy());
     result.add("lateRead", lateReadObservation.deepCopy());
     result.addProperty("status", complete ? "PASS" : "FAIL");
     result.addProperty("passed", complete);
@@ -3163,6 +3447,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     if (callerMode && editor != null) editor.close();
     if (workflow != null && workflow.isOpen()) workflow.close();
     if (sourceContext != null) sourceContext.close();
+    if (readOnlyOwner != null) readOnlyOwner.close();
     if (viewportJourney) {
       client.options.guiScale().set(startingScale);
       NativeClientProbe.resize(client, startingWidth[0], startingHeight[0]);

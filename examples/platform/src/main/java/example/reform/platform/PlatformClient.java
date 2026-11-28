@@ -176,6 +176,7 @@ public final class PlatformClient {
           || "caller-graphics".equals(isolatedScene)
           || "profile-browser".equals(isolatedScene)
           || "preview-basis".equals(isolatedScene)
+          || "preview-readonly".equals(isolatedScene)
           || "preview-selections".equals(isolatedScene)
           || "preview-layout".equals(isolatedScene)
           || "preview-grid".equals(isolatedScene)
@@ -462,6 +463,12 @@ public final class PlatformClient {
             pending =
                 PlatformSubjectPreviewChecks.runBrowser(clientRegistration).toCompletableFuture();
             stage = 60;
+            return;
+          }
+          if ("preview-readonly".equals(isolatedScene)) {
+            pending =
+                PlatformSubjectPreviewChecks.runReadOnly(clientRegistration).toCompletableFuture();
+            stage = 41;
             return;
           }
           if ("preview-basis".equals(isolatedScene)) {
@@ -801,7 +808,11 @@ public final class PlatformClient {
         }
         case 41 -> {
           if (!pending.isDone()) return;
-          report.add("semanticPreviewBasis", (JsonObject) pending.join());
+          report.add(
+              "preview-readonly".equals(isolatedScene)
+                  ? "semanticPreviewReadonly"
+                  : "semanticPreviewBasis",
+              (JsonObject) pending.join());
           beginShutdown();
         }
         case 40 -> {

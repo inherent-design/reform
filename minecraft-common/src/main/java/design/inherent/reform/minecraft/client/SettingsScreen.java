@@ -479,7 +479,10 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
   }
 
   private void navigate(FormTarget target) {
-    if (!view.isCurrent() || deferNavigation(() -> navigate(target))) return;
+    // The Categories drawer can keep this host current while its document body is unmounted.
+    if (minecraft == null
+        || NativeScreens.current(minecraft) != this
+        || deferNavigation(() -> navigate(target))) return;
     drawerOpen = false;
     returningBody =
         navigation.restoring() ? navigation.position(navigationKey(target)).orElse(null) : null;

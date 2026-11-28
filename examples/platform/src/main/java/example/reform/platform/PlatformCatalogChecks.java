@@ -425,6 +425,34 @@ final class PlatformCatalogChecks implements PlatformFormProbe.Scene {
         geometry(form);
         check(
             "source still matches before explicit Save", Files.readString(path()).equals(original));
+        replace(form, search(), "");
+        check("history departure focuses its sibling field", focus(form, field(delay)));
+        press(navigation(form, "Profiles"));
+        press(button(form, "Back"));
+        report.addProperty(
+            "historyBackSection", form.selectedSection().map(Object::toString).orElse("none"));
+        report.addProperty("historyBackDelayFocused", field(delay).isFocused());
+        report.addProperty("historyBackWeightFocused", field(weight).isFocused());
+        check(
+            "standalone Back restores the remembered sibling field without editing",
+            form.selectedSection().filter(role::equals).isPresent()
+                && field(delay).isFocused()
+                && version() == version);
+        press(button(form, "Forward"));
+        check(
+            "standalone Forward restores the actual collection destination",
+            form.selectedSection().filter(PlatformCatalogExample.PROFILES::equals).isPresent()
+                && version() == version);
+        press(button(form, "Back"));
+        check(
+            "repeated standalone history retains the same sibling field and source",
+            form.selectedSection().filter(role::equals).isPresent()
+                && field(delay).isFocused()
+                && version() == version
+                && Files.readString(path()).equals(original));
+        replace(form, search(), "anchor");
+        search().setCursorPosition(1);
+        search().setHighlightPos(3);
         check("field can be focused before native resource reload", form.focusField(weight));
         field(weight).setCursorPosition(0);
         field(weight).setHighlightPos(1);

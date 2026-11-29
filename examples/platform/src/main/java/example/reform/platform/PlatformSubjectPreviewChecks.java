@@ -2268,6 +2268,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     value.addProperty("inputBytes", host.retainedInput().bytes());
     value.addProperty("nativeBytes", host.nativeOwnership().bytes());
     value.addProperty("sceneBytes", host.retainedOutput().bytes());
+    if (state.phase() == PreviewController.Phase.DEBOUNCING) {
+      value.addProperty("rootNarration", screen().getNarrationMessage().getString());
+      var codes = new JsonArray();
+      for (var issue : state.report().issues()) codes.add(issue.code());
+      value.add("issueCodes", codes);
+    }
     cancellationObservations.add(name, value);
     return value;
   }
@@ -2392,6 +2398,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         check(
             "native Cancel is available during the real debounce window",
             state.pending() && state.cancelable() && button(screen(), "Cancel preparation").active);
+        check(
+            "pending automatic update does not ask for an unnecessary manual preparation",
+            state.report().issues().stream()
+                    .noneMatch(issue -> issue.code().equals("preview.stale"))
+                && sample.get("rootNarration").getAsString().contains("Preview update pending…")
+                && !sample.get("rootNarration").getAsString().contains("prepare it again"));
         press("Cancel preparation");
         cancellationQuietAt = System.nanoTime();
         frames = PlatformFrameObservations.sequence();

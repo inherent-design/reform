@@ -12,6 +12,8 @@ The host reserves an owner-close hook before subscribing to native updates. Expl
 
 Explicitly cancelling queued preparation completes that request as `CANCELLED`; replacing queued preparation completes the replaced request as `STALE`. Neither outcome means an earlier entered provider has stopped. Its copied input and native resources remain charged until their actual users drain. Cancelling entered preparation reports `CANCELLING` until its operation finishes. The mounted controller also permits cancellation during its automatic debounce window, before provider entry; idle or ready output alone does not enable Cancel.
 
+While an accepted automatic update is pending, the controller reports that pending demand without repeating the previous host's `preview.stale` instruction to prepare again. The host retains its original report, and the controller preserves other diagnostics. Cancelling the pending demand restores its explicit cancellation feedback; a stale preview without an automatic replacement still explains the need to prepare again.
+
 This API's exact packaged qualification belongs in [verification](verification.md). A graphics host is not itself a mounted browser, a native screen, or a second editor frontend.
 
 ## Capture the actual draft

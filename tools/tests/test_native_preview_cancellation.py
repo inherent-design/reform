@@ -14,7 +14,7 @@ def observed_cancellation():
                             queuedBefore="QUEUED", enteredBefore="PREPARING",
                             enteredAfter="CANCELLING", terminal="CANCELLED").items():
         samples[name]["phase"] = phase
-    samples["debounceBefore"].update(pending=True)
+    samples["debounceBefore"].update(pending=True, rootNarration="Preview update pending…", issueCodes=[])
     samples["debounceAfter"].update(pending=False, quietMillis=250)
     samples["queuedBefore"].update(oldDone=False, queuedDone=False, inputBytes=590)
     samples["queuedAfter"].update(oldDone=False, queuedDone=True, queuedState="CANCELLED", inputBytes=590)
@@ -83,6 +83,18 @@ class NativePreviewCancellationTests(unittest.TestCase):
 
     def test_complete_observed_state_sequence_passes(self):
         self.assertTrue(preview_cancellation_match(observed_cancellation()))
+
+    def test_pending_manual_prepare_guidance_and_stale_diagnostic_fail(self):
+        for field, wrong in (("rootNarration", "Preview update pending… prepare it again"),
+                             ("rootNarration", "Prepare it again"),
+                             ("issueCodes", ["preview.stale"]),
+                             ("issueCodes", [None])):
+            value = observed_cancellation()
+            value["cancellation"]["debounceBefore"][field] = wrong
+            self.assertFalse(preview_cancellation_match(value), (field, wrong))
+        value = observed_cancellation()
+        value["cancellation"]["debounceBefore"]["issueCodes"] = ["preview.release_failed"]
+        self.assertTrue(preview_cancellation_match(value))
 
     def test_missing_or_bool_counts_do_not_prove_completion(self):
         for field in observed_cancellation():

@@ -497,6 +497,13 @@ def preview_cancellation_match(value):
     pending, quiet = samples["debounceBefore"], samples["debounceAfter"]
     before, after = samples["queuedBefore"], samples["queuedAfter"]
     entered, draining = samples["enteredBefore"], samples["enteredAfter"]
+    pending_reading, pending_issues = pending.get("rootNarration"), pending.get("issueCodes")
+    if (not isinstance(pending_reading, str) or "Preview update pending…" not in pending_reading
+            or "prepare it again" in pending_reading
+            or not isinstance(pending_issues, list)
+            or any(not isinstance(code, str) or not code or code == "preview.stale"
+                   for code in pending_issues)):
+        return False
     if (pending.get("pending") is not True or quiet.get("pending") is not False
             or type(quiet.get("quietMillis")) is not int or quiet["quietMillis"] < 240
             or before.get("oldDone") is not False or before.get("queuedDone") is not False

@@ -690,6 +690,15 @@ public final class PreviewController<T, S> implements AutoCloseable {
     // while any actual unfinished attempt still reports draining and keeps its reservations.
     if (cancelledPending && (phase == Phase.IDLE || phase == Phase.STALE))
       phase = attempt != null && !attempt.completion.isDone() ? Phase.CANCELLING : Phase.CANCELLED;
+    // An accepted automatic update already replaces this stale host input. Its old instruction to
+    // prepare again is no longer actionable; retain every other diagnostic and the host's report.
+    if (phase == Phase.DEBOUNCING)
+      report =
+          new ValidationReport(
+              report.issues().stream()
+                  .filter(issue -> !issue.code().equals("preview.stale"))
+                  .toList(),
+              report.complete());
     boolean cancelable =
         pending
             || hostState == ClientGraphicHost.State.QUEUED

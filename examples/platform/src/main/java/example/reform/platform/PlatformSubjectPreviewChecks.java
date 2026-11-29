@@ -2371,7 +2371,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                   }
                 });
         idleFeedbackScreen = new IdleFeedbackScreen();
-        NativeScreens.open(client, idleFeedbackScreen);
+        editor.openAuxiliary(idleFeedbackScreen);
+        check(
+            "announced auxiliary handoff retains the original workflow and idle view",
+            workflow.isOpen()
+                && editor.isOpen()
+                && idleFeedbackView.snapshot().state() == ClientGraphicHost.State.IDLE);
         check(
             "original standalone widget accepts native focus",
             focus(idleFeedbackScreen, feedbackViewport));

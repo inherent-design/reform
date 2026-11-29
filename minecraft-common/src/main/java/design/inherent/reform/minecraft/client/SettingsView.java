@@ -4583,7 +4583,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   public Component getNarrationMessage() {
     var message = title.copy().append(". ").append(contextLabel).append(". ").append(status());
     appendCompletionNarration(message);
-    return catalog == null ? message : message.append(". ").append(catalog.narration());
+    return catalog == null ? message : message.append("\n").append(catalog.narration());
   }
 
   @Override

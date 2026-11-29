@@ -345,6 +345,10 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
             && new Box(0, 0, editor.screen().width, editor.screen().height)
                 .contains(readBox(statusPaint.getAsJsonObject("bounds"))));
     check(
+        "document narration separates catalogue reading from its complete validation sentence",
+        documentNarration.contains(validationSummary() + "\n")
+            && !documentNarration.contains(validationSummary() + ". "));
+    check(
         "actual long translated field purpose wraps into at least two native font lines",
         wrap.get("lines").getAsInt() >= 2);
     int fieldGap = ClientTheme.standard().values().value(ThemeValues.Role.SPACE_FIELD);
@@ -799,6 +803,7 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     value.addProperty("status", complete ? "PASS" : "INCOMPLETE");
     value.addProperty("geometryVersion", 1);
     value.addProperty("footerVersion", 1);
+    value.addProperty("readingVersion", 1);
     value.addProperty("reviewCauseVisible", reviewCauseVisible);
     value.addProperty("reviewReturned", reviewReturned);
     value.addProperty("environmentRestored", environmentRestored);

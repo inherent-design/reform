@@ -623,6 +623,14 @@ def field_disclosure_footer_match(value):
     return True
 
 
+def field_disclosure_reading_match(value):
+    return (field_disclosure_footer_match(value)
+            and type(value.get("readingVersion")) is int and value["readingVersion"] == 1
+            and all(sample["validationSummary"] + "\n" in sample["documentNarration"]
+                    and sample["validationSummary"] + ". " not in sample["documentNarration"]
+                    for case in value["environments"] for sample in case["geometry"].values()))
+
+
 def field_disclosure_match(value):
     if (not isinstance(value, dict) or value.get("status") != "PASS"
             or any(value.get(key) is not True for key in ("passed", "restored", "sourceUnchanged"))
@@ -1190,7 +1198,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         and type(case.get("sourcePolls")) is int and case["sourcePolls"] > 0
                         for case in native["semanticFlows"]["cases"])))
             and ("semanticFieldDisclosure" not in required_scenarios
-                 or field_disclosure_footer_match(native.get("semanticFieldDisclosure")))
+                 or field_disclosure_reading_match(native.get("semanticFieldDisclosure")))
             and ("semanticFieldText" not in required_scenarios or (
                 native["semanticFieldText"].get("status") == "PASS"
                 and all(native["semanticFieldText"].get(key) is True for key in

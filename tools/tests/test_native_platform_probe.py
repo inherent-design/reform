@@ -50,6 +50,75 @@ class EmptyQueryFeedbackTests(unittest.TestCase):
                 self.assertFalse(platform.empty_query_feedback_match({**value, key: wrong}))
 
 
+class ReviewVisibilityTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        rows = []
+        frames = {}
+        names = [f"platform-field-disclosure-{i}-{phase}.png" for i in range(4)
+                 for phase in ("expanded", "collapsed")]
+        names.append("platform-field-disclosure-repaired.png")
+        for i in range(4):
+            name = f"platform-field-disclosure-review-{i}.png"
+            names.append(name)
+            bounds = dict(x=10, y=20, width=120, height=9)
+            clip = dict(x=0, y=10, width=300, height=100)
+            rows.append(dict(index=i, language="en_us" if i < 2 else "de_de",
+                             actualScale=2 if i % 2 == 0 else 3,
+                             guiWidth=320, guiHeight=180, requestedAfterFrame=100,
+                             nativeTabs=3, nativeScrolls=0, focused=True, sameOwner=True,
+                             sameDraft=True, sourceUnchanged=True, error="Invalid ID.",
+                             controlNarration="Go to field", capture=name,
+                             control=dict(x=10, y=40, width=80, height=20),
+                             wrap=dict(x=10, y=20, width=120, lines=1, frame=102,
+                                       bounds=bounds, clip=clip),
+                             glyphLines=[dict(line=0, text="Invalid ID.", frame=102,
+                                              bounds=dict(x=10, y=20, width=60, height=9), clip=clip)]))
+            frames[name] = dict(requestedAfterFrame=102, capturedAfterFrame=106,
+                                screen="design.inherent.reform.minecraft.client.ReviewScreen")
+        return dict(status="PASS", reviewGeometryVersion=1, observations=dict(error="Invalid ID."),
+                    reviewGeometry=rows, captureFrames=frames,
+                    captures=[dict(file="first-" + n, sha256="a" * 64) for n in names])
+
+    def test_requires_actual_review_lines_and_each_environment(self):
+        import copy
+        value = self.packet()
+        self.assertTrue(platform.field_review_geometry_match(value))
+        self.assertFalse(platform.field_review_geometry_match(dict(status="PASS", reviewCauseVisible=True)))
+        for key, wrong in (("focused", False), ("sameOwner", False), ("sameDraft", False),
+                           ("sourceUnchanged", False), ("actualScale", 3), ("nativeTabs", True),
+                           ("language", "de_de"), ("error", "Different cause")):
+            bad = copy.deepcopy(value)
+            bad["reviewGeometry"][0][key] = wrong
+            with self.subTest(key=key):
+                self.assertFalse(platform.field_review_geometry_match(bad))
+        self.assertFalse(platform.field_review_geometry_match({**value, "reviewGeometry": value["reviewGeometry"][:-1]}))
+
+    def test_rejects_clipped_stale_missing_or_truncated_diagnostic_glyphs(self):
+        import copy
+        value = self.packet()
+        for key, wrong in (("text", "Invalid"), ("frame", 100), ("line", 1),
+                           ("bounds", dict(x=10, y=20, width=301, height=9))):
+            bad = copy.deepcopy(value)
+            bad["reviewGeometry"][0]["glyphLines"][0][key] = wrong
+            with self.subTest(key=key):
+                self.assertFalse(platform.field_review_geometry_match(bad))
+        for key in ("wrap", "glyphLines", "control"):
+            bad = copy.deepcopy(value)
+            del bad["reviewGeometry"][0][key]
+            self.assertFalse(platform.field_review_geometry_match(bad))
+
+    def test_rejects_uncaptured_or_wrong_screen_or_unsettled_review(self):
+        import copy
+        value = self.packet()
+        for key, wrong in (("screen", "SettingsScreen"), ("requestedAfterFrame", 101),
+                           ("capturedAfterFrame", 103)):
+            bad = copy.deepcopy(value)
+            bad["captureFrames"]["platform-field-disclosure-review-0.png"][key] = wrong
+            self.assertFalse(platform.field_review_geometry_match(bad))
+        self.assertFalse(platform.field_review_geometry_match({**value, "captures": value["captures"][:-1]}))
+
+
 class PreviewKeyboardTests(unittest.TestCase):
     @staticmethod
     def packet():

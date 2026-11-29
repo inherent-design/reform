@@ -82,13 +82,17 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         || owner.editor == null
         || !owner.editor.isOpen()
         || owner.measurePhase == null
-        || NativeScreens.current(owner.client) != owner.editor.screen()) return null;
+        || NativeScreens.current(owner.client)
+            != (owner.measurePhase.equals("review")
+                ? owner.diagnosticReview
+                : owner.editor.screen())) return null;
     long sequence = PlatformFrameObservations.sequence();
     if (sequence != owner.paintFrame) {
       owner.paintFrame = sequence;
       owner.clips.clear();
       owner.paints.clear();
       owner.wraps.clear();
+      owner.reviewLinePaints.clear();
       owner.paintCandidates = new JsonArray();
     }
     return owner;
@@ -117,6 +121,26 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
           return true;
         });
     String value = literal.toString();
+    if (owner.measurePhase.equals("review")) {
+      var wrap = owner.wraps.get("review-error");
+      if (wrap != null) {
+        for (int i = 0; i < owner.reviewLineTexts.size(); i++) {
+          if (value.equals(owner.reviewLineTexts.get(i))
+              && x == wrap.get("x").getAsInt()
+              && y == wrap.get("y").getAsInt() + i * font.lineHeight) {
+            var paint =
+                new Paint(
+                        new Box(x, y, font.width(text), font.lineHeight),
+                        owner.clips.peek(),
+                        owner.paintFrame)
+                    .json();
+            paint.addProperty("line", i);
+            paint.addProperty("text", value);
+            owner.reviewLinePaints.put(i, paint);
+          }
+        }
+      }
+    }
     String key =
         value.equals(owner.error)
             ? "error"
@@ -135,20 +159,44 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     if (at.clip != null) owner.paints.putIfAbsent(key, at);
   }
 
-  public static void observeWrap(Font font, Component source, int x, int y, int width) {
+  public static void observeWrap(
+      ClientTheme theme,
+      Font font,
+      ClientTheme.TextRole role,
+      Component source,
+      int x,
+      int y,
+      int width) {
     var owner = paintOwner();
     if (owner == null || owner.clips.isEmpty()) return;
-    if (!source.getString().equals(owner.descriptionText)) return;
+    boolean review = owner.measurePhase.equals("review") && source.getString().equals(owner.error);
+    if (!review && !source.getString().equals(owner.descriptionText)) return;
     var j = new JsonObject();
     j.addProperty("x", x);
     j.addProperty("y", y);
     j.addProperty("width", width);
-    int lines = font.split(source, Math.max(1, width)).size();
+    var split = font.split(theme.text(role, source), Math.max(1, width));
+    int lines = split.size();
     j.addProperty("lines", lines);
     j.add("bounds", new Box(x, y, width, lines * font.lineHeight).json());
     j.add("clip", owner.clips.peek().json());
     j.addProperty("frame", owner.paintFrame);
-    owner.wraps.put("description", j);
+    if (review) {
+      owner.reviewLineTexts =
+          split.stream()
+              .map(
+                  line -> {
+                    var value = new StringBuilder();
+                    line.accept(
+                        (index, style, codePoint) -> {
+                          value.appendCodePoint(codePoint);
+                          return true;
+                        });
+                    return value.toString();
+                  })
+              .toList();
+      owner.wraps.put("review-error", j);
+    } else owner.wraps.put("description", j);
   }
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
@@ -163,6 +211,10 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
   private final JsonObject observations = new JsonObject();
   private final JsonArray reopenFrames = new JsonArray();
   private final JsonArray environments = new JsonArray();
+  private final JsonArray reviewGeometry = new JsonArray();
+  private final Map<Integer, JsonObject> reviewLinePaints = new TreeMap<>();
+  private List<String> reviewLineTexts = List.of();
+  private int reviewTabs;
   private final ArrayDeque<Box> clips = new ArrayDeque<>();
   private final Map<String, Paint> paints = new HashMap<>();
   private final Map<String, JsonObject> wraps = new HashMap<>();
@@ -743,17 +795,11 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         driver.capture(
             "field-disclosure-" + environment + "-collapsed.png",
             () -> {
-              if (environment == 0) {
-                measurePhase = null;
-                press("Review changes…");
-                diagnosticReview = NativeScreens.current(client);
-                frame = PlatformFrameObservations.sequence();
-                stage = 32;
-                return;
-              }
-              press(trigger(false));
+              measurePhase = null;
+              press("Review changes…");
+              diagnosticReview = NativeScreens.current(client);
               frame = PlatformFrameObservations.sequence();
-              stage = 5;
+              stage = 32;
             });
         stage = 9;
       }
@@ -776,11 +822,121 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
                 && editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root())
                 && raw().equals("bad id")
                 && sameSource());
+        measurePhase = "review";
+        NativeClientProbe.key(diagnosticReview, "key.keyboard.tab", true);
+        NativeClientProbe.key(diagnosticReview, "key.keyboard.tab", false);
+        reviewTabs = 1;
+        scrolls = 0;
+        frame = PlatformFrameObservations.sequence();
+        stage = 34;
+      }
+      case 34 -> {
+        if (PlatformFrameObservations.sequence() - frame < 4) return false;
+        var target =
+            button(
+                diagnosticReview,
+                Component.translatableWithFallback("reform.review.go_to", "Go to field")
+                    .getString());
+        if (!target.isFocused()) {
+          check("native Tab can reach the diagnostic field link", reviewTabs < 128);
+          NativeClientProbe.key(diagnosticReview, "key.keyboard.tab", true);
+          NativeClientProbe.key(diagnosticReview, "key.keyboard.tab", false);
+          reviewTabs++;
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        var wrap = wraps.get("review-error");
+        boolean fits =
+            wrap != null
+                && readBox(wrap.getAsJsonObject("clip"))
+                    .contains(readBox(wrap.getAsJsonObject("bounds")))
+                && !reviewLineTexts.isEmpty()
+                && reviewLineTexts.size() <= 32
+                && reviewLinePaints.size() == reviewLineTexts.size();
+        for (var paint : reviewLinePaints.values())
+          fits &=
+              paint.has("clip")
+                  && readBox(paint.getAsJsonObject("clip"))
+                      .contains(readBox(paint.getAsJsonObject("bounds")));
+        if (!fits) {
+          observations.add("reviewLastWrap", wrap == null ? new JsonObject() : wrap.deepCopy());
+          check("native wheel can reveal the complete diagnostic", scrolls < 18);
+          var clip = wrap == null ? null : readBox(wrap.getAsJsonObject("clip"));
+          double direction = wrap != null && wrap.get("y").getAsInt() < clip.y ? 1 : -1;
+          check(
+              "original Review root handles bounded diagnostic scrolling",
+              diagnosticReview.mouseScrolled(
+                  clip == null ? target.getX() + target.getWidth() / 2.0 : clip.x + 4,
+                  clip == null
+                      ? target.getY() + target.getHeight() / 2.0
+                      : clip.y + clip.height / 2.0,
+                  0,
+                  direction));
+          scrolls++;
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        var bounds = new Box(target.getX(), target.getY(), target.getWidth(), target.getHeight());
+        var window = new Box(0, 0, diagnosticReview.width, diagnosticReview.height);
         check(
-            "native Escape returns from the actual diagnostic review",
-            NativeClientProbe.key(diagnosticReview, "key.keyboard.escape", true));
-        NativeClientProbe.key(diagnosticReview, "key.keyboard.escape", false);
-        stage = 33;
+            "actual Review paints every diagnostic line freshly inside its native clip",
+            wrap.get("frame").getAsLong() >= frame + 2
+                && window.contains(readBox(wrap.getAsJsonObject("bounds")))
+                && reviewLinePaints.values().stream()
+                    .allMatch(
+                        paint ->
+                            paint.get("frame").getAsLong() >= frame + 2
+                                && window.contains(readBox(paint.getAsJsonObject("bounds")))));
+        check(
+            "original diagnostic link remains focused and wholly visible",
+            target.active
+                && window.contains(bounds)
+                && readBox(wrap.getAsJsonObject("clip")).contains(bounds));
+        check(
+            "wrapped native diagnostic text preserves its complete original cause",
+            String.join("", reviewLineTexts)
+                .replaceAll("\\s+", "")
+                .equals(error.replaceAll("\\s+", "")));
+        check(
+            "Review visibility preserves the same invalid draft and saved source",
+            editor.actions() == originalActions
+                && editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root())
+                && raw().equals("bad id")
+                && sameSource());
+        var sample = new JsonObject();
+        sample.addProperty("index", environment);
+        sample.addProperty("language", client.getLanguageManager().getSelected());
+        sample.addProperty("actualScale", client.getWindow().getGuiScale());
+        sample.addProperty("guiWidth", diagnosticReview.width);
+        sample.addProperty("guiHeight", diagnosticReview.height);
+        sample.addProperty("error", error);
+        sample.addProperty("requestedAfterFrame", frame);
+        sample.addProperty("nativeTabs", reviewTabs);
+        sample.addProperty("nativeScrolls", scrolls);
+        sample.addProperty("focused", target.isFocused());
+        sample.addProperty("sameOwner", true);
+        sample.addProperty("sameDraft", true);
+        sample.addProperty("sourceUnchanged", true);
+        sample.addProperty("controlNarration", NativeNarrationProbe.read(target));
+        sample.add("control", bounds.json());
+        sample.add("wrap", wrap.deepCopy());
+        var lines = new JsonArray();
+        reviewLinePaints.values().forEach(paint -> lines.add(paint.deepCopy()));
+        sample.add("glyphLines", lines);
+        String capture = "field-disclosure-review-" + environment + ".png";
+        sample.addProperty("capture", "platform-" + capture);
+        reviewGeometry.add(sample);
+        driver.capture(
+            capture,
+            () -> {
+              measurePhase = null;
+              check(
+                  "native Escape returns from the actual diagnostic review",
+                  NativeClientProbe.key(diagnosticReview, "key.keyboard.escape", true));
+              NativeClientProbe.key(diagnosticReview, "key.keyboard.escape", false);
+              stage = 33;
+            });
+        stage = 9;
       }
       case 33 -> {
         if (NativeScreens.current(client) != editor.screen() || editor.busy()) return false;
@@ -809,6 +965,8 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     value.addProperty("geometryVersion", 1);
     value.addProperty("footerVersion", 1);
     value.addProperty("readingVersion", 1);
+    value.addProperty("reviewGeometryVersion", 1);
+    value.add("reviewGeometry", reviewGeometry.deepCopy());
     value.addProperty("reviewCauseVisible", reviewCauseVisible);
     value.addProperty("reviewReturned", reviewReturned);
     value.addProperty("environmentRestored", environmentRestored);

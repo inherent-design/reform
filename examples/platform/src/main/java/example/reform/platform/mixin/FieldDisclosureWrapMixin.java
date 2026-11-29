@@ -23,6 +23,7 @@ abstract class FieldDisclosureWrapMixin {
       int y,
       int width,
       CallbackInfo callback) {
-    PlatformFieldDisclosureChecks.observeWrap(font, source, x, y, width);
+    PlatformFieldDisclosureChecks.observeWrap(
+        (ClientTheme) (Object) this, font, role, source, x, y, width);
   }
 }

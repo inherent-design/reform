@@ -35,6 +35,7 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
   private final PlatformFormProbe.Driver driver;
   private final JsonArray checks = new JsonArray();
   private final JsonObject observations = new JsonObject();
+  private final JsonArray reopenFrames = new JsonArray();
   private ClientEditor<?> editor;
   private ClientFieldParts<?> parts;
   private UiLocal<Boolean> expanded;
@@ -195,6 +196,7 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
                   "collapsed ID trigger retains its original field error in focused narration",
                   trigger.isFocused() && NativeNarrationProbe.read(trigger).contains(error));
               press("Show Model profile ID");
+              frame = PlatformFrameObservations.sequence();
               stage = 5;
             });
         stage = 9;
@@ -202,6 +204,27 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
       case 5 -> {
         var widget = editor.form().fieldControl(FIELD);
         if (widget.isEmpty() || !(widget.orElseThrow() instanceof EditBox next)) return false;
+        boolean attached = widgets(editor.screen()).contains(next);
+        boolean admitted =
+            parts
+                .input()
+                .map(port -> port.state().snapshot() instanceof UiObservation.Available<?>)
+                .orElse(false);
+        var observation = new JsonObject();
+        observation.addProperty("frame", PlatformFrameObservations.sequence());
+        observation.addProperty("attached", attached);
+        observation.addProperty("inputAdmitted", admitted);
+        observation.addProperty("active", next.active);
+        observation.addProperty("visible", next.visible);
+        observation.addProperty("expanded", expanded.snapshot().value());
+        if (reopenFrames.size() < 32) reopenFrames.add(observation);
+        observations.add("reopenReadiness", reopenFrames);
+        if (!attached || !admitted) {
+          check(
+              "reopened original input reaches its native mount within thirty frames",
+              PlatformFrameObservations.sequence() - frame <= 30);
+          return false;
+        }
         check(
             "reopening retains the same original input and invalid raw text",
             next == input && next.getValue().equals("bad id"));

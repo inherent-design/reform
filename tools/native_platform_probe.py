@@ -678,6 +678,13 @@ def preview_keyboard_match(value):
         if (not isinstance(bounds, list) or len(bounds) != 4
                 or any(type(x) is not int for x in bounds) or min(bounds[2:]) <= 0):
             return False
+        dimensions = (row.get("windowWidth"), row.get("windowHeight"))
+        if (any(type(x) is not int for x in dimensions)
+                or dimensions != ((960, 720) if row["size"] == "regular" else (854, 480))
+                or any(type(row.get(k)) is not int or row[k] < 1 for k in ("guiWidth", "guiHeight"))
+                or type(row.get("draws")) is not int or row["draws"] < 0
+                or row["phase"] == "READY" and row["target"] == "Subject preview" and row["draws"] < 1):
+            return False
         expected_prepares = {"IDLE": 0, "READY": 1, "PREPARING": 2, "CANCELLED": 2}[row["phase"]]
         if type(row.get("prepares")) is not int or row["prepares"] != expected_prepares:
             return False

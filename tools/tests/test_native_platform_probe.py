@@ -60,6 +60,10 @@ class PreviewKeyboardTests(unittest.TestCase):
                     rows.append(dict(phase=phase, size=size, target=target, prepares=prepares,
                                      focused=True, contained=True, tabs=7, frame=100,
                                      bounds=[20, 40, 100, 48], narration=target,
+                                     windowWidth=960 if size == "regular" else 854,
+                                     windowHeight=720 if size == "regular" else 480,
+                                     guiWidth=480, guiHeight=360,
+                                     draws=0 if phase == "IDLE" else 2,
                                      rootNarration="Original preview status"))
         return dict(status="PASS", passed=True, sourceUnchanged=True, scopesRetired=True,
                     prepares=2, inputBytes=0, nativeBytes=0, sceneBytes=0, samples=rows)
@@ -69,7 +73,8 @@ class PreviewKeyboardTests(unittest.TestCase):
         value = self.packet()
         self.assertTrue(platform.preview_keyboard_match(value))
         for key, wrong in (("focused", False), ("contained", False), ("narration", "Other"),
-                           ("prepares", 3), ("tabs", True), ("bounds", [0, 0, 100, 0])):
+                           ("prepares", 3), ("tabs", True), ("bounds", [0, 0, 100, 0]),
+                           ("windowWidth", 854)):
             bad = copy.deepcopy(value)
             bad["samples"][0][key] = wrong
             with self.subTest(key=key):

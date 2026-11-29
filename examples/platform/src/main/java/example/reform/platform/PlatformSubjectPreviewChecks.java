@@ -506,7 +506,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   private boolean keyboardMode, keyboardWaiting, keyboardSourceUnchanged;
   private String keyboardPhase;
-  private int keyboardSize, keyboardTargetIndex, keyboardTabs, keyboardNext, keyboardEntries;
+  private int keyboardSize,
+      keyboardTargetIndex,
+      keyboardTabs,
+      keyboardNext,
+      keyboardEntries,
+      keyboardDrawBaseline;
   private long keyboardFrame;
   private GraphicCamera keyboardCamera;
   private List<String> keyboardTargets;
@@ -517,7 +522,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     keyboardNext = next;
     keyboardSize = 0;
     keyboardEntries = entries.size();
-    keyboardCamera = drawCamera;
+    keyboardCamera = drawCamera == null ? new GraphicCamera(0, 0, 0.8, 0, 0) : drawCamera;
     resizeKeyboard();
     stage = 710;
   }
@@ -528,6 +533,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     keyboardTargetIndex = 0;
     keyboardTabs = 0;
     keyboardWaiting = false;
+    keyboardDrawBaseline = draws;
     keyboardFrame = PlatformFrameObservations.sequence();
   }
 
@@ -580,7 +586,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             revision.matches(editor.view().snapshot().orElseThrow()));
         check(
             "Tab traversal does not prepare or rotate",
-            entries.size() == keyboardEntries && Objects.equals(drawCamera, keyboardCamera));
+            entries.size() == keyboardEntries
+                && (drawCamera == null || Objects.equals(drawCamera, keyboardCamera)));
         check(
             "Tab traversal retains its actual task phase",
             preview.state().snapshot().value().phase().name().equals(keyboardPhase));
@@ -634,6 +641,24 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         sample.addProperty("narration", NativeNarrationProbe.read(target));
         sample.addProperty("rootNarration", screen().getNarrationMessage().getString());
         sample.addProperty("prepares", entries.size());
+        sample.addProperty("draws", draws);
+        int[] windowWidth = new int[1], windowHeight = new int[1];
+        NativeClientProbe.size(client, windowWidth, windowHeight);
+        sample.addProperty("windowWidth", windowWidth[0]);
+        sample.addProperty("windowHeight", windowHeight[0]);
+        sample.addProperty("guiWidth", screen().width);
+        sample.addProperty("guiHeight", screen().height);
+        check(
+            "keyboard sample uses its requested actual window",
+            windowWidth[0] == (keyboardSize == 0 ? 960 : 854)
+                && windowHeight[0] == (keyboardSize == 0 ? 720 : 480));
+        if (keyboardPhase.equals("READY") && caption.equals("Subject preview"))
+          check(
+              "keyboard reveal redraws the actual ready scene at the retained camera",
+              draws > keyboardDrawBaseline
+                  && lastDraw != null
+                  && lastDraw.request().equals(entries.getLast().stamp().request())
+                  && Objects.equals(drawCamera, keyboardCamera));
         keyboardSamples.add(sample);
         check(
             "focused native target is wholly revealed " + keyboardPhase + "/" + caption,
@@ -661,7 +686,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         stage = 712;
       }
       case 712 -> {
-        if (!ready(1)) return false;
+        // Keyboard reveal must work even when the prepared pane starts below the fold.
+        if (entries.size() != 1
+            || preview.state().snapshot().value().phase() != PreviewController.Phase.READY)
+          return false;
         beginKeyboard("READY", 713);
       }
       case 713 -> {

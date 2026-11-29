@@ -144,6 +144,8 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private EditBox standaloneWidget;
   private int standaloneFactories, standaloneCloses;
   private JsonObject completionFeedback = new JsonObject();
+  private JsonObject windowCaptureRequest;
+  private long windowCaptureStarted;
   private int feedbackFactories;
   private design.inherent.reform.edit.DraftRevision reflowRevision;
   private UiScope taskScope, inlineScope, fieldScope;
@@ -399,6 +401,27 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         && standalone.editingActions().view().pending().isEmpty();
   }
 
+  private JsonObject feedbackInputFacts() {
+    var value = new JsonObject();
+    value.addProperty("frame", PlatformFrameObservations.sequence());
+    value.addProperty("windowActive", client.isWindowActive());
+    value.addProperty("identity", System.identityHashCode(standaloneWidget));
+    value.addProperty("text", standaloneWidget.getValue());
+    value.addProperty("caret", standaloneWidget.getCursorPosition());
+    value.addProperty("selection", standaloneWidget.getHighlighted());
+    value.addProperty("focused", standaloneWidget.isFocused());
+    value.addProperty("active", standaloneWidget.active);
+    value.addProperty("visible", standaloneWidget.visible);
+    value.addProperty("attached", widgets(standalone).contains(standaloneWidget));
+    value.addProperty("x", standaloneWidget.getX());
+    value.addProperty("y", standaloneWidget.getY());
+    value.addProperty("width", standaloneWidget.getWidth());
+    value.addProperty("height", standaloneWidget.getHeight());
+    value.addProperty("rootWidth", standalone.width);
+    value.addProperty("rootHeight", standalone.height);
+    return value;
+  }
+
   private void standaloneKey(String key) {
     check(
         "native standalone completion key: " + key,
@@ -494,6 +517,27 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         bytes = Files.readAllBytes(file);
         attrs = Files.readAttributes(file, BasicFileAttributes.class);
         NativeClientProbe.size(client, width, height);
+        var ownedWindow = new JsonObject();
+        ownedWindow.addProperty("pid", ProcessHandle.current().pid());
+        ownedWindow.add(
+            "fixture",
+            JsonParser.parseString(
+                Files.readString(
+                    client.gameDirectory.toPath().resolve(".reform-form-fixture.json"))));
+        ownedWindow.addProperty(
+            "libraryLocation",
+            ClientFileSettings.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toString());
+        Files.writeString(
+            client.gameDirectory.toPath().resolve("platform-owned-window.json"),
+            ownedWindow.toString());
+        Files.deleteIfExists(
+            client.gameDirectory.toPath().resolve("platform-os-capture-ready.json"));
+        Files.deleteIfExists(
+            client.gameDirectory.toPath().resolve("platform-os-capture-done.json"));
         var options =
             new ClientFormOptions<Profile>(FormPresentation.EMPTY, Map.of())
                 .withComponent(
@@ -1810,6 +1854,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
       }
       case 268 -> {
         if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        if (!client.isWindowActive()) return false;
         if (standaloneSuggestions.state().snapshot().value().report().issues().stream()
             .noneMatch(issue -> issue.code().equals("reference.stale"))) return false;
         completionFeedback = PlatformCompletionFeedbackObservations.snapshot();
@@ -1832,10 +1877,33 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
                 && standaloneRaw("artwork").equals(id(0))
                 && !standalone.editingActions().view().dirty());
         unchanged();
-        driver.capture("pickers-completion-feedback.png", () -> stage = 269);
+        completionFeedback.add("inputBeforeCapture", feedbackInputFacts());
+        completionFeedback.addProperty(
+            "focusLossesBeforeCapture", PlatformCompletionFeedbackObservations.focusLosses());
+        completionFeedback.addProperty("glyphProbePausedForImage", true);
+        PlatformCompletionFeedbackObservations.suspendGlyphProbe();
+        driver.captureAfterPaint(
+            "pickers-completion-feedback.png",
+            PlatformCompletionFeedbackObservations::rootPaintedAtCompletedFrame,
+            () -> {
+              completionFeedback.add("inputAfterCapture", feedbackInputFacts());
+              completionFeedback.add(
+                  "paintAfterCapture", PlatformCompletionFeedbackObservations.snapshot());
+              completionFeedback.addProperty(
+                  "rootPaintAfterCapture", PlatformCompletionFeedbackObservations.rootPaintFrame());
+              completionFeedback.addProperty(
+                  "focusLossesAfterCapture", PlatformCompletionFeedbackObservations.focusLosses());
+              check(
+                  "native window focus retained through completed-frame capture",
+                  client.isWindowActive()
+                      && completionFeedback.get("focusLossesBeforeCapture").getAsLong()
+                          == PlatformCompletionFeedbackObservations.focusLosses());
+              stage = 269;
+            });
         stage = -1;
       }
       case 269 -> {
+        if (!ownedWindowCaptureComplete()) return false;
         PlatformCompletionFeedbackObservations.end();
         var actions = standalone.editingActions();
         var done = button(standalone, "Done");
@@ -2190,6 +2258,49 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
       default -> {}
     }
     return false;
+  }
+
+  /** Optional external screenshot rendezvous, admitted only by this exact disposable fixture. */
+  private boolean ownedWindowCaptureComplete() throws Exception {
+    var directory = client.gameDirectory.toPath();
+    var control = directory.resolve("platform-os-capture-control.json");
+    if (!Files.isRegularFile(control)) return true;
+    var fixture =
+        JsonParser.parseString(Files.readString(directory.resolve(".reform-form-fixture.json")));
+    check(
+        "OS capture control belongs to the exact native fixture",
+        JsonParser.parseString(Files.readString(control)).equals(fixture));
+    if (windowCaptureRequest == null) {
+      windowCaptureRequest = new JsonObject();
+      windowCaptureRequest.addProperty("pid", ProcessHandle.current().pid());
+      windowCaptureRequest.add("fixture", fixture);
+      windowCaptureRequest.addProperty("stage", "completion-feedback-ready");
+      windowCaptureRequest.addProperty("frame", PlatformFrameObservations.sequence());
+      windowCaptureRequest.add("input", feedbackInputFacts());
+      Files.writeString(
+          directory.resolve("platform-os-capture-ready.json"), windowCaptureRequest.toString());
+      windowCaptureStarted = System.nanoTime();
+    }
+    check(
+        "owned-window capture completes within its diagnostic bound",
+        System.nanoTime() - windowCaptureStarted < 15_000_000_000L);
+    var acknowledgment = directory.resolve("platform-os-capture-done.json");
+    if (!Files.isRegularFile(acknowledgment)) return false;
+    var done = JsonParser.parseString(Files.readString(acknowledgment)).getAsJsonObject();
+    check(
+        "OS capture acknowledges this exact live request",
+        done.get("request").equals(windowCaptureRequest)
+            && done.get("status").getAsString().equals("captured"));
+    completionFeedback.add("ownedWindowCapture", done);
+    completionFeedback.add("inputAfterOwnedWindowCapture", feedbackInputFacts());
+    check(
+        "OS capture leaves the original field and draft intact",
+        standaloneWidget.isFocused()
+            && standaloneRaw("models").equals(id(0))
+            && standaloneRaw("artwork").equals(id(0))
+            && !standalone.editingActions().view().dirty());
+    unchanged();
+    return true;
   }
 
   @Override

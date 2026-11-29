@@ -57,6 +57,7 @@ final class PlatformFormProbe {
     private int ticks;
     private long captureBaseline;
     private net.minecraft.client.gui.screens.Screen captureScreen;
+    private java.util.function.BooleanSupplier capturePaint;
     private final JsonObject captureFrames = new JsonObject();
 
     private Driver(String label) {
@@ -76,6 +77,12 @@ final class PlatformFormProbe {
           design.inherent.reform.minecraft.client.NativeScreens.current(Minecraft.getInstance());
     }
 
+    void captureAfterPaint(
+        String name, java.util.function.BooleanSupplier painted, Runnable action) {
+      capture(name, action);
+      capturePaint = painted;
+    }
+
     private void tick() {
       try {
         if (Files.exists(Path.of("platform-cancel")))
@@ -92,7 +99,11 @@ final class PlatformFormProbe {
             throw new AssertionError("Native capture screen changed: " + captureName);
           if (PlatformFrameObservations.sequence() - captureBaseline < 4) return;
           if (capture == null)
-            capture = NativeClientProbe.capture(Minecraft.getInstance(), Path.of(captureName));
+            capture =
+                capturePaint == null
+                    ? NativeClientProbe.capture(Minecraft.getInstance(), Path.of(captureName))
+                    : PlatformFrameObservations.captureAfterPaint(
+                        captureScreen, Path.of(captureName), capturePaint);
           if (!capture.isDone()) return;
           capture.join();
           captures.add(captureName);
@@ -101,12 +112,14 @@ final class PlatformFormProbe {
           observation.addProperty("capturedAfterFrame", PlatformFrameObservations.sequence());
           observation.addProperty(
               "screen", captureScreen == null ? "none" : captureScreen.getClass().getName());
+          observation.addProperty("completedFrameAfterCurrentPaint", capturePaint != null);
           captureFrames.add(captureName, observation);
           var action = afterCapture;
           captureName = null;
           afterCapture = null;
           capture = null;
           captureScreen = null;
+          capturePaint = null;
           action.run();
         }
         if (scene.tick()) {
@@ -118,6 +131,7 @@ final class PlatformFormProbe {
           result.complete(report);
         }
       } catch (Exception | AssertionError failed) {
+        if (capture != null) capture.cancel(false);
         retainFailure(failed);
         scene.close();
         subscription.close();

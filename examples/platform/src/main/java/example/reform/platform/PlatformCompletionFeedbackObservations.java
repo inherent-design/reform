@@ -47,12 +47,20 @@ public final class PlatformCompletionFeedbackObservations {
   private static JsonArray lines = new JsonArray();
   private static Box popup;
   private static boolean contained;
+  private static boolean glyphProbe;
+  private static long rootPaintFrame = -1;
+  private static int activeRootPaints;
+  private static long focusLosses;
 
   static void begin(Screen owner, String label, String message) {
     screen = owner;
     title = label;
     status = message;
     frame = -1;
+    rootPaintFrame = -1;
+    activeRootPaints = 0;
+    focusLosses = 0;
+    glyphProbe = true;
   }
 
   static void end() {
@@ -62,10 +70,12 @@ public final class PlatformCompletionFeedbackObservations {
     texts.clear();
     lines = new JsonArray();
     popup = null;
+    glyphProbe = false;
   }
 
   private static boolean current() {
-    if (screen == null || NativeScreens.current(Minecraft.getInstance()) != screen) return false;
+    if (!glyphProbe || screen == null || NativeScreens.current(Minecraft.getInstance()) != screen)
+      return false;
     long next = PlatformFrameObservations.sequence();
     if (next != frame) {
       frame = next;
@@ -133,6 +143,44 @@ public final class PlatformCompletionFeedbackObservations {
     value.addProperty("allTextWithinClip", !texts.isEmpty() && contained);
     value.add("lines", lines.deepCopy());
     return value;
+  }
+
+  static boolean paintedAtCompletedFrame() {
+    return frame == PlatformFrameObservations.sequence() - 1
+        && !texts.isEmpty()
+        && contained
+        && String.join(" ", texts).equals(status);
+  }
+
+  static void suspendGlyphProbe() {
+    glyphProbe = false;
+  }
+
+  public static void completedRootPaint() {
+    var client = Minecraft.getInstance();
+    if (screen == null || NativeScreens.current(client) != screen) return;
+    long current = PlatformFrameObservations.sequence();
+    if (rootPaintFrame == current) return;
+    rootPaintFrame = current;
+    if (client.isWindowActive()) activeRootPaints++;
+    else {
+      activeRootPaints = 0;
+      focusLosses++;
+    }
+  }
+
+  static boolean rootPaintedAtCompletedFrame() {
+    return rootPaintFrame == PlatformFrameObservations.sequence() - 1
+        && activeRootPaints >= 4
+        && Minecraft.getInstance().isWindowActive();
+  }
+
+  static long rootPaintFrame() {
+    return rootPaintFrame;
+  }
+
+  static long focusLosses() {
+    return focusLosses;
   }
 
   private PlatformCompletionFeedbackObservations() {}

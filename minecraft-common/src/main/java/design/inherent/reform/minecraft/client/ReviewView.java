@@ -913,7 +913,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
     next.active = issuePage + 1 < pages;
     panel.row(
         "diagnostics:page",
-        text("page", "Page %s of %s · %s diagnostics", issuePage + 1, pages, issues.size()),
+        text("page", "Page %s of %s · Diagnostics: %s", issuePage + 1, pages, issues.size()),
         Component.empty(),
         previous,
         next);

@@ -2530,6 +2530,24 @@ final class MountedUiTree implements AutoCloseable {
                 });
   }
 
+  String nativeDisclosureFocus(FormPanel panel, design.inherent.reform.definition.FieldPath path) {
+    root.requireCurrent();
+    if (!attached) return null;
+    for (var row : rows) {
+      var node = row.node();
+      if (row.kind() != Kind.DISCLOSURE
+          || node.surfaceLink == null
+          || !node.surfaceLink.ownsDisclosure(node.spec)
+          || !node.surfaceLink.field().binding().identity().path().equals(path)
+          || !row.availability().available()
+          || !row.disclosure().allowed()) continue;
+      // Resolve only this field's original disclosure, never an unrelated visible action.
+      var focus = panel.fieldFocus(node.id, null);
+      if (focus != null) return focus;
+    }
+    return null;
+  }
+
   Optional<RuntimeException> failure() {
     if (retirementFailure instanceof RuntimeException failed) return Optional.of(failed);
     if (failure != null) return Optional.of(failure);

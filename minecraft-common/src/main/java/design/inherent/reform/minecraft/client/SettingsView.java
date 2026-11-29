@@ -1791,6 +1791,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       return panel.getFocused() != null;
     }
     String focus = panel.fieldFocus(key(controlPath) + (control == null ? ":editor" : ""), widget);
+    if (focus == null && control != null) {
+      var tree = activeFieldTree(controlPath);
+      if (tree != null) focus = tree.nativeDisclosureFocus(panel, controlPath);
+    }
     if (focus == null) return false;
     setFocused(panel);
     panel.restoreFocus(focus);

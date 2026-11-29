@@ -4538,7 +4538,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     if (current.availability() == EditorActor.Availability.CLOSED)
       return text("closed", "This editing context is closed.");
     if (!current.observationReport().valid()) return first(current.observationReport());
-    if (!current.validation().valid()) return first(current.validation());
+    if (!current.validation().valid())
+      return current.validation().complete()
+          ? text("invalid_values", "Some values are invalid. Review changes for details.")
+          : text("validation_incomplete", "Validation is incomplete. Review changes for details.");
     if (!current.operationReport().valid()) return first(current.operationReport());
     if (current.review().isPresent())
       return contextRecipe()

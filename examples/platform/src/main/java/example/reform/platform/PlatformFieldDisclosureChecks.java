@@ -118,7 +118,11 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         });
     String value = literal.toString();
     String key =
-        value.equals(owner.error) ? "error" : value.equals(owner.neighborText) ? "neighbor" : null;
+        value.equals(owner.error)
+            ? "error"
+            : value.equals(owner.neighborText)
+                ? "neighbor"
+                : value.equals(owner.validationSummary()) ? "document-status" : null;
     if (key == null) return;
     var at =
         new Paint(
@@ -165,6 +169,8 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
   private JsonArray paintCandidates = new JsonArray();
   private JsonObject geometry = new JsonObject();
   private String measurePhase, neighborText, descriptionText;
+  private Screen diagnosticReview;
+  private boolean reviewCauseVisible, reviewReturned;
   private long paintFrame = -1;
   private int environment, scrolls, originalScale;
   private final int[] originalWidth = {0}, originalHeight = {0};
@@ -312,6 +318,32 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         at.frame >= frame + 2
             && neighbor.frame >= frame + 2
             && wrap.get("frame").getAsLong() >= frame + 2);
+    var documentNarration = editor.screen().getNarrationMessage().getString();
+    observations.addProperty("documentNarration", documentNarration);
+    observations.add("paintCandidates", paintCandidates.deepCopy());
+    long footerCauses =
+        java.util.stream.StreamSupport.stream(paintCandidates.spliterator(), false)
+            .map(value -> value.getAsJsonObject())
+            .filter(value -> value.get("kind").getAsString().equals("error") && !value.has("clip"))
+            .count();
+    var statusDraw =
+        java.util.stream.StreamSupport.stream(paintCandidates.spliterator(), false)
+            .map(value -> value.getAsJsonObject())
+            .filter(value -> value.get("kind").getAsString().equals("document-status"))
+            .findFirst();
+    observations.addProperty("footerCausePaints", footerCauses);
+    check(
+        "document footer summarizes validation without repeating its field cause",
+        footerCauses == 0
+            && !documentNarration.contains(error)
+            && documentNarration.contains(validationSummary())
+            && statusDraw.isPresent());
+    var statusPaint = statusDraw.orElseThrow();
+    check(
+        "actual validation footer is freshly painted inside the native window",
+        statusPaint.get("frame").getAsLong() >= frame + 2
+            && new Box(0, 0, editor.screen().width, editor.screen().height)
+                .contains(readBox(statusPaint.getAsJsonObject("bounds"))));
     check(
         "actual long translated field purpose wraps into at least two native font lines",
         wrap.get("lines").getAsInt() >= 2);
@@ -359,6 +391,10 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     j.addProperty("sameDraft", true);
     j.addProperty("sameOwner", true);
     j.addProperty("sourceUnchanged", sameSource());
+    j.addProperty("documentNarration", documentNarration);
+    j.addProperty("validationSummary", validationSummary());
+    j.addProperty("footerCausePaints", footerCauses);
+    j.add("statusPaint", statusPaint.deepCopy());
     j.addProperty("scrolls", scrolls);
     j.addProperty(
         "textFits",
@@ -379,6 +415,13 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         j.get("y").getAsInt(),
         j.get("width").getAsInt(),
         j.get("height").getAsInt());
+  }
+
+  private String validationSummary() {
+    return Component.translatableWithFallback(
+            "reform.settings.invalid_values",
+            "Some values are invalid. Review changes for details.")
+        .getString();
   }
 
   private void recordEnvironment() throws Exception {
@@ -683,11 +726,59 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         driver.capture(
             "field-disclosure-" + environment + "-collapsed.png",
             () -> {
+              if (environment == 0) {
+                measurePhase = null;
+                press("Review changes…");
+                diagnosticReview = NativeScreens.current(client);
+                frame = PlatformFrameObservations.sequence();
+                stage = 32;
+                return;
+              }
               press(trigger(false));
               frame = PlatformFrameObservations.sequence();
               stage = 5;
             });
         stage = 9;
+      }
+      case 32 -> {
+        if (!(NativeScreens.current(client) instanceof ClientInspection inspection)
+            || inspection.reviewedInput().isEmpty()) return false;
+        var review = inspection.reviewedInput().orElseThrow();
+        var report = review.comparison().report();
+        var texts = measuredText(diagnosticReview);
+        observations.addProperty("reviewReading", String.join("\n", texts));
+        reviewCauseVisible =
+            report.issues().stream()
+                    .anyMatch(issue -> issue.path().equals(FIELD) && issue.fallback().equals(error))
+                && texts.contains(error);
+        check(
+            "Review changes retains the exact original field diagnostic and invalid draft",
+            reviewCauseVisible
+                && editor.isOpen()
+                && editor.actions() == originalActions
+                && editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root())
+                && raw().equals("bad id")
+                && sameSource());
+        check(
+            "native Escape returns from the actual diagnostic review",
+            NativeClientProbe.key(diagnosticReview, "key.keyboard.escape", true));
+        NativeClientProbe.key(diagnosticReview, "key.keyboard.escape", false);
+        stage = 33;
+      }
+      case 33 -> {
+        if (NativeScreens.current(client) != editor.screen() || editor.busy()) return false;
+        reviewReturned =
+            editor.actions() == originalActions
+                && factories == 1
+                && !expanded.snapshot().value()
+                && raw().equals("bad id")
+                && editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root())
+                && editor.form().fieldControl(FIELD).orElseThrow() == input
+                && sameSource();
+        check("return from diagnostic review retains the original collapsed field", reviewReturned);
+        press(trigger(false));
+        frame = PlatformFrameObservations.sequence();
+        stage = 5;
       }
       case 9 -> {}
       default -> throw new AssertionError("Unknown field disclosure stage " + stage);
@@ -699,6 +790,9 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     var value = new JsonObject();
     value.addProperty("status", complete ? "PASS" : "INCOMPLETE");
     value.addProperty("geometryVersion", 1);
+    value.addProperty("footerVersion", 1);
+    value.addProperty("reviewCauseVisible", reviewCauseVisible);
+    value.addProperty("reviewReturned", reviewReturned);
     value.addProperty("environmentRestored", environmentRestored);
     value.add("environments", environments.deepCopy());
     value.addProperty("passed", complete);

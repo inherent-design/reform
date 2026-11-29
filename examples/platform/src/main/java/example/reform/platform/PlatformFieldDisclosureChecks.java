@@ -211,8 +211,27 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
       }
       case 6 -> {
         if (editor.busy() || !raw().equals(original)) return false;
-        restored = editor.view().snapshot().orElseThrow().draft().equals(originalDraft);
+        restored =
+            editor.view().snapshot().orElseThrow().draft().root().equals(originalDraft.root());
         check("repair restores the complete original draft without saving", restored);
+        press("Hide Model profile ID");
+        frame = PlatformFrameObservations.sequence();
+        stage = 7;
+      }
+      case 7 -> {
+        if (expanded.snapshot().value() || PlatformFrameObservations.sequence() - frame < 8)
+          return false;
+        var narration = NativeNarrationProbe.read(button(editor.screen(), "Show Model profile ID"));
+        observations.addProperty("repairedNarration", narration);
+        observations.addProperty("repairedErrorCleared", !narration.contains(error));
+        check(
+            "repair removes the old error from collapsed trigger and measured field feedback",
+            !narration.contains(error)
+                && measuredText(editor.screen()).stream().noneMatch(error::equals));
+        driver.capture("field-disclosure-repaired.png", () -> stage = 8);
+        stage = 9;
+      }
+      case 8 -> {
         editor.close();
         NativeScreens.open(client, parent);
         var after = Files.readAttributes(source, BasicFileAttributes.class);

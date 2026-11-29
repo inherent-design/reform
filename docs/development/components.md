@@ -320,7 +320,7 @@ The native trigger uses Enter/Space, reports expanded/collapsed state, and inclu
 
 Content failures clear projected content and leave the trigger available. `ClientUiMount.disclosureFailures()` reports the boundary identity, structured report, and actual cause. A failed construction is retried only after explicit collapse/reopen; an existing content source can recover through a fresh observation without recreating its scope. Failed cleanup remains a failed retirement. `UiBindings.toggle` invokes the current controlled value's actual command and never writes an optimistic expansion state after a pending or refused result.
 
-An ordinary Disclosure does not replace a field's mandatory label/control/feedback family. Hiding a required field part still fails that field's composition contract. `controlSurface` instead declares control ownership explicitly and keeps the original native input reachable through its own retained disclosure.
+An ordinary Disclosure does not replace a field's mandatory label/control/feedback family. Hiding a required field part still fails that field's composition contract. `controlSurface` instead declares control ownership explicitly and keeps the original native input reachable through its own retained disclosure. Its collapsed native-input trigger links the current field validation message in focused narration. The mandatory feedback part retains its visible message; the link paints no additional copy. Repair clears the linked message, and READ withdrawal removes its admission. This uses the exact field-owned disclosure and existing `FieldBinding` observation, without changing public declaration shapes or assigning another field's error to an unrelated disclosure.
 
 ## Local subject controls and previews
 

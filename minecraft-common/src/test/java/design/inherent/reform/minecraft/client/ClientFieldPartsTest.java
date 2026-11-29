@@ -38,6 +38,124 @@ class ClientFieldPartsTest {
   @TempDir Path directory;
 
   @Test
+  void surfaceLinksOnlyItsOwnCollapsedErrorWithoutAddingVisibleCopies() {
+    try (var h = new Host(directory)) {
+      var expanded = new AtomicReference<design.inherent.reform.presentation.ui.UiLocal<Boolean>>();
+      try (var tree =
+          MountedUiTree.field(
+              h.scope,
+              (scope, parts) -> {
+                var open =
+                    scope.local(
+                        new design.inherent.reform.presentation.ViewStateKey<>(
+                            DocumentId.parse("example:linked_id_open"), ValueTypes.bool()),
+                        false);
+                var other =
+                    scope.local(
+                        new design.inherent.reform.presentation.ViewStateKey<>(
+                            DocumentId.parse("example:other_open"), ValueTypes.bool()),
+                        false);
+                expanded.set(open);
+                return Views.column(
+                    "field",
+                    List.of(
+                        parts.label("label"),
+                        parts.controlSurface(
+                            "control",
+                            Views.disclosure(
+                                "other",
+                                design.inherent.reform.presentation.ui.UiBindings.local(other),
+                                design.inherent.reform.minecraft.client.ui.DisclosureParts.retained(
+                                    UiText.of(Component.literal("Other")),
+                                    UiText.of(Component.empty()),
+                                    UiText.of(Component.empty()),
+                                    branch ->
+                                        Views.text(
+                                            "content",
+                                            Component.literal("Other content"),
+                                            Component.empty()))),
+                            design.inherent.reform.presentation.ui.UiBindings.local(open),
+                            UiText.of(Component.literal("ID"))),
+                        parts.feedback("feedback")));
+              },
+              h::parts)) {
+        h.actions
+            .edit(
+                EntryPoint.GUI,
+                new design.inherent.reform.edit.DraftEdit(
+                    h.actions.view().snapshot().orElseThrow().target(FieldPath.ROOT),
+                    new design.inherent.reform.edit.DraftEdit.SetRaw("x".repeat(129))))
+            .completion()
+            .toCompletableFuture()
+            .join();
+        tree.refresh(false);
+        var linked =
+            tree.snapshot().stream()
+                .filter(r -> r.label().getString().equals("Show ID"))
+                .findFirst()
+                .orElseThrow();
+        var error = linked.narration().getString();
+        assertFalse(error.isBlank());
+        assertTrue(
+            tree.snapshot().stream()
+                .filter(r -> r.label().getString().equals("Show Other"))
+                .findFirst()
+                .orElseThrow()
+                .narration()
+                .getString()
+                .isEmpty());
+        assertEquals(
+            1, tree.snapshot().stream().filter(r -> r.body().getString().equals(error)).count());
+        expanded.get().replace(true);
+        tree.refresh(false);
+        assertEquals(
+            "",
+            tree.snapshot().stream()
+                .filter(r -> r.label().getString().equals("Hide ID"))
+                .findFirst()
+                .orElseThrow()
+                .narration()
+                .getString());
+        expanded.get().replace(false);
+        tree.refresh(false);
+        h.readable = false;
+        tree.refresh(false);
+        assertTrue(tree.snapshot().isEmpty());
+        h.readable = true;
+        tree.refresh(false);
+        assertEquals(
+            error,
+            tree.snapshot().stream()
+                .filter(r -> r.label().getString().equals("Show ID"))
+                .findFirst()
+                .orElseThrow()
+                .narration()
+                .getString());
+        h.actions
+            .edit(
+                EntryPoint.GUI,
+                new design.inherent.reform.edit.DraftEdit(
+                    h.actions.view().snapshot().orElseThrow().target(FieldPath.ROOT),
+                    new design.inherent.reform.edit.DraftEdit.SetRaw("original")))
+            .completion()
+            .toCompletableFuture()
+            .join();
+        tree.refresh(false);
+        assertEquals(
+            "",
+            tree.snapshot().stream()
+                .filter(r -> r.label().getString().equals("Show ID"))
+                .findFirst()
+                .orElseThrow()
+                .narration()
+                .getString());
+        assertFalse(h.actions.view().dirty());
+      }
+      assertTrue(h.actions.isOpen());
+    }
+  }
+
+  @Test
   void combinedNativeContributionArrangesTheActualFieldWithoutAnotherBinding() {
     try (var h = new Host(directory)) {
       var nativeCalls = new java.util.concurrent.atomic.AtomicInteger();
@@ -457,6 +575,7 @@ class ClientFieldPartsTest {
     final DocumentActions<String> actions;
     final UiScope scope;
     final Path path;
+    boolean readable = true;
 
     Host(Path directory) {
       this(directory, false);
@@ -478,7 +597,7 @@ class ClientFieldPartsTest {
               new JsonLimits(8192, 32, 1024, 512, 64, 1024),
               DraftLimits.CONFIGURATION);
       var owner = new FileOwner<>(context, store, 16);
-      var access = context.access(() -> true, () -> true);
+      var access = context.access(() -> readable, () -> true);
       var session = owner.open(access);
       session.initialize().toCompletableFuture().join();
       var actor =

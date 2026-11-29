@@ -28,6 +28,7 @@ public final class ClientFieldParts<V> {
   public static final class Surface<V> {
     private final ClientFieldParts<V> field;
     private final ViewSpec content;
+    private final ViewSpec nativeDisclosure;
 
     private Surface(
         ClientFieldParts<V> field,
@@ -37,30 +38,26 @@ public final class ClientFieldParts<V> {
         Optional<CompletionParts> completion) {
       this.field = field;
       completion.ifPresent(parts -> parts.suggestions().requireField(field.binding()));
+      nativeDisclosure =
+          Views.disclosure(
+              "native-control",
+              nativeExpanded,
+              DisclosureParts.retained(
+                  nativeLabel,
+                  UiText.of(net.minecraft.network.chat.Component.empty()),
+                  UiText.of(net.minecraft.network.chat.Component.empty()),
+                  branch ->
+                      completion
+                          .<ViewSpec>map(
+                              parts ->
+                                  Views.column(
+                                      "native",
+                                      List.of(
+                                          new ViewSpec.NativeFieldInput("input", this),
+                                          new ViewSpec.FieldCompletion("completion", this, parts))))
+                          .orElseGet(() -> new ViewSpec.NativeFieldInput("input", this))));
       content =
-          Views.column(
-              "surface",
-              List.of(
-                  Objects.requireNonNull(replacement),
-                  Views.disclosure(
-                      "native-control",
-                      nativeExpanded,
-                      DisclosureParts.retained(
-                          nativeLabel,
-                          UiText.of(net.minecraft.network.chat.Component.empty()),
-                          UiText.of(net.minecraft.network.chat.Component.empty()),
-                          branch ->
-                              completion
-                                  .<ViewSpec>map(
-                                      parts ->
-                                          Views.column(
-                                              "native",
-                                              List.of(
-                                                  new ViewSpec.NativeFieldInput("input", this),
-                                                  new ViewSpec.FieldCompletion(
-                                                      "completion", this, parts))))
-                                  .orElseGet(
-                                      () -> new ViewSpec.NativeFieldInput("input", this))))));
+          Views.column("surface", List.of(Objects.requireNonNull(replacement), nativeDisclosure));
     }
 
     public ClientFieldParts<V> field() {
@@ -69,6 +66,10 @@ public final class ClientFieldParts<V> {
 
     public ViewSpec content() {
       return content;
+    }
+
+    boolean ownsDisclosure(ViewSpec candidate) {
+      return candidate == nativeDisclosure;
     }
   }
 

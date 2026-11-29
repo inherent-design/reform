@@ -529,7 +529,10 @@ def field_disclosure_match(value):
             and isinstance(row.get("collapsedNarration"), str)
             and error in row["collapsedNarration"]
             and row.get("focused") is True and row.get("inputHidden") is True
-            and row.get("raw") == "bad id")
+            and row.get("raw") == "bad id"
+            and row.get("repairedErrorCleared") is True
+            and isinstance(row.get("repairedNarration"), str)
+            and error not in row["repairedNarration"])
 
 
 def preview_feedback_match(value):
@@ -1479,7 +1482,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "field-disclosure":
-                roles = {f"platform-field-disclosure-{part}.png" for part in ("expanded", "collapsed")}
+                roles = {f"platform-field-disclosure-{part}.png" for part in ("expanded", "collapsed", "repaired")}
                 for key in ("semanticFieldDisclosure", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

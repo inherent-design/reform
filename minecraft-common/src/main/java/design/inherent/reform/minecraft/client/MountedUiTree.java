@@ -103,28 +103,72 @@ final class MountedUiTree implements AutoCloseable {
       Node flow,
       boolean sectionAfter,
       Object projection,
-      UiDisclosure disclosure) {
+      UiDisclosure disclosure,
+      Component narration) {
     Row(Node node, Kind kind, Component label, Component body, UiAvailability availability) {
-      this(node, kind, label, body, availability, null, false, new Object(), UiDisclosure.OPEN);
+      this(
+          node,
+          kind,
+          label,
+          body,
+          availability,
+          null,
+          false,
+          new Object(),
+          UiDisclosure.OPEN,
+          Component.empty());
     }
 
     Row withFlow(Node owner) {
       return new Row(
-          node, kind, label, body, availability, owner, sectionAfter, projection, disclosure);
+          node,
+          kind,
+          label,
+          body,
+          availability,
+          owner,
+          sectionAfter,
+          projection,
+          disclosure,
+          narration);
     }
 
     Row endDisclosure() {
-      return new Row(node, kind, label, body, availability, flow, true, projection, disclosure);
+      return new Row(
+          node, kind, label, body, availability, flow, true, projection, disclosure, narration);
     }
 
     Row blocked(UiAvailability unavailable) {
       return new Row(
-          node, kind, label, body, unavailable, flow, sectionAfter, projection, disclosure);
+          node,
+          kind,
+          label,
+          body,
+          unavailable,
+          flow,
+          sectionAfter,
+          projection,
+          disclosure,
+          narration);
     }
 
     Row withDisclosure(UiDisclosure admission) {
       return new Row(
-          node, kind, label, body, availability, flow, sectionAfter, projection, admission);
+          node,
+          kind,
+          label,
+          body,
+          availability,
+          flow,
+          sectionAfter,
+          projection,
+          admission,
+          narration);
+    }
+
+    Row withNarration(Component text) {
+      return new Row(
+          node, kind, label, body, availability, flow, sectionAfter, projection, disclosure, text);
     }
 
     Row disclosed(UiDisclosure inherited) {
@@ -439,6 +483,7 @@ final class MountedUiTree implements AutoCloseable {
     final List<UiRead<?>> reads;
     final UiDisclosure lifetimeDisclosure;
     final UiDisclosure propDisclosure;
+    private final ClientFieldParts.Surface<?> surfaceLink;
     private List<UiDisclosure> disclosureInputs = List.of();
     private UiDisclosure committedDisclosure;
     private ReadUnavailable readUnavailable;
@@ -487,6 +532,16 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     Node(ViewSpec spec, UiScope parent, UiDisclosure props, ThemePath inheritedTheme) {
+      this(spec, parent, props, inheritedTheme, null);
+    }
+
+    private Node(
+        ViewSpec spec,
+        UiScope parent,
+        UiDisclosure props,
+        ThemePath inheritedTheme,
+        ClientFieldParts.Surface<?> surfaceLink) {
+      this.surfaceLink = surfaceLink;
       this.spec = Objects.requireNonNull(spec);
       scope = parent.child();
       propDisclosure = props;
@@ -562,6 +617,8 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, disclosure.parts().label().dependencies());
             add(declared, disclosure.parts().description().dependencies());
             add(declared, disclosure.parts().collapsedSummary().dependencies());
+            if (surfaceLink != null && surfaceLink.ownsDisclosure(spec))
+              add(declared, List.of(surfaceLink.field().state()));
           }
           case ViewSpec.Section section -> add(declared, section.title().dependencies());
           case ViewSpec.FieldPart part -> {
@@ -621,7 +678,13 @@ final class MountedUiTree implements AutoCloseable {
           case ViewSpec.Managed managed ->
               children.add(new Node(managed.content(), scope, propDisclosure, themePath));
           case ViewSpec.FieldSurface surface ->
-              children.add(new Node(surface.surface().content(), scope, propDisclosure, themePath));
+              children.add(
+                  new Node(
+                      surface.surface().content(),
+                      scope,
+                      propDisclosure,
+                      themePath,
+                      surface.surface()));
           case ViewSpec.HostEnvironment environment -> {
             environmentValue = scopedEnvironment(hostEnvironment);
             var key =
@@ -775,7 +838,7 @@ final class MountedUiTree implements AutoCloseable {
 
     private void construct(List<ViewSpec> descriptions) {
       for (var description : descriptions)
-        children.add(new Node(description, scope, propDisclosure, themePath));
+        children.add(new Node(description, scope, propDisclosure, themePath, surfaceLink));
     }
 
     void beforeObserve() {
@@ -1588,7 +1651,9 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.QUERY_INPUT
                 || current.kind() == Kind.COMPLETION)
             && !inherited.available())
-          current = new Row(this, current.kind(), current.label(), current.body(), inherited);
+          current =
+              new Row(this, current.kind(), current.label(), current.body(), inherited)
+                  .withNarration(current.narration());
         into.add(current.withFlow(flow).disclosed(admission));
       }
       if (spec instanceof ViewSpec.Loading<?>) {
@@ -1693,6 +1758,15 @@ final class MountedUiTree implements AutoCloseable {
       return branch == null ? null : branch.missingRead();
     }
 
+    private Component nativeFieldError() {
+      if (expanded || surfaceLink == null || !surfaceLink.ownsDisclosure(spec))
+        return Component.empty();
+      var report = surfaceLink.field().state().snapshot().value().validation();
+      return report.issues().isEmpty()
+          ? Component.empty()
+          : Component.literal(report.issues().getFirst().fallback());
+    }
+
     private Row projectedRow() {
       var revisions = new long[reads.size()];
       for (int i = 0; i < reads.size(); i++) revisions[i] = reads.get(i).snapshot().revision();
@@ -1766,14 +1840,17 @@ final class MountedUiTree implements AutoCloseable {
                       var body = disclosure.parts().description().resolve().copy();
                       if (!expanded) join(body, disclosure.parts().collapsedSummary().resolve());
                       yield new Row(
-                          this,
-                          Kind.DISCLOSURE,
-                          Component.translatableWithFallback(
-                              expanded ? "reform.ui.disclosure_hide" : "reform.ui.disclosure_show",
-                              expanded ? "Hide %s" : "Show %s",
-                              label),
-                          body,
-                          disclosureCommand.availability());
+                              this,
+                              Kind.DISCLOSURE,
+                              Component.translatableWithFallback(
+                                  expanded
+                                      ? "reform.ui.disclosure_hide"
+                                      : "reform.ui.disclosure_show",
+                                  expanded ? "Hide %s" : "Show %s",
+                                  label),
+                              body,
+                              disclosureCommand.availability())
+                          .withNarration(nativeFieldError());
                     }
                     case ViewSpec.Action action ->
                         new Row(
@@ -2857,7 +2934,7 @@ final class MountedUiTree implements AutoCloseable {
                         .createNarration(
                             supplier -> {
                               var narration = supplier.get().copy();
-                              if (row.kind() == Kind.DISCLOSURE)
+                              if (row.kind() == Kind.DISCLOSURE) {
                                 join(
                                     narration,
                                     Component.translatableWithFallback(
@@ -2865,6 +2942,17 @@ final class MountedUiTree implements AutoCloseable {
                                             ? "reform.ui.expanded"
                                             : "reform.ui.collapsed",
                                         row.node().expanded ? "Expanded" : "Collapsed"));
+                                if (root.isOpen()
+                                    && row.node().scope.isOpen()
+                                    && attachment == token
+                                    && row.disclosure().allowed()
+                                    && rows.stream()
+                                        .anyMatch(
+                                            current ->
+                                                current.node() == row.node()
+                                                    && current.projection() == row.projection()))
+                                  join(narration, row.narration());
+                              }
                               return narration;
                             })
                         .build();

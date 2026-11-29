@@ -659,6 +659,28 @@ def preview_keyboard_match(value):
             or any(type(value.get(k)) is not int or value[k] != 0
                    for k in ("inputBytes", "nativeBytes", "sceneBytes"))):
         return False
+    captures = value.get("captures")
+    frames = value.get("captureFrames")
+    expected_names = {f"platform-preview-keyboard-{phase}-{size}.png"
+                      for phase in ("idle", "ready", "preparing", "cancelled") for size in range(2)}
+    if (not isinstance(captures, list) or len(captures) != 8
+            or not isinstance(frames, dict) or set(frames) != expected_names):
+        return False
+    actual_names = set()
+    for capture in captures:
+        if (not isinstance(capture, dict) or not isinstance(capture.get("file"), str)
+                or not capture["file"].startswith(("first-", "reopen-"))
+                or not isinstance(capture.get("sha256"), str) or len(capture["sha256"]) != 64):
+            return False
+        actual_names.add(capture["file"].removeprefix("first-").removeprefix("reopen-"))
+    if actual_names != expected_names:
+        return False
+    for frame in frames.values():
+        if (not isinstance(frame, dict)
+                or any(type(frame.get(k)) is not int for k in ("requestedAfterFrame", "capturedAfterFrame"))
+                or frame["requestedAfterFrame"] < 0
+                or frame["capturedAfterFrame"] < frame["requestedAfterFrame"] + 4):
+            return False
     rows = value.get("samples")
     if not isinstance(rows, list) or not rows or len(rows) > 32:
         return False
@@ -684,6 +706,9 @@ def preview_keyboard_match(value):
                 or any(type(row.get(k)) is not int or row[k] < 1 for k in ("guiWidth", "guiHeight"))
                 or type(row.get("draws")) is not int or row["draws"] < 0
                 or row["phase"] == "READY" and row["target"] == "Subject preview" and row["draws"] < 1):
+            return False
+        if (type(row.get("configuredGuiScale")) is not int or row["configuredGuiScale"] != 2
+                or type(row.get("rasterGuiScale")) not in (int, float) or row["rasterGuiScale"] != 2):
             return False
         expected_prepares = {"IDLE": 0, "READY": 1, "PREPARING": 2, "CANCELLED": 2}[row["phase"]]
         if type(row.get("prepares")) is not int or row["prepares"] != expected_prepares:
@@ -1628,7 +1653,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene in ("pickers", "previews", "preview-cancel", "preview-keyboard", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "preview-selections", "preview-layout", "preview-grid", "preview-section"):
                 roles=PICKER_CAPTURES | {f"platform-preview-keyboard-{phase}-{size}.png" for phase in ("idle", "ready", "preparing", "cancelled") for size in range(2)} | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-cancellation-standalone.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
-                for key in ("semanticCallerBrowser","semanticProfileBrowser","semanticPickers","semanticPreviews","semanticPreviewCancel","semanticPreviewBasis","semanticPreviewReadonly","semanticPreviewSelections","semanticPreviewLayout","semanticPreviewGrid","semanticPreviewSection","sceneFailure"):
+                for key in ("semanticCallerBrowser","semanticProfileBrowser","semanticPickers","semanticPreviews","semanticPreviewCancel","semanticPreviewKeyboard","semanticPreviewBasis","semanticPreviewReadonly","semanticPreviewSelections","semanticPreviewLayout","semanticPreviewGrid","semanticPreviewSection","sceneFailure"):
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)
             elif isolated_scene == "unavailable":

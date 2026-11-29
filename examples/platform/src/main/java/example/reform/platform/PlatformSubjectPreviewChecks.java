@@ -648,6 +648,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         sample.addProperty("windowHeight", windowHeight[0]);
         sample.addProperty("guiWidth", screen().width);
         sample.addProperty("guiHeight", screen().height);
+        sample.addProperty("configuredGuiScale", client.options.guiScale().get());
+        sample.addProperty("rasterGuiScale", client.getWindow().getGuiScale());
         check(
             "keyboard sample uses its requested actual window",
             windowWidth[0] == (keyboardSize == 0 ? 960 : 854)

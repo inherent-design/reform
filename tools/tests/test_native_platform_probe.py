@@ -63,10 +63,15 @@ class PreviewKeyboardTests(unittest.TestCase):
                                      windowWidth=960 if size == "regular" else 854,
                                      windowHeight=720 if size == "regular" else 480,
                                      guiWidth=480, guiHeight=360,
+                                     configuredGuiScale=2, rasterGuiScale=2.0,
                                      draws=0 if phase == "IDLE" else 2,
                                      rootNarration="Original preview status"))
+        names = [f"platform-preview-keyboard-{phase}-{size}.png"
+                 for phase in ("idle", "ready", "preparing", "cancelled") for size in range(2)]
         return dict(status="PASS", passed=True, sourceUnchanged=True, scopesRetired=True,
-                    prepares=2, inputBytes=0, nativeBytes=0, sceneBytes=0, samples=rows)
+                    prepares=2, inputBytes=0, nativeBytes=0, sceneBytes=0, samples=rows,
+                    captures=[dict(file="first-" + n, sha256="a" * 64) for n in names],
+                    captureFrames={n: dict(requestedAfterFrame=100, capturedAfterFrame=104) for n in names})
 
     def test_requires_both_sizes_each_phase_and_actual_focused_revealed_target(self):
         import copy
@@ -74,7 +79,7 @@ class PreviewKeyboardTests(unittest.TestCase):
         self.assertTrue(platform.preview_keyboard_match(value))
         for key, wrong in (("focused", False), ("contained", False), ("narration", "Other"),
                            ("prepares", 3), ("tabs", True), ("bounds", [0, 0, 100, 0]),
-                           ("windowWidth", 854)):
+                           ("windowWidth", 854), ("configuredGuiScale", True), ("rasterGuiScale", 1)):
             bad = copy.deepcopy(value)
             bad["samples"][0][key] = wrong
             with self.subTest(key=key):
@@ -82,6 +87,11 @@ class PreviewKeyboardTests(unittest.TestCase):
         for rows in (value["samples"][:-1], value["samples"] + [value["samples"][0]]):
             self.assertFalse(platform.preview_keyboard_match({**value, "samples": rows}))
         self.assertFalse(platform.preview_keyboard_match({**value, "nativeBytes": 1}))
+        self.assertFalse(platform.preview_keyboard_match({**value, "captures": list(value["captureFrames"])}))
+        self.assertFalse(platform.preview_keyboard_match({**value, "captures": value["captures"][:-1]}))
+        bad = copy.deepcopy(value)
+        next(iter(bad["captureFrames"].values()))["capturedAfterFrame"] = 101
+        self.assertFalse(platform.preview_keyboard_match(bad))
 
 
 class LatePreviewReadTests(unittest.TestCase):

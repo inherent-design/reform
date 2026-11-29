@@ -952,6 +952,8 @@ def completion_feedback_match(value):
             or value.get("status") != "Reference source changed; refresh its choices"
             or type(value.get("frame")) is not int or value["frame"] < 1
             or type(value.get("lineCount")) is not int or not 2 <= value["lineCount"] <= 32
+            or value.get("baselineFactories") != 6
+            or type(value.get("sourceFactories")) is not int or value["sourceFactories"] not in (0, 1)
             or not isinstance(value.get("lines"), list)
             or len(value["lines"]) != value["lineCount"]):
         return False
@@ -1487,7 +1489,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and native["semanticPickers"].get("sourceUnchanged") is True
                 and native["semanticPickers"].get("scopesRetired") is True
                 and type(native["semanticPickers"].get("factories")) is int
-                and native["semanticPickers"]["factories"] == 6
+                and native["semanticPickers"]["factories"] == 6 + native["semanticPickers"]["completionFeedback"]["sourceFactories"]
                 and all(type(native["semanticPickers"].get(field)) is int and native["semanticPickers"][field] == 1 for field in ("standaloneFactories", "standaloneCloses"))
                 and type(native["semanticPickers"].get("searches")) is int
                 and native["semanticPickers"]["searches"] > 2

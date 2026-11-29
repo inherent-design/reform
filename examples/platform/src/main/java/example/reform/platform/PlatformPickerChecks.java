@@ -144,6 +144,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private EditBox standaloneWidget;
   private int standaloneFactories, standaloneCloses;
   private JsonObject completionFeedback = new JsonObject();
+  private int feedbackFactories;
   private design.inherent.reform.edit.DraftRevision reflowRevision;
   private UiScope taskScope, inlineScope, fieldScope;
   private UiLocal<Boolean> expanded;
@@ -1776,6 +1777,8 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
                 && standaloneRaw("models").equals(id(0))
                 && !standalone.editingActions().view().dirty());
         NativeClientProbe.resize(client, 854, 480);
+        check("original picker factory count before feedback supplement", factories == 6);
+        feedbackFactories = factories;
         frames = PlatformFrameObservations.sequence();
         stage = 266;
       }
@@ -1810,6 +1813,11 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         if (standaloneSuggestions.state().snapshot().value().report().issues().stream()
             .noneMatch(issue -> issue.code().equals("reference.stale"))) return false;
         completionFeedback = PlatformCompletionFeedbackObservations.snapshot();
+        completionFeedback.addProperty("baselineFactories", feedbackFactories);
+        completionFeedback.addProperty("sourceFactories", factories - feedbackFactories);
+        check(
+            "feedback opens at most one new source demand",
+            factories - feedbackFactories >= 0 && factories - feedbackFactories <= 1);
         check(
             "complete original source-revision feedback is painted inside its completion clip",
             completionFeedback.get("completeStatus").getAsBoolean()

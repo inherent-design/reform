@@ -1587,7 +1587,9 @@ class PlatformOutcomeTests(unittest.TestCase):
         def accepted():
             return successful_boot(self.process,self.native,self.library,self.target,"0.20.1",required_scenarios=("semanticPickers",))
         complete={"status":"PASS","passed":True,"sourceUnchanged":True,"scopesRetired":True,"completionVerified":True,"completionDismissed":True,"completionBlur":True,"completionPointer":True,"completionStale":True,"completionStaleFeedback":True,"completionReflow":True,"standaloneCompletion":True,"completionReadWithdrawal":True,"completionSourceDrain":True,"pickerReturnVerified":True,"pickerFocusOverrideVerified":True,"standaloneFactories":1,"standaloneCloses":1,"factories":6,"searches":5,"lookups":2}
+        complete["factories"] = 7
         complete["completionFeedback"] = {"completeStatus": True, "allTextWithinClip": True,
+            "baselineFactories": 6, "sourceFactories": 1,
             "frame": 10, "lineCount": 2, "status": "Reference source changed; refresh its choices",
             "lines": [{"text": text, "contained": True,
                 "bounds": {"left": 12, "top": y, "right": 170, "bottom": y+9},

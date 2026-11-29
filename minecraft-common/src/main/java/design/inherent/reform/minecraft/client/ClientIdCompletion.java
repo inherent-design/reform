@@ -12,6 +12,7 @@ import design.inherent.reform.value.SnapshotContext;
 import design.inherent.reform.value.SnapshotPolicy;
 import java.util.*;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /** Field-owned popup over the original text input. Only explicit acceptance invokes its writer. */
 final class ClientIdCompletion implements AutoCloseable {
@@ -90,6 +91,7 @@ final class ClientIdCompletion implements AutoCloseable {
   private Prepared prepared = Prepared.empty();
   private UiDisclosure preparedDisclosure = UiDisclosure.OPEN;
   private CompletionPlacement placement;
+  private List<FormattedCharSequence> headingLines = List.of(), statusLines = List.of();
   private Component label = Component.empty();
   private FormEditBox widget;
   private ClientTheme theme;
@@ -306,6 +308,9 @@ final class ClientIdCompletion implements AutoCloseable {
     rootWidth = root.width;
     rootHeight = root.height;
     int rowHeight = Math.max(20, theme.values().value(Role.CONTROL_HEIGHT));
+    int textWidth = Math.max(1, CompletionPlacement.width(rootWidth, widget.getWidth()) - 4);
+    headingLines = view.font.split(Component.literal(prepared.label()), textWidth);
+    statusLines = view.font.split(Component.literal(prepared.status()), textWidth);
     placement =
         CompletionPlacement.fit(
                 rootWidth,
@@ -316,8 +321,8 @@ final class ClientIdCompletion implements AutoCloseable {
                 widget.getHeight(),
                 rowHeight,
                 requestedRows,
-                view.font.lineHeight + 2,
-                view.font.lineHeight + 2)
+                Math.addExact(Math.multiplyExact(headingLines.size(), view.font.lineHeight), 2),
+                Math.addExact(Math.multiplyExact(statusLines.size(), view.font.lineHeight), 2))
             .orElse(null);
   }
 
@@ -359,14 +364,17 @@ final class ClientIdCompletion implements AutoCloseable {
               canvas.fill(at.x(), at.y(), at.x() + at.width(), at.y() + at.height(), 0xff202020);
               canvas.enableScissor(at.x(), at.y(), at.x() + at.width(), at.y() + at.height());
               try {
-                canvas.drawString(view.font, prepared.label(), at.x() + 2, at.y() + 2, 0xffffffff);
+                int lineY = at.y() + 2;
+                for (var line : headingLines) {
+                  canvas.drawString(view.font, line, at.x() + 2, lineY, 0xffffffff);
+                  lineY += view.font.lineHeight;
+                }
                 canvas.widget(list, x, y, delta);
-                canvas.drawString(
-                    view.font,
-                    prepared.status(),
-                    at.x() + 2,
-                    at.listY() + list.getHeight() + 2,
-                    0xffcccccc);
+                lineY = at.listY() + list.getHeight() + 2;
+                for (var line : statusLines) {
+                  canvas.drawString(view.font, line, at.x() + 2, lineY, 0xffcccccc);
+                  lineY += view.font.lineHeight;
+                }
               } finally {
                 canvas.disableScissor();
               }

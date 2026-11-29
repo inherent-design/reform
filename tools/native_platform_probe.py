@@ -33,7 +33,7 @@ QUEUED_CASES = tuple(f"{host}-{mode}" for host in ("framework", "caller")
 FLOW_FLAGS = ("immediateWithdrawal", "noInspectionPolls", "oldPacketsDenied", "predicateCannotRevive",
               "freshAdmission", "ancestorRetained", "publicNativeAction", "callbacksStopped", "retired")
 
-PICKER_CAPTURES = {"platform-pickers-completion-stale.png","platform-pickers-completion-narrow.png","platform-pickers-completion-returned.png","platform-pickers-completion-standalone.png","platform-pickers-completion.png","platform-pickers-surface-diagnostic.png","platform-pickers-pointer.png","platform-pickers-task.png","platform-pickers-task-returned.png","platform-pickers-inline.png","platform-pickers-narrow.png"}
+PICKER_CAPTURES = {"platform-pickers-completion-feedback.png","platform-pickers-completion-stale.png","platform-pickers-completion-narrow.png","platform-pickers-completion-returned.png","platform-pickers-completion-standalone.png","platform-pickers-completion.png","platform-pickers-surface-diagnostic.png","platform-pickers-pointer.png","platform-pickers-task.png","platform-pickers-task-returned.png","platform-pickers-inline.png","platform-pickers-narrow.png"}
 
 
 WORKSPACE_CAPTURES = {
@@ -946,6 +946,31 @@ def preview_replacement_match(value):
             and value["close"].get("ownerClosed") is True)
 
 
+def completion_feedback_match(value):
+    if (not isinstance(value, dict) or value.get("completeStatus") is not True
+            or value.get("allTextWithinClip") is not True
+            or value.get("status") != "Reference source changed; refresh its choices"
+            or type(value.get("frame")) is not int or value["frame"] < 1
+            or type(value.get("lineCount")) is not int or not 2 <= value["lineCount"] <= 32
+            or not isinstance(value.get("lines"), list)
+            or len(value["lines"]) != value["lineCount"]):
+        return False
+    texts = []
+    for line in value["lines"]:
+        if (not isinstance(line, dict) or line.get("contained") is not True
+                or not isinstance(line.get("text"), str) or not line["text"].strip()):
+            return False
+        bounds, clip = line.get("bounds"), line.get("clip")
+        if any(not isinstance(box, dict) or any(type(box.get(k)) is not int for k in
+                ("left", "top", "right", "bottom")) for box in (bounds, clip)):
+            return False
+        if not (clip["left"] <= bounds["left"] < bounds["right"] <= clip["right"]
+                and clip["top"] <= bounds["top"] < bounds["bottom"] <= clip["bottom"]):
+            return False
+        texts.append(line["text"].strip())
+    return " ".join(texts) == value["status"]
+
+
 def clip_completion_match(facts):
     if (not isinstance(facts, dict) or facts.get("scopeMode") != "completion-only"
             or facts.get("passed") is not True or facts.get("status") != "PASS"
@@ -1457,6 +1482,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and query_thumb_match(native["semanticQueries"].get("queryThumb"))))
             and ("semanticPickers" not in required_scenarios or (
                 native["semanticPickers"].get("passed") is True
+                and completion_feedback_match(native["semanticPickers"].get("completionFeedback"))
                 and all(native["semanticPickers"].get(field) is True for field in ("completionVerified", "completionDismissed", "completionBlur", "completionPointer", "completionStale", "completionStaleFeedback", "completionReflow", "standaloneCompletion", "completionReadWithdrawal", "completionSourceDrain", "pickerReturnVerified", "pickerFocusOverrideVerified"))
                 and native["semanticPickers"].get("sourceUnchanged") is True
                 and native["semanticPickers"].get("scopesRetired") is True

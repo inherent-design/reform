@@ -30,6 +30,20 @@ class CompletionPlacementTest {
   }
 
   @Test
+  void wrappedFeedbackUsesMeasuredSpaceBeforeAdmittingChoiceRows() {
+    var singleLine =
+        CompletionPlacement.fit(320, 180, 20, 15, 160, 20, 20, 4, 11, 11).orElseThrow();
+    var wrapped = CompletionPlacement.fit(320, 180, 20, 15, 160, 20, 20, 4, 20, 38).orElseThrow();
+    assertEquals(180, CompletionPlacement.width(320, 160));
+    assertEquals(112, CompletionPlacement.width(120, 160));
+    assertEquals(4, singleLine.rows());
+    assertEquals(3, wrapped.rows());
+    assertEquals(20, wrapped.listY() - wrapped.y() - 2);
+    assertTrue(wrapped.listY() + wrapped.rows() * 20 + 2 + 36 <= wrapped.y() + wrapped.height());
+    assertTrue(CompletionPlacement.fit(120, 80, 10, 20, 90, 20, 20, 4, 20, 38).isEmpty());
+  }
+
+  @Test
   void rowIdentityRetainsExactUtf16WithoutRestrictingDomainIds() {
     assertEquals(64, CompletionIdentity.key("").length());
     assertEquals(64, CompletionIdentity.key("x".repeat(40000)).length());

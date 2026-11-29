@@ -1587,6 +1587,12 @@ class PlatformOutcomeTests(unittest.TestCase):
         def accepted():
             return successful_boot(self.process,self.native,self.library,self.target,"0.20.1",required_scenarios=("semanticPickers",))
         complete={"status":"PASS","passed":True,"sourceUnchanged":True,"scopesRetired":True,"completionVerified":True,"completionDismissed":True,"completionBlur":True,"completionPointer":True,"completionStale":True,"completionStaleFeedback":True,"completionReflow":True,"standaloneCompletion":True,"completionReadWithdrawal":True,"completionSourceDrain":True,"pickerReturnVerified":True,"pickerFocusOverrideVerified":True,"standaloneFactories":1,"standaloneCloses":1,"factories":6,"searches":5,"lookups":2}
+        complete["completionFeedback"] = {"completeStatus": True, "allTextWithinClip": True,
+            "frame": 10, "lineCount": 2, "status": "Reference source changed; refresh its choices",
+            "lines": [{"text": text, "contained": True,
+                "bounds": {"left": 12, "top": y, "right": 170, "bottom": y+9},
+                "clip": {"left": 10, "top": 10, "right": 190, "bottom": 110}}
+                for text, y in (("Reference source changed;", 80), ("refresh its choices", 89))]}
         self.native["semanticPickers"]=dict(complete)
         self.assertTrue(accepted())
         for field in complete:
@@ -1595,6 +1601,14 @@ class PlatformOutcomeTests(unittest.TestCase):
                     self.native["semanticPickers"][field]=wrong
                     self.assertFalse(accepted())
             self.native["semanticPickers"][field]=complete[field]
+        facts = complete["completionFeedback"]
+        self.assertTrue(platform.completion_feedback_match(facts))
+        for change in ("clipped", "missing", "boolean"):
+            wrong = json.loads(json.dumps(facts))
+            if change == "clipped": wrong["lines"][1]["bounds"]["right"] = 191
+            if change == "missing": wrong["lines"].pop()
+            if change == "boolean": wrong["lineCount"] = True
+            self.assertFalse(platform.completion_feedback_match(wrong), change)
 
     def test_loading_requires_real_requests_in_both_hosts_and_retired_ui_payloads(self):
         def accepted():

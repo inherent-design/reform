@@ -143,6 +143,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   private ReferenceSuggestions<List<String>> standaloneSuggestions;
   private EditBox standaloneWidget;
   private int standaloneFactories, standaloneCloses;
+  private JsonObject completionFeedback = new JsonObject();
   private design.inherent.reform.edit.DraftRevision reflowRevision;
   private UiScope taskScope, inlineScope, fieldScope;
   private UiLocal<Boolean> expanded;
@@ -1774,6 +1775,60 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
             standaloneRaw("artwork").equals(id(0))
                 && standaloneRaw("models").equals(id(0))
                 && !standalone.editingActions().view().dirty());
+        NativeClientProbe.resize(client, 854, 480);
+        frames = PlatformFrameObservations.sequence();
+        stage = 266;
+      }
+      case 266 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        check(
+            "original completion field gets focus for source revision feedback",
+            focus(standalone, standaloneWidget));
+        standaloneKey("down");
+        clock.addAndGet(200_000_000L);
+        stage = 267;
+      }
+      case 267 -> {
+        if (standaloneSuggestions.state().snapshot().value().phase() != PickerState.Phase.READY)
+          return false;
+        PlatformCompletionFeedbackObservations.begin(
+            standalone, "Suggested artwork IDs", "Reference source changed; refresh its choices");
+        source.bind(
+            "native-completion-feedback-revision",
+            stamp ->
+                new ReferenceIndex<>(
+                    stamp,
+                    ValueTypes.text(128),
+                    ValueTypes.list(ValueTypes.text(128), 8).snapshotPolicy(),
+                    LIMITS,
+                    List.of()));
+        frames = PlatformFrameObservations.sequence();
+        stage = 268;
+      }
+      case 268 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        if (standaloneSuggestions.state().snapshot().value().report().issues().stream()
+            .noneMatch(issue -> issue.code().equals("reference.stale"))) return false;
+        completionFeedback = PlatformCompletionFeedbackObservations.snapshot();
+        check(
+            "complete original source-revision feedback is painted inside its completion clip",
+            completionFeedback.get("completeStatus").getAsBoolean()
+                && completionFeedback.get("allTextWithinClip").getAsBoolean());
+        check(
+            "completion feedback wraps rather than dropping the recovery instruction",
+            completionFeedback.get("lineCount").getAsInt() >= 2);
+        check(
+            "feedback preserves native input and original draft",
+            standaloneWidget.isFocused()
+                && standaloneRaw("models").equals(id(0))
+                && standaloneRaw("artwork").equals(id(0))
+                && !standalone.editingActions().view().dirty());
+        unchanged();
+        driver.capture("pickers-completion-feedback.png", () -> stage = 269);
+        stage = -1;
+      }
+      case 269 -> {
+        PlatformCompletionFeedbackObservations.end();
         var actions = standalone.editingActions();
         var done = button(standalone, "Done");
         check("standalone native Done gets focus", focus(standalone, done));
@@ -2310,6 +2365,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
     out.addProperty("standaloneCompletion", standaloneCompletion);
     out.addProperty("completionReadWithdrawal", completionReadWithdrawal);
     out.addProperty("completionSourceDrain", completionSourceDrain);
+    out.add("completionFeedback", completionFeedback.deepCopy());
     out.add("sourceAuthority", sourceAuthorityFacts.deepCopy());
     if (sourceContext != null)
       out.addProperty("sourceOutstandingCalls", sourceContext.outstandingCalls());
@@ -2390,6 +2446,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
 
   @Override
   public void close() {
+    PlatformCompletionFeedbackObservations.end();
     if (searchGate != null) searchGate.release.countDown();
     if (standaloneActions != null && standaloneActions.isOpen()) standaloneActions.close();
     if (workflow != null && workflow.isOpen()) workflow.close();

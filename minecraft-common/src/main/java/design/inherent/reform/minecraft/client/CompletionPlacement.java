@@ -4,6 +4,10 @@ import java.util.Optional;
 
 /** Pure measured popup placement in the actual native root, independent of body clipping. */
 record CompletionPlacement(int x, int y, int width, int height, int listY, int rows) {
+  static int width(int screenWidth, int anchorWidth) {
+    return Math.min(Math.max(anchorWidth, 180), Math.max(0, screenWidth - 8));
+  }
+
   static Optional<CompletionPlacement> fit(
       int screenWidth,
       int screenHeight,
@@ -25,7 +29,7 @@ record CompletionPlacement(int x, int y, int width, int height, int listY, int r
         || footerHeight < 0)
       throw new IllegalArgumentException("Use measured finite completion geometry");
     int margin = 4;
-    int width = Math.min(Math.max(anchorWidth, 180), Math.max(0, screenWidth - 2 * margin));
+    int width = width(screenWidth, anchorWidth);
     if (width < 1
         || anchorX < 0
         || (long) anchorX + anchorWidth > screenWidth

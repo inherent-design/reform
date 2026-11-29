@@ -589,6 +589,40 @@ def field_disclosure_geometry_match(value):
     return True
 
 
+def field_disclosure_footer_match(value):
+    if (not field_disclosure_geometry_match(value)
+            or type(value.get("footerVersion")) is not int or value["footerVersion"] != 1
+            or value.get("reviewCauseVisible") is not True or value.get("reviewReturned") is not True):
+        return False
+    facts = value["observations"]
+    repaired = facts.get("repairedDocumentNarration")
+    if (facts.get("repairedFooterCleared") is not True or not isinstance(repaired, str)
+            or facts["error"] in repaired):
+        return False
+    for case in value["environments"]:
+        error = case["observations"]["error"]
+        for sample in case["geometry"].values():
+            summary = sample.get("validationSummary")
+            reading = sample.get("documentNarration")
+            draw = sample.get("statusPaint")
+            if (not isinstance(summary, str) or not summary or not isinstance(reading, str)
+                    or summary not in reading or error in reading or summary in repaired
+                    or type(sample.get("footerCausePaints")) is not int
+                    or sample["footerCausePaints"] != 0 or not isinstance(draw, dict)
+                    or draw.get("kind") != "document-status"
+                    or type(draw.get("frame")) is not int
+                    or draw["frame"] < sample["requestedAfterFrame"] + 2):
+                return False
+            at = draw.get("bounds")
+            if (not isinstance(at, dict)
+                    or any(type(at.get(k)) is not int for k in ("x", "y", "width", "height"))
+                    or at["x"] < 0 or at["y"] < 0 or at["width"] <= 0 or at["height"] <= 0
+                    or at["x"] + at["width"] > case["guiWidth"]
+                    or at["y"] + at["height"] > case["guiHeight"]):
+                return False
+    return True
+
+
 def field_disclosure_match(value):
     if (not isinstance(value, dict) or value.get("status") != "PASS"
             or any(value.get(key) is not True for key in ("passed", "restored", "sourceUnchanged"))
@@ -1156,7 +1190,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         and type(case.get("sourcePolls")) is int and case["sourcePolls"] > 0
                         for case in native["semanticFlows"]["cases"])))
             and ("semanticFieldDisclosure" not in required_scenarios
-                 or field_disclosure_geometry_match(native.get("semanticFieldDisclosure")))
+                 or field_disclosure_footer_match(native.get("semanticFieldDisclosure")))
             and ("semanticFieldText" not in required_scenarios or (
                 native["semanticFieldText"].get("status") == "PASS"
                 and all(native["semanticFieldText"].get(key) is True for key in

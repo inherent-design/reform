@@ -644,10 +644,18 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         var narration = NativeNarrationProbe.read(button(editor.screen(), trigger(false)));
         observations.addProperty("repairedNarration", narration);
         observations.addProperty("repairedErrorCleared", !narration.contains(error));
+        var documentNarration = editor.screen().getNarrationMessage().getString();
+        observations.addProperty("repairedDocumentNarration", documentNarration);
+        observations.addProperty(
+            "repairedFooterCleared",
+            !documentNarration.contains(error) && !documentNarration.contains(validationSummary()));
         check(
             "repair removes the old error from collapsed trigger and measured field feedback",
             !narration.contains(error)
                 && measuredText(editor.screen()).stream().noneMatch(error::equals));
+        check(
+            "repair clears the document validation summary without saving",
+            !documentNarration.contains(error) && !documentNarration.contains(validationSummary()));
         driver.capture("field-disclosure-repaired.png", () -> stage = 8);
         stage = 9;
       }

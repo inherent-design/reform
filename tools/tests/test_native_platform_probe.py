@@ -119,6 +119,78 @@ class ReviewVisibilityTests(unittest.TestCase):
         self.assertFalse(platform.field_review_geometry_match({**value, "captures": value["captures"][:-1]}))
 
 
+class ReviewNavigationTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        value = ReviewVisibilityTests.packet()
+        value.update(reviewNavigationVersion=1, reviewNavigationTarget="block", reviewNavigation=[])
+        for i in range(4):
+            name = f"platform-field-disclosure-navigation-{i}.png"
+            before = [dict(**{"class": "design.inherent.reform.minecraft.client.ReviewScreen"}, identity=1),
+                      dict(**{"class": "net.minecraft.client.gui.components.Button"}, identity=2,
+                           caption="Go to field")]
+            after = [dict(**{"class": "design.inherent.reform.minecraft.client.SettingsScreen"}, identity=3),
+                     dict(**{"class": "net.minecraft.client.gui.components.Button"}, identity=4,
+                          caption="Show Model profile ID")]
+            value["reviewNavigation"].append(dict(
+                index=i, language="en_us" if i < 2 else "de_de", actualScale=2 if i % 2 == 0 else 3,
+                targetField="block", nativeTabs=6, beforeFocusMatched=True, beforeContained=True,
+                afterFocusMatched=True, afterContained=True, afterCaptureFocusMatched=True,
+                sameOwner=True, sameDraft=True, sourceUnchanged=True, collapsed=True,
+                returnRefused=False, raw="bad id", enterHandled=True, neutralCounter=True,
+                expectedCounter="Page 1 of 1 · Diagnostics: 1",
+                reviewReading="Page 1 of 1 · Diagnostics: 1", requestedAfterFrame=100, frame=104,
+                beforePath=before, afterPath=after, afterCapturedPath=after,
+                beforeTargetIdentity=2, afterTargetIdentity=4, afterCaptureTargetIdentity=4,
+                goToCaption="Go to field", triggerCaption="Show Model profile ID",
+                capture=name, afterCaptureFrame=108))
+            value["captureFrames"][name] = dict(
+                requestedAfterFrame=104, capturedAfterFrame=108,
+                screen="design.inherent.reform.minecraft.client.SettingsScreen")
+            value["captures"].append(dict(file="first-" + name, sha256="b" * 64))
+        return value
+
+    def test_requires_original_native_focus_paths_and_live_return(self):
+        import copy
+        value = self.packet()
+        self.assertTrue(platform.field_review_geometry_match(value))
+        self.assertTrue(platform.field_review_navigation_match(value))
+        for key, wrong in (("beforeFocusMatched", False), ("afterFocusMatched", False),
+                           ("afterCaptureFocusMatched", False), ("sameOwner", False),
+                           ("sameDraft", False), ("sourceUnchanged", False), ("returnRefused", True),
+                           ("collapsed", False), ("raw", "stone"), ("targetField", "resource")):
+            bad = copy.deepcopy(value)
+            bad["reviewNavigation"][0][key] = wrong
+            self.assertFalse(platform.field_review_navigation_match(bad), key)
+        bad = copy.deepcopy(value)
+        bad["reviewNavigation"][0]["afterPath"][-1]["identity"] = 999
+        self.assertFalse(platform.field_review_navigation_match(bad))
+
+    def test_rejects_wrong_or_stale_return_capture(self):
+        import copy
+        value = self.packet()
+        for key, wrong in (("screen", "design.inherent.reform.minecraft.client.ReviewScreen"),
+                           ("capturedAfterFrame", 105), ("requestedAfterFrame", 103)):
+            bad = copy.deepcopy(value)
+            bad["captureFrames"]["platform-field-disclosure-navigation-0.png"][key] = wrong
+            self.assertFalse(platform.field_review_navigation_match(bad), key)
+        bad = copy.deepcopy(value)
+        bad["reviewNavigation"][0]["afterCaptureFrame"] = 107
+        self.assertFalse(platform.field_review_navigation_match(bad))
+
+    def test_baseline_copy_exception_never_waives_navigation(self):
+        import copy
+        value = self.packet()
+        for row in value["reviewNavigation"]:
+            row.update(neutralCounter=False, reviewReading="Page 1 of 1 · 1 diagnostics")
+        self.assertFalse(platform.field_review_navigation_match(value))
+        self.assertTrue(platform.field_review_navigation_match(value, require_neutral_counter=False))
+        bad = copy.deepcopy(value)
+        bad["reviewNavigation"][0]["afterCaptureFocusMatched"] = False
+        self.assertFalse(platform.field_review_navigation_match(bad, require_neutral_counter=False))
+        self.assertFalse(platform.field_review_navigation_match(value, require_neutral_counter=None))
+
+
 class PreviewKeyboardTests(unittest.TestCase):
     @staticmethod
     def packet():

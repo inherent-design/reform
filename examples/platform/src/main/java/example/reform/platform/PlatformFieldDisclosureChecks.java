@@ -212,6 +212,9 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
   private final JsonArray reopenFrames = new JsonArray();
   private final JsonArray environments = new JsonArray();
   private final JsonArray reviewGeometry = new JsonArray();
+  private final JsonArray reviewNavigation = new JsonArray();
+  private JsonObject navigationAttempt;
+  private int navigationTabs;
   private final Map<Integer, JsonObject> reviewLinePaints = new TreeMap<>();
   private List<String> reviewLineTexts = List.of();
   private int reviewTabs;
@@ -512,6 +515,55 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
 
   private String raw() {
     return ((DraftNode.Scalar) editor.view().snapshot().orElseThrow().draft().at(FIELD)).raw();
+  }
+
+  private static boolean focusedAt(
+      Screen root, net.minecraft.client.gui.components.events.GuiEventListener target) {
+    net.minecraft.client.gui.components.events.GuiEventListener current = root;
+    for (int depth = 0; depth < 32 && current != null; depth++) {
+      if (current == target) return target.isFocused();
+      current =
+          current instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group
+              ? group.getFocused()
+              : null;
+    }
+    return false;
+  }
+
+  private static JsonArray focusPath(Screen root) {
+    var path = new JsonArray();
+    net.minecraft.client.gui.components.events.GuiEventListener current = root;
+    for (int depth = 0; depth < 32 && current != null; depth++) {
+      var row = new JsonObject();
+      row.addProperty("class", current.getClass().getName());
+      row.addProperty("identity", System.identityHashCode(current));
+      if (current instanceof net.minecraft.client.gui.components.AbstractWidget widget)
+        row.addProperty("caption", widget.getMessage().getString());
+      path.add(row);
+      current =
+          current instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group
+              ? group.getFocused()
+              : null;
+    }
+    return path;
+  }
+
+  private static boolean contained(
+      net.minecraft.client.gui.components.events.ContainerEventHandler parent,
+      net.minecraft.client.gui.components.AbstractWidget target) {
+    for (var child : parent.children()) {
+      if (child == target) return true;
+      if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group
+          && contained(group, target)) {
+        if (child instanceof ScrollFrame clip)
+          return clip.isMouseOver(target.getX(), target.getY())
+              && clip.isMouseOver(target.getRight() - 1, target.getY())
+              && clip.isMouseOver(target.getX(), target.getBottom() - 1)
+              && clip.isMouseOver(target.getRight() - 1, target.getBottom() - 1);
+        return true;
+      }
+    }
+    return false;
   }
 
   private void press(String title) {
@@ -949,9 +1001,133 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
                 && editor.form().fieldControl(FIELD).orElseThrow() == input
                 && sameSource();
         check("return from diagnostic review retains the original collapsed field", reviewReturned);
-        press(trigger(false));
+        press("Review changes…");
+        diagnosticReview = NativeScreens.current(client);
+        navigationTabs = 0;
         frame = PlatformFrameObservations.sequence();
-        stage = 5;
+        stage = 40;
+      }
+      case 40 -> {
+        if (!(NativeScreens.current(client) instanceof ClientInspection inspection)
+            || inspection.reviewedInput().isEmpty()
+            || PlatformFrameObservations.sequence() - frame < 4) return false;
+        var target =
+            button(
+                diagnosticReview,
+                Component.translatableWithFallback("reform.review.go_to", "Go to field")
+                    .getString());
+        if (!focusedAt(diagnosticReview, target)) {
+          check("native Tab reaches the actual diagnostic link focus path", navigationTabs < 128);
+          NativeClientProbe.key(diagnosticReview, "key.keyboard.tab", true);
+          NativeClientProbe.key(diagnosticReview, "key.keyboard.tab", false);
+          navigationTabs++;
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        check(
+            "diagnostic link is attached, enabled and contained before native Enter",
+            target.active && contained(diagnosticReview, target));
+        navigationAttempt = new JsonObject();
+        navigationAttempt.addProperty("index", environment);
+        navigationAttempt.addProperty("language", client.getLanguageManager().getSelected());
+        navigationAttempt.addProperty("actualScale", client.getWindow().getGuiScale());
+        navigationAttempt.addProperty("targetField", FIELD.toString());
+        navigationAttempt.addProperty("nativeTabs", navigationTabs);
+        navigationAttempt.addProperty("beforeFocusMatched", true);
+        navigationAttempt.addProperty("beforeContained", true);
+        navigationAttempt.addProperty("goToCaption", target.getMessage().getString());
+        navigationAttempt.addProperty("beforeTargetIdentity", System.identityHashCode(target));
+        navigationAttempt.addProperty("triggerCaption", trigger(false));
+        navigationAttempt.add("beforePath", focusPath(diagnosticReview));
+        var counter =
+            Component.translatableWithFallback(
+                    "reform.review.page", "Page %s of %s · Diagnostics: %s", 1, 1, 1)
+                .getString();
+        var reading = measuredText(diagnosticReview);
+        navigationAttempt.addProperty("neutralCounter", reading.contains(counter));
+        navigationAttempt.addProperty("expectedCounter", counter);
+        navigationAttempt.addProperty("reviewReading", String.join("\n", reading));
+        navigationAttempt.addProperty(
+            "enterHandled", NativeClientProbe.key(diagnosticReview, "key.keyboard.enter", true));
+        NativeClientProbe.key(diagnosticReview, "key.keyboard.enter", false);
+        frame = PlatformFrameObservations.sequence();
+        stage = 41;
+      }
+      case 41 -> {
+        if (NativeScreens.current(client) != editor.screen()
+            || editor.busy()
+            || PlatformFrameObservations.sequence() - frame < 4) return false;
+        var target =
+            widgets(editor.screen()).stream()
+                .filter(widget -> widget.getMessage().getString().equals(trigger(false)))
+                .findFirst();
+        boolean matched = target.isPresent() && focusedAt(editor.screen(), target.orElseThrow());
+        boolean visible = target.isPresent() && contained(editor.screen(), target.orElseThrow());
+        boolean sameOwner = editor.actions() == originalActions && factories == 1;
+        boolean sameDraft =
+            editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root())
+                && raw().equals("bad id");
+        boolean sourceStable = sameSource();
+        var returnedReading = editor.screen().getNarrationMessage().getString();
+        var unavailable =
+            Component.translatableWithFallback(
+                    "reform.settings.inspect_field_unavailable",
+                    "That field is unavailable in the current draft.")
+                .getString();
+        boolean refused =
+            returnedReading.contains(unavailable)
+                || measuredText(editor.screen()).contains(unavailable);
+        navigationAttempt.addProperty("afterFocusMatched", matched);
+        navigationAttempt.addProperty("afterContained", visible);
+        navigationAttempt.addProperty(
+            "afterTargetIdentity", target.map(System::identityHashCode).orElse(0));
+        navigationAttempt.addProperty("sameOwner", sameOwner);
+        navigationAttempt.addProperty("sameDraft", sameDraft);
+        navigationAttempt.addProperty("sourceUnchanged", sourceStable);
+        navigationAttempt.addProperty("returnRefused", refused);
+        navigationAttempt.addProperty("collapsed", !expanded.snapshot().value());
+        navigationAttempt.addProperty("raw", raw());
+        navigationAttempt.addProperty("requestedAfterFrame", frame);
+        navigationAttempt.addProperty("frame", PlatformFrameObservations.sequence());
+        navigationAttempt.addProperty("returnedReading", returnedReading);
+        navigationAttempt.add("afterPath", focusPath(editor.screen()));
+        String capture = "field-disclosure-navigation-" + environment + ".png";
+        navigationAttempt.addProperty("capture", "platform-" + capture);
+        reviewNavigation.add(navigationAttempt);
+        driver.capture(
+            capture,
+            () -> {
+              var capturedTarget =
+                  widgets(editor.screen()).stream()
+                      .filter(widget -> widget.getMessage().getString().equals(trigger(false)))
+                      .findFirst();
+              boolean retained =
+                  NativeScreens.current(client) == editor.screen()
+                      && capturedTarget.isPresent()
+                      && focusedAt(editor.screen(), capturedTarget.orElseThrow())
+                      && contained(editor.screen(), capturedTarget.orElseThrow());
+              navigationAttempt.addProperty("afterCaptureFocusMatched", retained);
+              navigationAttempt.addProperty(
+                  "afterCaptureTargetIdentity",
+                  capturedTarget.map(System::identityHashCode).orElse(0));
+              navigationAttempt.addProperty(
+                  "afterCaptureFrame", PlatformFrameObservations.sequence());
+              navigationAttempt.add("afterCapturedPath", focusPath(editor.screen()));
+              check(
+                  "native diagnostic link reveals its original collapsed field trigger",
+                  matched
+                      && visible
+                      && sameOwner
+                      && sameDraft
+                      && sourceStable
+                      && retained
+                      && !refused
+                      && !expanded.snapshot().value());
+              press(trigger(false));
+              frame = PlatformFrameObservations.sequence();
+              stage = 5;
+            });
+        stage = 9;
       }
       case 9 -> {}
       default -> throw new AssertionError("Unknown field disclosure stage " + stage);
@@ -967,6 +1143,11 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     value.addProperty("readingVersion", 1);
     value.addProperty("reviewGeometryVersion", 1);
     value.add("reviewGeometry", reviewGeometry.deepCopy());
+    value.addProperty("reviewNavigationVersion", 1);
+    value.addProperty("reviewNavigationTarget", FIELD.toString());
+    value.add("reviewNavigation", reviewNavigation.deepCopy());
+    if (navigationAttempt != null)
+      value.add("pendingReviewNavigation", navigationAttempt.deepCopy());
     value.addProperty("reviewCauseVisible", reviewCauseVisible);
     value.addProperty("reviewReturned", reviewReturned);
     value.addProperty("environmentRestored", environmentRestored);

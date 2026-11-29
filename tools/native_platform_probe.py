@@ -640,8 +640,9 @@ def field_review_geometry_match(value):
         return False
     cases, captures, frames = (value.get(k) for k in ("reviewGeometry", "captures", "captureFrames"))
     original = value.get("observations")
+    navigation = value.get("reviewNavigationVersion") == 1
     if (not isinstance(cases, list) or len(cases) != 4
-            or not isinstance(captures, list) or len(captures) != 13
+            or not isinstance(captures, list) or len(captures) != (17 if navigation else 13)
             or not isinstance(frames, dict) or not isinstance(original, dict)
             or not isinstance(original.get("error"), str) or not original["error"]):
         return False
@@ -656,6 +657,8 @@ def field_review_geometry_match(value):
                 for phase in ("expanded", "collapsed")}
     required |= {f"platform-field-disclosure-review-{i}.png" for i in range(4)}
     required.add("platform-field-disclosure-repaired.png")
+    if navigation:
+        required |= {f"platform-field-disclosure-navigation-{i}.png" for i in range(4)}
     if names != required:
         return False
 
@@ -714,6 +717,64 @@ def field_review_geometry_match(value):
                 or frame["requestedAfterFrame"] < wrap["frame"]
                 or frame["capturedAfterFrame"] < frame["requestedAfterFrame"] + 4
                 or frame.get("screen") != "design.inherent.reform.minecraft.client.ReviewScreen"):
+            return False
+    return True
+
+
+def field_review_navigation_match(value, require_neutral_counter=True):
+    if (type(require_neutral_counter) is not bool
+            or not isinstance(value, dict) or value.get("status") != "PASS"
+            or type(value.get("reviewNavigationVersion")) is not int
+            or value["reviewNavigationVersion"] != 1
+            or not isinstance(value.get("reviewNavigationTarget"), str)
+            or not value["reviewNavigationTarget"]):
+        return False
+    cases, frames = value.get("reviewNavigation"), value.get("captureFrames")
+    if not isinstance(cases, list) or len(cases) != 4 or not isinstance(frames, dict):
+        return False
+    for index, row in enumerate(cases):
+        if (not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != index
+                or row.get("language") != ("en_us" if index < 2 else "de_de")
+                or type(row.get("actualScale")) not in (int, float)
+                or row["actualScale"] != (2 if index % 2 == 0 else 3)
+                or row.get("targetField") != value["reviewNavigationTarget"]
+                or any(row.get(k) is not True for k in (
+                    "beforeFocusMatched", "beforeContained", "afterFocusMatched", "afterContained",
+                    "afterCaptureFocusMatched", "sameOwner", "sameDraft", "sourceUnchanged", "collapsed"))
+                or row.get("raw") != "bad id"
+                or row.get("returnRefused") is not False
+                or type(row.get("nativeTabs")) is not int or not 0 <= row["nativeTabs"] <= 128
+                or type(row.get("enterHandled")) is not bool
+                or type(row.get("neutralCounter")) is not bool
+                or require_neutral_counter and row["neutralCounter"] is not True
+                or not isinstance(row.get("reviewReading"), str)
+                or not isinstance(row.get("expectedCounter"), str) or not row["expectedCounter"]
+                or require_neutral_counter and row["expectedCounter"] not in row["reviewReading"]
+                or any(type(row.get(k)) is not int for k in ("requestedAfterFrame", "frame"))
+                or row["requestedAfterFrame"] < 0 or row["frame"] < row["requestedAfterFrame"] + 4):
+            return False
+        for prefix, root, caption in (
+                ("before", "ReviewScreen", row.get("goToCaption")),
+                ("after", "SettingsScreen", row.get("triggerCaption")),
+                ("afterCapture", "SettingsScreen", row.get("triggerCaption"))):
+            path = row.get("afterCapturedPath" if prefix == "afterCapture" else prefix + "Path")
+            if (not isinstance(path, list) or not 2 <= len(path) <= 32
+                    or any(not isinstance(p, dict) or not isinstance(p.get("class"), str)
+                           or not p["class"] or type(p.get("identity")) is not int for p in path)
+                    or path[0]["class"] != "design.inherent.reform.minecraft.client." + root
+                    or not isinstance(caption, str) or not caption or path[-1].get("caption") != caption
+                    or type(row.get(prefix + "TargetIdentity")) is not int
+                    or path[-1]["identity"] != row[prefix + "TargetIdentity"]):
+                return False
+        name = f"platform-field-disclosure-navigation-{index}.png"
+        frame = frames.get(name)
+        if (row.get("capture") != name or not isinstance(frame, dict)
+                or any(type(frame.get(k)) is not int for k in ("requestedAfterFrame", "capturedAfterFrame"))
+                or frame["requestedAfterFrame"] < row["frame"]
+                or frame["capturedAfterFrame"] < frame["requestedAfterFrame"] + 4
+                or type(row.get("afterCaptureFrame")) is not int
+                or row["afterCaptureFrame"] < frame["capturedAfterFrame"]
+                or frame.get("screen") != "design.inherent.reform.minecraft.client.SettingsScreen"):
             return False
     return True
 
@@ -1359,7 +1420,8 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         for case in native["semanticFlows"]["cases"])))
             and ("semanticFieldDisclosure" not in required_scenarios
                  or (field_disclosure_reading_match(native.get("semanticFieldDisclosure"))
-                     and field_review_geometry_match(native.get("semanticFieldDisclosure"))))
+                     and field_review_geometry_match(native.get("semanticFieldDisclosure"))
+                     and field_review_navigation_match(native.get("semanticFieldDisclosure"))))
             and ("semanticFieldText" not in required_scenarios or (
                 native["semanticFieldText"].get("status") == "PASS"
                 and all(native["semanticFieldText"].get(key) is True for key in
@@ -1758,7 +1820,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "field-disclosure":
-                roles = {f"platform-field-disclosure-{part}.png" for part in ("expanded", "collapsed", "repaired")} | {f"platform-field-disclosure-{index}-{phase}.png" for index in range(4) for phase in ("expanded", "collapsed")} | {f"platform-field-disclosure-review-{index}.png" for index in range(4)}
+                roles = {f"platform-field-disclosure-{part}.png" for part in ("expanded", "collapsed", "repaired")} | {f"platform-field-disclosure-{index}-{phase}.png" for index in range(4) for phase in ("expanded", "collapsed")} | {f"platform-field-disclosure-review-{index}.png" for index in range(4)} | {f"platform-field-disclosure-navigation-{index}.png" for index in range(4)}
                 for key in ("semanticFieldDisclosure", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

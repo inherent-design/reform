@@ -516,6 +516,79 @@ def preview_cancellation_match(value):
                for k in ("inputBytes", "nativeBytes", "sceneBytes"))
 
 
+def field_disclosure_geometry_match(value):
+    if (not field_disclosure_match(value) or type(value.get("geometryVersion")) is not int
+            or value["geometryVersion"] != 1 or value.get("environmentRestored") is not True):
+        return False
+    cases = value.get("environments")
+    if not isinstance(cases, list) or len(cases) != 4:
+        return False
+
+    def box(row):
+        return (isinstance(row, dict)
+                and all(type(row.get(k)) is int for k in ("x", "y", "width", "height"))
+                and row["width"] > 0 and row["height"] > 0)
+
+    def contains(clip, at):
+        return (box(clip) and box(at) and at["x"] >= clip["x"] and at["y"] >= clip["y"]
+                and at["x"] + at["width"] <= clip["x"] + clip["width"]
+                and at["y"] + at["height"] <= clip["y"] + clip["height"])
+
+    for index, case in enumerate(cases):
+        language, scale = ("en_us" if index < 2 else "de_de"), (2 if index % 2 == 0 else 3)
+        if (not isinstance(case, dict) or type(case.get("index")) is not int or case["index"] != index
+                or case.get("language") != language or case.get("requestedScale") != scale
+                or type(case.get("actualScale")) not in (int, float) or case["actualScale"] != scale
+                or case.get("sameInput") is not True or case.get("sourceUnchanged") is not True
+                or type(case.get("caret")) is not int or case["caret"] != 1 or case.get("selection") != "ad"
+                or type(case.get("guiWidth")) is not int or case["guiWidth"] <= 0
+                or type(case.get("guiHeight")) is not int or case["guiHeight"] <= 0
+                or type(case.get("framebufferWidth")) is not int or case["framebufferWidth"] <= 0
+                or type(case.get("framebufferHeight")) is not int or case["framebufferHeight"] <= 0
+                or type(case.get("resourceLanguageReloaded")) is not bool
+                or index == 2 and case["resourceLanguageReloaded"] is not True):
+            return False
+        facts = case.get("observations")
+        if (not isinstance(facts, dict) or not isinstance(facts.get("error"), str) or not facts["error"]
+                or not isinstance(facts.get("collapsedNarration"), str)
+                or facts["error"] not in facts["collapsedNarration"]
+                or facts.get("focused") is not True or facts.get("inputHidden") is not True
+                or facts.get("raw") != "bad id"):
+            return False
+        geometry = case.get("geometry")
+        if not isinstance(geometry, dict) or set(geometry) != {"expanded", "collapsed"}:
+            return False
+        for phase, row in geometry.items():
+            if (not isinstance(row, dict) or row.get("phase") != phase
+                    or any(row.get(k) is not True for k in ("focused", "sameDraft", "sameOwner", "sourceUnchanged", "textFits"))
+                    or type(row.get("requestedAfterFrame")) is not int):
+                return False
+            error, neighbor = row.get("error"), row.get("neighbor")
+            if not isinstance(error, dict) or not isinstance(neighbor, dict):
+                return False
+            for draw in (error, neighbor):
+                if (not contains(draw.get("clip"), draw.get("bounds"))
+                        or type(draw.get("frame")) is not int
+                        or draw["frame"] < row["requestedAfterFrame"] + 2):
+                    return False
+            if not contains(error["clip"], row.get("control")):
+                return False
+            required = 12 if phase == "expanded" else 10
+            above = error["bounds"]["y"] - row["control"]["y"] - row["control"]["height"]
+            below = neighbor["bounds"]["y"] - error["bounds"]["y"] - error["bounds"]["height"]
+            if (row.get("requiredAboveGap") != required or row.get("requiredFollowingGap") != 10
+                    or row.get("aboveErrorGap") != above or above < required
+                    or row.get("followingGap") != below or below < 10):
+                return False
+            wrap = row.get("descriptionWrap")
+            if (not isinstance(wrap, dict) or type(wrap.get("lines")) is not int or wrap["lines"] < 2
+                    or not contains(wrap.get("clip"), wrap.get("bounds"))
+                    or type(wrap.get("frame")) is not int
+                    or wrap["frame"] < row["requestedAfterFrame"] + 2):
+                return False
+    return True
+
+
 def field_disclosure_match(value):
     if (not isinstance(value, dict) or value.get("status") != "PASS"
             or any(value.get(key) is not True for key in ("passed", "restored", "sourceUnchanged"))
@@ -1083,7 +1156,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                         and type(case.get("sourcePolls")) is int and case["sourcePolls"] > 0
                         for case in native["semanticFlows"]["cases"])))
             and ("semanticFieldDisclosure" not in required_scenarios
-                 or field_disclosure_match(native.get("semanticFieldDisclosure")))
+                 or field_disclosure_geometry_match(native.get("semanticFieldDisclosure")))
             and ("semanticFieldText" not in required_scenarios or (
                 native["semanticFieldText"].get("status") == "PASS"
                 and all(native["semanticFieldText"].get(key) is True for key in
@@ -1482,7 +1555,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "field-disclosure":
-                roles = {f"platform-field-disclosure-{part}.png" for part in ("expanded", "collapsed", "repaired")}
+                roles = {f"platform-field-disclosure-{part}.png" for part in ("expanded", "collapsed", "repaired")} | {f"platform-field-disclosure-{index}-{phase}.png" for index in range(4) for phase in ("expanded", "collapsed")}
                 for key in ("semanticFieldDisclosure", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

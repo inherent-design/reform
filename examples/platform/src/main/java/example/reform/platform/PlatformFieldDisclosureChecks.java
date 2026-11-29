@@ -17,13 +17,135 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.concurrent.*;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /** The actual reference field, original input, and shared manual-ID disclosure. */
-final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
+public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
   private static final FieldPath FIELD = FieldPath.ROOT.field("block");
+  private static PlatformFieldDisclosureChecks observing;
+
+  private record Box(int x, int y, int width, int height) {
+    int right() {
+      return x + width;
+    }
+
+    int bottom() {
+      return y + height;
+    }
+
+    boolean contains(Box b) {
+      return b.width > 0
+          && b.height > 0
+          && b.x >= x
+          && b.y >= y
+          && b.right() <= right()
+          && b.bottom() <= bottom();
+    }
+
+    Box intersect(Box b) {
+      int left = Math.max(x, b.x), top = Math.max(y, b.y);
+      return new Box(
+          left,
+          top,
+          Math.max(0, Math.min(right(), b.right()) - left),
+          Math.max(0, Math.min(bottom(), b.bottom()) - top));
+    }
+
+    JsonObject json() {
+      var j = new JsonObject();
+      j.addProperty("x", x);
+      j.addProperty("y", y);
+      j.addProperty("width", width);
+      j.addProperty("height", height);
+      return j;
+    }
+  }
+
+  private record Paint(Box bounds, Box clip, long frame) {
+    JsonObject json() {
+      var j = new JsonObject();
+      j.add("bounds", bounds.json());
+      if (clip != null) j.add("clip", clip.json());
+      j.addProperty("frame", frame);
+      return j;
+    }
+  }
+
+  private static PlatformFieldDisclosureChecks paintOwner() {
+    var owner = observing;
+    if (owner == null
+        || owner.editor == null
+        || !owner.editor.isOpen()
+        || owner.measurePhase == null
+        || NativeScreens.current(owner.client) != owner.editor.screen()) return null;
+    long sequence = PlatformFrameObservations.sequence();
+    if (sequence != owner.paintFrame) {
+      owner.paintFrame = sequence;
+      owner.clips.clear();
+      owner.paints.clear();
+      owner.wraps.clear();
+      owner.paintCandidates = new JsonArray();
+    }
+    return owner;
+  }
+
+  public static void observeClip(int left, int top, int right, int bottom) {
+    var owner = paintOwner();
+    if (owner == null) return;
+    var next = new Box(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+    owner.clips.push(owner.clips.isEmpty() ? next : owner.clips.peek().intersect(next));
+  }
+
+  public static void observeUnclip() {
+    var owner = paintOwner();
+    if (owner != null && !owner.clips.isEmpty()) owner.clips.pop();
+  }
+
+  public static void observeText(Font font, FormattedCharSequence text, int x, int y) {
+    var owner = paintOwner();
+    if (owner == null) return;
+    var literal = new StringBuilder();
+    text.accept(
+        (index, style, codePoint) -> {
+          if (literal.length() >= 1024) return false;
+          literal.appendCodePoint(codePoint);
+          return true;
+        });
+    String value = literal.toString();
+    String key =
+        value.equals(owner.error) ? "error" : value.equals(owner.neighborText) ? "neighbor" : null;
+    if (key == null) return;
+    var at =
+        new Paint(
+            new Box(x, y, font.width(text), font.lineHeight), owner.clips.peek(), owner.paintFrame);
+    if (owner.paintCandidates.size() < 16) {
+      var j = at.json();
+      j.addProperty("kind", key);
+      owner.paintCandidates.add(j);
+    }
+    if (at.clip != null) owner.paints.putIfAbsent(key, at);
+  }
+
+  public static void observeWrap(Font font, Component source, int x, int y, int width) {
+    var owner = paintOwner();
+    if (owner == null || owner.clips.isEmpty()) return;
+    if (!source.getString().equals(owner.descriptionText)) return;
+    var j = new JsonObject();
+    j.addProperty("x", x);
+    j.addProperty("y", y);
+    j.addProperty("width", width);
+    int lines = font.split(source, Math.max(1, width)).size();
+    j.addProperty("lines", lines);
+    j.add("bounds", new Box(x, y, width, lines * font.lineHeight).json());
+    j.add("clip", owner.clips.peek().json());
+    j.addProperty("frame", owner.paintFrame);
+    owner.wraps.put("description", j);
+  }
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(
@@ -36,6 +158,22 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray();
   private final JsonObject observations = new JsonObject();
   private final JsonArray reopenFrames = new JsonArray();
+  private final JsonArray environments = new JsonArray();
+  private final ArrayDeque<Box> clips = new ArrayDeque<>();
+  private final Map<String, Paint> paints = new HashMap<>();
+  private final Map<String, JsonObject> wraps = new HashMap<>();
+  private JsonArray paintCandidates = new JsonArray();
+  private JsonObject geometry = new JsonObject();
+  private String measurePhase, neighborText, descriptionText;
+  private long paintFrame = -1;
+  private int environment, scrolls, originalScale;
+  private final int[] originalWidth = {0}, originalHeight = {0};
+  private String originalLanguage, originalLanguageCode;
+  private CompletableFuture<Void> reload;
+  private Language beforeReload;
+  private boolean languageChanged, environmentRestored;
+  private DraftTree invalidDraft;
+  private Object originalActions;
   private ClientEditor<?> editor;
   private ClientFieldParts<?> parts;
   private UiLocal<Boolean> expanded;
@@ -51,10 +189,216 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
 
   private PlatformFieldDisclosureChecks(PlatformFormProbe.Driver driver) {
     this.driver = driver;
+    observing = this;
   }
 
   private static Component text(String value) {
     return Component.literal(value);
+  }
+
+  private static Component localized(String key, String fallback) {
+    return Component.translatableWithFallback("fixture.disclosure." + key, fallback);
+  }
+
+  private String trigger(boolean open) {
+    return Component.translatableWithFallback(
+            open ? "reform.ui.disclosure_hide" : "reform.ui.disclosure_show",
+            open ? "Hide %s" : "Show %s",
+            localized("id", "Model profile ID"))
+        .getString();
+  }
+
+  private boolean sameSource() throws Exception {
+    var after = Files.readAttributes(source, BasicFileAttributes.class);
+    return Arrays.equals(bytes, Files.readAllBytes(source))
+        && attributes.lastModifiedTime().equals(after.lastModifiedTime())
+        && Objects.equals(attributes.fileKey(), after.fileKey());
+  }
+
+  private void requestEnvironment(int requested) {
+    environment = requested;
+    measurePhase = null;
+    geometry = new JsonObject();
+    reopenFrames.asList().clear();
+    String language = requested < 2 ? "en_us" : "de_de";
+    int scale = requested % 2 == 0 ? 2 : 3;
+    check(
+        "actual language metadata admits " + language,
+        client.getLanguageManager().getLanguages().containsKey(language));
+    beforeReload = Language.getInstance();
+    languageChanged = !client.getLanguageManager().getSelected().equals(language);
+    client.options.guiScale().set(scale);
+    NativeClientProbe.resize(client, 960, 720);
+    NativeClientProbe.reflow(client);
+    client.getLanguageManager().setSelected(language);
+    client.options.languageCode = language;
+    reload =
+        languageChanged ? client.reloadResourcePacks() : CompletableFuture.completedFuture(null);
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  private boolean environmentReady() {
+    if (!reload.isDone() || PlatformFrameObservations.sequence() - frame < 8) return false;
+    reload.join();
+    int[] width = {0}, height = {0};
+    NativeClientProbe.size(client, width, height);
+    if (width[0] != 960 || height[0] != 720) return false;
+    String language = environment < 2 ? "en_us" : "de_de";
+    int scale = environment % 2 == 0 ? 2 : 3;
+    check(
+        "actual environment uses the requested native language and GUI scale",
+        client.getLanguageManager().getSelected().equals(language)
+            && client.options.languageCode.equals(language)
+            && client.getWindow().getGuiScale() == scale
+            && (!languageChanged || Language.getInstance() != beforeReload));
+    neighborText = localized("art", "Artwork profile").getString();
+    descriptionText =
+        localized("model.help", "Choose a profile or edit its original ID.").getString();
+    check(
+        "actual owner captions resolve from the selected resource language",
+        neighborText.equals(language.equals("en_us") ? "Artwork profile" : "Grafikprofil"));
+    return true;
+  }
+
+  private void beginMeasurement(String phase, int next) {
+    measurePhase = phase;
+    scrolls = 0;
+    frame = PlatformFrameObservations.sequence();
+    paints.clear();
+    wraps.clear();
+    stage = next;
+  }
+
+  private boolean measure(boolean open) throws Exception {
+    if (PlatformFrameObservations.sequence() - frame < 4) return false;
+    var at = paints.get("error");
+    var neighbor = paints.get("neighbor");
+    var wrap = wraps.get("description");
+    Box description = wrap == null ? null : readBox(wrap.getAsJsonObject("bounds"));
+    Box descriptionClip = wrap == null ? null : readBox(wrap.getAsJsonObject("clip"));
+    var control = open ? input : button(editor.screen(), trigger(false));
+    var bounds = new Box(control.getX(), control.getY(), control.getWidth(), control.getHeight());
+    if (at == null
+        || neighbor == null
+        || at.clip == null
+        || neighbor.clip == null
+        || !at.clip.contains(at.bounds)
+        || !neighbor.clip.contains(neighbor.bounds)
+        || !at.clip.contains(bounds)
+        || wrap == null
+        || !descriptionClip.contains(description)) {
+      observations.add("paintCandidates", paintCandidates.deepCopy());
+      check(
+          "actual native scrolling can reveal the complete field/error/neighbor span",
+          scrolls < 18);
+      double direction =
+          (at != null && at.clip != null && at.bounds.y < at.clip.y)
+                  || (description != null && description.y < descriptionClip.y)
+                  || (wrap == null && at != null && neighbor != null)
+              ? 1
+              : -1;
+      var clip = at != null ? at.clip : neighbor != null ? neighbor.clip : null;
+      double x = clip != null ? clip.x + 4 : editor.screen().width / 2.0;
+      double y = clip != null ? clip.y + clip.height / 2.0 : editor.screen().height / 2.0;
+      check(
+          "original root handles the bounded field reveal wheel",
+          editor.screen().mouseScrolled(x, y, 0, direction));
+      scrolls++;
+      frame = PlatformFrameObservations.sequence();
+      return false;
+    }
+    check(
+        "field geometry comes from fresh original native glyph draws",
+        at.frame >= frame + 2
+            && neighbor.frame >= frame + 2
+            && wrap.get("frame").getAsLong() >= frame + 2);
+    check(
+        "actual long translated field purpose wraps into at least two native font lines",
+        wrap.get("lines").getAsInt() >= 2);
+    int fieldGap = ClientTheme.standard().values().value(ThemeValues.Role.SPACE_FIELD);
+    int sectionGap = ClientTheme.standard().values().value(ThemeValues.Role.SPACE_SECTION);
+    int above = at.bounds.y - bounds.bottom();
+    int below = neighbor.bounds.y - at.bounds.bottom();
+    check(
+        "manual ID content retains its declared gap before following feedback",
+        above >= (open ? sectionGap : fieldGap));
+    check(
+        "following field retains its declared field gap after the actual error", below >= fieldGap);
+    check(
+        "field focus and original invalid input survive the measured reveal",
+        control.isFocused()
+            && raw().equals("bad id")
+            && editor.actions() == originalActions
+            && factories == 1
+            && editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root()));
+    if (open)
+      check(
+          "measured original input retains caret and selected text",
+          input.getCursorPosition() == 1 && input.getHighlighted().equals("ad"));
+    else
+      check(
+          "translated disclosure caption fits its actual native control offer",
+          client.font.width(control.getMessage())
+                  + ClientTheme.standard().values().value(ThemeValues.Role.CONTROL_CAPTION_PADDING)
+              <= control.getWidth());
+    observations.addProperty(
+        open ? "expandedReading" : "collapsedReading",
+        String.join("\n", measuredText(editor.screen())));
+    var j = new JsonObject();
+    j.addProperty("phase", open ? "expanded" : "collapsed");
+    j.addProperty("requestedAfterFrame", frame);
+    j.addProperty("frameSequence", PlatformFrameObservations.sequence());
+    j.add("error", at.json());
+    j.add("neighbor", neighbor.json());
+    j.add("control", bounds.json());
+    j.addProperty("aboveErrorGap", above);
+    j.addProperty("followingGap", below);
+    j.addProperty("requiredAboveGap", open ? sectionGap : fieldGap);
+    j.addProperty("requiredFollowingGap", fieldGap);
+    j.addProperty("focused", control.isFocused());
+    j.addProperty("sameDraft", true);
+    j.addProperty("sameOwner", true);
+    j.addProperty("sourceUnchanged", sameSource());
+    j.addProperty("scrolls", scrolls);
+    j.addProperty(
+        "textFits",
+        open
+            || client.font.width(control.getMessage())
+                    + ClientTheme.standard()
+                        .values()
+                        .value(ThemeValues.Role.CONTROL_CAPTION_PADDING)
+                <= control.getWidth());
+    if (wrap != null) j.add("descriptionWrap", wrap.deepCopy());
+    geometry.add(open ? "expanded" : "collapsed", j);
+    return true;
+  }
+
+  private static Box readBox(JsonObject j) {
+    return new Box(
+        j.get("x").getAsInt(),
+        j.get("y").getAsInt(),
+        j.get("width").getAsInt(),
+        j.get("height").getAsInt());
+  }
+
+  private void recordEnvironment() throws Exception {
+    var j = new JsonObject();
+    j.addProperty("index", environment);
+    j.addProperty("language", client.getLanguageManager().getSelected());
+    j.addProperty("requestedScale", environment % 2 == 0 ? 2 : 3);
+    j.addProperty("actualScale", client.getWindow().getGuiScale());
+    j.addProperty("guiWidth", editor.screen().width);
+    j.addProperty("guiHeight", editor.screen().height);
+    j.addProperty("framebufferWidth", client.getWindow().getWidth());
+    j.addProperty("framebufferHeight", client.getWindow().getHeight());
+    j.addProperty("resourceLanguageReloaded", languageChanged);
+    j.addProperty("sameInput", editor.form().fieldControl(FIELD).orElseThrow() == input);
+    j.addProperty("caret", input.getCursorPosition());
+    j.addProperty("selection", input.getHighlighted());
+    j.addProperty("sourceUnchanged", sameSource());
+    j.add("observations", observations.deepCopy());
+    j.add("geometry", geometry.deepCopy());
+    environments.add(j);
   }
 
   private void check(String label, boolean value) {
@@ -117,7 +461,7 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
                               UiText.of(text("Profile choices")),
                               UiText.of(text("Edit the same field through its original input."))),
                           UiBindings.local(expanded),
-                          UiText.of(text("Model profile ID"))),
+                          UiText.of(localized("id", "Model profile ID"))),
                       field.feedback("feedback")));
             });
   }
@@ -131,21 +475,30 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
         if (!Files.isRegularFile(source)) return false;
         bytes = Files.readAllBytes(source);
         attributes = Files.readAttributes(source, BasicFileAttributes.class);
+        NativeClientProbe.size(client, originalWidth, originalHeight);
+        originalScale = client.options.guiScale().get();
+        originalLanguage = client.getLanguageManager().getSelected();
+        originalLanguageCode = client.options.languageCode;
         editor =
             PlatformReferenceExample.settings()
                 .form(text("Profile ID feedback"), options())
                 .open(parent);
         NativeScreens.open(client, editor.screen());
+        requestEnvironment(0);
         stage = 1;
       }
       case 1 -> {
-        if (editor.busy() || editor.view().snapshot().isEmpty() || parts == null) return false;
+        if (editor.busy()
+            || editor.view().snapshot().isEmpty()
+            || parts == null
+            || !environmentReady()) return false;
+        originalActions = editor.actions();
         originalDraft = editor.view().snapshot().orElseThrow().draft();
         original = raw();
         check(
             "collapsed field owns exactly one component",
             factories == 1 && !expanded.snapshot().value());
-        press("Show Model profile ID");
+        press(trigger(false));
         stage = 2;
       }
       case 2 -> {
@@ -167,19 +520,17 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
         check(
             "expanded field keeps its actual error visible in text",
             measuredText(editor.screen()).contains(error));
-        driver.capture(
-            "field-disclosure-expanded.png",
-            () -> {
-              press("Hide Model profile ID");
-              frame = PlatformFrameObservations.sequence();
-              stage = 4;
-            });
-        stage = 9;
+        invalidDraft = editor.view().snapshot().orElseThrow().draft();
+        input.setCursorPosition(1);
+        input.setHighlightPos(3);
+        NativeClientProbe.key(editor.screen(), "key.keyboard.left.shift", true);
+        NativeClientProbe.key(editor.screen(), "key.keyboard.left.shift", false);
+        beginMeasurement("expanded", 30);
       }
       case 4 -> {
         if (expanded.snapshot().value() || PlatformFrameObservations.sequence() - frame < 8)
           return false;
-        var trigger = button(editor.screen(), "Show Model profile ID");
+        var trigger = button(editor.screen(), trigger(false));
         observations.addProperty(
             "collapsedReading", String.join("\n", measuredText(editor.screen())));
         observations.addProperty("collapsedNarration", NativeNarrationProbe.read(trigger));
@@ -189,17 +540,10 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
         check(
             "collapsed field keeps its invalid draft and hides the original input",
             raw().equals("bad id") && !widgets(editor.screen()).contains(input));
-        driver.capture(
-            "field-disclosure-collapsed.png",
-            () -> {
-              check(
-                  "collapsed ID trigger retains its original field error in focused narration",
-                  trigger.isFocused() && NativeNarrationProbe.read(trigger).contains(error));
-              press("Show Model profile ID");
-              frame = PlatformFrameObservations.sequence();
-              stage = 5;
-            });
-        stage = 9;
+        check(
+            "collapsed ID trigger retains its original field error in focused narration",
+            trigger.isFocused() && NativeNarrationProbe.read(trigger).contains(error));
+        beginMeasurement("collapsed", 31);
       }
       case 5 -> {
         var widget = editor.form().fieldControl(FIELD);
@@ -229,22 +573,32 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
             "reopening retains the same original input and invalid raw text",
             next == input && next.getValue().equals("bad id"));
         check("reopened input is in the actual focus tree", focus(editor.screen(), next));
-        next.setValue(original);
-        stage = 6;
+        check(
+            "original caret and selected text survive field collapse/reopen",
+            next.getCursorPosition() == 1 && next.getHighlighted().equals("ad"));
+        recordEnvironment();
+        if (environment < 3) {
+          requestEnvironment(environment + 1);
+          stage = 10;
+        } else {
+          measurePhase = null;
+          next.setValue(original);
+          stage = 6;
+        }
       }
       case 6 -> {
         if (editor.busy() || !raw().equals(original)) return false;
         restored =
             editor.view().snapshot().orElseThrow().draft().root().equals(originalDraft.root());
         check("repair restores the complete original draft without saving", restored);
-        press("Hide Model profile ID");
+        press(trigger(true));
         frame = PlatformFrameObservations.sequence();
         stage = 7;
       }
       case 7 -> {
         if (expanded.snapshot().value() || PlatformFrameObservations.sequence() - frame < 8)
           return false;
-        var narration = NativeNarrationProbe.read(button(editor.screen(), "Show Model profile ID"));
+        var narration = NativeNarrationProbe.read(button(editor.screen(), trigger(false)));
         observations.addProperty("repairedNarration", narration);
         observations.addProperty("repairedErrorCleared", !narration.contains(error));
         check(
@@ -255,6 +609,36 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
         stage = 9;
       }
       case 8 -> {
+        measurePhase = null;
+        beforeReload = Language.getInstance();
+        languageChanged = !client.getLanguageManager().getSelected().equals(originalLanguage);
+        client.getLanguageManager().setSelected(originalLanguage);
+        client.options.languageCode = originalLanguageCode;
+        client.options.guiScale().set(originalScale);
+        NativeClientProbe.resize(client, originalWidth[0], originalHeight[0]);
+        NativeClientProbe.reflow(client);
+        reload =
+            languageChanged
+                ? client.reloadResourcePacks()
+                : CompletableFuture.completedFuture(null);
+        frame = PlatformFrameObservations.sequence();
+        stage = 11;
+      }
+      case 11 -> {
+        if (!reload.isDone() || PlatformFrameObservations.sequence() - frame < 8) return false;
+        reload.join();
+        int[] width = {0}, height = {0};
+        NativeClientProbe.size(client, width, height);
+        environmentRestored =
+            width[0] == originalWidth[0]
+                && height[0] == originalHeight[0]
+                && client.options.guiScale().get() == originalScale
+                && client.getLanguageManager().getSelected().equals(originalLanguage)
+                && client.options.languageCode.equals(originalLanguageCode)
+                && (!languageChanged || Language.getInstance() != beforeReload);
+        check(
+            "actual original language, scale, and window are restored before owner retirement",
+            environmentRestored);
         editor.close();
         NativeScreens.open(client, parent);
         var after = Files.readAttributes(source, BasicFileAttributes.class);
@@ -268,6 +652,43 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
         complete = true;
         return true;
       }
+      case 10 -> {
+        if (!environmentReady() || editor.busy() || !widgets(editor.screen()).contains(input))
+          return false;
+        check(
+            "language/scale reflow retains original focused input, caret, selection, and draft",
+            editor.form().fieldControl(FIELD).orElseThrow() == input
+                && input.isFocused()
+                && input.getCursorPosition() == 1
+                && input.getHighlighted().equals("ad")
+                && raw().equals("bad id")
+                && editor.actions() == originalActions
+                && editor.view().snapshot().orElseThrow().draft().root().equals(invalidDraft.root())
+                && factories == 1);
+        beginMeasurement("expanded", 30);
+      }
+      case 30 -> {
+        if (!measure(true)) return false;
+        driver.capture(
+            "field-disclosure-" + environment + "-expanded.png",
+            () -> {
+              press(trigger(true));
+              frame = PlatformFrameObservations.sequence();
+              stage = 4;
+            });
+        stage = 9;
+      }
+      case 31 -> {
+        if (!measure(false)) return false;
+        driver.capture(
+            "field-disclosure-" + environment + "-collapsed.png",
+            () -> {
+              press(trigger(false));
+              frame = PlatformFrameObservations.sequence();
+              stage = 5;
+            });
+        stage = 9;
+      }
       case 9 -> {}
       default -> throw new AssertionError("Unknown field disclosure stage " + stage);
     }
@@ -277,6 +698,9 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
   public JsonObject report() {
     var value = new JsonObject();
     value.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+    value.addProperty("geometryVersion", 1);
+    value.addProperty("environmentRestored", environmentRestored);
+    value.add("environments", environments.deepCopy());
     value.addProperty("passed", complete);
     value.addProperty("stage", stage);
     value.addProperty("restored", restored);
@@ -292,8 +716,20 @@ final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Scene {
     return "field-disclosure stage=" + stage + " factories=" + factories + " retires=" + retires;
   }
 
+  public int tickBudget() {
+    return 1200;
+  }
+
   public void close() {
+    observing = null;
     if (editor != null && editor.isOpen()) editor.close();
     if (NativeScreens.current(client) != parent) NativeScreens.open(client, parent);
+    if (originalLanguage != null) {
+      client.getLanguageManager().setSelected(originalLanguage);
+      client.options.languageCode = originalLanguageCode;
+      client.options.guiScale().set(originalScale);
+      NativeClientProbe.resize(client, originalWidth[0], originalHeight[0]);
+      NativeClientProbe.reflow(client);
+    }
   }
 }

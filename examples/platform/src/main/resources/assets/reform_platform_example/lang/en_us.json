@@ -7,5 +7,10 @@
   "reform_platform_example:settings/workflow_keys/fields/key.reform_platform.workflow_primary": "Primary action",
   "reform_platform_example:settings/workflow_keys/fields/key.reform_platform.workflow_secondary": "Secondary action",
   "workspace.purpose.help": "Localized purpose from resources",
-  "workspace.late.help": "Purpose loaded after definition construction"
+  "workspace.late.help": "Purpose loaded after definition construction",
+  "fixture.disclosure.model": "Model profile",
+  "fixture.disclosure.model.help": "Choose a model profile, or edit its original ID. The artwork field below keeps its own value when this input is hidden. This explanation remains associated with the same retained field while the window and language change.",
+  "fixture.disclosure.art": "Artwork profile",
+  "fixture.disclosure.art.help": "This following field keeps its own value.",
+  "fixture.disclosure.id": "Model profile ID"
 }

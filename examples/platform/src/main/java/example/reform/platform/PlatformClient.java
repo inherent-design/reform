@@ -484,6 +484,12 @@ public final class PlatformClient {
             stage = 40;
             return;
           }
+          if ("preview-keyboard".equals(isolatedScene)) {
+            pending =
+                PlatformSubjectPreviewChecks.runKeyboard(clientRegistration).toCompletableFuture();
+            stage = 40;
+            return;
+          }
           if ("preview-cancel".equals(isolatedScene)) {
             pending =
                 PlatformSubjectPreviewChecks.runCancellation(clientRegistration)
@@ -832,7 +838,11 @@ public final class PlatformClient {
         case 40 -> {
           if (!pending.isDone()) return;
           report.add(
-              "preview-cancel".equals(isolatedScene) ? "semanticPreviewCancel" : "semanticPreviews",
+              "preview-keyboard".equals(isolatedScene)
+                  ? "semanticPreviewKeyboard"
+                  : "preview-cancel".equals(isolatedScene)
+                      ? "semanticPreviewCancel"
+                      : "semanticPreviews",
               (JsonObject) pending.join());
           beginShutdown();
         }

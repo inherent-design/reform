@@ -493,6 +493,236 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         });
   }
 
+  static CompletionStage<JsonObject> runKeyboard(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "PREVIEW_KEYBOARD",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver);
+          scene.keyboardMode = true;
+          return scene;
+        });
+  }
+
+  private boolean keyboardMode, keyboardWaiting, keyboardSourceUnchanged;
+  private String keyboardPhase;
+  private int keyboardSize, keyboardTargetIndex, keyboardTabs, keyboardNext, keyboardEntries;
+  private long keyboardFrame;
+  private GraphicCamera keyboardCamera;
+  private List<String> keyboardTargets;
+  private final JsonArray keyboardSamples = new JsonArray();
+
+  private void beginKeyboard(String phase, int next) {
+    keyboardPhase = phase;
+    keyboardNext = next;
+    keyboardSize = 0;
+    keyboardEntries = entries.size();
+    keyboardCamera = drawCamera;
+    resizeKeyboard();
+    stage = 710;
+  }
+
+  private void resizeKeyboard() {
+    NativeClientProbe.resize(client, keyboardSize == 0 ? 960 : 854, keyboardSize == 0 ? 720 : 480);
+    keyboardTargets = null;
+    keyboardTargetIndex = 0;
+    keyboardTabs = 0;
+    keyboardWaiting = false;
+    keyboardFrame = PlatformFrameObservations.sequence();
+  }
+
+  private boolean keyboardFocused(AbstractWidget target) {
+    net.minecraft.client.gui.components.events.GuiEventListener current = screen();
+    while (current instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
+      current = c.getFocused();
+      if (current == target) return target.isFocused();
+    }
+    return false;
+  }
+
+  private boolean keyboardContained(
+      net.minecraft.client.gui.components.events.ContainerEventHandler parent,
+      AbstractWidget target) {
+    for (var child : parent.children()) {
+      if (child == target) return true;
+      if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested
+          && keyboardContained(nested, target)) {
+        if (child instanceof ScrollFrame clip)
+          return clip.isMouseOver(target.getX(), target.getY())
+              && clip.isMouseOver(target.getRight() - 1, target.getY())
+              && clip.isMouseOver(target.getX(), target.getBottom() - 1)
+              && clip.isMouseOver(target.getRight() - 1, target.getBottom() - 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private boolean tickKeyboard() throws Exception {
+    switch (stage) {
+      case 2 -> {
+        if (!arrived() || preview == null) return false;
+        check("keyboard begins with original idle preview", entries.isEmpty());
+        revision = DraftRevision.of(editor.view().snapshot().orElseThrow());
+        file =
+            client
+                .gameDirectory
+                .toPath()
+                .resolve("config/reform_platform_example/audition_profiles.json");
+        bytes = Files.readAllBytes(file);
+        attributes = Files.readAttributes(file, BasicFileAttributes.class);
+        beginKeyboard("IDLE", 711);
+      }
+      case 710 -> {
+        if (PlatformFrameObservations.sequence() - keyboardFrame < 4) return false;
+        check(
+            "Tab traversal retains the complete settings draft",
+            revision.matches(editor.view().snapshot().orElseThrow()));
+        check(
+            "Tab traversal does not prepare or rotate",
+            entries.size() == keyboardEntries && Objects.equals(drawCamera, keyboardCamera));
+        check(
+            "Tab traversal retains its actual task phase",
+            preview.state().snapshot().value().phase().name().equals(keyboardPhase));
+        if (keyboardTargets == null) {
+          var targets = new ArrayList<String>();
+          targets.add("Subject preview");
+          for (var caption : List.of("Rotate right", "Prepare preview", "Cancel preparation"))
+            if (button(screen(), caption).active) targets.add(caption);
+          keyboardTargets = List.copyOf(targets);
+          check(
+              "only entered work offers Cancel",
+              button(screen(), "Cancel preparation").active == keyboardPhase.equals("PREPARING"));
+        }
+        if (keyboardTargetIndex == keyboardTargets.size()) {
+          if (++keyboardSize < 2) resizeKeyboard();
+          else stage = keyboardNext;
+          return false;
+        }
+        var caption = keyboardTargets.get(keyboardTargetIndex);
+        var target =
+            caption.equals("Subject preview") ? namedControl(caption) : button(screen(), caption);
+        if (!keyboardFocused(target)) {
+          check(
+              "native Tab reaches bounded target " + keyboardPhase + "/" + caption,
+              ++keyboardTabs <= 128);
+          NativeClientProbe.key(screen(), "key.keyboard.tab", true);
+          NativeClientProbe.key(screen(), "key.keyboard.tab", false);
+          keyboardWaiting = false;
+          return false;
+        }
+        if (!keyboardWaiting) {
+          keyboardFrame = PlatformFrameObservations.sequence();
+          keyboardWaiting = true;
+          return false;
+        }
+        var sample = new JsonObject();
+        sample.addProperty("phase", keyboardPhase);
+        sample.addProperty("size", keyboardSize == 0 ? "regular" : "compact");
+        sample.addProperty("target", caption);
+        sample.addProperty("tabs", keyboardTabs);
+        sample.addProperty("frame", PlatformFrameObservations.sequence());
+        sample.add(
+            "bounds",
+            new Gson()
+                .toJsonTree(
+                    new int[] {
+                      target.getX(), target.getY(), target.getWidth(), target.getHeight()
+                    }));
+        sample.addProperty("focused", keyboardFocused(target));
+        sample.addProperty("contained", keyboardContained(screen(), target));
+        sample.addProperty("narration", NativeNarrationProbe.read(target));
+        sample.addProperty("rootNarration", screen().getNarrationMessage().getString());
+        sample.addProperty("prepares", entries.size());
+        keyboardSamples.add(sample);
+        check(
+            "focused native target is wholly revealed " + keyboardPhase + "/" + caption,
+            sample.get("contained").getAsBoolean());
+        check(
+            "focused native target retains its title in narration " + caption,
+            sample.get("narration").getAsString().contains(caption));
+        keyboardWaiting = false;
+        keyboardTabs = 0;
+        keyboardTargetIndex++;
+        if (caption.equals("Subject preview"))
+          driver.capture(
+              "preview-keyboard-"
+                  + keyboardPhase.toLowerCase(Locale.ROOT)
+                  + "-"
+                  + keyboardSize
+                  + ".png",
+              () -> {});
+      }
+      case 711 -> {
+        // The last active idle action is Prepare; activate through the actual retained focus.
+        check(
+            "idle keyboard ends on Prepare", keyboardFocused(button(screen(), "Prepare preview")));
+        key("space");
+        stage = 712;
+      }
+      case 712 -> {
+        if (!ready(1)) return false;
+        beginKeyboard("READY", 713);
+      }
+      case 713 -> {
+        check(
+            "ready keyboard ends on Prepare", keyboardFocused(button(screen(), "Prepare preview")));
+        blockNext.set(true);
+        drain = null;
+        key("space");
+        stage = 714;
+      }
+      case 714 -> {
+        if (drain == null || entries.size() != 2) return false;
+        held = preview.attempt().orElseThrow();
+        if (preview.state().snapshot().value().phase() != PreviewController.Phase.PREPARING)
+          return false;
+        beginKeyboard("PREPARING", 715);
+      }
+      case 715 -> {
+        check(
+            "entered keyboard ends on Cancel",
+            keyboardFocused(button(screen(), "Cancel preparation")));
+        key("space");
+        check(
+            "native cancellation does not refund entered work",
+            !held.completion().toCompletableFuture().isDone() && host.retainedInput().bytes() > 0);
+        drain.complete(null);
+        stage = 716;
+      }
+      case 716 -> {
+        if (!held.completion().toCompletableFuture().isDone()
+            || !empty()
+            || preview.state().snapshot().value().phase() != PreviewController.Phase.CANCELLED)
+          return false;
+        beginKeyboard("CANCELLED", 717);
+      }
+      case 717 -> {
+        var after = Files.readAttributes(file, BasicFileAttributes.class);
+        keyboardSourceUnchanged =
+            Arrays.equals(bytes, Files.readAllBytes(file))
+                && attributes.lastModifiedTime().equals(after.lastModifiedTime())
+                && Objects.equals(attributes.fileKey(), after.fileKey());
+        check(
+            "keyboard journey preserves original source bytes and identity",
+            keyboardSourceUnchanged);
+        closeHost();
+        stage = 718;
+      }
+      case 718 -> {
+        if (!empty()) return false;
+        check(
+            "keyboard workflow closes its actual editor and all ledgers",
+            !editor.isOpen() && !workflow.isOpen());
+        complete = true;
+        NativeScreens.open(client, parent);
+        return true;
+      }
+      default -> throw new AssertionError("Unexpected keyboard stage " + stage);
+    }
+    return false;
+  }
+
   private boolean cancellationMode, cancellationSourceUnchanged;
   private final JsonObject cancellationObservations = new JsonObject();
   private final JsonObject feedbackObservations = new JsonObject();
@@ -1298,7 +1528,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                       if (blockNext.getAndSet(false)) {
                         var held = new CompletableFuture<Void>();
                         drain = held;
-                        held.get(15, TimeUnit.SECONDS);
+                        held.get(keyboardMode ? 90 : 15, TimeUnit.SECONDS);
                       }
                       work.checkpoint();
                       return new GraphicScenePreparation.Ready(
@@ -1336,9 +1566,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             provider,
             subjects,
             text("Subject preview"),
-            readOnlyMode
+            readOnlyMode || keyboardMode
                 ? PreviewController.Automatic.DISABLED
                 : PreviewController.Automatic.ACCEPTED_CHANGES);
+    if (keyboardMode) return preview.content(new UiLayout.Offer(48, 96, 160, 1, 1));
     if (clipMode) return clippedPreviewContent();
     if (!basisMode && !inlineMode) return preview.content();
     sourceContext =
@@ -1568,6 +1799,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public boolean tick() throws Exception {
+    if (keyboardMode && stage >= 2) return tickKeyboard();
     if (cancellationMode && stage >= 2) return tickCancellation();
     if (readOnlyMode && stage > 0) return tickReadOnly();
     if (clipMode && stage >= 2) return tickClip();
@@ -1596,11 +1828,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           bytes = Files.readAllBytes(file);
           attributes = Files.readAttributes(file, BasicFileAttributes.class);
         }
-        if (clipMode || browserJourney || layoutMode && !gridMode && !sectionMode) {
+        if (keyboardMode || clipMode || browserJourney || layoutMode && !gridMode && !sectionMode) {
           viewportJourney = true;
           NativeClientProbe.size(client, startingWidth, startingHeight);
           startingScale = client.options.guiScale().get();
-          client.options.guiScale().set(clipMode ? 2 : 1);
+          client.options.guiScale().set(keyboardMode || clipMode ? 2 : 1);
           NativeClientProbe.resize(client, 1280, clipMode ? 900 : 1000);
         }
         if (callerMode) {
@@ -3676,6 +3908,26 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public JsonObject report() {
+    if (keyboardMode) {
+      var result = new JsonObject();
+      result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
+      result.addProperty("passed", complete);
+      result.addProperty("stage", stage);
+      result.addProperty("prepares", entries.size());
+      result.addProperty("sourceUnchanged", keyboardSourceUnchanged);
+      result.addProperty(
+          "scopesRetired",
+          editor != null && !editor.isOpen() && workflow != null && !workflow.isOpen());
+      result.addProperty("inputBytes", host == null ? 0 : host.retainedInput().bytes());
+      result.addProperty("nativeBytes", host == null ? 0 : host.nativeOwnership().bytes());
+      result.addProperty("sceneBytes", host == null ? 0 : host.retainedOutput().bytes());
+      result.add("samples", keyboardSamples.deepCopy());
+      result.add("checks", checks.deepCopy());
+      result.addProperty(
+          "scope",
+          "Native Tab only in original composed preview, regular/compact IDLE/READY/PREPARING/CANCELLED, focused target clip and narration, unchanged draft/camera/preparation count during traversal, original native Prepare/Cancel and real close. English/GUI2; no physical speech, OS/IME, READ withdrawal, failed/unavailable states or actual consumer claim.");
+      return result;
+    }
     if (cancellationMode) {
       var result = new JsonObject();
       result.addProperty("feedbackVersion", 2);
@@ -3837,6 +4089,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
         + draws
         + " phase="
         + (preview == null ? "none" : observationDiagnostic());
+  }
+
+  public int tickBudget() {
+    return keyboardMode ? 2000 : PlatformFormProbe.Scene.super.tickBudget();
   }
 
   private String observationDiagnostic() {

@@ -50,6 +50,35 @@ class EmptyQueryFeedbackTests(unittest.TestCase):
                 self.assertFalse(platform.empty_query_feedback_match({**value, key: wrong}))
 
 
+class PreviewKeyboardTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        rows = []
+        for phase, prepares in (("IDLE", 0), ("READY", 1), ("PREPARING", 2), ("CANCELLED", 2)):
+            for size in ("regular", "compact"):
+                for target in ("Subject preview", "Cancel preparation" if phase == "PREPARING" else "Prepare preview"):
+                    rows.append(dict(phase=phase, size=size, target=target, prepares=prepares,
+                                     focused=True, contained=True, tabs=7, frame=100,
+                                     bounds=[20, 40, 100, 48], narration=target,
+                                     rootNarration="Original preview status"))
+        return dict(status="PASS", passed=True, sourceUnchanged=True, scopesRetired=True,
+                    prepares=2, inputBytes=0, nativeBytes=0, sceneBytes=0, samples=rows)
+
+    def test_requires_both_sizes_each_phase_and_actual_focused_revealed_target(self):
+        import copy
+        value = self.packet()
+        self.assertTrue(platform.preview_keyboard_match(value))
+        for key, wrong in (("focused", False), ("contained", False), ("narration", "Other"),
+                           ("prepares", 3), ("tabs", True), ("bounds", [0, 0, 100, 0])):
+            bad = copy.deepcopy(value)
+            bad["samples"][0][key] = wrong
+            with self.subTest(key=key):
+                self.assertFalse(platform.preview_keyboard_match(bad))
+        for rows in (value["samples"][:-1], value["samples"] + [value["samples"][0]]):
+            self.assertFalse(platform.preview_keyboard_match({**value, "samples": rows}))
+        self.assertFalse(platform.preview_keyboard_match({**value, "nativeBytes": 1}))
+
+
 class LatePreviewReadTests(unittest.TestCase):
     @staticmethod
     def sample():

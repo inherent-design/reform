@@ -652,6 +652,45 @@ def field_disclosure_match(value):
             and error not in row["repairedNarration"])
 
 
+def preview_keyboard_match(value):
+    if (not isinstance(value, dict) or value.get("status") != "PASS"
+            or any(value.get(k) is not True for k in ("passed", "sourceUnchanged", "scopesRetired"))
+            or type(value.get("prepares")) is not int or value["prepares"] != 2
+            or any(type(value.get(k)) is not int or value[k] != 0
+                   for k in ("inputBytes", "nativeBytes", "sceneBytes"))):
+        return False
+    rows = value.get("samples")
+    if not isinstance(rows, list) or not rows or len(rows) > 32:
+        return False
+    seen = set()
+    for row in rows:
+        if (not isinstance(row, dict)
+                or row.get("phase") not in ("IDLE", "READY", "PREPARING", "CANCELLED")
+                or row.get("size") not in ("regular", "compact")
+                or row.get("target") not in ("Subject preview", "Rotate right", "Prepare preview", "Cancel preparation")
+                or any(row.get(k) is not True for k in ("focused", "contained"))
+                or type(row.get("tabs")) is not int or not 0 <= row["tabs"] <= 128
+                or not isinstance(row.get("narration"), str) or row["target"] not in row["narration"]
+                or not isinstance(row.get("rootNarration"), str) or not row["rootNarration"]
+                or type(row.get("frame")) is not int or row["frame"] < 1):
+            return False
+        bounds = row.get("bounds")
+        if (not isinstance(bounds, list) or len(bounds) != 4
+                or any(type(x) is not int for x in bounds) or min(bounds[2:]) <= 0):
+            return False
+        expected_prepares = {"IDLE": 0, "READY": 1, "PREPARING": 2, "CANCELLED": 2}[row["phase"]]
+        if type(row.get("prepares")) is not int or row["prepares"] != expected_prepares:
+            return False
+        key = row["phase"], row["size"], row["target"]
+        if key in seen:
+            return False
+        seen.add(key)
+    return all((phase, size, target) in seen
+               for phase in ("IDLE", "READY", "PREPARING", "CANCELLED")
+               for size in ("regular", "compact")
+               for target in ("Subject preview", "Cancel preparation" if phase == "PREPARING" else "Prepare preview"))
+
+
 def preview_feedback_match(value):
     if (not isinstance(value, dict) or type(value.get("feedbackVersion")) is not int
             or value["feedbackVersion"] != 2):
@@ -974,6 +1013,8 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 native["nativeRecipes"].get(key) is True for key in (
                     "nativeDisconnectDeferredOutsideObserverTick", "nativeDisconnectOriginRetained",
                     "nativeDisconnectCompleted")))
+            and ("semanticPreviewKeyboard" not in required_scenarios
+                 or preview_keyboard_match(native.get("semanticPreviewKeyboard")))
             and ("semanticPreviewCancel" not in required_scenarios
                  or (preview_cancellation_match(native.get("semanticPreviewCancel"))
                      and preview_feedback_match(native.get("semanticPreviewCancel"))))
@@ -1381,7 +1422,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     target = next((t for t in load_targets(ROOT) if t["project"] == project), None)
     if target is None:
         raise ValueError("Select an admitted native target")
-    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
+    if isolated_scene is not None and (isolated_scene not in ("operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
         raise ValueError("Connector requires a declared dedicated NeoForge target")
@@ -1462,7 +1503,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     reports = ROOT / "build/reports/native-platform" / project / role / mode
     reports.mkdir(parents=True, exist_ok=True)
     required_scenarios = tuple(name for name, enabled in
-                               [("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
+                               [("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene=="preview-basis"),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviewKeyboard",isolated_scene=="preview-keyboard"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
                                 ("nativeCommands", not client), ("nativeSearch", not client),
                                 ("clientCommands", command_client), ("workspace", workspace_client), ("workflow", workflow_client)] if enabled)
@@ -1578,8 +1619,8 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                 for key in ("semanticThemes", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
-            elif isolated_scene in ("pickers", "previews", "preview-cancel", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "preview-selections", "preview-layout", "preview-grid", "preview-section"):
-                roles=PICKER_CAPTURES | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-cancellation-standalone.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
+            elif isolated_scene in ("pickers", "previews", "preview-cancel", "preview-keyboard", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "preview-selections", "preview-layout", "preview-grid", "preview-section"):
+                roles=PICKER_CAPTURES | {f"platform-preview-keyboard-{phase}-{size}.png" for phase in ("idle", "ready", "preparing", "cancelled") for size in range(2)} | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-cancellation-standalone.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
                 for key in ("semanticCallerBrowser","semanticProfileBrowser","semanticPickers","semanticPreviews","semanticPreviewCancel","semanticPreviewBasis","semanticPreviewReadonly","semanticPreviewSelections","semanticPreviewLayout","semanticPreviewGrid","semanticPreviewSection","sceneFailure"):
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)
@@ -1722,7 +1763,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
+    parser.add_argument("--isolated-scene", choices=["operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
     parser.add_argument("--native-recipe-client", action="store_true", help="Actual owner-supplied native book and optional inventory viewer context")
     parser.add_argument("--recipe-links-client", action="store_true", help="Separate optional recipe-viewer and exact parent-return qualification")
     parser.add_argument("--recipe-viewer", choices=["jei", "emi", "both"], help="Recipe client with exact optional runtimes and original-input hash verification")

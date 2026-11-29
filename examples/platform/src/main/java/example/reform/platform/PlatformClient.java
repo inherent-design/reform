@@ -173,6 +173,7 @@ public final class PlatformClient {
       if ("auditions".equals(isolatedScene)
           || "previews".equals(isolatedScene)
           || "preview-cancel".equals(isolatedScene)
+          || "preview-keyboard".equals(isolatedScene)
           || "caller-browser".equals(isolatedScene)
           || "caller-graphics".equals(isolatedScene)
           || "profile-browser".equals(isolatedScene)

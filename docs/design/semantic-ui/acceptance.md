@@ -72,6 +72,8 @@ The claim being audited is **two complete connected designs**, not a working new
 
 Every ID from the original [migration matrix](../presentation-0.4-migration.md#acceptance-matrix-for-later-implementation) remains. “Retained” here is a design disposition, not a new runtime pass or erasure of the original baseline qualification. Changed bindings require new affected evidence; unchanged historical carry keeps its actual version/scope.
 
+For Design A, META-4 retains the original manual conflict choices across fields and whole collections, draft-only resolution, declared history reset, and fresh source/context guards. The automated structural merge extension belongs to Design B's deferred F03 package; it is not an additional 0.4 implementation gate. Preserve that future contract without treating existing manual conflict resolution as its implementation.
+
 | ID        | New owning contract                                      | Verification disposition                                                                           |
 | --------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | SHELL-1   | Layout/header offers and overflow.                       | Retained; actual wide/narrow/highscale native controls/text/focus.                                 |
@@ -108,7 +110,7 @@ Every ID from the original [migration matrix](../presentation-0.4-migration.md#a
 | META-1    | Cached field/source/effective inspection.                | Retained; no invented values/refresh, technical details and real absence states.                   |
 | META-2    | Whole-document action scope.                             | Retained; filtered hidden fields Defaults/Undo/Redo/Reload/Import/Discard.                         |
 | META-3    | Exact single/batch submissions and receipts.             | Retained; stale/invalid/partial/unknown, no transaction claim.                                     |
-| META-4    | Actual manual conflict and F03 typed merge.              | Retained/extended; whole collections absent identity and fresh source rechecks.                    |
+| META-4    | Existing manual field and collection conflicts.          | Retained; whole collections absent identity and fresh source rechecks.                             |
 | META-5    | Admitted bounded import/source/format.                   | Retained; Preview versus Stage and invalid/stale draft refusal.                                    |
 | META-6    | Escape/dirty-close/authority and entered work.           | Retained; same draft, safe close decisions and no owner revival.                                   |
 | META-7    | Effect-named actions versus inspection.                  | Retained; actual handle/retry/cancel/unknown and no second persistence.                            |

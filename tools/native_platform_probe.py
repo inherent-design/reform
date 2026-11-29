@@ -628,6 +628,8 @@ def field_disclosure_reading_match(value):
             and type(value.get("readingVersion")) is int and value["readingVersion"] == 1
             and all(sample["validationSummary"] + "\n" in sample["documentNarration"]
                     and sample["validationSummary"] + ". " not in sample["documentNarration"]
+                    and isinstance(sample.get("controlNarration"), str)
+                    and case["observations"]["error"] in sample["controlNarration"]
                     for case in value["environments"] for sample in case["geometry"].values()))
 
 

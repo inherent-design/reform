@@ -348,6 +348,10 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
         "document narration separates catalogue reading from its complete validation sentence",
         documentNarration.contains(validationSummary() + "\n")
             && !documentNarration.contains(validationSummary() + ". "));
+    var controlNarration = NativeNarrationProbe.read(control);
+    check(
+        "focused original field control retains its exact validation cause: " + measurePhase,
+        control.isFocused() && controlNarration.contains(error));
     check(
         "actual long translated field purpose wraps into at least two native font lines",
         wrap.get("lines").getAsInt() >= 2);
@@ -396,6 +400,7 @@ public final class PlatformFieldDisclosureChecks implements PlatformFormProbe.Sc
     j.addProperty("sameOwner", true);
     j.addProperty("sourceUnchanged", sameSource());
     j.addProperty("documentNarration", documentNarration);
+    j.addProperty("controlNarration", controlNarration);
     j.addProperty("validationSummary", validationSummary());
     j.addProperty("footerCausePaints", footerCauses);
     j.add("statusPaint", statusPaint.deepCopy());

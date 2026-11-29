@@ -188,6 +188,7 @@ public final class PlatformClient {
         PlatformAuditionChecks.register(registration);
       if ("captions".equals(isolatedScene)) PlatformChoiceCaptionChecks.register(registration);
       if ("field-text".equals(isolatedScene)) PlatformFieldTextChecks.register(registration);
+      if ("field-disclosure".equals(isolatedScene)) PlatformReferenceExample.register(registration);
       if ("entries".equals(isolatedScene)) PlatformEntryPresentationChecks.register(registration);
       if ("references".equals(isolatedScene)) {
         PlatformTaskChecks.register(registration);
@@ -513,6 +514,11 @@ public final class PlatformClient {
           if ("field-text".equals(isolatedScene)) {
             pending = PlatformFieldTextChecks.run(clientRegistration).toCompletableFuture();
             stage = 56;
+            return;
+          }
+          if ("field-disclosure".equals(isolatedScene)) {
+            pending = PlatformFieldDisclosureChecks.run(clientRegistration).toCompletableFuture();
+            stage = 74;
             return;
           }
           if ("withdrawals".equals(isolatedScene)) {
@@ -863,6 +869,11 @@ public final class PlatformClient {
         case 71 -> {
           if (!pending.isDone()) return;
           report.add("semanticClipCompletion", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 74 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticFieldDisclosure", (JsonObject) pending.join());
           beginShutdown();
         }
         case 73 -> {

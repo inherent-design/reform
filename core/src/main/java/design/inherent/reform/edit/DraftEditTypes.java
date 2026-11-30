@@ -66,6 +66,13 @@ final class DraftEditTypes {
                   .field("text", FieldKey.of("text", ValueTypes.text(32768)))
                   .build())
           .variant(
+              "unit_selection",
+              DraftEdit.SelectUnitScalar.class,
+              RecordTypes.record(DraftEdit.SelectUnitScalar.class)
+                  .field("unit", FieldKey.of("unit", ValueTypes.text(64)))
+                  .field("text", FieldKey.of("text", ValueTypes.text(32768)))
+                  .build())
+          .variant(
               "record_scalars",
               DraftEdit.SetRecordScalars.class,
               RecordTypes.record(DraftEdit.SetRecordScalars.class)

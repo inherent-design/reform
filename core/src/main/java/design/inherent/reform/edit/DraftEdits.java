@@ -31,15 +31,24 @@ public final class DraftEdits {
     if (action instanceof DraftEdit.SelectScalar choice
         && (shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
       return new DraftNode.Scalar(choice.text());
-    if (action instanceof DraftEdit.SetUnitRaw input && shape instanceof ValueShape.Scalar scalar) {
+    if ((action instanceof DraftEdit.SetUnitRaw || action instanceof DraftEdit.SelectUnitScalar)
+        && shape instanceof ValueShape.Scalar scalar) {
+      String unit =
+          action instanceof DraftEdit.SetUnitRaw input
+              ? input.unit()
+              : ((DraftEdit.SelectUnitScalar) action).unit();
+      String text =
+          action instanceof DraftEdit.SetUnitRaw input
+              ? input.text()
+              : ((DraftEdit.SelectUnitScalar) action).text();
       var display =
           scalar
               .numericDisplay()
               .orElseThrow(
                   () -> new IllegalArgumentException("This field declares no numeric units"));
-      var mapped = display.toStored(input.text(), input.unit());
+      var mapped = display.toStored(text, unit);
       return new DraftNode.Scalar(
-          mapped.text(), new DraftNode.UnitInput(input.unit(), input.text(), mapped.state()));
+          mapped.text(), new DraftNode.UnitInput(unit, text, mapped.state()));
     }
     if (shape instanceof ValueShape.ObjectValue object
         && node instanceof DraftNode.ObjectValue value

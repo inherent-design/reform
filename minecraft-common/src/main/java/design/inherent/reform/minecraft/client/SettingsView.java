@@ -4125,6 +4125,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         !quantity.input.expected().equals(change.input().expected())
             || !Objects.equals(local.get(path), change.input().text());
     if (change.accepted() && changed) advancePreviewInput();
+    if (change.accepted() && stage) {
+      if (changed)
+        structural(
+            path, new DraftEdit.SelectUnitScalar(change.input().unit(), change.input().text()));
+      else feedback();
+      return;
+    }
     updating = true;
     try {
       if (change.accepted()) {
@@ -4137,10 +4144,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     } finally {
       updating = false;
     }
-    if (change.accepted() && stage) {
-      versions.put(path, ++version);
-      submit(path, quantity.input.text());
-    } else feedback();
+    feedback();
   }
 
   private UiActionResult edit(FieldPath path, Object token, String value) {

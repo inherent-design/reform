@@ -1019,6 +1019,58 @@ class DocumentActionsTest {
   }
 
   @Test
+  void discreteMappedSelectionsBreakTypingGroupsAndKeepExactIntermediateUndoWithoutSaving()
+      throws Exception {
+    var count =
+        FieldKey.of(
+            "count",
+            ValueTypes.numericDisplay(COUNT.type(), NumericDisplay.ticks(BigDecimal.valueOf(20))));
+    var type =
+        RecordType.<Profile>builder(v -> new Profile(v.get(count), v.get(SCALE), v.get(LABEL)))
+            .field(count, Profile::count)
+            .field(SCALE, Profile::scale)
+            .field(LABEL, Profile::label)
+            .build();
+    try (var h = new Harness(type)) {
+      h.run(() -> h.actions.load(EntryPoint.GUI));
+      var saved = Files.readAllBytes(h.path);
+      var path = FieldPath.ROOT.field("count");
+      var typing = h.actions.view().snapshot().orElseThrow().target(path).typing();
+      for (String text : java.util.List.of("0.1", "0.15"))
+        h.run(
+            () ->
+                h.actions.edit(
+                    EntryPoint.GUI,
+                    new DraftEdit(typing, new DraftEdit.SetUnitRaw("seconds", text))));
+      for (String text : java.util.List.of("0.20", "0.25")) {
+        var current = h.actions.view().snapshot().orElseThrow().target(path);
+        h.run(
+            () ->
+                h.actions.edit(
+                    EntryPoint.GUI,
+                    new DraftEdit(current, new DraftEdit.SelectUnitScalar("seconds", text))));
+      }
+      h.run(() -> h.actions.undo(EntryPoint.GUI));
+      var intermediate =
+          (DraftNode.Scalar) h.actions.view().snapshot().orElseThrow().draft().at(path);
+      assertEquals("4", intermediate.raw());
+      assertEquals("seconds", intermediate.unitInput().orElseThrow().unit());
+      assertEquals("0.20", intermediate.unitInput().orElseThrow().text());
+      h.run(() -> h.actions.undo(EntryPoint.GUI));
+      assertEquals(
+          "3",
+          ((DraftNode.Scalar) h.actions.view().snapshot().orElseThrow().draft().at(path)).raw());
+      h.run(() -> h.actions.undo(EntryPoint.GUI));
+      assertFalse(h.actions.view().dirty());
+      h.run(() -> h.actions.redo(EntryPoint.GUI));
+      assertEquals(
+          "3",
+          ((DraftNode.Scalar) h.actions.view().snapshot().orElseThrow().draft().at(path)).raw());
+      assertArrayEquals(saved, Files.readAllBytes(h.path));
+    }
+  }
+
+  @Test
   void mappedTypingRetainsItsUnitAcrossUndoAndOwnAcknowledgementWithoutCrossUnitCoalescing()
       throws Exception {
     var count =

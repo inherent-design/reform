@@ -19,6 +19,7 @@ public record DraftEdit(DraftTarget target, Action action) {
   public sealed interface Action
       permits SetRaw,
           SetUnitRaw,
+          SelectUnitScalar,
           SetRecordScalars,
           ChangeScalarRows,
           InsertRow,
@@ -56,6 +57,16 @@ public record DraftEdit(DraftTarget target, Action action) {
     public SetUnitRaw {
       Objects.requireNonNull(unit);
       Objects.requireNonNull(text);
+    }
+  }
+
+  /** One discrete numeric choice in a declared display unit, with a separate Undo boundary. */
+  public record SelectUnitScalar(String unit, String text) implements Action {
+    public SelectUnitScalar {
+      Objects.requireNonNull(unit);
+      Objects.requireNonNull(text);
+      if (unit.length() > 64 || text.length() > 32768)
+        throw new IllegalArgumentException("Numeric selection exceeds its admitted input budget");
     }
   }
 

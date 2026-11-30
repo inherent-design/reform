@@ -902,6 +902,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private FormChrome chrome;
   private EditorActor.View<T> displayed;
   private Button save,
+      more,
       undo,
       redo,
       revert,
@@ -1205,6 +1206,24 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
             footer.stream().filter(widget -> widget != done && widget != save).toList());
     result.add(save);
     return List.copyOf(result);
+  }
+
+  /** Stable command identity for workspace focus; never inferred from a translated caption. */
+  Optional<String> ownerActionKey(AbstractWidget widget) {
+    if (widget == more) return Optional.of("document_actions");
+    if (widget == revert) return Optional.of("revert");
+    if (widget == reviewSubmission) return Optional.of("review_changes");
+    if (widget == conflict) return Optional.of("conflict");
+    if (widget == save) return Optional.of("save");
+    if (widget == inspection) return Optional.of("inspect");
+    if (widget == undo) return Optional.of("undo");
+    if (widget == redo) return Optional.of("redo");
+    if (widget == defaults) return Optional.of("defaults");
+    if (widget == reload) return Optional.of("reload");
+    if (widget == importData) return Optional.of("import");
+    if (widget == outcomeButton) return Optional.of("outcome");
+    if (widget == previewButton) return Optional.of("preview");
+    return Optional.empty();
   }
 
   List<FormGeometry.Size> actionSizes(net.minecraft.client.gui.Font measuredFont) {
@@ -1920,7 +1939,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
             ? button(text("conflict", "Review conflict…"), this::openConflict)
             : null;
     done = button(text("done", "Done"), this::onClose);
-    var more = button(text("document_actions", "Document actions…"), this::openActions);
+    more = button(text("document_actions", "Document actions…"), this::openActions);
     footer.clear();
     footer.add(done);
     footer.add(more);

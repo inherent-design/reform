@@ -133,7 +133,8 @@ public final class PlatformClient {
         check("pre-client runtime callback gives a deliberate lifecycle refusal", refused);
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
-      if ("history".equals(isolatedScene)) PlatformHeaderChecks.register(registration);
+      if ("history".equals(isolatedScene) || "history-focus".equals(isolatedScene))
+        PlatformHeaderChecks.register(registration);
       if (initializationFailure) PlatformInitializationChecks.register(registration);
       if (authoringScenario) {
         PlatformStructuredChecks.register(registration);
@@ -539,8 +540,12 @@ public final class PlatformClient {
             stage = 54;
             return;
           }
-          if ("history".equals(isolatedScene)) {
-            pending = PlatformHeaderChecks.run(clientRegistration).toCompletableFuture();
+          if ("history".equals(isolatedScene) || "history-focus".equals(isolatedScene)) {
+            pending =
+                ("history-focus".equals(isolatedScene)
+                        ? PlatformHeaderChecks.runFocus(clientRegistration)
+                        : PlatformHeaderChecks.run(clientRegistration))
+                    .toCompletableFuture();
             stage = 85;
             return;
           }
@@ -865,7 +870,9 @@ public final class PlatformClient {
         }
         case 85 -> {
           if (!pending.isDone()) return;
-          report.add("historyHeader", (JsonObject) pending.join());
+          report.add(
+              "history-focus".equals(isolatedScene) ? "historyFocus" : "historyHeader",
+              (JsonObject) pending.join());
           beginShutdown();
         }
         case 64 -> {

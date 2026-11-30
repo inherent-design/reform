@@ -128,6 +128,10 @@ final class WorkspaceNavigation {
     this.task = task;
   }
 
+  Key focusDestination(Key selected) {
+    return task == null ? selected : task;
+  }
+
   private boolean restoring;
   private Key historyOrigin, historyTarget, temporaryReveal;
   private boolean historyForward, mounting;

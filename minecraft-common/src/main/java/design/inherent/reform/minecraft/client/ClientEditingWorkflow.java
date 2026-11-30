@@ -1558,6 +1558,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       failure = failed;
     }
     overview.cancelDeferredNavigation();
+    overview.actionFocus.clear();
     supersedeNavigation();
     for (var task : List.copyOf(taskViews.values())) {
       try {
@@ -2714,6 +2715,11 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     private DocumentId selectedRoute = entries.keySet().stream().findFirst().orElse(null);
     private WorkspaceNavigation.Key selectedKey;
     private WorkspaceNavigation.Key displayedKey;
+
+    private record ActionFocusKey(
+        WorkspaceNavigation.Key destination, Optional<DocumentId> owner, String action) {}
+
+    private final NativeActionFocus<ActionFocusKey> actionFocus = new NativeActionFocus<>(32);
     private WorkspaceNavigation.Key temporaryReveal;
     private boolean editingVisible;
     private Filter selectedFilter = Filter.ALL;
@@ -2724,6 +2730,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     private Object navigationRequest;
     private boolean drawerOpen, resetList, restoringDestination;
     private String retainedFocus;
+    private String retainedBodyFocus;
     private design.inherent.reform.presentation.SectionNavigation.Bookmark retainedScroll;
     private DocumentId actionRoute;
     private int statusTop, statusWidth;
@@ -2777,6 +2784,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     @Override
     protected void init() {
       if (!isOpen()) return;
+      actionFocus.begin();
       clearSettledCloseNotice();
       navigation.visit(
           selectedKey, design.inherent.reform.presentation.FormCatalog.Limits.STANDARD);
@@ -2817,7 +2825,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       if (returned != null && selected.containsKey(returned.owner()))
         actionRoute = returned.owner();
       var actions = new ArrayList<net.minecraft.client.gui.components.AbstractWidget>();
-      actions.add(button(token, text("done", "Done"), title, this::closeWorkflow));
+      var done = button(token, text("done", "Done"), title, this::closeWorkflow);
+      actions.add(done);
+      actionFocus.register(actionFocusKey(Optional.empty(), "root:done"), done);
       if (actionRoute == null || !selected.containsKey(actionRoute))
         actionRoute = selected.keySet().stream().findFirst().orElse(null);
       var actionEntry = actionRoute == null ? null : entry(actionRoute);
@@ -2952,6 +2962,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
               .map(at -> new FormGeometry.Placement(at.x(), at.y(), at.width(), headerHeight))
               .orElse(new FormGeometry.Placement(padding, bodyTop, available, headerHeight));
       var headerHistory = navigation.historyControls(theme(), () -> current(token));
+      actionFocus.register(actionFocusKey(Optional.empty(), "history:back"), headerHistory.get(0));
+      actionFocus.register(
+          actionFocusKey(Optional.empty(), "history:forward"), headerHistory.get(1));
       if (!outerFrame.headerInContent())
         for (var widget :
             header.mount(
@@ -3191,7 +3204,17 @@ public final class ClientEditingWorkflow implements AutoCloseable {
             && customBody == null
             && metadata == null)
           panel.row(text("no_matches", "No matching settings or operations."), Component.empty());
-        if (actionView != null) actions.addAll(actionView.ownerActions());
+        if (actionView != null) {
+          var ownerActions = actionView.ownerActions();
+          actions.addAll(ownerActions);
+          for (var widget : ownerActions)
+            actionView
+                .ownerActionKey(widget)
+                .ifPresent(
+                    key ->
+                        actionFocus.register(
+                            actionFocusKey(Optional.of(actionRoute), "owner:" + key), widget));
+        }
         if (metadata == null && outerFrame.actionsInContent())
           panel.actions(
               "workspace:actions",
@@ -3200,6 +3223,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
         if (taskBody != null) taskBody.finish();
         else if (metadata == null) {
           panel.finish(0);
+          // Remember the body target without taking focus from a header or footer action.
+          panel.rememberFocus(
+              returned != null ? returned.focus() : !resetList ? retainedBodyFocus : null);
           if (returned != null) panel.restore(returned.scroll());
           else if (!resetList && retainedScroll != null) panel.restore(retainedScroll);
         }
@@ -3326,6 +3352,11 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       displayed = documents();
       displayedOperations = contributionStates();
       displayedKey = selectedKey;
+      actionFocus.restore(widget -> children().contains(widget)).ifPresent(this::setFocused);
+    }
+
+    private ActionFocusKey actionFocusKey(Optional<DocumentId> owner, String action) {
+      return new ActionFocusKey(navigation.focusDestination(selectedKey), owner, action);
     }
 
     private void ensureOwner(DocumentId route) {
@@ -3810,6 +3841,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
 
     @Override
     protected void beforeRebuild() {
+      actionFocus.preserve(getFocused());
       if (metadata() != null) {
         metadata().preserve();
         navigation.preserve(getFocused());
@@ -3820,7 +3852,8 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       information.preserve(getFocused());
       if (panel != null) {
         retainedScroll = panel.bookmark();
-        retainedFocus = getFocused() == panel ? panel.rememberedFocusKey() : null;
+        retainedBodyFocus = panel.rememberedFocusKey();
+        retainedFocus = getFocused() == panel ? retainedBodyFocus : null;
       }
       var focused = focusedView();
       DocumentId rememberedOwner = actionRoute;

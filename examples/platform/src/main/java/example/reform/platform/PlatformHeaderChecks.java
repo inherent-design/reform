@@ -28,12 +28,19 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
   }
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
-    return PlatformFormProbe.run(registration, "HISTORY", PlatformHeaderChecks::new);
+    return PlatformFormProbe.run(
+        registration, "HISTORY", driver -> new PlatformHeaderChecks(driver, false));
+  }
+
+  static CompletionStage<JsonObject> runFocus(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "HISTORY_FOCUS", driver -> new PlatformHeaderChecks(driver, true));
   }
 
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
+  private final boolean focusReflow;
   private final JsonArray checks = new JsonArray(), geometry = new JsonArray();
   private ClientEditingWorkflow workflow;
   private ClientEditor<?> firstEditor;
@@ -43,10 +50,11 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
   private int stage;
   private int oldWidth, oldHeight;
   private long frame;
-  private boolean complete;
+  private boolean complete, backReflowed, footerReflowed;
 
-  private PlatformHeaderChecks(PlatformFormProbe.Driver driver) {
+  private PlatformHeaderChecks(PlatformFormProbe.Driver driver, boolean focusReflow) {
     this.driver = driver;
+    this.focusReflow = focusReflow;
   }
 
   private void check(String label, boolean accepted) {
@@ -72,6 +80,13 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
   private void recordGeometry(String phase) {
     var out = new JsonObject();
     out.addProperty("phase", phase);
+    out.addProperty("screenWidth", workflow.screen().width);
+    out.addProperty("screenHeight", workflow.screen().height);
+    out.addProperty(
+        "focusedRootClass",
+        workflow.screen().getFocused() == null
+            ? "none"
+            : workflow.screen().getFocused().getClass().getName());
     out.addProperty("reading", workflow.screen().getNarrationMessage().getString());
     for (var label : List.of("Back", "Forward")) {
       var control = button(workflow.screen(), label);
@@ -164,11 +179,27 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
       case 4 -> {
         var current = button(workflow.screen(), "Back");
         check("presented Back remains focused", current.isFocused());
+        if (focusReflow && !backReflowed) {
+          frame = PlatformFrameObservations.sequence();
+          NativeClientProbe.resize(client, 720, 420);
+          stage = 40;
+          return false;
+        }
         check(
             "native Enter activates Back",
             NativeClientProbe.key(workflow.screen(), "key.keyboard.enter", true));
         NativeClientProbe.key(workflow.screen(), "key.keyboard.enter", false);
         stage++;
+      }
+      case 40 -> {
+        if (PlatformFrameObservations.sequence() - frame < 4) return false;
+        recordGeometry("back-after-reflow");
+        check(
+            "focused history command survives native resize and completed frames",
+            button(workflow.screen(), "Back").isFocused());
+        backReflowed = true;
+        stage = 90;
+        driver.capture("history-back-reflow.png", () -> stage = 4);
       }
       case 5 -> {
         if (!ready(first, DISTANCE)) return false;
@@ -207,10 +238,49 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
       }
       case 7 -> {
         if (!ready(second, LABEL)) return false;
+        var current = input(second, LABEL);
+        var state = new JsonObject();
+        state.addProperty("phase", "forward-current-input");
+        state.addProperty("raw", current.getValue());
+        state.addProperty("focused", current.isFocused());
+        state.addProperty("cursor", current.getCursorPosition());
+        state.addProperty("selection", current.getHighlighted());
+        state.addProperty("distanceFocused", input(second, DISTANCE).isFocused());
+        state.addProperty("reading", workflow.screen().getNarrationMessage().getString());
+        geometry.add(state);
         check(
             "pointer Forward restores the retained dirty sibling and focus",
             input(second, LABEL).getValue().equals("Other draft")
                 && input(second, LABEL).isFocused());
+        if (focusReflow && !footerReflowed) {
+          check(
+              "current footer action admits native focus",
+              focus(workflow.screen(), button(workflow.screen(), "Revert")));
+          stage = 90;
+          driver.capture("history-footer-focused.png", () -> stage = 70);
+          return false;
+        }
+        stage = 72;
+      }
+      case 70 -> {
+        check(
+            "footer focus is presented before resize",
+            button(workflow.screen(), "Revert").isFocused());
+        frame = PlatformFrameObservations.sequence();
+        NativeClientProbe.resize(client, 740, 440);
+        stage = 71;
+      }
+      case 71 -> {
+        if (PlatformFrameObservations.sequence() - frame < 4) return false;
+        recordGeometry("footer-after-reflow");
+        check(
+            "focused footer action survives native resize and completed frames",
+            button(workflow.screen(), "Revert").isFocused());
+        footerReflowed = true;
+        stage = 90;
+        driver.capture("history-footer-reflow.png", () -> stage = 72);
+      }
+      case 72 -> {
         NativeClientProbe.pressRetired(retired);
         check("detached history callback cannot navigate", ready(second, LABEL));
         click(workflow.screen(), button(workflow.screen(), "Back"));
@@ -220,7 +290,7 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
             !button(workflow.screen(), "Forward").active);
         workflow.show(first.definition().id());
         NativeClientProbe.resize(client, 480, 360);
-        stage++;
+        stage = 8;
       }
       case 8 -> {
         if (workflow.screen().width > 480 || !ready(first, DISTANCE)) return false;
@@ -259,6 +329,7 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
     out.add("checks", checks);
     out.add("geometry", geometry);
     out.addProperty("stage", stage);
+    out.addProperty("focusReflowMode", focusReflow);
     return out;
   }
 

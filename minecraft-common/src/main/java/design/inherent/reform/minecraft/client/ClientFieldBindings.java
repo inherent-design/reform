@@ -30,6 +30,13 @@ public final class ClientFieldBindings {
                     "Finish or repair the current input before choosing another value.");
           }
 
+          public UiAvailability recordEditing(java.util.List<String> fields) {
+            return fields.stream().allMatch(id -> editor.canStage(path.field(id)))
+                ? UiAvailability.READY
+                : UiAvailability.blocked(
+                    "field.record_unavailable", "A selected record field is not editable.");
+          }
+
           public UiAvailability submission() {
             return editor.canSubmit()
                 ? UiAvailability.READY

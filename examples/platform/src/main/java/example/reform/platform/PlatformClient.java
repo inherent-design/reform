@@ -135,6 +135,7 @@ public final class PlatformClient {
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
       if ("gestures".equals(isolatedScene) || "gestures-field".equals(isolatedScene))
         PlatformGestureExample.register(registration);
+      if ("colors".equals(isolatedScene)) PlatformColorExample.register(registration);
       if ("typed-editor".equals(isolatedScene) || "multiline".equals(isolatedScene))
         PlatformTypedEditorExample.register(registration);
       if ("history".equals(isolatedScene) || "history-focus".equals(isolatedScene))
@@ -602,6 +603,11 @@ public final class PlatformClient {
             stage = 150;
             return;
           }
+          if ("colors".equals(isolatedScene)) {
+            pending = PlatformColorChecks.run(clientRegistration).toCompletableFuture();
+            stage = 154;
+            return;
+          }
           if ("multiline".equals(isolatedScene)) {
             pending = PlatformMultilineChecks.run(clientRegistration, reopen).toCompletableFuture();
             stage = 153;
@@ -909,6 +915,11 @@ public final class PlatformClient {
         case 63 -> {
           if (!pending.isDone()) return;
           report.add("semanticThemes", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 154 -> {
+          if (!pending.isDone()) return;
+          report.add("colors", (JsonObject) pending.join());
           beginShutdown();
         }
         case 153 -> {

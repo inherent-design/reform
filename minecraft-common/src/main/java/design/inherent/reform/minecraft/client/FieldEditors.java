@@ -35,6 +35,7 @@ public final class FieldEditors<T> {
     private final DraftTarget target;
     private final ValueType<?> type;
     private final DraftTree draft;
+    private final design.inherent.reform.presentation.ui.FieldFrontend frontend;
     private final BooleanSupplier available;
     private final Runnable returned, abandoned;
     private boolean ended;
@@ -46,6 +47,7 @@ public final class FieldEditors<T> {
         DraftTarget target,
         ValueType<?> type,
         DraftTree draft,
+        design.inherent.reform.presentation.ui.FieldFrontend frontend,
         BooleanSupplier available,
         Runnable returned,
         Runnable abandoned) {
@@ -55,6 +57,7 @@ public final class FieldEditors<T> {
       this.target = target;
       this.type = type;
       this.draft = draft;
+      this.frontend = Objects.requireNonNull(frontend);
       this.available = available;
       this.returned = returned;
       this.abandoned = abandoned;
@@ -100,6 +103,49 @@ public final class FieldEditors<T> {
       var snapshot = view.snapshot().orElseThrow();
       return target.equals(snapshot.target(target.path()))
           && snapshot.draft().activeAt(target.path());
+    }
+
+    /**
+     * Borrow the exact field and original input policy for an auxiliary proposal. The caller owns
+     * the supplied scope; this creates no editor, accepted draft, or persistence path.
+     */
+    public <V> design.inherent.reform.presentation.ui.FieldBinding<T, V> bind(
+        design.inherent.reform.presentation.ui.UiScope scope, ValueType<V> exactType) {
+      if (type != exactType || !current())
+        throw new design.inherent.reform.owner.PolicyRefusal(
+            "field.editor_stale", "Reopen the editor from the current field.");
+      return design.inherent.reform.presentation.ui.FieldBinding.bind(
+          scope,
+          actions,
+          target.path(),
+          exactType,
+          new design.inherent.reform.presentation.ui.FieldFrontend() {
+            public Optional<Input> input() {
+              return frontend.input();
+            }
+
+            private design.inherent.reform.presentation.ui.UiAvailability admitted() {
+              return current()
+                  ? design.inherent.reform.presentation.ui.UiAvailability.READY
+                  : design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                      "field.editor_stale", "The field changed. Cancel and reopen this editor.");
+            }
+
+            public design.inherent.reform.presentation.ui.UiAvailability editing() {
+              var ready = admitted();
+              return ready.available() ? frontend.editing() : ready;
+            }
+
+            public design.inherent.reform.presentation.ui.UiAvailability recordEditing(
+                java.util.List<String> fields) {
+              var ready = admitted();
+              return ready.available() ? frontend.recordEditing(fields) : ready;
+            }
+
+            public design.inherent.reform.presentation.ui.UiAvailability submission() {
+              return frontend.submission();
+            }
+          });
     }
 
     /** Return to the form once, retaining its actual shared draft, history and ownership. */

@@ -1,0 +1,362 @@
+package example.reform.platform;
+
+import static example.reform.platform.PlatformWidgets.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
+import design.inherent.reform.operation.OperationHandle;
+import java.nio.file.Files;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/** Actual auxiliary screen, native input, retained raw selection, and original owner history. */
+final class PlatformColorChecks implements PlatformFormProbe.Scene {
+  static CompletionStage<JsonObject> run(ClientRegistration registration) {
+    return PlatformFormProbe.run(registration, "COLORS", PlatformColorChecks::new);
+  }
+
+  private final Minecraft client = Minecraft.getInstance();
+  private final Screen parent = NativeScreens.current(client);
+  private final PlatformFormProbe.Driver driver;
+  private final JsonArray checks = new JsonArray();
+  private ClientEditingWorkflow workflow;
+  private ClientEditor<PlatformColorExample.Palette> editor;
+  private CompletableFuture<NavigationAttempt.Result> navigation;
+  private OperationHandle<?> undo;
+  private Screen auxiliary;
+  private EditBox retained;
+  private byte[] source;
+  private BasicFileAttributes attributes;
+  private int stage;
+  private long frame;
+  private final int[] width = new int[1], height = new int[1];
+
+  private PlatformColorChecks(PlatformFormProbe.Driver driver) {
+    this.driver = driver;
+  }
+
+  private java.nio.file.Path path() {
+    return client.gameDirectory.toPath().resolve("config/reform_platform_example/colors.json");
+  }
+
+  private Screen current() {
+    return NativeScreens.current(client);
+  }
+
+  private void check(String name, boolean pass) {
+    if (!pass) throw new AssertionError(name);
+    checks.add(name);
+  }
+
+  private void next(int value) {
+    stage = value;
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  private boolean painted() {
+    return PlatformFrameObservations.sequence() - frame >= 4;
+  }
+
+  private PlatformColorExample.Palette value() {
+    return editor.view().snapshot().orElseThrow().inspect().candidate().orElseThrow().value();
+  }
+
+  private void unchanged() throws Exception {
+    check(
+        "auxiliary proposals leave original saved bytes unchanged",
+        Arrays.equals(source, Files.readAllBytes(path())));
+    var actual = Files.readAttributes(path(), BasicFileAttributes.class);
+    check(
+        "auxiliary proposals retain saved mtime and file identity",
+        attributes.lastModifiedTime().equals(actual.lastModifiedTime())
+            && attributes.fileKey().equals(actual.fileKey()));
+  }
+
+  private EditBox input(String label) {
+    return widgets(current()).stream()
+        .filter(EditBox.class::isInstance)
+        .map(EditBox.class::cast)
+        .filter(w -> w.getMessage().getString().equals(label))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private void reveal(String name) {
+    check("actual form admits color reveal", editor.form().focusField(FieldPath.ROOT.field(name)));
+  }
+
+  private void open(String name) {
+    var button = editor.form().fieldControl(FieldPath.ROOT.field(name)).orElseThrow();
+    check(
+        "actual auxiliary entry is current Edit action",
+        button.getMessage().getString().equals("Edit…"));
+    click(workflow.screen(), button);
+  }
+
+  private void focusAction(String label) {
+    check("current action is on actual focus path", focus(current(), button(current(), label)));
+  }
+
+  public boolean tick() throws Exception {
+    switch (stage) {
+      case 0 -> {
+        NativeClientProbe.size(client, width, height);
+        workflow =
+            ClientEditingWorkflow.open(
+                parent,
+                Component.literal("Native color editing"),
+                List.of(PlatformColorExample.form()));
+        NativeScreens.open(client, workflow.screen());
+        navigation =
+            workflow
+                .navigation()
+                .open(new ClientDestination.Document(PlatformColorExample.DEFINITION.id()))
+                .completion()
+                .toCompletableFuture();
+        next(1);
+      }
+      case 1 -> {
+        if (!navigation.isDone()) return false;
+        editor = workflow.editor(PlatformColorExample.DEFINITION);
+        if (editor.busy()) return false;
+        source = Files.readAllBytes(path());
+        attributes = Files.readAttributes(path(), BasicFileAttributes.class);
+        reveal("color");
+        next(2);
+      }
+      case 2 -> {
+        if (!painted()) return false;
+        open("color");
+        next(3);
+      }
+      case 3 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        auxiliary = current();
+        retained = input("Red");
+        check(
+            "original field opens actual auxiliary color screen",
+            current().getTitle().getString().equals("Edit color"));
+        check("record native red input is focusable", focus(current(), retained));
+        next(4);
+      }
+      case 4 -> {
+        if (!painted()) return false;
+        replace(current(), retained, "0.9");
+        check(
+            "many native channel text samples do not edit accepted draft",
+            value().color().red() == .1 && !editor.dirty());
+        next(5);
+      }
+      case 5 -> {
+        if (!painted()) return false;
+        unchanged();
+        check(
+            "numeric proposal remains exact after actual paints",
+            retained.getValue().equals("0.9"));
+        focusAction("Stage color");
+        next(6);
+      }
+      case 6 -> {
+        if (!painted()) return false;
+        stage = 90;
+        driver.capture(
+            "colors-record-proposal.png",
+            () -> {
+              click(current(), button(current(), "Stage color"));
+              next(7);
+            });
+      }
+      case 7 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        check(
+            "Stage edits same original owner once and retains unselected metadata",
+            editor.view().snapshot().orElseThrow().version() == 1
+                && editor
+                    .view()
+                    .snapshot()
+                    .orElseThrow()
+                    .draft()
+                    .at(FieldPath.ROOT.field("color").field("r"))
+                    .toString()
+                    .contains("0.9"));
+        check(
+            "complete document validator blocks saving staged coupled failure",
+            !editor.canSubmit());
+        unchanged();
+        undo = editor.actions().undo(EntryPoint.GUI);
+        next(8);
+      }
+      case 8 -> {
+        if (!undo.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check(
+            "one Undo restores entire original record and metadata",
+            value().color().equals(PlatformColorExample.DEFINITION.defaults().color()));
+        reveal("color");
+        next(9);
+      }
+      case 9 -> {
+        if (!painted()) return false;
+        open("color");
+        next(10);
+      }
+      case 10 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        retained = input("Red");
+        focus(current(), retained);
+        next(11);
+      }
+      case 11 -> {
+        if (!painted()) return false;
+        replace(current(), retained, "-");
+        retained.setCursorPosition(1);
+        retained.setHighlightPos(0);
+        next(12);
+      }
+      case 12 -> {
+        if (!painted()) return false;
+        check(
+            "incomplete numeric raw is retained and Stage is disabled",
+            retained.getValue().equals("-") && !button(current(), "Stage color").active);
+        NativeClientProbe.resize(client, 480, 360);
+        next(13);
+      }
+      case 13 -> {
+        if (!painted()) return false;
+        check(
+            "narrow reflow retains same invalid input and native selection",
+            retained == input("Red")
+                && retained.getValue().equals("-")
+                && retained.getHighlighted().equals("-"));
+        unchanged();
+        stage = 90;
+        driver.capture(
+            "colors-invalid-reflow.png",
+            () -> {
+              click(current(), button(current(), "Cancel"));
+              next(14);
+            });
+      }
+      case 14 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        NativeClientProbe.resize(client, width[0], height[0]);
+        reveal("packed");
+        next(15);
+      }
+      case 15 -> {
+        if (!painted()) return false;
+        open("packed");
+        next(16);
+      }
+      case 16 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        retained = input("Hex RGB");
+        focus(current(), retained);
+        next(17);
+      }
+      case 17 -> {
+        if (!painted()) return false;
+        replace(current(), retained, "#ABCDEF");
+        next(18);
+      }
+      case 18 -> {
+        if (!painted()) return false;
+        check("packed proposal is local until Stage", value().packed() == 0x123456);
+        focusAction("Stage color");
+        next(19);
+      }
+      case 19 -> {
+        if (!painted()) return false;
+        click(current(), button(current(), "Stage color"));
+        next(20);
+      }
+      case 20 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        check("RGB hex stages exact packed integer without alpha", value().packed() == 0xabcdef);
+        unchanged();
+        undo = editor.actions().undo(EntryPoint.GUI);
+        next(21);
+      }
+      case 21 -> {
+        if (!undo.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check("one Undo restores packed native encoding", value().packed() == 0x123456);
+        reveal("hex");
+        next(22);
+      }
+      case 22 -> {
+        if (!painted()) return false;
+        open("hex");
+        next(23);
+      }
+      case 23 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        retained = input("Hex RGB + alpha");
+        focus(current(), retained);
+        next(24);
+      }
+      case 24 -> {
+        if (!painted()) return false;
+        replace(current(), retained, "#11223344");
+        next(25);
+      }
+      case 25 -> {
+        if (!painted()) return false;
+        check("stored hex spelling retained before Stage", value().hex().equals("0x8012ab34"));
+        focusAction("Stage color");
+        next(26);
+      }
+      case 26 -> {
+        if (!painted()) return false;
+        click(current(), button(current(), "Stage color"));
+        next(27);
+      }
+      case 27 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        check(
+            "explicit RGBA editor order preserves declared ARGB stored prefix",
+            value().hex().equals("0x44112233"));
+        unchanged();
+        undo = editor.actions().undo(EntryPoint.GUI);
+        next(28);
+      }
+      case 28 -> {
+        if (!undo.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check(
+            "one Undo restores exact string spelling and full original palette",
+            value().equals(PlatformColorExample.DEFINITION.defaults()));
+        unchanged();
+        workflow.close();
+        NativeScreens.open(client, parent);
+        next(29);
+        return true;
+      }
+      default -> {}
+    }
+    return false;
+  }
+
+  public JsonObject report() {
+    var r = new JsonObject();
+    r.addProperty("status", stage == 29 ? "PASS" : "INCOMPLETE");
+    r.addProperty("stage", stage);
+    r.add("checks", checks.deepCopy());
+    return r;
+  }
+
+  public String diagnostic() {
+    return "colors stage=" + stage;
+  }
+
+  public void close() {
+    if (workflow != null && workflow.isOpen()) workflow.close();
+  }
+}

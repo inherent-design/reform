@@ -3,6 +3,7 @@ package design.inherent.reform.presentation.ui;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.edit.DraftRevision;
 import design.inherent.reform.operation.OperationHandle;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -47,6 +48,14 @@ public final class UiGestures {
   private interface Target<V> {
     UiRead<?> source();
 
+    default List<UiRead<?>> sources(UiScope scope) {
+      return List.of(source());
+    }
+
+    default JsonElement encode(ValueType<V> type, V value) {
+      return UiGestures.encode(type, value);
+    }
+
     Basis current();
 
     Basis observed();
@@ -61,30 +70,62 @@ public final class UiGestures {
   }
 
   static <V> UiValueGesture<V> field(UiScope attachment, FieldBinding<?, V> field) {
+    return field(attachment, field, null);
+  }
+
+  static <V> UiValueGesture<V> recordField(
+      UiScope attachment, FieldBinding<?, V> field, List<FieldKey<?>> fields) {
+    return field(attachment, field, fields);
+  }
+
+  private static <V> UiValueGesture<V> field(
+      UiScope attachment, FieldBinding<?, V> field, List<FieldKey<?>> fields) {
     return new Controller<>(
         attachment,
         field.identity().type(),
         new Target<>() {
+          private UiRead<UiAvailability> recordReadiness;
+
           public UiRead<?> source() {
             return field.state();
           }
 
+          public List<UiRead<?>> sources(UiScope scope) {
+            if (fields == null) return List.of(source());
+            recordReadiness = field.observeRecordEditing(scope, fields);
+            return List.of(source(), recordReadiness);
+          }
+
+          public JsonElement encode(ValueType<V> type, V value) {
+            return fields == null
+                ? UiGestures.encode(type, value)
+                : field.recordEncoding(fields, value);
+          }
+
           public Basis current() {
-            return Basis.field(field.gestureBasis());
+            return Basis.field(field.gestureBasis(fields));
           }
 
           public Basis observed() {
             var state = field.state().snapshot().value();
             if (!state.editing().available()) throw new PolicyRefusal(state.editing().report());
+            if (recordReadiness != null && !recordReadiness.snapshot().value().available())
+              throw new PolicyRefusal(recordReadiness.snapshot().value().report());
             return Basis.field(state);
           }
 
           public UiActionResult commit(Basis basis, V value) {
-            return field.commitGesture(basis, value);
+            return fields == null
+                ? field.commitGesture(basis, value)
+                : field.commitRecordGesture(basis, value, fields);
           }
 
           public void requireEditing() {
             field.requireGestureEditing();
+            if (fields != null) {
+              var ready = field.recordEditing(fields);
+              if (!ready.available()) throw new PolicyRefusal(ready.report());
+            }
           }
 
           public AutoCloseable onRetire(Runnable action) {
@@ -137,7 +178,7 @@ public final class UiGestures {
     return new PolicyRefusal("gesture.stale", "The value or input changed. Start a new gesture.");
   }
 
-  private static long reportBytes(ValidationReport report) {
+  static long reportBytes(ValidationReport report) {
     long size = 64;
     for (var issue : report.issues()) {
       size +=
@@ -156,6 +197,7 @@ public final class UiGestures {
     private final UiScope scope;
     private final ValueType<V> type;
     private final Target<V> target;
+    private final List<UiRead<?>> sources;
     private final UiLocal<Frame<V>> frame;
     private final UiRead<State<V>> state;
     private OperationHandle<?> submitted;
@@ -181,6 +223,7 @@ public final class UiGestures {
                 throw new IllegalStateException(failed);
               }
             });
+        sources = List.copyOf(target.sources(scope));
         var frameKey =
             new UiReadKey<Frame<V>>(
                 DocumentId.parse("reform:value_gesture_frame"),
@@ -245,7 +288,8 @@ public final class UiGestures {
         state =
             scope.derive(
                 key,
-                List.of(frame, target.source()),
+                java.util.stream.Stream.concat(java.util.stream.Stream.of(frame), sources.stream())
+                    .toList(),
                 values -> {
                   var value = values.value(frame);
                   if (value.phase() == Phase.ACTIVE) {
@@ -303,7 +347,8 @@ public final class UiGestures {
       if (value.proposal().isPresent())
         size +=
             2L
-                * encode(type, value.proposal().orElseThrow())
+                * target
+                    .encode(type, value.proposal().orElseThrow())
                     .toString()
                     .getBytes(StandardCharsets.UTF_8)
                     .length;
@@ -398,7 +443,7 @@ public final class UiGestures {
               "gesture.commit_pending",
               "Check the requested commit before starting another gesture.");
         var basis = target.current();
-        var read = scope.captureDisclosure(List.of(target.source()));
+        var read = scope.captureDisclosure(sources);
         var edit = scope.captureDisclosure(target::requireEditing);
         read.refusal()
             .ifPresent(
@@ -410,7 +455,7 @@ public final class UiGestures {
                 refusal -> {
                   throw refusal;
                 });
-        encode(type, initial);
+        target.encode(type, initial);
         readAdmission = read;
         editAdmission = edit;
         var capture = new Capture(UUID.randomUUID());
@@ -455,7 +500,7 @@ public final class UiGestures {
         } catch (PolicyRefusal changed) {
           return refused(changed, true);
         }
-        encode(type, value);
+        target.encode(type, value);
         frame.replace(
             new Frame<>(
                 Phase.ACTIVE,

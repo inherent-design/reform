@@ -319,31 +319,39 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       FieldPath path,
       design.inherent.reform.value.ValueType<V> type) {
     return design.inherent.reform.presentation.ui.FieldBinding.bind(
-        scope,
-        actions,
-        path,
-        type,
-        new design.inherent.reform.presentation.ui.FieldFrontend() {
-          public Optional<Input> input() {
-            return boundFieldInput(path);
-          }
+        scope, actions, path, type, fieldFrontend(path));
+  }
 
-          public design.inherent.reform.presentation.ui.UiAvailability editing() {
-            return canStage(path)
-                ? design.inherent.reform.presentation.ui.UiAvailability.READY
-                : design.inherent.reform.presentation.ui.UiAvailability.blocked(
-                    "field.input_unaccepted",
-                    "Finish or repair the current input before choosing another value.");
-          }
+  private design.inherent.reform.presentation.ui.FieldFrontend fieldFrontend(FieldPath path) {
+    return new design.inherent.reform.presentation.ui.FieldFrontend() {
+      public Optional<Input> input() {
+        return boundFieldInput(path);
+      }
 
-          public design.inherent.reform.presentation.ui.UiAvailability submission() {
-            return canSubmit()
-                ? design.inherent.reform.presentation.ui.UiAvailability.READY
-                : design.inherent.reform.presentation.ui.UiAvailability.blocked(
-                    "field.submission_unavailable",
-                    "Resolve the draft's pending input, validation, or review before saving.");
-          }
-        });
+      public design.inherent.reform.presentation.ui.UiAvailability editing() {
+        return canStage(path)
+            ? design.inherent.reform.presentation.ui.UiAvailability.READY
+            : design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                "field.input_unaccepted",
+                "Finish or repair the current input before choosing another value.");
+      }
+
+      public design.inherent.reform.presentation.ui.UiAvailability recordEditing(
+          java.util.List<String> fields) {
+        return fields.stream().allMatch(id -> canStage(path.field(id)))
+            ? design.inherent.reform.presentation.ui.UiAvailability.READY
+            : design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                "field.record_unavailable", "A selected record field is not editable.");
+      }
+
+      public design.inherent.reform.presentation.ui.UiAvailability submission() {
+        return canSubmit()
+            ? design.inherent.reform.presentation.ui.UiAvailability.READY
+            : design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                "field.submission_unavailable",
+                "Resolve the draft's pending input, validation, or review before saving.");
+      }
+    };
   }
 
   private final class ComposedField {
@@ -3456,6 +3464,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
               snapshot.target(field.path()),
               field.type().orElseThrow(),
               snapshot.draft(),
+              fieldFrontend(field.path()),
               () -> !closed && locallyAvailable(field.path()),
               () -> {
                 synchronize(Map.copyOf(versions));

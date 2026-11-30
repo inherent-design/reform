@@ -1,5 +1,6 @@
 package design.inherent.reform.presentation.ui;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -19,6 +20,12 @@ public interface FieldFrontend {
 
   UiAvailability editing();
 
+  /** Immediate declared scalar children; unknown frontend policy must not grant this capability. */
+  default UiAvailability recordEditing(List<String> fields) {
+    return UiAvailability.blocked(
+        "field.record_frontend_unsupported", "Use the original record controls for this field.");
+  }
+
   UiAvailability submission();
 
   FieldFrontend NONE =
@@ -28,6 +35,10 @@ public interface FieldFrontend {
         }
 
         public UiAvailability editing() {
+          return UiAvailability.READY;
+        }
+
+        public UiAvailability recordEditing(List<String> fields) {
           return UiAvailability.READY;
         }
 

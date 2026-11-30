@@ -3,6 +3,7 @@ package design.inherent.reform.presentation.ui;
 import com.mojang.serialization.JsonOps;
 import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftNode;
@@ -14,6 +15,7 @@ import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.SnapshotContext;
 import design.inherent.reform.value.SnapshotPolicy;
+import design.inherent.reform.value.ValueShape;
 import design.inherent.reform.value.ValueType;
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -128,6 +130,71 @@ public final class FieldBinding<T, V> implements AutoCloseable {
     return UiGestures.field(attachment, this);
   }
 
+  /**
+   * One exact-version edit to explicitly selected immediate scalar record children. Unselected
+   * fields, including structural children, cannot change. This does not save or apply the owner.
+   */
+  public UiValueGesture<V> recordGesture(UiScope attachment, List<FieldKey<?>> scalarFields) {
+    scope.requireCurrent();
+    var fields = List.copyOf(scalarFields);
+    if (fields.isEmpty() || fields.size() > 32)
+      throw new IllegalArgumentException("Select 1–32 immediate scalar record fields");
+    if (!(identity.type().shape() instanceof ValueShape.ObjectValue object))
+      throw new PolicyRefusal("gesture.record_required", "Use a declared record field.");
+    var names = new java.util.HashSet<String>();
+    for (var field : fields) {
+      if (!names.add(field.id()))
+        throw new IllegalArgumentException("Select each record field once");
+      var declared = object.fields().stream().filter(f -> f.id().equals(field.id())).findFirst();
+      if (declared.isEmpty() || declared.orElseThrow().type() != field.type())
+        throw new PolicyRefusal(
+            "gesture.record_field_mismatch", "Select the record's exact declared field types.");
+      if (!(field.type().shape() instanceof ValueShape.Scalar
+          || field.type().shape() instanceof ValueShape.Reference<?>))
+        throw new PolicyRefusal(
+            "gesture.record_scalar_required", "Select immediate scalar record fields.");
+    }
+    return UiGestures.recordField(attachment, this, fields);
+  }
+
+  UiAvailability recordEditing(List<FieldKey<?>> fields) {
+    scope.requireCurrent();
+    actions.requireInspection();
+    return frontend.recordEditing(fields.stream().map(FieldKey::id).toList());
+  }
+
+  UiRead<UiAvailability> observeRecordEditing(UiScope attachment, List<FieldKey<?>> fields) {
+    var readKey =
+        new UiReadKey<UiAvailability>(
+            DocumentId.parse("reform:record_gesture_readiness"),
+            SnapshotPolicy.immutable(),
+            SnapshotContext.Limits.CONFIGURATION,
+            Math.min(4096, attachment.limits().maximumStateBytes()),
+            value -> 64 + UiGestures.reportBytes(value.report()));
+    return attachment.observe(
+        readKey,
+        new UiRead<>() {
+          private UiSnapshot<UiAvailability> prior;
+          private long version;
+
+          public UiObservation<UiAvailability> snapshot() {
+            var next = readKey.capture(recordEditing(fields));
+            if (prior == null || !prior.sameData(next)) {
+              if (version == Long.MAX_VALUE)
+                throw new PolicyRefusal(
+                    "gesture.epoch_exhausted", "Reopen this control before editing.");
+              prior = next;
+              version++;
+            }
+            return new UiObservation.Available<>(prior, version);
+          }
+
+          public UiDisclosure disclosure() {
+            return UiDisclosure.capture(actions::requireInspection);
+          }
+        });
+  }
+
   UiScope.CloseHook retireGesture(Runnable cleanup) {
     return scope.onRetire(cleanup);
   }
@@ -138,14 +205,65 @@ public final class FieldBinding<T, V> implements AutoCloseable {
   }
 
   FieldState<V> gestureBasis() {
+    return gestureBasis(null);
+  }
+
+  FieldState<V> gestureBasis(List<FieldKey<?>> fields) {
     var current = readOwner().value();
     if (!current.editing().available()) throw new PolicyRefusal(current.editing().report());
-    if (!(current.draft() instanceof DraftNode.Scalar))
+    if (fields == null && !(current.draft() instanceof DraftNode.Scalar))
       throw new PolicyRefusal("gesture.scalar_required", "Use a declared scalar control.");
+    if (fields != null) {
+      var ready = recordEditing(fields);
+      if (!ready.available()) throw new PolicyRefusal(ready.report());
+      if (!(current.draft() instanceof DraftNode.ObjectValue record)
+          || current.value().isEmpty()
+          || fields.stream()
+              .anyMatch(f -> !(record.fields().get(f.id()) instanceof DraftNode.Scalar)))
+        throw new PolicyRefusal(
+            "gesture.record_input_invalid",
+            "Repair the current record input before starting a gesture.");
+    }
     if (current.input().filter(input -> !input.accepted() || input.pending()).isPresent())
       throw new PolicyRefusal(
           "gesture.input_pending", "Wait for the current text input before starting a drag.");
     return current;
+  }
+
+  com.google.gson.JsonObject recordEncoding(List<FieldKey<?>> fields, V value) {
+    var encoded =
+        identity.type().codec().encodeStart(JsonOps.INSTANCE, identity.type().freeze(value));
+    if (encoded.error().isPresent() || encoded.result().filter(e -> e.isJsonObject()).isEmpty())
+      throw new PolicyRefusal(
+          "gesture.value_invalid", "Use a value accepted by the declared record type.");
+    var object = encoded.result().orElseThrow().getAsJsonObject();
+    for (var field : fields)
+      if (!object.has(field.id()) || !object.get(field.id()).isJsonPrimitive())
+        throw new PolicyRefusal(
+            "gesture.value_invalid", "Use the declared scalar record encoding.");
+    return object;
+  }
+
+  UiActionResult commitRecordGesture(UiGestures.Basis expected, V value, List<FieldKey<?>> fields) {
+    var current = gestureBasis(fields);
+    if (!expected.equals(UiGestures.Basis.field(current)))
+      throw new PolicyRefusal(
+          "gesture.stale", "The field changed. Start a new gesture from its current value.");
+    var before = recordEncoding(fields, current.value().orElseThrow());
+    var after = recordEncoding(fields, value);
+    var names = fields.stream().map(FieldKey::id).collect(java.util.stream.Collectors.toSet());
+    if (!before.keySet().equals(after.keySet())
+        || before.keySet().stream()
+            .filter(n -> !names.contains(n))
+            .anyMatch(n -> !before.get(n).toString().equals(after.get(n).toString())))
+      throw new PolicyRefusal(
+          "gesture.record_unselected", "The proposal changes fields outside this control.");
+    var values = new java.util.LinkedHashMap<String, String>();
+    fields.forEach(f -> values.put(f.id(), after.get(f.id()).getAsString()));
+    return new UiActionResult.Pending(
+        actions.edit(
+            EntryPoint.GUI,
+            new DraftEdit(current.target(), new DraftEdit.SetRecordScalars(values))));
   }
 
   UiActionResult commitGesture(UiGestures.Basis expected, V value) {
@@ -177,6 +295,11 @@ public final class FieldBinding<T, V> implements AutoCloseable {
       public UiAvailability editing() {
         scope.requireCurrent();
         return frontend.editing();
+      }
+
+      public UiAvailability recordEditing(List<String> fields) {
+        scope.requireCurrent();
+        return frontend.recordEditing(List.copyOf(fields));
       }
 
       public UiAvailability submission() {

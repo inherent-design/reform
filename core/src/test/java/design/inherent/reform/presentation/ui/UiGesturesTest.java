@@ -74,7 +74,7 @@ class UiGesturesTest {
     final FieldBinding<Profile, Integer> field;
     final Path file;
     final byte[] source;
-    boolean read = true, write = true;
+    boolean read = true, write = true, recordEditable = true;
     Optional<FieldFrontend.Input> input = Optional.empty();
 
     Host() throws Exception {
@@ -188,6 +188,33 @@ class UiGesturesTest {
 
   private static <V> Driver<V> driver(UiValueGesture<V> gesture) {
     return new Driver<>(gesture);
+  }
+
+  private FieldBinding<Profile, Profile> recordField(Host h) {
+    return FieldBinding.bind(
+        h.scope,
+        h.actions,
+        FieldPath.ROOT,
+        TYPE,
+        new FieldFrontend() {
+          public Optional<Input> input() {
+            return h.input;
+          }
+
+          public UiAvailability editing() {
+            return UiAvailability.READY;
+          }
+
+          public UiAvailability submission() {
+            return UiAvailability.READY;
+          }
+
+          public UiAvailability recordEditing(java.util.List<String> fields) {
+            return h.recordEditable
+                ? UiAvailability.READY
+                : UiAvailability.blocked("test.record_readonly", "A selected field is read-only.");
+          }
+        });
   }
 
   private static void done(OperationHandle<?> operation) {
@@ -670,6 +697,154 @@ class UiGesturesTest {
       assertEquals("gesture.scalar_required", refusal(gesture.begin(new Profile(16, 2))));
       assertEquals("7", h.raw(COUNT));
       assertEquals("2", h.raw(OTHER));
+      assertArrayEquals(h.source, Files.readAllBytes(h.file));
+    }
+  }
+
+  @Test
+  void explicitRecordSamplesCommitThroughOneExactOwnerEditAndUndo() throws Exception {
+    try (var h = new Host();
+        var field = recordField(h);
+        var gesture =
+            driver(
+                field.recordGesture(
+                    h.scope,
+                    java.util.List.of(
+                        FieldKey.of("count", NUMBER), FieldKey.of("other", NUMBER))))) {
+      applied(gesture.begin(new Profile(7, 2)));
+      for (int i = 8; i <= 30; i++) applied(gesture.update(new Profile(i, i - 5)));
+      assertEquals("7", h.raw(COUNT));
+      assertEquals("2", h.raw(OTHER));
+      assertFalse(h.actions.view().dirty());
+      done(assertInstanceOf(UiActionResult.Pending.class, gesture.commit()).operation());
+      h.refresh();
+      assertEquals("30", h.raw(COUNT));
+      assertEquals("25", h.raw(OTHER));
+      done(h.actions.undo(EntryPoint.GUI));
+      h.refresh();
+      assertEquals("7", h.raw(COUNT));
+      assertEquals("2", h.raw(OTHER));
+      assertFalse(h.actions.view().dirty());
+      assertArrayEquals(h.source, Files.readAllBytes(h.file));
+    }
+  }
+
+  @Test
+  void queuedRecordCommitRefusesOvertakingEditAndRetiresAllPresentationResources()
+      throws Exception {
+    try (var h = new Host();
+        var field = recordField(h)) {
+      var usage = h.scope.usage();
+      try (var gesture =
+          driver(field.recordGesture(h.scope, java.util.List.of(FieldKey.of("count", NUMBER))))) {
+        applied(gesture.begin(new Profile(16, 2)));
+        h.queue.hold = true;
+        var pending = assertInstanceOf(UiActionResult.Pending.class, gesture.commit());
+        var overtaking = h.actor.setRaw(OTHER, "9");
+        h.queue.drain();
+        overtaking.toCompletableFuture().join();
+        assertEquals(OperationSnapshot.State.REFUSED, pending.operation().snapshot().state());
+        assertEquals(
+            "edit.stale_target",
+            pending.operation().snapshot().report().issues().getFirst().code());
+        assertEquals("7", h.raw(COUNT));
+        assertEquals("9", h.raw(OTHER));
+      }
+      assertEquals(usage, h.scope.usage());
+      assertArrayEquals(h.source, Files.readAllBytes(h.file));
+    }
+  }
+
+  @Test
+  void recordGestureCannotChangeUnselectedFieldsOrAnAlreadyChangedRevision() throws Exception {
+    try (var h = new Host();
+        var field = recordField(h);
+        var gesture =
+            driver(field.recordGesture(h.scope, java.util.List.of(FieldKey.of("count", NUMBER))))) {
+      applied(gesture.begin(new Profile(7, 2)));
+      applied(gesture.update(new Profile(16, 9)));
+      assertEquals("gesture.record_unselected", refusal(gesture.commit()));
+      assertEquals("7", h.raw(COUNT));
+      assertEquals("2", h.raw(OTHER));
+      applied(gesture.begin(new Profile(7, 2)));
+      applied(gesture.update(new Profile(16, 2)));
+      h.edit(OTHER, "9");
+      assertEquals("gesture.stale", refusal(gesture.commit()));
+      assertEquals("7", h.raw(COUNT));
+      assertEquals("9", h.raw(OTHER));
+      assertArrayEquals(h.source, Files.readAllBytes(h.file));
+    }
+  }
+
+  @Test
+  void recordChildReadinessIsObservedAndUnknownFrontendsDoNotGrantEditing() throws Exception {
+    try (var h = new Host();
+        var field = recordField(h);
+        var gesture =
+            driver(field.recordGesture(h.scope, java.util.List.of(FieldKey.of("count", NUMBER))));
+        var unknown =
+            FieldBinding.bind(h.scope, h.actions, FieldPath.ROOT, TYPE, h.field.frontend());
+        var unsupported =
+            driver(
+                unknown.recordGesture(h.scope, java.util.List.of(FieldKey.of("count", NUMBER))))) {
+      assertEquals(
+          "field.record_frontend_unsupported", refusal(unsupported.begin(new Profile(7, 2))));
+      applied(gesture.begin(new Profile(7, 2)));
+      h.recordEditable = false;
+      h.refresh();
+      assertEquals(UiValueGesture.Phase.REFUSED, gesture.state().snapshot().value().phase());
+      assertTrue(gesture.state().snapshot().value().proposal().isEmpty());
+      assertEquals("test.record_readonly", refusal(gesture.commit()));
+      assertEquals("7", h.raw(COUNT));
+      assertArrayEquals(h.source, Files.readAllBytes(h.file));
+    }
+  }
+
+  @Test
+  void recordInvalidRawAndPendingFrontendInputAreRetainedInsteadOfReplaced() throws Exception {
+    try (var h = new Host();
+        var field = recordField(h);
+        var gesture =
+            driver(field.recordGesture(h.scope, java.util.List.of(FieldKey.of("count", NUMBER))))) {
+      h.edit(OTHER, "broken");
+      assertEquals("gesture.record_input_invalid", refusal(gesture.begin(new Profile(7, 2))));
+      assertEquals("broken", h.raw(OTHER));
+      h.edit(OTHER, "2");
+      h.input = Optional.of(new FieldFrontend.Input("7", 1, 1, 1, false, true));
+      h.refresh();
+      assertEquals("gesture.input_pending", refusal(gesture.begin(new Profile(7, 2))));
+      assertEquals("7", h.raw(COUNT));
+      assertEquals("2", h.raw(OTHER));
+      assertArrayEquals(h.source, Files.readAllBytes(h.file));
+    }
+  }
+
+  @Test
+  void recordSelectionChecksExactTypesBeforeAllocatingControllerState() throws Exception {
+    try (var h = new Host();
+        var field = recordField(h)) {
+      var usage = h.scope.usage();
+      assertEquals(
+          "gesture.record_field_mismatch",
+          assertThrows(
+                  PolicyRefusal.class,
+                  () ->
+                      field.recordGesture(
+                          h.scope,
+                          java.util.List.of(FieldKey.of("count", ValueTypes.integer(0, 100)))))
+              .report()
+              .issues()
+              .getFirst()
+              .code());
+      assertThrows(
+          IllegalArgumentException.class, () -> field.recordGesture(h.scope, java.util.List.of()));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              field.recordGesture(
+                  h.scope,
+                  java.util.List.of(FieldKey.of("count", NUMBER), FieldKey.of("count", NUMBER))));
+      assertEquals(usage, h.scope.usage());
       assertArrayEquals(h.source, Files.readAllBytes(h.file));
     }
   }

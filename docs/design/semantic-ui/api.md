@@ -126,6 +126,14 @@ SelectionBinding holds separate active/inspected and accepted reads plus explici
 
 The list's acceptance target is explicit: Profiles pins local inspection/audition on click/Enter and exposes separate Use-for-role commands; an embedded Appearance list binds click/Enter to that exact field's guarded edit. Current staged values for all roles remain separate observations. The shared list cannot infer that accepting an inspected row implies persistence or even a document edit.
 
+### Typed semantic field editors
+
+The selected 0.4 extension adds `ClientFieldEditor<V>` through `ClientFormOptions.withFieldEditor(path, exactType, factory)`. This is an inline semantic factory over `ClientFieldParts<V>` and the original `UiScope`, not another editor, writer, or arbitrary native widget slot. The declared path and exact `ValueType` identity must match before the factory runs. Equal codecs or shapes do not establish type identity. Existing field/section/adapter conflict checks and bounded registration remain authoritative; a dedicated auxiliary `FieldEditors` contribution keeps its existing separate contract.
+
+The factory arranges the original label, control, and feedback parts exactly once. It can use the existing typed/raw field commands, input observations, complete owner validation, defaults, and history. It cannot replace their parser, codec, source, permissions, or save path. Input formatting remains the declared type's codec and original native input pipeline. Trusted addon callbacks are not sandboxed.
+
+Register acquired resources with the provided scope before allocating further work. The existing field mount must retire partial construction on failure while keeping the actual owner and draft usable. Admission/type/conflict negatives, real invalid input and typed edits, history, reflow, source preservation, and cleanup are observable checks. The new factory is proposed here; implementation and version-attributed native qualification remain separate.
+
 ### Native-adapted field composition
 
 A native adapter is a control strategy below a field's parts, not another field binding. The explicit single-contribution declaration is `ClientFieldComponent.withNativeControl(adapter, content)`, registered through the existing `withComponent(path, component)`. The content arranges the same field's required label, original control, and feedback; the form supplies the adapted native root through that control part. There is one owner, raw-input path, draft, validation pipeline, and native control lifetime. Declaration invokes neither factory. The ordinary bounded native-tree, geometry, synchronization, and disposal contracts still apply.

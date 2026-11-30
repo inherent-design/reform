@@ -133,6 +133,7 @@ public final class PlatformClient {
         check("pre-client runtime callback gives a deliberate lifecycle refusal", refused);
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
+      if ("typed-editor".equals(isolatedScene)) PlatformTypedEditorExample.register(registration);
       if ("history".equals(isolatedScene) || "history-focus".equals(isolatedScene))
         PlatformHeaderChecks.register(registration);
       if (initializationFailure) PlatformInitializationChecks.register(registration);
@@ -583,6 +584,11 @@ public final class PlatformClient {
             stage = 37;
             return;
           }
+          if ("typed-editor".equals(isolatedScene)) {
+            pending = PlatformTypedEditorChecks.run(clientRegistration).toCompletableFuture();
+            stage = 87;
+            return;
+          }
           if ("root-batch".equals(isolatedScene)) {
             pending = PlatformRootBatchChecks.run(clientRegistration).toCompletableFuture();
             stage = 86;
@@ -880,6 +886,11 @@ public final class PlatformClient {
         case 63 -> {
           if (!pending.isDone()) return;
           report.add("semanticThemes", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 87 -> {
+          if (!pending.isDone()) return;
+          report.add("typedEditor", (JsonObject) pending.join());
           beginShutdown();
         }
         case 86 -> {

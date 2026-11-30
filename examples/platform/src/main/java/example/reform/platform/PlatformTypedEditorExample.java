@@ -1,0 +1,76 @@
+package example.reform.platform;
+
+import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.minecraft.client.ui.UiText;
+import design.inherent.reform.minecraft.client.ui.Views;
+import design.inherent.reform.presentation.FormPresentation;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.value.ValueType;
+import design.inherent.reform.value.ValueTypes;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.network.chat.Component;
+
+/** Independently compiled addon example: a typed field factory over one real file owner. */
+public final class PlatformTypedEditorExample {
+  public static final FieldPath DISTANCE = FieldPath.ROOT.field("distance");
+  public static final ValueType<Integer> DISTANCE_TYPE = ValueTypes.integer(1, 64);
+  public static final DocumentDefinition<PlatformData.Values> DEFINITION =
+      PlatformData.definition("typed_editor", DISTANCE_TYPE);
+  static ClientFileSettings<PlatformData.Values> settings;
+
+  public static void register(ClientRegistration registration) {
+    settings = ClientFileSettings.clientJson(registration, DEFINITION);
+  }
+
+  public static ClientForm form() {
+    var options =
+        new ClientFormOptions<PlatformData.Values>(FormPresentation.EMPTY, Map.of())
+            .withFieldEditor(
+                DISTANCE,
+                DISTANCE_TYPE,
+                (scope, field) ->
+                    Views.column(
+                        "typed-distance",
+                        List.of(
+                            field.label("label"),
+                            field.description("description"),
+                            field.control("exact-input"),
+                            Views.actions(
+                                "presets",
+                                List.of(
+                                    Views.action(
+                                        "sixteen", text("Set to 16"), text(""), set(field, 16)),
+                                    Views.action(
+                                        "thirty-two",
+                                        text("Set to 32"),
+                                        text(""),
+                                        set(field, 32)))),
+                            field.feedback("feedback"))));
+    return settings.form(Component.literal("Typed field editor"), options);
+  }
+
+  private static UiText text(String value) {
+    return UiText.of(Component.literal(value));
+  }
+
+  private static UiCommand<Void> set(ClientFieldParts<Integer> field, int value) {
+    return new UiCommand<>() {
+      public List<UiRead<?>> dependencies() {
+        return List.of(field.state());
+      }
+
+      public UiAvailability availability() {
+        return field.state().snapshot().value().editing();
+      }
+
+      public UiActionResult invoke(Void ignored) {
+        return field.binding().edits().invoke(new FieldEdit.Typed<>(value));
+      }
+    };
+  }
+
+  private PlatformTypedEditorExample() {}
+}

@@ -301,6 +301,18 @@ public record ClientFormOptions<T>(
         sections);
   }
 
+  /**
+   * Declare a typed inline semantic editor for one path. Exact type identity is checked before
+   * factory construction; existing component, section, adapter, and auxiliary-editor conflicts
+   * still refuse. This does not replace the field's codec, input buffer, or save path.
+   */
+  public <V> ClientFormOptions<T> withFieldEditor(
+      FieldPath path,
+      design.inherent.reform.value.ValueType<V> exactType,
+      ClientFieldEditor<V> editor) {
+    return withComponent(path, new TypedFieldComponent<>(exactType, editor));
+  }
+
   /** Compose actual field parts through the shared kernel and the original native input. */
   public ClientFormOptions<T> withComponent(FieldPath path, ClientFieldComponent component) {
     var selected = new java.util.LinkedHashMap<>(components);

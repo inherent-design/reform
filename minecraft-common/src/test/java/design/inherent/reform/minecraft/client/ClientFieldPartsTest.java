@@ -568,6 +568,125 @@ class ClientFieldPartsTest {
         IllegalArgumentException.class, () -> options.withComponent(FieldPath.ROOT, component));
   }
 
+  @Test
+  void typedEditorUsesTheOriginalBindingHistoryAndSource() throws Exception {
+    try (var h = new Host(directory)) {
+      var seen = new AtomicReference<ClientFieldParts<String>>();
+      var before = java.nio.file.Files.readAllBytes(h.path);
+      var component =
+          new TypedFieldComponent<>(
+              h.type,
+              (scope, field) -> {
+                seen.set(field);
+                return field.standard("typed-field");
+              });
+      try (var tree = MountedUiTree.field(h.scope, component, h::parts)) {
+        var field = seen.get();
+        assertSame(h.type, field.binding().identity().type());
+        assertSame(h.actions.definition(), field.binding().identity().definition());
+        var result =
+            field
+                .binding()
+                .edits()
+                .invoke(
+                    new design.inherent.reform.presentation.ui.FieldEdit.Typed<>("typed change"));
+        var operation =
+            assertInstanceOf(
+                    design.inherent.reform.presentation.ui.UiActionResult.Pending.class, result)
+                .operation();
+        operation.completion().toCompletableFuture().join();
+        tree.refresh(false);
+        assertEquals("typed change", field.state().snapshot().value().value().orElseThrow());
+        h.actions.undo(EntryPoint.GUI).completion().toCompletableFuture().join();
+        tree.refresh(false);
+        assertEquals("original", field.state().snapshot().value().value().orElseThrow());
+      }
+      assertTrue(h.actions.isOpen());
+      assertArrayEquals(before, java.nio.file.Files.readAllBytes(h.path));
+      assertThrows(PolicyRefusal.class, () -> seen.get().state().snapshot());
+    }
+  }
+
+  @Test
+  void equalShapeAndCodecDoNotAdmitAnotherFieldTypeOrInvokeTheFactory() {
+    try (var h = new Host(directory)) {
+      var calls = new java.util.concurrent.atomic.AtomicInteger();
+      var component =
+          new TypedFieldComponent<>(
+              ValueTypes.text(128),
+              (scope, field) -> {
+                calls.incrementAndGet();
+                return field.standard("wrong");
+              });
+      var baseline = h.scope.usage();
+      assertThrows(
+          IllegalArgumentException.class, () -> MountedUiTree.field(h.scope, component, h::parts));
+      assertEquals(0, calls.get());
+      assertEquals(baseline, h.scope.usage());
+      assertTrue(h.actions.isOpen());
+      assertFalse(h.actions.view().dirty());
+    }
+  }
+
+  @Test
+  void typedFactoryFailureReleasesItsPartialScopeWithoutRetiringTheOwner() {
+    try (var h = new Host(directory)) {
+      var cleaned = new java.util.concurrent.atomic.AtomicInteger();
+      var component =
+          new TypedFieldComponent<>(
+              h.type,
+              (scope, field) -> {
+                scope.onRetire(cleaned::incrementAndGet);
+                scope.local(
+                    new design.inherent.reform.presentation.ViewStateKey<>(
+                        DocumentId.parse("test:typed_partial"), ValueTypes.text(64)),
+                    "owned");
+                throw new IllegalStateException("fixture field construction failed");
+              });
+      var baseline = h.scope.usage();
+      assertThrows(
+          IllegalStateException.class, () -> MountedUiTree.field(h.scope, component, h::parts));
+      assertEquals(1, cleaned.get());
+      assertEquals(baseline, h.scope.usage());
+      assertTrue(h.actions.isOpen());
+      assertFalse(h.actions.view().dirty());
+      try (var tree =
+          MountedUiTree.field(
+              h.scope,
+              new TypedFieldComponent<>(h.type, (scope, field) -> field.standard("recovered")),
+              h::parts)) {
+        assertTrue(tree.failure().isEmpty());
+      }
+    }
+  }
+
+  @Test
+  void typedRegistrationKeepsExistingFieldConflictsAndDoesNotRunTheFactory() {
+    var calls = new java.util.concurrent.atomic.AtomicInteger();
+    var type = ValueTypes.text(128);
+    ClientFieldEditor<String> factory =
+        (scope, field) -> {
+          calls.incrementAndGet();
+          return field.standard("field");
+        };
+    var options =
+        new ClientFormOptions<String>(FormPresentation.EMPTY, Map.of())
+            .withFieldEditor(FieldPath.ROOT, type, factory);
+    assertInstanceOf(TypedFieldComponent.class, options.components().get(FieldPath.ROOT));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> options.withFieldEditor(FieldPath.ROOT, type, factory));
+    assertThrows(
+        IllegalArgumentException.class, () -> options.withControl(FieldPath.ROOT, binding -> null));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new ClientFormOptions<String>(FormPresentation.EMPTY, Map.of())
+                .withControl(FieldPath.ROOT, binding -> null)
+                .withFieldEditor(FieldPath.ROOT, type, factory));
+    assertEquals(0, calls.get());
+  }
+
   private static final class Host implements AutoCloseable {
     final OwnerContext context =
         new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);

@@ -1042,6 +1042,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           "Declare at most one native adapter or component per field");
     for (var path : declared.keySet()) {
       var type = design.inherent.reform.edit.DraftTypes.declaredAt(definition.type(), path);
+      if (declared.get(path) instanceof TypedFieldComponent<?> typed) typed.requireType(type);
       var shape = type.shape();
       if (shape instanceof ValueShape.Reference<?> reference) shape = reference.element().shape();
       if (fieldEditors.at(path, type).isPresent())

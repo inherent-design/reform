@@ -295,6 +295,16 @@ The adapter still owns native child input, narration, and consumed-event behavio
 
 This is the actual-form field-parts host. Arbitrary field mounting in caller-owned component trees, complete loading/error-boundary accessibility and lifecycle qualification, and the remaining revised layout/preview contracts are still in progress. Native and model qualification is recorded separately in verification.
 
+### Typed inline field editors
+
+Development 72 adds `ClientFormOptions.withFieldEditor(path, exactType, factory)`. Its `ClientFieldEditor<V>` receives the existing `UiScope` and typed `ClientFieldParts<V>`. The path must identify an admitted scalar or reference field, and `exactType` must be that definition's actual `ValueType` instance. A matching codec or shape is insufficient. Type mismatch refuses before the factory runs. Registration runs no factory and retains the existing 256-contribution bound; duplicate paths and competing field components, native adapters, sections, or auxiliary editors refuse rather than select an implicit priority.
+
+Arrange the original label, control, and feedback exactly once, using the ordinary semantic declarations. `field.standard(key)` supplies those parts together. `field.binding()` borrows the same restricted raw/typed edit path and owner validation; it exposes no save or application action. The original codec, defaults, history, complete validation, and source remain authoritative. The optional `field.input()` reports whether that actual field has a native text buffer; a factory must not assume every scalar provides one. Native-control adapters and dedicated auxiliary `FieldEditors` remain separate supported escape paths.
+
+Register cleanup on the supplied scope before allocating resources. Failed field construction closes that partial scope and leaves the borrowed owner and draft alive. Closing the field retires its observations and commands without closing the document. Addon callbacks are trusted code; the host cannot recover an unregistered external allocation or sandbox arbitrary work.
+
+The independent platform example `PlatformTypedEditorExample` registers two explicit numeric presets beside the original input. Each command sends a `FieldEdit.Typed` through the existing binding; neither rendering nor declaration opens another owner or writes a file. The example project compiles against the packaged Maven input. Qualification and remaining native cases belong in [verification](verification.md); this development API is not a claim of final candidate readiness.
+
 ### Canonical generated sections
 
 `ClientFormOptions.withSection(target, component)` composes the actual fields of a generated group or range under one retained component scope. `SettingsScreen.withSections` supplies the same declaration for a standalone form. The target is a `FormTarget.Section` from the form presentation, such as `group:profiles` for a declared `FormLayout.Group`, or `range:distance` for a declared range. A workflow navigation section ID is a different identity and cannot manufacture a group or field path.

@@ -10,6 +10,10 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  public static <V> ViewSpec scalarSlider(String key, ScalarSliderParts<V> parts) {
+    return new ViewSpec.ScalarSlider<>(key, parts);
+  }
+
   /** Intersect drawing and native target bounds with the immediate measured child border. */
   public static ViewSpec clip(String key, ViewSpec content) {
     return new ViewSpec.Clip(key, content);

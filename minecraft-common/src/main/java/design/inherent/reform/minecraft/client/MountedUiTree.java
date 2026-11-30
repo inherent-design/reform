@@ -10,6 +10,7 @@ import design.inherent.reform.minecraft.client.ui.UiViewFailure;
 import design.inherent.reform.minecraft.client.ui.ViewSpec;
 import design.inherent.reform.minecraft.client.ui.Views;
 import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.presentation.FormTokens;
 import design.inherent.reform.presentation.ViewStateKey;
 import design.inherent.reform.presentation.ui.UiActionResult;
 import design.inherent.reform.presentation.ui.UiAsyncState;
@@ -78,6 +79,7 @@ final class MountedUiTree implements AutoCloseable {
     CHOICE_LIST,
     QUERY_INPUT,
     TOGGLE,
+    SCALAR_SLIDER,
     PREVIEW,
     COMPLETION,
     SURFACE,
@@ -509,6 +511,10 @@ final class MountedUiTree implements AutoCloseable {
     private ChoiceListWidget listWidget;
     private Optional<String> listAnchor = Optional.empty();
     private NativeQueryInput queryWidget;
+    private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Control<?> sliderControl;
+    private ScalarSliderWidget<?> sliderWidget;
+    private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Presentation sliderValue;
+    private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Tuning sliderTuning;
     private ClientIdCompletion completion;
     private design.inherent.reform.minecraft.client.ui.ChoiceListData listData;
     private Optional<String> listActive = Optional.empty();
@@ -606,6 +612,14 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, parts.help().dependencies());
             add(declared, List.of(parts.binding().value()));
             add(declared, parts.binding().changes().dependencies());
+          }
+          case ViewSpec.ScalarSlider<?> slider -> {
+            var parts = slider.parts();
+            sliderControl = parts.attach(scope);
+            add(declared, parts.label().dependencies());
+            add(declared, parts.help().dependencies());
+            add(declared, List.of(parts.tuning()));
+            add(declared, sliderControl.dependencies());
           }
           case ViewSpec.Preview preview -> {
             add(declared, List.of(preview.controller().state()));
@@ -858,6 +872,7 @@ final class MountedUiTree implements AutoCloseable {
       }
       if (spec instanceof ViewSpec.QueryInput query && queryWidget != null && queryWidget.active)
         pollQuery(query);
+      if (sliderWidget != null) sliderWidget.poll();
       for (var child : children) child.retainInputs();
       if (branch != null && (!(spec instanceof ViewSpec.Disclosure) || expanded))
         branch.retainInputs();
@@ -941,6 +956,7 @@ final class MountedUiTree implements AutoCloseable {
 
     void suspend() {
       var cleanup = new CleanupAttempts(committedDisclosure);
+      if (sliderWidget != null) cleanup.run(sliderWidget::suspend);
       if (previewSlot != null) cleanup.run(previewSlot::suspend);
       if (completion != null) cleanup.run(completion::suspend);
       if (lifecycleActive && spec instanceof ViewSpec.Managed managed) {
@@ -1538,6 +1554,8 @@ final class MountedUiTree implements AutoCloseable {
       listActive = Optional.empty();
       listAccepted = java.util.Set.of();
       if (listWidget != null) listWidget.clear();
+      if (sliderWidget != null) sliderWidget.suspend();
+      sliderValue = null;
       if (queryWidget != null) {
         queryWidget.setValue("");
         queryValue = null;
@@ -1647,6 +1665,7 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.FIELD
                 || current.kind() == Kind.CHOICE_LIST
                 || current.kind() == Kind.PREVIEW
+                || current.kind() == Kind.SCALAR_SLIDER
                 || current.kind() == Kind.TOGGLE
                 || current.kind() == Kind.QUERY_INPUT
                 || current.kind() == Kind.COMPLETION)
@@ -1715,6 +1734,7 @@ final class MountedUiTree implements AutoCloseable {
                     || row.kind() == Kind.FIELD
                     || row.kind() == Kind.CHOICE_LIST
                     || row.kind() == Kind.PREVIEW
+                    || row.kind() == Kind.SCALAR_SLIDER
                     || row.kind() == Kind.TOGGLE
                     || row.kind() == Kind.QUERY_INPUT
                     || row.kind() == Kind.COMPLETION)) row = row.blocked(childrenAvailability);
@@ -1827,6 +1847,17 @@ final class MountedUiTree implements AutoCloseable {
                           parts.label().resolve(),
                           parts.help().resolve(),
                           parts.binding().changes().availability());
+                    }
+                    case ViewSpec.ScalarSlider<?> slider -> {
+                      var parts = slider.parts();
+                      sliderValue = sliderControl.presentation();
+                      sliderTuning = parts.tuning().snapshot().value();
+                      yield new Row(
+                          this,
+                          Kind.SCALAR_SLIDER,
+                          parts.label().resolve(),
+                          parts.help().resolve(),
+                          sliderValue.availability());
                     }
                     case ViewSpec.Preview preview ->
                         new Row(
@@ -2293,6 +2324,7 @@ final class MountedUiTree implements AutoCloseable {
                               || row.kind() == Kind.FIELD
                               || row.kind() == Kind.CHOICE_LIST
                               || row.kind() == Kind.PREVIEW
+                              || row.kind() == Kind.SCALAR_SLIDER
                               || row.kind() == Kind.TOGGLE
                               || row.kind() == Kind.QUERY_INPUT
                               || row.kind() == Kind.COMPLETION)
@@ -2798,6 +2830,57 @@ final class MountedUiTree implements AutoCloseable {
                   join(help, report(refused.report()));
                 panel.blockField(node.id, Component.empty(), help, widget);
               }
+              case SCALAR_SLIDER -> {
+                var node = row.node();
+                if (node.sliderWidget == null)
+                  node.sliderWidget = new ScalarSliderWidget<>(row.label(), node.sliderControl);
+                var widget = node.sliderWidget;
+                widget.bind(
+                    row.label(),
+                    node.sliderValue,
+                    node.sliderTuning,
+                    () ->
+                        root.isOpen()
+                            && node.scope.isOpen()
+                            && attached
+                            && row.disclosure().allowed()
+                            && nativeAttachmentPanel != null
+                            && nativeAttachmentPanel.nativeCallbackAllowed(node.id)
+                            && rows.stream()
+                                .anyMatch(
+                                    current ->
+                                        current.node() == node
+                                            && current.availability().available()),
+                    work ->
+                        dispatch(
+                            token,
+                            node,
+                            row.disclosure(),
+                            hostGuard,
+                            changed,
+                            work,
+                            () ->
+                                rows.stream()
+                                    .anyMatch(
+                                        current ->
+                                            current.node() == node
+                                                && current.availability().available())),
+                    result -> {
+                      node.lastResult = result;
+                      lastAction = result;
+                      lastActionDisclosure = row.disclosure();
+                    });
+                ClientControls.theme(widget, scopedTheme);
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                ControlSizing.offer(
+                    widget, FormTokens.Control.SLIDER_PREFERRED, FormTokens.Control.HEIGHT);
+                var help = row.body().copy();
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused)
+                  join(help, report(refused.report()));
+                panel.blockField(node.id, row.label(), help, widget);
+              }
               case PREVIEW -> {
                 var slot = row.node().previewSlot;
                 if (blocksIndependentControls() || !row.availability().available()) {
@@ -3043,7 +3126,8 @@ final class MountedUiTree implements AutoCloseable {
               // several native events first. Only a still-attached, semantically retained choice
               // may cross that projection refresh; other controls retain their attachment fence.
               if (attachment != token
-                  && (!(node.spec instanceof ViewSpec.ChoiceList)
+                  && (!(node.spec instanceof ViewSpec.ChoiceList
+                          || node.spec instanceof ViewSpec.ScalarSlider<?>)
                       || !attached
                       || !retained.getAsBoolean())) return;
               if (refresh(false)) {

@@ -1,0 +1,294 @@
+package design.inherent.reform.minecraft.client.ui;
+
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
+import design.inherent.reform.edit.DraftNode;
+import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.presentation.NumericInput;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.value.ValueShape;
+import design.inherent.reform.value.ValueType;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+
+/** A finite numeric alternative over the original scalar domain, not another document draft. */
+public final class ScalarSliderParts<V> {
+  /** Bounded, reportable interaction choices; none changes the declared numeric step or domain. */
+  public record Tuning(double dragGain, double fineGain, int dragThreshold, int wheelQuietMillis) {
+    public static final Tuning DEFAULT = new Tuning(1, .1, 3, 250);
+
+    public Tuning {
+      if (!Double.isFinite(dragGain)
+          || dragGain < .1
+          || dragGain > 4
+          || !Double.isFinite(fineGain)
+          || fineGain < .01
+          || fineGain > 1
+          || dragThreshold < 0
+          || dragThreshold > 12
+          || wheelQuietMillis < 100
+          || wheelQuietMillis > 750)
+        throw new IllegalArgumentException("Slider interaction choices exceed their finite bounds");
+    }
+  }
+
+  public record Presentation(
+      double position, String value, UiAvailability availability, UiValueGesture.Phase phase) {}
+
+  private record Source<V>(DraftNode draft, Optional<V> value, UiAvailability availability) {}
+
+  private final UiText label, help;
+  private final UiRead<Tuning> tuning;
+  private final Function<UiScope, Control<V>> attach;
+
+  private ScalarSliderParts(
+      UiText label,
+      UiText help,
+      ValueType<V> type,
+      UiRead<Tuning> tuning,
+      Function<UiScope, Control<V>> attach) {
+    this.label = Objects.requireNonNull(label);
+    this.help = Objects.requireNonNull(help);
+    Objects.requireNonNull(type);
+    this.tuning = Objects.requireNonNull(tuning);
+    this.attach = attach;
+    if (!(type.shape() instanceof ValueShape.Scalar scalar)
+        || scalar.numericDisplay().flatMap(display -> display.slider()).isEmpty())
+      throw new IllegalArgumentException(
+          "A numeric slider needs the original declared slider policy");
+  }
+
+  public static <V> ScalarSliderParts<V> field(
+      UiText label, UiText help, FieldBinding<?, V> field, UiRead<Tuning> tuning) {
+    Objects.requireNonNull(field);
+    var type = field.identity().type();
+    return new ScalarSliderParts<>(
+        label,
+        help,
+        type,
+        tuning,
+        scope ->
+            new Control<>(
+                scope,
+                type,
+                field.state(),
+                () -> {
+                  var state = field.state().snapshot().value();
+                  var available = state.editing();
+                  if (state
+                      .input()
+                      .filter(input -> !input.accepted() || input.pending())
+                      .isPresent())
+                    available =
+                        UiAvailability.blocked(
+                            "gesture.input_pending", "Wait for the current input.");
+                  return new Source<>(state.draft(), state.value(), available);
+                },
+                field.gesture(scope)));
+  }
+
+  /**
+   * Independently usable caller-local control; requires no document, owner registration, or file.
+   */
+  public static <V> ScalarSliderParts<V> local(
+      UiText label, UiText help, ValueType<V> type, UiLocal<V> value, UiRead<Tuning> tuning) {
+    Objects.requireNonNull(value);
+    return new ScalarSliderParts<>(
+        label,
+        help,
+        type,
+        tuning,
+        scope ->
+            new Control<>(
+                scope,
+                type,
+                value,
+                () -> {
+                  var current = value.snapshot().value();
+                  return new Source<>(
+                      scalar(type, current), Optional.of(current), UiAvailability.READY);
+                },
+                UiGestures.local(scope, value, type)));
+  }
+
+  public UiText label() {
+    return label;
+  }
+
+  public UiText help() {
+    return help;
+  }
+
+  public UiRead<Tuning> tuning() {
+    return tuning;
+  }
+
+  /** Native hosts attach under the actual live leaf scope, never the retained document root. */
+  public Control<V> attach(UiScope attachment) {
+    return attach.apply(attachment);
+  }
+
+  private static <V> DraftNode.Scalar scalar(ValueType<V> type, V value) {
+    var encoded = type.codec().encodeStart(JsonOps.INSTANCE, type.freeze(value)).getOrThrow();
+    if (!encoded.isJsonPrimitive() || !encoded.getAsJsonPrimitive().isNumber())
+      throw new PolicyRefusal("gesture.numeric_required", "Use the original numeric scalar type.");
+    return new DraftNode.Scalar(encoded.getAsString());
+  }
+
+  /** Scoped interaction model. Every deferred callback retains the Capture returned by Begin. */
+  public static final class Control<V> {
+    private final UiScope scope;
+    private final ValueType<V> type;
+    private final UiRead<?> source;
+    private final java.util.function.Supplier<Source<V>> current;
+    private final UiValueGesture<V> gesture;
+    private final UiRead<Presentation> presented;
+
+    private Control(
+        UiScope scope,
+        ValueType<V> type,
+        UiRead<?> source,
+        java.util.function.Supplier<Source<V>> current,
+        UiValueGesture<V> gesture) {
+      this.scope = scope;
+      this.type = type;
+      this.source = source;
+      this.current = current;
+      this.gesture = gesture;
+      try {
+        presented =
+            scope.derive(
+                new UiReadKey<>(
+                    design.inherent.reform.definition.DocumentId.parse(
+                        "reform:numeric_slider_presentation"),
+                    design.inherent.reform.value.SnapshotPolicy.immutable(),
+                    design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+                    Math.min(16384, scope.limits().maximumStateBytes()),
+                    Control::weight),
+                List.of(source, gesture.state()),
+                ignored -> projectPresentation());
+      } catch (RuntimeException | Error failed) {
+        try {
+          gesture.close();
+        } catch (RuntimeException | Error cleanup) {
+          if (cleanup != failed) failed.addSuppressed(cleanup);
+        }
+        throw failed;
+      }
+    }
+
+    public List<UiRead<?>> dependencies() {
+      return List.of(source, gesture.state(), presented);
+    }
+
+    public Presentation presentation() {
+      return presented.snapshot().value();
+    }
+
+    private Presentation projectPresentation() {
+      var state = current.get();
+      var interaction = gesture.state().snapshot().value();
+      var draft =
+          interaction.proposal().<DraftNode>map(value -> scalar(type, value)).orElse(state.draft());
+      if (!(draft instanceof DraftNode.Scalar scalar))
+        return new Presentation(
+            0,
+            "",
+            UiAvailability.blocked(
+                "gesture.value_invalid", "Repair the exact numeric input first."),
+            interaction.phase());
+      var input = NumericInput.open((ValueShape.Scalar) type.shape(), scalar);
+      var available = state.availability();
+      if (state.value().isEmpty() || input.position().isEmpty())
+        available =
+            UiAvailability.blocked(
+                "gesture.value_invalid", "Repair the exact numeric input first.");
+      if (interaction.phase() == UiValueGesture.Phase.SUBMITTING)
+        available =
+            UiAvailability.blocked(
+                "gesture.commit_requested",
+                "Check the current edit outcome before starting another gesture.");
+
+      return new Presentation(
+          input.position().orElse(0), input.text(), available, interaction.phase());
+    }
+
+    private static long weight(Presentation presentation) {
+      long bytes = 192L + 2L * presentation.value().length();
+      for (var issue : presentation.availability().report().issues()) {
+        bytes +=
+            128L
+                + 2L * issue.code().length()
+                + 2L * issue.fallback().length()
+                + 2L * issue.path().toString().length();
+        for (var path : issue.related()) bytes += 2L * path.toString().length();
+        for (var entry : issue.arguments().entrySet())
+          bytes += 2L * entry.getKey().length() + 2L * entry.getValue().length();
+      }
+      return bytes;
+    }
+
+    public UiValueGesture.Start begin() {
+      var initial =
+          scope.project(
+              List.of(source),
+              () -> {
+                var state = current.get();
+                if (!state.availability().available())
+                  throw new PolicyRefusal(state.availability().report());
+                return state
+                    .value()
+                    .orElseThrow(
+                        () ->
+                            new PolicyRefusal(
+                                "gesture.value_invalid", "Repair the exact numeric input first."));
+              });
+      return gesture.begin(initial);
+    }
+
+    public UiActionResult slide(UiValueGesture.Capture capture, double position) {
+      return propose(capture, input -> input.slide(position));
+    }
+
+    public UiActionResult step(UiValueGesture.Capture capture, int direction) {
+      return propose(capture, input -> input.step(direction));
+    }
+
+    private UiActionResult propose(
+        UiValueGesture.Capture capture, Function<NumericInput, NumericInput.Change> mapping) {
+      var proposed =
+          scope.project(
+              dependencies(),
+              () -> {
+                var state = gesture.state().snapshot().value();
+                if (state.phase() != UiValueGesture.Phase.ACTIVE
+                    || !state.capture().equals(Optional.of(capture)))
+                  throw new PolicyRefusal(
+                      "gesture.stale_capture", "This gesture is no longer current.");
+                var input =
+                    NumericInput.open(
+                        (ValueShape.Scalar) type.shape(),
+                        scalar(type, state.proposal().orElseThrow()));
+                var change = mapping.apply(input);
+                if (!change.accepted())
+                  throw new PolicyRefusal("gesture.numeric_mapping", change.reason());
+                var raw = change.input().expected().raw();
+                return type.codec()
+                    .parse(JsonOps.INSTANCE, new JsonPrimitive(new BigDecimal(raw)))
+                    .getOrThrow();
+              });
+      return gesture.update(capture, proposed);
+    }
+
+    public UiActionResult commit(UiValueGesture.Capture capture) {
+      return gesture.commit(capture);
+    }
+
+    public UiActionResult cancel(UiValueGesture.Capture capture) {
+      return gesture.cancel(capture);
+    }
+  }
+}

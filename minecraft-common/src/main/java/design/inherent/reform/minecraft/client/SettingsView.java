@@ -29,7 +29,6 @@ import design.inherent.reform.presentation.FormGeometry;
 import design.inherent.reform.presentation.FormModel;
 import design.inherent.reform.presentation.FormPresentation;
 import design.inherent.reform.presentation.FormTarget;
-import design.inherent.reform.presentation.FormTokens;
 import design.inherent.reform.presentation.NumericInput;
 import design.inherent.reform.presentation.ui.UiActionResult;
 import design.inherent.reform.reference.CollectionSelection;
@@ -47,9 +46,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
-import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -317,6 +314,38 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private design.inherent.reform.owner.OwnerContext componentLifetime;
   private design.inherent.reform.presentation.ui.UiScope componentScope;
 
+  private <V> design.inherent.reform.presentation.ui.FieldBinding<T, V> bindField(
+      design.inherent.reform.presentation.ui.UiScope scope,
+      FieldPath path,
+      design.inherent.reform.value.ValueType<V> type) {
+    return design.inherent.reform.presentation.ui.FieldBinding.bind(
+        scope,
+        actions,
+        path,
+        type,
+        new design.inherent.reform.presentation.ui.FieldFrontend() {
+          public Optional<Input> input() {
+            return boundFieldInput(path);
+          }
+
+          public design.inherent.reform.presentation.ui.UiAvailability editing() {
+            return canStage(path)
+                ? design.inherent.reform.presentation.ui.UiAvailability.READY
+                : design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                    "field.input_unaccepted",
+                    "Finish or repair the current input before choosing another value.");
+          }
+
+          public design.inherent.reform.presentation.ui.UiAvailability submission() {
+            return canSubmit()
+                ? design.inherent.reform.presentation.ui.UiAvailability.READY
+                : design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                    "field.submission_unavailable",
+                    "Resolve the draft's pending input, validation, or review before saving.");
+          }
+        });
+  }
+
   private final class ComposedField {
     final FieldPath path;
     final Component label;
@@ -356,33 +385,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         design.inherent.reform.presentation.ui.UiScope scope,
         Component label,
         design.inherent.reform.value.ValueType<V> type) {
-      var binding =
-          design.inherent.reform.presentation.ui.FieldBinding.bind(
-              scope,
-              actions,
-              path,
-              type,
-              new design.inherent.reform.presentation.ui.FieldFrontend() {
-                public Optional<Input> input() {
-                  return boundFieldInput(path);
-                }
-
-                public design.inherent.reform.presentation.ui.UiAvailability editing() {
-                  return canStage(path)
-                      ? design.inherent.reform.presentation.ui.UiAvailability.READY
-                      : design.inherent.reform.presentation.ui.UiAvailability.blocked(
-                          "field.input_unaccepted",
-                          "Finish or repair the current input before choosing another value.");
-                }
-
-                public design.inherent.reform.presentation.ui.UiAvailability submission() {
-                  return canSubmit()
-                      ? design.inherent.reform.presentation.ui.UiAvailability.READY
-                      : design.inherent.reform.presentation.ui.UiAvailability.blocked(
-                          "field.submission_unavailable",
-                          "Resolve the draft's pending input, validation, or review before saving.");
-                }
-              });
+      var binding = bindField(scope, path, type);
       return new ClientFieldParts<>(
           scope,
           binding,
@@ -687,45 +690,14 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     NumericInput input;
     CycleButton<String> units;
     Button less, more;
-    QuantitySlider slider;
-    boolean deferred;
+    ScalarSliderWidget<?> slider;
+    design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Control<?> sliderControl;
+    design.inherent.reform.presentation.ui.UiScope sliderScope;
+    ValidationReport gestureReport = ValidationReport.VALID;
+    Component sliderLabel;
 
     Quantity(NumericInput input) {
       this.input = input;
-    }
-  }
-
-  private static final class QuantitySlider extends AbstractSliderButton {
-    private final Component label;
-    private final DoubleConsumer edits;
-
-    QuantitySlider(Component label, DoubleConsumer edits) {
-      super(0, 0, FormTokens.Control.SLIDER_PREFERRED, FormTokens.Control.HEIGHT, label, 0);
-      this.label = label;
-      this.edits = edits;
-    }
-
-    void display(NumericInput input, Component unit) {
-      input.position().ifPresent(position -> value = position);
-      setMessage(
-          design.inherent.reform.minecraft.NumericComponents.value(
-              input.caption(), Component.literal(input.text()).append(" ").append(unit)));
-    }
-
-    @Override
-    protected void applyValue() {
-      edits.accept(value);
-    }
-
-    @Override
-    protected void updateMessage() {
-      /* The mapped display supplies the selected value. */
-    }
-
-    @Override
-    protected MutableComponent createNarrationMessage() {
-      return Component.translatable(
-          "gui.narrate.slider", label.copy().append(": ").append(getMessage()));
     }
   }
 
@@ -2103,6 +2075,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     visibleFields.clear();
     visibleSections.clear();
     bodyVisible = false;
+    controls
+        .values()
+        .forEach(
+            control -> {
+              if (control.quantity() != null && control.quantity().slider != null)
+                control.quantity().slider.suspend();
+            });
     composedFields
         .values()
         .forEach(
@@ -2650,13 +2629,16 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       local.put(path, raw);
       versions.put(path, 0L);
       acceptedVersions.put(path, 0L);
+      if (control != null) retireQuantity(control.quantity());
       control = createControl(shape, path, node, label, cycle, null);
       if (control.quantity() != null) local.put(path, control.quantity().input.text());
       controls.put(path, control);
     } else if (!previousFields.contains(path)
         || adaptedControls.containsKey(path) && !adaptedControls.get(path).matchesTheme()) {
       // Keep the editing state; a detached native widget must not become current again.
+      var retiredQuantity = control.quantity();
       control = createControl(shape, path, node, label, cycle, control);
+      retireQuantity(retiredQuantity);
       controls.put(path, control);
     } else if (control.target().generation() != formGeneration) {
       control =
@@ -3877,7 +3859,6 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Object token,
       Quantity retained) {
     var quantity = new Quantity(retained == null ? NumericInput.open(shape, node) : retained.input);
-    if (retained != null) quantity.deferred = retained.deferred;
     var mapping = quantity.input.display();
     var rememberedPosition = inputPositions.get(path);
     if (rememberedPosition != null
@@ -3948,26 +3929,102 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                     .append(": " + rate));
     quantity.units.setTooltip(Tooltip.create(hint));
     if (mapping.slider().isPresent()) {
-      quantity.slider =
-          new QuantitySlider(
-              label,
-              position -> changeQuantity(path, token, quantity.input.slide(position), true, true));
+      quantitySlider(
+          quantity,
+          path,
+          token,
+          label,
+          design.inherent.reform.edit.DraftTypes.declaredAt(definition.type(), path));
       quantity.slider.setTooltip(
           Tooltip.create(
               text(
                   "slider_step_help",
-                  "Dragging selects the nearest declared step. Exact text entry is not rounded.")));
+                  "Drag to preview; release to edit. Shift moves more slowly. Escape cancels. Text entry stays exact.")));
     }
     return quantity;
   }
 
-  private void changeQuantity(
-      FieldPath path, Object token, NumericInput.Change change, boolean stage) {
-    changeQuantity(path, token, change, stage, false);
+  private <V> void quantitySlider(
+      Quantity quantity,
+      FieldPath path,
+      Object token,
+      Component label,
+      design.inherent.reform.value.ValueType<V> type) {
+    ensureComponentScope();
+    var scope = componentScope.child();
+    try {
+      var tuning =
+          scope.derive(
+              new design.inherent.reform.presentation.ui.UiReadKey<>(
+                  DocumentId.parse("reform:numeric_slider_tuning"),
+                  design.inherent.reform.value.SnapshotPolicy.immutable(),
+                  design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+                  128,
+                  ignored -> 64),
+              List.of(),
+              ignored ->
+                  design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Tuning.DEFAULT);
+      var parts =
+          design.inherent.reform.minecraft.client.ui.ScalarSliderParts.field(
+              design.inherent.reform.minecraft.client.ui.UiText.of(label),
+              design.inherent.reform.minecraft.client.ui.UiText.of(Component.empty()),
+              bindField(scope, path, type),
+              tuning);
+      var model = parts.attach(scope);
+      quantity.sliderScope = scope;
+      quantity.sliderControl = model;
+      quantity.sliderLabel = label.copy();
+      quantity.slider = new ScalarSliderWidget<>(label, model);
+      scope.onRetire(quantity.slider::suspend);
+    } catch (RuntimeException | Error failed) {
+      try {
+        scope.close();
+      } catch (RuntimeException | Error cleanup) {
+        if (cleanup != failed) failed.addSuppressed(cleanup);
+      }
+      throw failed;
+    }
+  }
+
+  private boolean quantityCurrent(FieldPath path, Object token, Quantity quantity) {
+    var actual = controls.get(path);
+    return !closed
+        && isCurrent()
+        && bodyVisible
+        && visibleFields.contains(path)
+        && actual != null
+        && actual.token() == token
+        && actual.quantity() == quantity
+        && quantity.sliderScope.isOpen()
+        && panel.children().contains(quantity.slider);
+  }
+
+  private void quantityOutcome(Quantity quantity, UiActionResult result) {
+    quantity.gestureReport =
+        result instanceof UiActionResult.Refused refused
+            ? refused.report()
+            : ValidationReport.VALID;
+    if (result instanceof UiActionResult.Pending pending) {
+      pendingEdits++;
+      DocumentActions.result(pending.operation())
+          .whenComplete(
+              (value, failed) ->
+                  minecraft.execute(
+                      () -> {
+                        pendingEdits--;
+                        if (closed) return;
+                        if (failed != null) notice = failure(failed);
+                        if (isCurrent()) feedback();
+                      }));
+    }
+  }
+
+  private static void retireQuantity(Quantity quantity) {
+    if (quantity != null && quantity.sliderScope != null) quantity.sliderScope.close();
   }
 
   private void changeQuantity(
-      FieldPath path, Object token, NumericInput.Change change, boolean stage, boolean continuous) {
+      FieldPath path, Object token, NumericInput.Change change, boolean stage) {
     var control = controls.get(path);
     if (closed
         || !isCurrent()
@@ -3978,7 +4035,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         || !locallyAvailable(path)
         || saving
         || loading
-        || !continuous && (pendingEdits > 0 || unsent())) return;
+        || pendingEdits > 0
+        || unsent()) return;
     var quantity = control.quantity();
     boolean changed =
         !quantity.input.expected().equals(change.input().expected())
@@ -3997,18 +4055,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       updating = false;
     }
     if (change.accepted() && stage) {
-      if (continuous && !changed) {
-        feedback();
-        return;
-      }
       versions.put(path, ++version);
-      if (continuous && pendingEdits > 0) {
-        quantity.deferred = true;
-        feedback();
-      } else {
-        quantity.deferred = false;
-        submit(path, quantity.input.text());
-      }
+      submit(path, quantity.input.text());
     } else feedback();
   }
 
@@ -4022,7 +4070,6 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     advancePreviewInput();
     if (current.quantity() != null) {
       current.quantity().input = current.quantity().input.edit(value);
-      current.quantity().deferred = false;
     }
     local.put(path, value);
     versions.put(path, ++version);
@@ -4071,38 +4118,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                     acceptedVersions.merge(path, submittedVersion, Math::max);
                   if (failed != null) {
                     notice = failure(failed);
-                    controls
-                        .values()
-                        .forEach(
-                            item -> {
-                              if (item.quantity() != null) item.quantity().deferred = false;
-                            });
                   }
                   if (isCurrent()) {
                     feedback();
-                    if (failed == null) flushContinuous();
                   }
                 }));
     feedback();
     return admission;
-  }
-
-  private void flushContinuous() {
-    if (closed
-        || pendingEdits > 0
-        || actions.view().availability() != EditorActor.Availability.READY
-        || actions.view().snapshot().isEmpty()) return;
-    var draft = actions.view().snapshot().orElseThrow().draft();
-    for (var entry : controls.entrySet()) {
-      var quantity = entry.getValue().quantity();
-      if (quantity != null && quantity.deferred && locallyAvailable(entry.getKey())) {
-        quantity.deferred = false;
-        if (!matches(entry.getKey(), entry.getValue(), draft)) {
-          submit(entry.getKey(), local.get(entry.getKey()));
-          return;
-        }
-      }
-    }
   }
 
   private boolean unsent() {
@@ -4279,7 +4301,6 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
               if (control.quantity() != null && node instanceof DraftNode.Scalar scalar) {
                 var quantity = control.quantity();
                 quantity.input = quantity.input.synchronize(scalar);
-                quantity.deferred = false;
                 quantity.units.setValue(quantity.input.unit());
                 raw = quantity.input.text();
               }
@@ -4416,14 +4437,29 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                     more.accepted()
                         ? text("increase", "Increase")
                         : Component.literal(more.reason())));
-            if (quantity.slider != null) {
-              quantity.slider.display(quantity.input, quantity.units.getMessage());
+            if (quantity.slider != null && quantity.sliderScope.isOpen()) {
+              quantity.sliderScope.refreshObservations();
+              var presentation = quantity.sliderControl.presentation();
+              quantity.slider.bind(
+                  quantity.sliderLabel,
+                  presentation,
+                  design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Tuning.DEFAULT,
+                  () -> quantityCurrent(path, control.token(), quantity),
+                  work -> {
+                    if (quantityCurrent(path, control.token(), quantity)) {
+                      work.run();
+                      quantity.sliderScope.refreshObservations();
+                      feedback();
+                    }
+                  },
+                  result -> quantityOutcome(quantity, result));
               quantity.slider.active =
                   !saving
                       && availableHere
                       && !loading
                       && current.availability() == EditorActor.Availability.READY
-                      && quantity.input.position().isPresent();
+                      && quantity.input.position().isPresent()
+                      && presentation.availability().available();
             }
           }
           var issue =
@@ -4477,6 +4513,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private static Component numericNotice(Quantity quantity) {
+    if (!quantity.gestureReport.valid())
+      return Component.literal(quantity.gestureReport.issues().getFirst().fallback());
     if (!quantity.input.notice().isEmpty()) return Component.literal(quantity.input.notice());
     if (quantity.input.caption().isEmpty()) return Component.empty();
     return design.inherent.reform.minecraft.NumericComponents.value(
@@ -4539,6 +4577,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       for (var section : composedSections.values())
         if (visibleSections.contains(section.target)) changed |= section.tree.refreshCached(false);
       if (changed && isCurrent()) rebuildWidgets();
+    }
+    for (var entry : controls.entrySet()) {
+      var quantity = entry.getValue().quantity();
+      if (quantity != null && quantity.slider != null) {
+        if (visibleFields.contains(entry.getKey())) quantity.slider.poll();
+        else quantity.slider.suspend();
+      }
     }
     revealRequestedFocus();
     refreshReferenceTitles();

@@ -1,0 +1,237 @@
+package design.inherent.reform.minecraft.client;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import design.inherent.reform.definition.*;
+import design.inherent.reform.edit.*;
+import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.operation.*;
+import design.inherent.reform.owner.*;
+import design.inherent.reform.presentation.*;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.serialization.JsonLimits;
+import design.inherent.reform.storage.*;
+import design.inherent.reform.value.*;
+import java.nio.file.*;
+import java.util.*;
+import net.minecraft.network.chat.Component;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Real owner/local controls and numeric mapping. These tests make no native-input claim. */
+class ScalarSliderPartsTest {
+  @TempDir Path directory;
+  private static final ValueType<Integer> NUMBER =
+      ValueTypes.numericDisplay(ValueTypes.integer(0, 100), NumericDisplay.blocks().withSlider());
+  private static final UiText LABEL = UiText.of(Component.literal("Distance"));
+  private static final UiText HELP = UiText.of(Component.literal("Exact text remains available."));
+
+  private static OwnerContext context() {
+    return new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+  }
+
+  private static UiRead<ScalarSliderParts.Tuning> tuning(UiScope scope) {
+    return scope.derive(
+        new UiReadKey<>(
+            DocumentId.parse("test:slider_tuning"),
+            SnapshotPolicy.immutable(),
+            SnapshotContext.Limits.CONFIGURATION,
+            128,
+            value -> 64),
+        List.of(),
+        ignored -> ScalarSliderParts.Tuning.DEFAULT);
+  }
+
+  @Test
+  void localToolKeepsTheOriginalCellUntilOneCommitAndCancellationDoesNotEditIt() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var cell = root.local(new ViewStateKey<>(DocumentId.parse("test:zoom"), NUMBER), 7);
+      var control = ScalarSliderParts.local(LABEL, HELP, NUMBER, cell, tuning(root)).attach(root);
+      var capture = control.begin().capture().orElseThrow();
+      for (int i = 0; i < 80; i++) applied(control.slide(capture, i / 100d));
+      assertEquals(7, cell.snapshot().value());
+      assertEquals("79", control.presentation().value());
+      applied(control.commit(capture));
+      assertEquals(79, cell.snapshot().value());
+      var next = control.begin().capture().orElseThrow();
+      applied(control.slide(next, .16));
+      applied(control.cancel(next));
+      assertEquals(79, cell.snapshot().value());
+      assertEquals("79", control.presentation().value());
+    }
+  }
+
+  @Test
+  void originalProbabilityGridQuantizesOnlyTheProposalAndPreservesTinyExactValues() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var type =
+          ValueTypes.numericDisplay(
+              ValueTypes.decimal(0, 1), NumericDisplay.probability().withSlider());
+      var cell = root.local(new ViewStateKey<>(DocumentId.parse("test:probability"), type), .00003);
+      var control = ScalarSliderParts.local(LABEL, HELP, type, cell, tuning(root)).attach(root);
+      assertEquals(.00003, control.presentation().position());
+      var capture = control.begin().capture().orElseThrow();
+      applied(control.slide(capture, .355));
+      assertEquals("0.36", control.presentation().value());
+      assertEquals(.00003, cell.snapshot().value());
+      applied(control.cancel(capture));
+      assertEquals(.00003, cell.snapshot().value());
+      assertEquals(.00003, control.presentation().position());
+    }
+  }
+
+  @Test
+  void staleCapturedEventsCannotChangeTheNextProposalAndOriginalLocalSchemaStillChecksCommit() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var cell =
+          root.local(
+              new ViewStateKey<>(DocumentId.parse("test:limited"), ValueTypes.integer(0, 20)), 7);
+      var control = ScalarSliderParts.local(LABEL, HELP, NUMBER, cell, tuning(root)).attach(root);
+      var old = control.begin().capture().orElseThrow();
+      applied(control.cancel(old));
+      var next = control.begin().capture().orElseThrow();
+      applied(control.slide(next, .32));
+      assertThrows(PolicyRefusal.class, () -> control.slide(old, .50));
+      assertEquals("32", control.presentation().value());
+      assertInstanceOf(UiActionResult.Refused.class, control.commit(next));
+      assertEquals(7, cell.snapshot().value());
+      // A current, legal new gesture can recover from the prior refusal.
+      assertTrue(control.presentation().availability().available());
+      next = control.begin().capture().orElseThrow();
+      applied(control.slide(next, .16));
+      applied(control.commit(next));
+      assertEquals(16, cell.snapshot().value());
+    }
+  }
+
+  @Test
+  void nonfiniteCoordinatesRefuseWithoutReplacingTheLastAdmittedProposal() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var cell = root.local(new ViewStateKey<>(DocumentId.parse("test:local"), NUMBER), 7);
+      var control = ScalarSliderParts.local(LABEL, HELP, NUMBER, cell, tuning(root)).attach(root);
+      var capture = control.begin().capture().orElseThrow();
+      applied(control.slide(capture, .16));
+      for (double value : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -.01, 1.01})
+        assertThrows(PolicyRefusal.class, () -> control.slide(capture, value));
+      assertEquals("16", control.presentation().value());
+      assertEquals(7, cell.snapshot().value());
+    }
+  }
+
+  @Test
+  void actualFieldCommitsOneHistoryStepAndNeverSavesItsSource() throws Exception {
+    try (var context = context()) {
+      var definition =
+          new DocumentDefinition<>(DocumentId.parse("test:slider"), 1, NUMBER, () -> 7);
+      var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
+      var store =
+          new JsonStore<>(
+              definition,
+              new OwnedFile(StorageBinding.relative(directory, "slider.json"), 8192, 4096),
+              JsonStore.Format.NEW_ENVELOPE,
+              json,
+              DraftLimits.CONFIGURATION);
+      var access = context.access(() -> true, () -> true);
+      var session = new FileOwner<>(context, store, 16).open(access);
+      session.initialize().toCompletableFuture().join();
+      var actor =
+          new EditorActor<>(context, session, definition, json, DraftLimits.CONFIGURATION, 32);
+      try (var actions = new DocumentActions<>(context, access, actor);
+          var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+        DocumentActions.result(actions.load(OperationDescriptor.EntryPoint.GUI))
+            .toCompletableFuture()
+            .join();
+        var original = Files.readAllBytes(directory.resolve("slider.json"));
+        var field = FieldBinding.bind(root, actions, FieldPath.ROOT, NUMBER);
+        var parts = ScalarSliderParts.field(LABEL, HELP, field, tuning(root));
+        {
+          var attachment = root.child();
+          var control = parts.attach(attachment);
+          var capture = control.begin().capture().orElseThrow();
+          for (int i = 0; i <= 80; i++) applied(control.slide(capture, i / 100d));
+          assertEquals(7, field.state().snapshot().value().value().orElseThrow());
+          var requested = assertInstanceOf(UiActionResult.Pending.class, control.commit(capture));
+          DocumentActions.result(requested.operation()).toCompletableFuture().join();
+          root.refreshObservations();
+          assertEquals(80, field.state().snapshot().value().value().orElseThrow());
+          DocumentActions.result(actions.undo(OperationDescriptor.EntryPoint.GUI))
+              .toCompletableFuture()
+              .join();
+          root.refreshObservations();
+          assertEquals(7, field.state().snapshot().value().value().orElseThrow());
+          assertArrayEquals(original, Files.readAllBytes(directory.resolve("slider.json")));
+          var abandoned = control.begin().capture().orElseThrow();
+          applied(control.slide(abandoned, .42));
+          attachment.close();
+          assertThrows(PolicyRefusal.class, control::presentation);
+          assertInstanceOf(UiActionResult.Refused.class, control.commit(abandoned));
+          assertEquals(7, field.state().snapshot().value().value().orElseThrow());
+        }
+      }
+    }
+  }
+
+  @Test
+  void declarationRejectsMissingSliderPolicyAndUnboundedInteractionChoices() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var plain = ValueTypes.integer(0, 100);
+      var cell = root.local(new ViewStateKey<>(DocumentId.parse("test:plain"), plain), 7);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> ScalarSliderParts.local(LABEL, HELP, plain, cell, tuning(root)));
+    }
+    assertThrows(
+        IllegalArgumentException.class, () -> new ScalarSliderParts.Tuning(Double.NaN, .1, 3, 250));
+    assertThrows(IllegalArgumentException.class, () -> new ScalarSliderParts.Tuning(1, 0, 3, 250));
+    assertThrows(
+        IllegalArgumentException.class, () -> new ScalarSliderParts.Tuning(1, .1, 13, 250));
+    assertThrows(IllegalArgumentException.class, () -> new ScalarSliderParts.Tuning(1, .1, 3, 751));
+  }
+
+  private static void applied(UiActionResult result) {
+    assertInstanceOf(UiActionResult.Applied.class, result);
+  }
+
+  @Test
+  void finiteDeclarationProjectsThroughTheRealMountedTreeWithoutAWidgetFactoryOrDocument() {
+    try (var context = context()) {
+      var cell = new java.util.concurrent.atomic.AtomicReference<UiLocal<Integer>>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(context),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                var local =
+                    scope.local(
+                        new ViewStateKey<>(DocumentId.parse("test:mounted_zoom"), NUMBER), 7);
+                cell.set(local);
+                return Views.focusRegion(
+                    "tool",
+                    "zoom",
+                    List.of(
+                        Views.scalarSlider(
+                            "zoom",
+                            ScalarSliderParts.local(LABEL, HELP, NUMBER, local, tuning(scope)))));
+              },
+              "fixed")) {
+        var row =
+            tree.snapshot().stream()
+                .filter(value -> value.kind() == MountedUiTree.Kind.SCALAR_SLIDER)
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Distance", row.label().getString());
+        assertTrue(row.availability().available());
+        cell.get().replace(16);
+        assertTrue(tree.refresh(false));
+        assertTrue(tree.failure().isEmpty());
+        assertEquals(16, cell.get().snapshot().value());
+      }
+      assertTrue(context.isOpen());
+    }
+  }
+}

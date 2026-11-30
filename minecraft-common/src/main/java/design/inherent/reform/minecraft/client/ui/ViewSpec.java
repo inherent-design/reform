@@ -129,6 +129,7 @@ public sealed interface ViewSpec {
           || control instanceof QueryInput
           || control instanceof ChoiceList
           || control instanceof Toggle
+          || control instanceof ScalarSlider<?>
           || control instanceof NativeFieldInput
           || control instanceof FieldPart part && part.role() == ClientFieldParts.Role.CONTROL))
         throw new IllegalArgumentException("Focus fallback must be an actual control");
@@ -198,6 +199,14 @@ public sealed interface ViewSpec {
 
   record Toggle(String key, ToggleParts parts) implements ViewSpec {
     public Toggle {
+      key = identity(key);
+      Objects.requireNonNull(parts);
+    }
+  }
+
+  /** An opt-in exact-domain numeric alternative with scoped local gesture proposals. */
+  record ScalarSlider<V>(String key, ScalarSliderParts<V> parts) implements ViewSpec {
+    public ScalarSlider {
       key = identity(key);
       Objects.requireNonNull(parts);
     }

@@ -1,5 +1,15 @@
 # Verification
 
+## Discrete numeric history, development 98
+
+An actual consumer found that two separate native quantity clicks changed 64 → 65 → 66, but one Undo returned to 64. The generated quantity controls had submitted the mapped typing action, which intentionally coalesces text input. Dev.98 routes discrete steps through the exact-target `SelectUnitScalar` action, preserving the declared unit and entered text. Ordinary mapped typing retains its grouping; the existing guarded structural admission, acknowledgement, complete validation, and source policies remain in use.
+
+The required build passes with 208 tooling tests, 883 core tests in each codec matrix, and all four packaged native example compilations. The committed source reproduces all twelve binary/source/POM artifacts, including all 7,670 archive entries, from a clean Git archive with 31 tasks executed and no output-cache reuse. Targeted regressions cover intermediate Undo and unit input, typing beside discrete choices, stale and foreign targets, missing unit metadata, unknown units, structural shape, input limits, and old/new action codec roundtrips.
+
+The independent existing numeric example passes an actual NeoForge 1.21.1 initial/reopen pair: two normal exits and 60 assertions. Native pointer clicks and original owner Undo observe 64 → 65 → 66 → 65 → 64, versions 0–4, one editor context per session, retained intermediate unit text, and unchanged saved bytes, modification time, and file identity. The actual runtime archive, witness, and selected class entries are retained and checked. This uses an explicitly owned loading-window-off fixture; it does not qualify default startup. All four original screenshots were viewed. The selected distance values are legible, while two frames contain partial unrelated labels and blank buttons; the raster/capture cause remains open. No universal visual or GPU-completion claim follows.
+
+This is a useful progressive handoff for the consumer's real common-file history check, not final R04 acceptance. Actual consumer adoption, the other native targets, continuous color qualification, authored-color save/reopen, and the remaining R04 duties remain open. Dev.97's declared-channel color sliders have a passing required build and clean twelve-artifact reproduction, but their unused GUI wait was cancelled to prioritize the confirmed shared history defect; no dev.97 native success is claimed.
+
 ## 0.4.1 development: captured numeric edits
 
 Development 74 adds the scalar `UiValueGesture` protocol over an original field binding or caller-owned local cell, plus the finite `ScalarSliderParts` declaration. Its 857-case neutral suite includes captured-identity, refused-edit history, permission restoration, and uncertain-commit regressions. The original failures remain attributed separately. Development 75 preserves declared captions and display units in the native widget message; its first actual pointer/release/Undo case then exposes Escape closing the enclosing workflow instead of canceling the local proposal.

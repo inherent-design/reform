@@ -488,6 +488,19 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         if (!inputReady()) return false;
         basis = revision();
         drag();
+        inspection = caller.mount.inspect(UiInspectionSnapshot.Limits.STANDARD);
+        var pending = inspection.metadata();
+        check(
+            "new semantic offer awaiting attachment fabricates no native controls",
+            !pending.locallyAttached() && pending.controls().isEmpty());
+        next(190);
+      }
+      case 190 -> {
+        if (!painted()) return false;
+        check(
+            "acknowledged pending attachment retains original local capture",
+            value() == 7 && revision() == basis && caller.mount.hasCapturedInteraction());
+        inspectionRefuses(inspection, "mounting current offer revokes detached inspector snapshot");
         inspection = inspect("before-suspension");
         caller.mount.visible(false);
         inspectionRefuses(inspection, "suspension revokes old inspector snapshot");

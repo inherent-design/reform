@@ -85,6 +85,8 @@ The default allowances are 256 scopes, 512 visited nodes, and 2,048 visited depe
 
 Each metadata accessor rechecks its captured lifetime and READ admission. Replacement of native rows/attachment or suspension revokes that native snapshot with `ui.inspection_stale`; scope or owner retirement also revokes access. Previously returned immutable metadata remains a historical observation and cannot be recalled from arbitrary Java references. It is never a capability or proof of current readiness. A failed capture produces no substitute unguarded private report. `toString()` on the snapshot itself contains no captured details.
 
+The initial dev.100 native control found that an event can publish new semantic rows before the host attaches its replacement panel. Both that pending offer and a later suspension had a null attachment token, so comparing tokens alone failed to revoke the snapshot. Dev.101 additionally captures the actual panel identity and attachment state. An offer with no current attachment token reports `locallyAttached=false` and no native controls; later mounting or suspension revokes it. The original negative and source are retained. A model pass alone did not establish this native lifecycle contract.
+
 The initial focused tests cover redaction, immutable results, unchanged source/evaluation counts and kernel revision/usage, READ withdrawal and denial latching, finite traversal/edges, pure-phase and owner-thread refusal, retirement, hostile disclosure checks, and committed native-offer observation. Packaged native geometry/focus/capture and reflow/suspension still need explicit qualification; an interactive developer view and further admitted operation/resource observations are not implemented by these APIs.
 
 ## Subtree semantic roles

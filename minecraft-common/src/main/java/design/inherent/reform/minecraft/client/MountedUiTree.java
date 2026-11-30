@@ -2550,6 +2550,9 @@ final class MountedUiTree implements AutoCloseable {
     var graph = root.inspect(limits);
     var capturedRows = rows;
     var token = attachment;
+    var capturedPanel = nativeAttachmentPanel;
+    boolean capturedAttached = attached;
+    boolean locallyAttached = capturedAttached && token != null && capturedPanel != null;
     var admissions = new ArrayList<UiDisclosure>();
     var parts = new ArrayList<ClientUiInspectionSnapshot.Part>();
     var scopes = new LinkedHashMap<String, Long>();
@@ -2580,16 +2583,19 @@ final class MountedUiTree implements AutoCloseable {
                     new ClientUiInspectionSnapshot.Part(
                         identity, row.kind().name(), row.availability().available(), codes));
               }
-              return !attached || nativeAttachmentPanel == null
+              return !locallyAttached
                   ? new FormPanel.Inspection(List.of(), List.of(), 0, false)
-                  : nativeAttachmentPanel.inspectControls(scopes, limits.maximumNodes());
+                  : capturedPanel.inspectControls(scopes, limits.maximumNodes());
             });
     admissions.addAll(controls.admissions());
     var disclosure = UiDisclosure.all(admissions, root.disclosureLimit());
     var guard =
         root.captureDisclosure(
             () -> {
-              if (attachment != token || rows != capturedRows)
+              if (attachment != token
+                  || rows != capturedRows
+                  || nativeAttachmentPanel != capturedPanel
+                  || attached != capturedAttached)
                 throw new PolicyRefusal(
                     "ui.inspection_stale", "Capture the current mounted metadata again.");
               disclosure
@@ -2604,7 +2610,7 @@ final class MountedUiTree implements AutoCloseable {
         new ClientUiInspectionSnapshot.Metadata(
             graph.metadata(),
             inspectionAttachment,
-            attached,
+            locallyAttached,
             parts,
             controls.controls(),
             controls.unobservedControls(),

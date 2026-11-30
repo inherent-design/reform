@@ -2899,7 +2899,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           row.toArray(AbstractWidget[]::new));
     var control = controls.get(path);
     if (control != null && control.quantity() != null)
-      panel.keepTogether(control.quantity().less, control.quantity().more);
+      panel.tryKeepTogether(control.quantity().less, control.quantity().more);
   }
 
   private String relationship(FieldPath path) {

@@ -797,6 +797,12 @@ final class FormPanel extends ScrollFrame {
   }
 
   void keepTogether(AbstractWidget first, AbstractWidget second) {
+    if (!tryKeepTogether(first, second))
+      throw new IllegalArgumentException("Joined native controls must be adjacent in one row");
+  }
+
+  /** Optional inferred pairing; authored surfaces may omit or rearrange the original controls. */
+  boolean tryKeepTogether(AbstractWidget first, AbstractWidget second) {
     if (rows.stream()
         .noneMatch(
             row -> {
@@ -804,9 +810,9 @@ final class FormPanel extends ScrollFrame {
               return index >= 0
                   && index + 1 < row.controls.size()
                   && row.controls.get(index + 1) == second;
-            }))
-      throw new IllegalArgumentException("Joined native controls must be adjacent in one row");
+            })) return false;
     joinedControls.add(first);
+    return true;
   }
 
   private java.util.Set<Integer> joins(Row row) {

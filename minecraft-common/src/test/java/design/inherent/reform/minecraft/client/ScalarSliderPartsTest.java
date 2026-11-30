@@ -171,6 +171,56 @@ class ScalarSliderPartsTest {
           assertInstanceOf(UiActionResult.Refused.class, control.commit(abandoned));
           assertEquals(7, field.state().snapshot().value().value().orElseThrow());
         }
+        // Exercise the same original field through the mounted typed-editor factory too.
+        // A local-only mounted slider does not qualify this binding/construction path.
+        var editor =
+            new TypedFieldComponent<>(
+                NUMBER,
+                (scope, originalField) -> {
+                  var liveTuning =
+                      scope.local(
+                          new ViewStateKey<>(
+                              DocumentId.parse("test:field_gesture_tuning"),
+                              RecordTypes.record(ScalarSliderParts.Tuning.class).build()),
+                          ScalarSliderParts.Tuning.DEFAULT);
+                  var expanded =
+                      scope.local(
+                          new ViewStateKey<>(
+                              DocumentId.parse("test:exact_input"), ValueTypes.bool()),
+                          false);
+                  return Views.column(
+                      "numeric-field",
+                      List.of(
+                          originalField.label("label"),
+                          originalField.description("description"),
+                          originalField.controlSurface(
+                              "control",
+                              Views.scalarSlider(
+                                  "slider",
+                                  ScalarSliderParts.field(
+                                      LABEL, HELP, originalField.binding(), liveTuning)),
+                              UiBindings.local(expanded),
+                              UiText.of(Component.literal("Exact input"))),
+                          originalField.feedback("feedback")));
+                });
+        try (var tree =
+            MountedUiTree.field(
+                root,
+                editor,
+                scope ->
+                    new ClientFieldParts<>(
+                        scope,
+                        FieldBinding.bind(scope, actions, FieldPath.ROOT, NUMBER),
+                        LABEL,
+                        HELP,
+                        List::of,
+                        Optional::empty))) {
+          assertTrue(tree.failure().isEmpty());
+          assertTrue(
+              tree.snapshot().stream()
+                  .anyMatch(row -> row.kind() == MountedUiTree.Kind.SCALAR_SLIDER));
+          assertArrayEquals(original, Files.readAllBytes(directory.resolve("slider.json")));
+        }
       }
     }
   }

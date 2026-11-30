@@ -143,9 +143,20 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
       }
       case 1 -> {
         if (!opening.isDone()) return false;
+        var navigation = opening.join();
+        facts.addProperty("navigationOutcome", navigation.outcome().name());
+        facts.addProperty("navigationReport", navigation.report().toString());
+        navigation
+            .cause()
+            .ifPresent(
+                cause -> {
+                  var stack = new java.io.StringWriter();
+                  cause.printStackTrace(new java.io.PrintWriter(stack));
+                  facts.addProperty("navigationCause", stack.toString());
+                });
         check(
-            "actual generated form revealed",
-            opening.join().outcome() == NavigationAttempt.Outcome.REVEALED);
+            "actual requested form revealed",
+            navigation.outcome() == NavigationAttempt.Outcome.REVEALED);
         editor = workflow.editor(PlatformGestureExample.DEFINITION);
         if (editor.busy() || editor.form().fieldControl(FieldPath.ROOT.field("distance")).isEmpty())
           return false;
@@ -167,6 +178,16 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         facts.addProperty("pendingMessage", slider.getMessage().getString());
         facts.addProperty("canSubmitDuringProposal", editor.canSubmit());
         check("local pointer proposal blocks submission readiness", !editor.canSubmit());
+        frame = PlatformFrameObservations.sequence();
+        stage = 3;
+      }
+      case 3 -> {
+        if (!painted()) return false;
+        check(
+            "proposal remains outside owner across real frames",
+            value() == 7 && revision() == basis);
+        check("capture remains active through presentation", !editor.canSubmit());
+        facts.addProperty("pendingPresentedMessage", slider.getMessage().getString());
         var save = button(screen(), "Save and apply");
         check("Save is disabled while numeric input is captured", !save.active);
         // Deliberately invoke the retained callback, independently of native disabled dispatch.
@@ -179,14 +200,6 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
                 .getNarrationMessage()
                 .getString()
                 .contains("Finish this numeric edit or press Escape to cancel before saving."));
-        frame = PlatformFrameObservations.sequence();
-        stage = 3;
-      }
-      case 3 -> {
-        if (!painted()) return false;
-        check(
-            "proposal remains outside owner across real frames",
-            value() == 7 && revision() == basis);
         check(
             "guarded Save callback neither writes nor starts a commit",
             !editor.busy() && Arrays.equals(before, source()) && !editor.canSubmit());
@@ -194,6 +207,13 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         stage = 90;
       }
       case 4 -> {
+        check(
+            "guarded Save remains inert through completed capture frames",
+            !editor.busy()
+                && value() == 7
+                && revision() == basis
+                && Arrays.equals(before, source())
+                && !editor.canSubmit());
         NativeClientProbe.pointerUp(screen(), x, y);
         stage = 5;
       }

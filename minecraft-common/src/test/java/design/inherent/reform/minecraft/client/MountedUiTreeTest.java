@@ -25,6 +25,50 @@ import org.junit.jupiter.api.Test;
  */
 class MountedUiTreeTest {
   @Test
+  void additionalDocumentReadAdmissionGuardsEvenStaticMetadataAfterCapture() {
+    try (var owner = host();
+        var tree =
+            MountedUiTree.open(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, props) ->
+                    Views.text("static", Component.literal("Caption"), Component.empty()),
+                "fixed")) {
+      var readable = new java.util.concurrent.atomic.AtomicBoolean(true);
+      Runnable requireRead =
+          () -> {
+            if (!readable.get())
+              throw new PolicyRefusal("example.read_withdrawn", "Read withdrawn");
+          };
+      var admission = tree.scope().captureDisclosure(requireRead);
+      var snapshot =
+          tree.inspect(
+              design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD,
+              admission);
+      assertEquals(1, snapshot.metadata().parts().size());
+      readable.set(false);
+      assertThrows(PolicyRefusal.class, snapshot::metadata);
+      assertThrows(
+          PolicyRefusal.class,
+          () ->
+              tree.inspect(
+                  design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD,
+                  admission));
+      readable.set(true);
+      assertThrows(PolicyRefusal.class, snapshot::metadata);
+      var fresh = tree.scope().captureDisclosure(requireRead);
+      assertEquals(
+          1,
+          tree.inspect(
+                  design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD,
+                  fresh)
+              .metadata()
+              .parts()
+              .size());
+    }
+  }
+
+  @Test
   void inspectionUsesCommittedOffersWithoutCallingTextFactoriesCommandsOrSources() {
     try (var owner = host()) {
       var textCalls = new AtomicInteger();

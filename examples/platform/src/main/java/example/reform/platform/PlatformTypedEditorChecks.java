@@ -22,12 +22,20 @@ import net.minecraft.network.chat.Component;
  */
 final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
-    return PlatformFormProbe.run(registration, "TYPED_EDITOR", PlatformTypedEditorChecks::new);
+    return run(registration, false);
+  }
+
+  static CompletionStage<JsonObject> run(ClientRegistration registration, boolean section) {
+    return PlatformFormProbe.run(
+        registration, "TYPED_EDITOR", driver -> new PlatformTypedEditorChecks(driver, section));
   }
 
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
+  private final boolean sectionMode;
+  private ClientUiInspectionSnapshot packet;
+  private final JsonObject inspectionFacts = new JsonObject();
   private final JsonArray checks = new JsonArray();
   private ClientEditingWorkflow workflow;
   private ClientEditor<PlatformData.Values> editor;
@@ -39,8 +47,65 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
   private long frame;
   private final int[] width = new int[1], height = new int[1];
 
-  private PlatformTypedEditorChecks(PlatformFormProbe.Driver driver) {
+  private PlatformTypedEditorChecks(PlatformFormProbe.Driver driver, boolean sectionMode) {
     this.driver = driver;
+    this.sectionMode = sectionMode;
+  }
+
+  private design.inherent.reform.presentation.FormTarget inspectionTarget() {
+    return sectionMode
+        ? PlatformTypedEditorExample.SECTION
+        : new design.inherent.reform.presentation.FormTarget.Field(
+            PlatformTypedEditorExample.DISTANCE);
+  }
+
+  private void inspect() throws Exception {
+    var limits = design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD;
+    var target = inspectionTarget();
+    long version = editor.view().snapshot().orElseThrow().version();
+    var originalInput = input();
+    packet = editor.form().componentInspection(target, limits).orElseThrow();
+    var data = packet.metadata();
+    check(
+        "existing canonical contribution has locally attached read-only metadata",
+        data.locallyAttached() && !data.parts().isEmpty() && !data.controls().isEmpty());
+    check(
+        "inspection never returns private caption or raw field content",
+        !data.toString().contains("platform") && !data.toString().contains("Set to 16"));
+    var again = editor.form().componentInspection(target, limits).orElseThrow().metadata();
+    check("repeated inspection retains exact graph and native identities", data.equals(again));
+    check(
+        "unknown section inspection constructs no component",
+        editor
+            .form()
+            .componentInspection(
+                new design.inherent.reform.presentation.FormTarget.Section("group:unconstructed"),
+                limits)
+            .isEmpty());
+    if (sectionMode) {
+      var field =
+          editor
+              .form()
+              .componentInspection(
+                  new design.inherent.reform.presentation.FormTarget.Field(
+                      PlatformTypedEditorExample.DISTANCE),
+                  limits)
+              .orElseThrow()
+              .metadata();
+      check("field selector observes its original active section tree", field.equals(data));
+    }
+    check(
+        "inspection retains same input owner draft revision and file",
+        input() == originalInput
+            && workflow.editor(PlatformTypedEditorExample.DEFINITION) == editor
+            && editor.view().snapshot().orElseThrow().version() == version
+            && Arrays.equals(before, source()));
+    inspectionFacts.addProperty("sectionMode", sectionMode);
+    inspectionFacts.addProperty("scopes", data.graph().scopes().size());
+    inspectionFacts.addProperty("nodes", data.graph().nodes().size());
+    inspectionFacts.addProperty("controls", data.controls().size());
+    inspectionFacts.addProperty("parts", data.parts().size());
+    inspectionFacts.addProperty("attachment", data.attachment());
   }
 
   private void check(String name, boolean accepted) {
@@ -77,7 +142,10 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
             ClientEditingWorkflow.open(
                 parent,
                 Component.literal("External typed editor"),
-                List.of(PlatformTypedEditorExample.form()));
+                List.of(
+                    sectionMode
+                        ? PlatformTypedEditorExample.sectionForm()
+                        : PlatformTypedEditorExample.form()));
         NativeScreens.open(client, workflow.screen());
         navigation =
             workflow
@@ -96,7 +164,16 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
         if (editor.busy()
             || editor.form().fieldControl(PlatformTypedEditorExample.DISTANCE).isEmpty())
           return false;
+        var observed =
+            editor
+                .form()
+                .componentInspection(
+                    inspectionTarget(),
+                    design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD);
+        if (observed.isEmpty() || !observed.orElseThrow().metadata().locallyAttached())
+          return false;
         before = source();
+        inspect();
         check(
             "original file owner and exact native input begin at declared value",
             distance() == 7 && input().getValue().equals("7"));
@@ -204,6 +281,13 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
         if (editor.busy() || editor.dirty()) return false;
         retired = button(workflow.screen(), "Set to 32");
         workflow.close();
+        boolean refused = false;
+        try {
+          packet.metadata();
+        } catch (design.inherent.reform.owner.PolicyRefusal expected) {
+          refused = true;
+        }
+        check("retired original form refuses old inspection metadata", refused);
         NativeClientProbe.press(retired);
         check(
             "retired semantic action cannot reopen or edit a closed owner",
@@ -226,6 +310,7 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
     var report = new JsonObject();
     report.addProperty("status", stage == 9 ? "PASS" : "INCOMPLETE");
     report.add("checks", checks.deepCopy());
+    report.add("inspection", inspectionFacts.deepCopy());
     return report;
   }
 

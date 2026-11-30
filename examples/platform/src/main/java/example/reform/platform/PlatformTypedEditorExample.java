@@ -44,44 +44,67 @@ public final class PlatformTypedEditorExample {
     settings = ClientFileSettings.clientJson(registration, DEFINITION);
   }
 
+  public static final design.inherent.reform.presentation.FormTarget.Section SECTION =
+      new design.inherent.reform.presentation.FormTarget.Section("group:distance");
+
   public static ClientForm form() {
     var options =
-        new ClientFormOptions<PlatformData.Values>(FormPresentation.EMPTY, Map.of())
-            .withControl(
-                LABEL,
-                binding -> {
-                  var nativeControl = ClientControlAdapter.multiline(4).create(binding);
-                  return new ClientControlAdapter.Control(
-                      nativeControl.widget(),
-                      new design.inherent.reform.presentation.FormGeometry.Size(
-                          320, nativeControl.preferred().height()),
-                      nativeControl.synchronize(),
-                      nativeControl.selection(),
-                      nativeControl.dispose(),
-                      nativeControl.textInput());
-                })
-            .withFieldEditor(
-                DISTANCE,
-                DISTANCE_TYPE,
-                (scope, field) ->
-                    Views.column(
-                        "typed-distance",
-                        List.of(
-                            field.label("label"),
-                            field.description("description"),
-                            field.control("exact-input"),
-                            Views.actions(
-                                "presets",
-                                List.of(
-                                    Views.action(
-                                        "sixteen", text("Set to 16"), text(""), set(field, 16)),
-                                    Views.action(
-                                        "thirty-two",
-                                        text("Set to 32"),
-                                        text(""),
-                                        set(field, 32)))),
-                            field.feedback("feedback"))));
+        options(FormPresentation.EMPTY)
+            .withFieldEditor(DISTANCE, DISTANCE_TYPE, (scope, field) -> distance(field));
     return settings.form(Component.literal("Typed field editor"), options);
+  }
+
+  /** The same file owner and fields, composed as a retained generated-form section. */
+  public static ClientForm sectionForm() {
+    var presentation =
+        FormPresentation.EMPTY.withLayout(
+            new design.inherent.reform.presentation.FormLayout(
+                List.of(),
+                List.of(
+                    new design.inherent.reform.presentation.FormLayout.Group(
+                        "distance",
+                        "example.distance_controls",
+                        "Distance controls",
+                        "",
+                        List.of(DISTANCE)))));
+    return settings.form(
+        Component.literal("Section field editor"),
+        options(presentation)
+            .withSection(
+                SECTION, (scope, parts) -> distance(parts.field(DISTANCE, DISTANCE_TYPE))));
+  }
+
+  private static ClientFormOptions<PlatformData.Values> options(FormPresentation presentation) {
+    return new ClientFormOptions<PlatformData.Values>(presentation, Map.of())
+        .withControl(
+            LABEL,
+            binding -> {
+              var nativeControl = ClientControlAdapter.multiline(4).create(binding);
+              return new ClientControlAdapter.Control(
+                  nativeControl.widget(),
+                  new design.inherent.reform.presentation.FormGeometry.Size(
+                      320, nativeControl.preferred().height()),
+                  nativeControl.synchronize(),
+                  nativeControl.selection(),
+                  nativeControl.dispose(),
+                  nativeControl.textInput());
+            });
+  }
+
+  private static design.inherent.reform.minecraft.client.ui.ViewSpec distance(
+      ClientFieldParts<Integer> field) {
+    return Views.column(
+        "typed-distance",
+        List.of(
+            field.label("label"),
+            field.description("description"),
+            field.control("exact-input"),
+            Views.actions(
+                "presets",
+                List.of(
+                    Views.action("sixteen", text("Set to 16"), text(""), set(field, 16)),
+                    Views.action("thirty-two", text("Set to 32"), text(""), set(field, 32)))),
+            field.feedback("feedback")));
   }
 
   private static UiText text(String value) {

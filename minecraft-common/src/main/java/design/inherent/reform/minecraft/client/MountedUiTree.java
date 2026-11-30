@@ -2547,6 +2547,23 @@ final class MountedUiTree implements AutoCloseable {
    */
   ClientUiInspectionSnapshot inspect(
       design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    return inspect(limits, UiDisclosure.OPEN);
+  }
+
+  ClientUiInspectionSnapshot inspect(
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits,
+      UiDisclosure contextAdmission) {
+    root.project(
+        List.of(),
+        () -> {
+          contextAdmission
+              .refusal()
+              .ifPresent(
+                  failed -> {
+                    throw failed;
+                  });
+          return null;
+        });
     var graph = root.inspect(limits);
     var capturedRows = rows;
     var token = attachment;
@@ -2554,6 +2571,7 @@ final class MountedUiTree implements AutoCloseable {
     boolean capturedAttached = attached;
     boolean locallyAttached = capturedAttached && token != null && capturedPanel != null;
     var admissions = new ArrayList<UiDisclosure>();
+    admissions.add(contextAdmission);
     var parts = new ArrayList<ClientUiInspectionSnapshot.Part>();
     var scopes = new LinkedHashMap<String, Long>();
     boolean[] truncated = {false};

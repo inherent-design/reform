@@ -1770,6 +1770,35 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                 : editorButtons.get(path));
   }
 
+  @Override
+  public Optional<ClientUiInspectionSnapshot> componentInspection(
+      FormTarget target,
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    ClientSettingsRuntime.requireClientThread();
+    Objects.requireNonNull(target);
+    Objects.requireNonNull(limits);
+    if (closed) throw new PolicyRefusal("editor.closed", "This form is closed");
+    if (componentScope == null) {
+      actions.requireInspection();
+      return Optional.empty();
+    }
+    componentScope.project(
+        List.of(),
+        () -> {
+          actions.requireInspection();
+          return null;
+        });
+    var existing =
+        target instanceof FormTarget.Section section
+            ? Optional.ofNullable(composedSections.get(section))
+                .map(value -> value.tree)
+                .orElse(null)
+            : activeFieldTree(((FormTarget.Field) target).path());
+    if (existing == null) return Optional.empty();
+    var admission = componentScope.captureDisclosure(actions::requireInspection);
+    return Optional.of(existing.inspect(limits, admission));
+  }
+
   /** Cached catalog selection; this performs no owner operation or draft mutation. */
   public Optional<FieldPath> selectedSection() {
     return closed

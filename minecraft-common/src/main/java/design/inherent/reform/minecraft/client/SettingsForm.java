@@ -48,6 +48,21 @@ public interface SettingsForm<T> {
   Optional<AbstractWidget> fieldControl(FieldPath path);
 
   /**
+   * Read-only metadata for an existing semantic section/field contribution. Empty means no retained
+   * semantic component at this target, not an invalid field or permission to create one. Capture
+   * never opens, reveals, refreshes, or constructs a control. Plain native controls have no
+   * semantic component graph. Implementations must carry their original READ admission into every
+   * accessor.
+   */
+  default Optional<ClientUiInspectionSnapshot> componentInspection(
+      FormTarget target,
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    java.util.Objects.requireNonNull(target);
+    java.util.Objects.requireNonNull(limits);
+    return Optional.empty();
+  }
+
+  /**
    * Nearest admitted section for the reveal target; empty if its catalog is unavailable or retired.
    */
   Optional<FieldPath> selectedSection();

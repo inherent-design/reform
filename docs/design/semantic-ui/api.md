@@ -268,6 +268,8 @@ Dev.100 implements the first read-only metadata boundary: `UiScope.inspect(UiIns
 
 These observations expose no field values, private captions, callable closures, authorization tokens, or mutation/invoke hook. The earlier optional debug invocation proposal is withdrawn to agree with R04-07. Capture reads committed metadata under current disclosure guards without refreshing a source, creating a component, resolving a reference, or entering an operation. Local attachment does not prove participation in an enclosing screen; drawn, extracted, and presented remain explicitly unobserved. An interactive inspection view and additional admitted operation/basis/resource observations remain separate work, not an inferred consequence of these metadata APIs.
 
+The dev.101 native lifecycle correction additionally binds actual panel identity and attachment state, including the interval between a semantic event and native attachment. Dev.102 adds `SettingsForm.componentInspection(FormTarget, limits)` over existing canonical section/field trees, guarded by the original document READ admission even for static metadata. These source additions do not turn the earlier dev.101 NeoForge 1.21.1 result into qualification of later artifacts or other native targets.
+
 ## Example façade signatures
 
 | Façade                                                              | Construction/result contract                                                                                                                                                                                   |

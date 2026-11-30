@@ -138,8 +138,9 @@ public final class PlatformClient {
       if ("colors".equals(isolatedScene) || "colors-save".equals(isolatedScene))
         PlatformColorExample.register(registration);
       if ("quantities".equals(isolatedScene)) PlatformNumericExample.register(registration);
-      if ("typed-editor".equals(isolatedScene) || "multiline".equals(isolatedScene))
-        PlatformTypedEditorExample.register(registration);
+      if ("typed-editor".equals(isolatedScene)
+          || "typed-section".equals(isolatedScene)
+          || "multiline".equals(isolatedScene)) PlatformTypedEditorExample.register(registration);
       if ("history".equals(isolatedScene) || "history-focus".equals(isolatedScene))
         PlatformHeaderChecks.register(registration);
       if (initializationFailure) PlatformInitializationChecks.register(registration);
@@ -627,8 +628,11 @@ public final class PlatformClient {
             stage = 153;
             return;
           }
-          if ("typed-editor".equals(isolatedScene)) {
-            pending = PlatformTypedEditorChecks.run(clientRegistration).toCompletableFuture();
+          if ("typed-editor".equals(isolatedScene) || "typed-section".equals(isolatedScene)) {
+            pending =
+                PlatformTypedEditorChecks.run(
+                        clientRegistration, "typed-section".equals(isolatedScene))
+                    .toCompletableFuture();
             stage = 87;
             return;
           }

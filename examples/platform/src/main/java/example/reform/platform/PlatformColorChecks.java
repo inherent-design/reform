@@ -29,6 +29,9 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
   private final JsonArray checks = new JsonArray();
+  private final JsonObject facts = new JsonObject();
+  private design.inherent.reform.edit.DraftRevision initialRevision;
+  private design.inherent.reform.edit.DraftTree initialDraft;
   private ClientEditingWorkflow workflow;
   private ClientEditor<PlatformColorExample.Palette> editor;
   private CompletableFuture<NavigationAttempt.Result> navigation;
@@ -129,6 +132,10 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
         if (!navigation.isDone()) return false;
         editor = workflow.editor(PlatformColorExample.DEFINITION);
         if (editor.busy()) return false;
+        initialRevision =
+            design.inherent.reform.edit.DraftRevision.of(editor.view().snapshot().orElseThrow());
+        initialDraft = editor.view().snapshot().orElseThrow().draft();
+        facts.addProperty("initialVersion", initialRevision.version());
         source = Files.readAllBytes(path());
         attributes = Files.readAttributes(path(), BasicFileAttributes.class);
         reveal("color");
@@ -178,17 +185,28 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
       }
       case 7 -> {
         if (current() != workflow.screen() || editor.busy()) return false;
+        var current = editor.view().snapshot().orElseThrow();
+        var revision = design.inherent.reform.edit.DraftRevision.of(current);
+        var redPath = FieldPath.ROOT.field("color").field("r");
+        var red =
+            ((design.inherent.reform.edit.DraftNode.Scalar) current.draft().at(redPath)).raw();
+        facts.addProperty("stagedVersion", revision.version());
+        facts.addProperty("stagedRed", red);
+        facts.addProperty("sameEditor", workflow.editor(PlatformColorExample.DEFINITION) == editor);
         check(
-            "Stage edits same original owner once and retains unselected metadata",
-            editor.view().snapshot().orElseThrow().version() == 1
-                && editor
-                    .view()
-                    .snapshot()
-                    .orElseThrow()
-                    .draft()
-                    .at(FieldPath.ROOT.field("color").field("r"))
-                    .toString()
-                    .contains("0.9"));
+            "Stage edits same original owner once",
+            revision.version() == initialRevision.version() + 1
+                && revision.context().equals(initialRevision.context())
+                && workflow.editor(PlatformColorExample.DEFINITION) == editor
+                && red.equals("0.9"));
+        for (String sibling : List.of("g", "b", "a", "note")) {
+          var path = FieldPath.ROOT.field("color").field(sibling);
+          var before = (design.inherent.reform.edit.DraftNode.Scalar) initialDraft.at(path);
+          var after = (design.inherent.reform.edit.DraftNode.Scalar) current.draft().at(path);
+          check(
+              "Stage retains exact unselected " + sibling,
+              before.raw().equals(after.raw()) && before.unitInput().equals(after.unitInput()));
+        }
         check(
             "complete document validator blocks saving staged coupled failure",
             !editor.canSubmit());
@@ -349,6 +367,7 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
     r.addProperty("status", stage == 29 ? "PASS" : "INCOMPLETE");
     r.addProperty("stage", stage);
     r.add("checks", checks.deepCopy());
+    r.add("facts", facts.deepCopy());
     return r;
   }
 

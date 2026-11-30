@@ -74,6 +74,18 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     return tree.scope();
   }
 
+  /**
+   * A caller-owned screen may offer Escape here before its normal close handler. Returns true only
+   * when its actual focused control cancels a local gesture. Does not close this mount, edit a
+   * document, cancel a service operation, or claim rollback. NativeFormScreen routes this itself.
+   */
+  public boolean cancelCapturedInteraction() {
+    if (!visible || !isOpen() || panel == null) return false;
+    context.requireCurrent();
+    context.checkNativeThread();
+    return NativeInputCaptures.cancelFocused(this);
+  }
+
   public boolean isOpen() {
     return tree.isOpen();
   }

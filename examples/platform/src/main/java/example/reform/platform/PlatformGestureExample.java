@@ -24,6 +24,12 @@ public final class PlatformGestureExample {
     settings = ClientFileSettings.clientJson(registration, DEFINITION);
   }
 
+  public static ClientForm generatedForm() {
+    return settings.form(
+        Component.literal("Generated captured numeric edits"),
+        new ClientFormOptions<PlatformData.Values>(FormPresentation.EMPTY, Map.of()));
+  }
+
   public static ClientForm form() {
     var options =
         new ClientFormOptions<PlatformData.Values>(FormPresentation.EMPTY, Map.of())

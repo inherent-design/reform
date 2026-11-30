@@ -559,6 +559,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
 
   @Override
   public boolean keyPressed(int key, int scan, int modifiers) {
+    if (key == InputConstants.KEY_ESCAPE && cancelCapturedInteraction()) return true;
     if (completionKeyPressed(key, scan, modifiers)) return true;
     if (key == InputConstants.KEY_ESCAPE && navigation.clearFocusedFilter()) return true;
     if (key == InputConstants.KEY_ESCAPE && drawerOpen) {

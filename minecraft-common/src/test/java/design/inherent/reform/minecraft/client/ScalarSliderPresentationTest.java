@@ -80,4 +80,22 @@ class ScalarSliderPresentationTest {
         ignored -> {});
     return widget;
   }
+
+  @Test
+  void suspensionDropsCachedNativeValueAndNarration() {
+    try (var context =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var scope = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var widget =
+          widget(
+              scope,
+              ValueTypes.numericDisplay(
+                  ValueTypes.integer(0, 64), NumericDisplay.blocks().withSlider()),
+              7);
+      assertTrue(widget.getMessage().getString().contains("7"));
+      widget.suspend();
+      assertEquals("", widget.getMessage().getString());
+      assertFalse(widget.createNarrationMessage().getString().contains("7"));
+    }
+  }
 }

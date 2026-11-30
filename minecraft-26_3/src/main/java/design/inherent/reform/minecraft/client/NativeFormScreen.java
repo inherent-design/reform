@@ -12,6 +12,12 @@ import net.minecraft.network.chat.Component;
 
 /** Native extraction boundary; forms use the game's retained GUI pipeline. */
 public abstract class NativeFormScreen extends Screen {
+  /** Consume Escape only for an actual focused local gesture; no service operation is cancelled. */
+  public final boolean cancelCapturedInteraction() {
+    design.inherent.reform.minecraft.internal.ClientSettingsRuntime.requireClientThread();
+    return NativeInputCaptures.cancelFocused(this);
+  }
+
   private ClientTheme theme = ClientTheme.standard();
   private design.inherent.reform.presentation.TaskPresentation tasks =
       design.inherent.reform.presentation.TaskPresentation.standard();
@@ -135,6 +141,8 @@ public abstract class NativeFormScreen extends Screen {
   }
 
   public boolean keyPressed(int key, int nativeCode, int modifiers) {
+    if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && cancelCapturedInteraction())
+      return true;
     return super.keyPressed(new KeyEvent(key, nativeCode, modifiers));
   }
 

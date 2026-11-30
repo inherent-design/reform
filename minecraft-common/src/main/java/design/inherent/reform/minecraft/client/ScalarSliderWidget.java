@@ -12,7 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /** Stable live-leaf widget. Drawing consumes only synchronized native state. */
-final class ScalarSliderWidget<V> extends NativeScalarSlider {
+final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCapturedInput {
   private enum Input {
     POINTER,
     KEY,
@@ -33,6 +33,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider {
   private int oldX, oldWidth;
   private long wheelDeadline;
   private Component label;
+  private String displayUnit = "";
 
   ScalarSliderWidget(Component label, ScalarSliderParts.Control<V> control) {
     super(label);
@@ -57,7 +58,12 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider {
     this.attached = attached;
     this.dispatch = dispatch;
     this.outcome = outcome;
+    display(presentation);
+  }
+
+  private void display(ScalarSliderParts.Presentation presentation) {
     value = presentation.position();
+    displayUnit = presentation.unitId();
     if (capture == null) proposed = value;
     var number = Component.literal(presentation.value());
     if (!presentation.unitId().isEmpty()) {
@@ -98,9 +104,23 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider {
 
   void suspend() {
     cancel();
+    clearPresentation();
     attached = () -> false;
     dispatch = ignored -> {};
     outcome = ignored -> {};
+  }
+
+  @Override
+  public boolean cancelCapturedInteraction() {
+    if (capture == null || !isFocused() || !admitted()) return false;
+    return cancel();
+  }
+
+  private void clearPresentation() {
+    label = Component.empty();
+    displayUnit = "";
+    value = proposed = 0;
+    setMessage(Component.empty());
   }
 
   private boolean admitted() {
@@ -280,17 +300,22 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider {
     outcome.accept(wasMoved ? control.commit(expected) : control.cancel(expected));
   }
 
-  private void cancel() {
+  private boolean cancel() {
     var expected = capture;
-    if (expected == null) return;
+    if (expected == null) return false;
     pointerBlocked |= input == Input.POINTER;
     capture = null;
     input = null;
     wheelDeadline = 0;
     try {
-      control.cancel(expected);
+      var result = control.cancel(expected);
+      outcome.accept(result);
+      display(control.presentation(displayUnit));
+      return result instanceof UiActionResult.Applied;
     } catch (PolicyRefusal retired) {
       /* The actual leaf or owner already retired this proposal. */
+      clearPresentation();
+      return false;
     }
   }
 

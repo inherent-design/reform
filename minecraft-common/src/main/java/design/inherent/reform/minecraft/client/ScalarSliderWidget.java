@@ -110,6 +110,11 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
     outcome = ignored -> {};
   }
 
+  /** Cached native input only; querying readiness never reads or edits its owner. */
+  boolean hasCapturedInteraction() {
+    return capture != null;
+  }
+
   @Override
   public boolean cancelCapturedInteraction() {
     if (capture == null || !isFocused() || !admitted()) return false;

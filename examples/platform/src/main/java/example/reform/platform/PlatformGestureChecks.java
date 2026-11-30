@@ -154,6 +154,14 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
             "all pointer samples remain local proposals",
             value() == 7 && revision() == basis && !editor.dirty());
         facts.addProperty("pendingMessage", slider.getMessage().getString());
+        facts.addProperty("canSubmitDuringProposal", editor.canSubmit());
+        check("local pointer proposal blocks submission readiness", !editor.canSubmit());
+        var save = button(screen(), "Save and apply");
+        check("Save is disabled while numeric input is captured", !save.active);
+        // Deliberately invoke the retained callback, independently of native disabled dispatch.
+        // The actual Save path must guard this too; it must not commit the local proposal.
+        NativeClientProbe.press(save);
+        facts.addProperty("disabledSaveCallbackInvoked", true);
         frame = PlatformFrameObservations.sequence();
         stage = 3;
       }
@@ -162,6 +170,9 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         check(
             "proposal remains outside owner across real frames",
             value() == 7 && revision() == basis);
+        check(
+            "guarded Save callback neither writes nor starts a commit",
+            !editor.busy() && Arrays.equals(before, source()) && !editor.canSubmit());
         driver.capture("form-gestures-pending.png", () -> stage = 4);
         stage = 90;
       }
@@ -210,6 +221,7 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         check(
             "late pointer release after cancellation cannot edit",
             revision() == basis && value() == 7 && !editor.dirty());
+        check("cancelled input restores submission readiness", editor.canSubmit());
         focusSlider(9);
       }
       case 9 -> {
@@ -220,6 +232,7 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
               "native repeated arrow admitted",
               NativeClientProbe.key(screen(), "key.keyboard.right", true));
         check("key repeats remain local", value() == 7 && revision() == basis);
+        check("local key proposal blocks submission readiness", !editor.canSubmit());
         check(
             "key release commits batch",
             NativeClientProbe.key(screen(), "key.keyboard.right", false));
@@ -246,6 +259,7 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         wheelStart = System.nanoTime();
         check("focused native wheel admitted", screen().mouseScrolled(x, y, 0, 1));
         check("wheel begins without owner mutation", value() == 7 && revision() == basis);
+        check("quiet wheel proposal blocks submission readiness", !editor.canSubmit());
         stage = 13;
       }
       case 13 -> {
@@ -263,6 +277,7 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         check(
             "wheel Undo restores original draft and source",
             value() == 7 && !editor.dirty() && Arrays.equals(before, source()));
+        check("settled input restores submission readiness", editor.canSubmit());
         driver.capture("form-gestures-restored.png", () -> stage = 15);
         stage = 90;
       }

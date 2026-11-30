@@ -198,6 +198,70 @@ class ScalarSliderPartsTest {
   }
 
   @Test
+  void longAdmittedInvalidDraftDoesNotExhaustTheAlternativeControlPresentation() throws Exception {
+    var mapping = NumericDisplay.blocks();
+    var type =
+        ValueTypes.numericDisplay(
+            ValueTypes.integer(0, 100),
+            new NumericDisplay(
+                    mapping.canonicalUnit(),
+                    mapping.units(),
+                    mapping.step(),
+                    mapping.referenceTicksPerSecond(),
+                    new design.inherent.reform.serialization.DecimalText.Limits(8192, 4096))
+                .withSlider());
+    try (var context = context()) {
+      var definition =
+          new DocumentDefinition<>(DocumentId.parse("test:long_numeric_input"), 1, type, () -> 7);
+      var json = new JsonLimits(16384, 32, 1024, 8192, 8192, 4096);
+      var store =
+          new JsonStore<>(
+              definition,
+              new OwnedFile(StorageBinding.relative(directory, "long-input.json"), 16384, 8192),
+              JsonStore.Format.NEW_ENVELOPE,
+              json,
+              DraftLimits.CONFIGURATION);
+      var access = context.access(() -> true, () -> true);
+      var session = new FileOwner<>(context, store, 16).open(access);
+      session.initialize().toCompletableFuture().join();
+      var actor =
+          new EditorActor<>(context, session, definition, json, DraftLimits.CONFIGURATION, 32);
+      try (var actions = new DocumentActions<>(context, access, actor);
+          var scope = UiScope.borrow(context, UiLimits.STANDARD)) {
+        DocumentActions.result(actions.load(OperationDescriptor.EntryPoint.GUI))
+            .toCompletableFuture()
+            .join();
+        var before = Files.readAllBytes(directory.resolve("long-input.json"));
+        var raw = "x".repeat(4096);
+        DocumentActions.result(
+                actions.edit(
+                    OperationDescriptor.EntryPoint.GUI,
+                    new DraftEdit(
+                        actions.view().snapshot().orElseThrow().target(FieldPath.ROOT),
+                        new DraftEdit.SetRaw(raw))))
+            .toCompletableFuture()
+            .join();
+        var field = FieldBinding.bind(scope, actions, FieldPath.ROOT, type);
+        assertEquals(raw, ((DraftNode.Scalar) field.state().snapshot().value().draft()).raw());
+        var control = ScalarSliderParts.field(LABEL, HELP, field, tuning(scope)).attach(scope);
+        var presentation =
+            assertDoesNotThrow(
+                () -> {
+                  return control.presentation();
+                });
+        assertFalse(presentation.availability().available());
+        assertEquals("", presentation.value());
+        assertEquals("", presentation.canonical());
+        assertEquals(
+            "gesture.value_invalid",
+            presentation.availability().report().issues().getFirst().code());
+        assertEquals(raw, ((DraftNode.Scalar) field.state().snapshot().value().draft()).raw());
+        assertArrayEquals(before, Files.readAllBytes(directory.resolve("long-input.json")));
+      }
+    }
+  }
+
+  @Test
   void displayOnlyUnitSelectionKeepsCanonicalStorageAndThePendingProposalExact() {
     try (var context = context();
         var root = UiScope.borrow(context, UiLimits.STANDARD)) {

@@ -252,7 +252,10 @@ public final class ScalarSliderParts<V> {
       var interaction = gesture.state().snapshot().value();
       var draft =
           interaction.proposal().<DraftNode>map(value -> scalar(type, value)).orElse(state.draft());
-      if (!(draft instanceof DraftNode.Scalar scalar))
+      // The original field owns invalid raw text. Do not duplicate it into this bounded,
+      // alternative numeric presentation or invent a usable numeric position for it.
+      if ((interaction.proposal().isEmpty() && state.value().isEmpty())
+          || !(draft instanceof DraftNode.Scalar scalar))
         return new Presentation(
             0,
             "",

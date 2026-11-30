@@ -2529,6 +2529,15 @@ final class MountedUiTree implements AutoCloseable {
     return root.isOpen();
   }
 
+  boolean hasCapturedInteraction() {
+    return isOpen()
+        && rows.stream()
+            .anyMatch(
+                row ->
+                    row.node().sliderWidget != null
+                        && row.node().sliderWidget.hasCapturedInteraction());
+  }
+
   UiScope scope() {
     return root;
   }

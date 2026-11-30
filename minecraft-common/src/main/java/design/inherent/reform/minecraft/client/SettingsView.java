@@ -1541,6 +1541,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     return !closed
         && !formUnavailable
         && !pendingWork()
+        && !capturedInteraction()
         && scopedSave == null
         && !retainedInput()
         && !unsent()
@@ -1549,6 +1550,24 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         && current.validation().valid()
         && current.pending().isEmpty()
         && current.review().isEmpty();
+  }
+
+  private boolean capturedInteraction() {
+    for (var control : controls.values())
+      if (control.quantity() != null
+          && control.quantity().slider != null
+          && control.quantity().slider.hasCapturedInteraction()) return true;
+    for (var field : composedFields.values())
+      if (field.tree != null && field.tree.hasCapturedInteraction()) return true;
+    for (var section : composedSections.values())
+      if (section.tree.hasCapturedInteraction()) return true;
+    return false;
+  }
+
+  private Component capturedInputHelp() {
+    return text(
+        "finish_numeric_gesture",
+        "Finish this numeric edit or press Escape to cancel before saving.");
   }
 
   void releaseBorrowed() {
@@ -4157,6 +4176,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Optional<design.inherent.reform.edit.DraftRevision> reviewed,
       boolean showOutcome) {
     if (saving || loading || pendingEdits > 0 || actions.view().snapshot().isEmpty()) return;
+    if (capturedInteraction()) {
+      notice = capturedInputHelp();
+      feedback();
+      return;
+    }
     if (unsent()) {
       var draft = actions.view().snapshot().orElseThrow().draft();
       for (var entry : controls.entrySet())
@@ -4362,12 +4386,15 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                           "Finish or explicitly discard pending input before changing field visibility.")));
         });
     save.setMessage(unaccepted ? text("retry_edits", "Retry edits") : commitLabel());
+    boolean captured = capturedInteraction();
+    save.setTooltip(captured ? Tooltip.create(capturedInputHelp()) : null);
     save.active =
         current.snapshot().isPresent()
             && current.availability() == EditorActor.Availability.READY
             && !formUnavailable
             && !saving
             && !loading
+            && !captured
             && pendingEdits == 0
             && current.pending().isEmpty()
             && current.review().isEmpty()

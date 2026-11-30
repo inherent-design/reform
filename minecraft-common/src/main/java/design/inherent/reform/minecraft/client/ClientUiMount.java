@@ -86,6 +86,16 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     return NativeInputCaptures.cancelFocused(this);
   }
 
+  /**
+   * Cached local-input readiness for a caller-owned Save policy. True means finish or cancel the
+   * gesture first; this neither commits its proposal nor grants document write authority.
+   */
+  public boolean hasCapturedInteraction() {
+    context.requireCurrent();
+    context.checkNativeThread();
+    return tree.hasCapturedInteraction();
+  }
+
   public boolean isOpen() {
     return tree.isOpen();
   }

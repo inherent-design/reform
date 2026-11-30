@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.presentation.ui.*;
+import example.reform.platform.mixin.MultilineScrollObservation;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
@@ -21,9 +22,11 @@ import net.minecraft.network.chat.Component;
 final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private static final String RAW = "line1\r\nline2\nλ😀";
   private static final String INVALID = "blocked" + "x".repeat(44) + "\nline2";
+  private static final String OVERFLOW = "W\n".repeat(24) + "end";
 
-  static CompletionStage<JsonObject> run(ClientRegistration registration) {
-    return PlatformFormProbe.run(registration, "MULTILINE", PlatformMultilineChecks::new);
+  static CompletionStage<JsonObject> run(ClientRegistration registration, boolean reopened) {
+    return PlatformFormProbe.run(
+        registration, "MULTILINE", driver -> new PlatformMultilineChecks(driver, reopened));
   }
 
   private final Minecraft client = Minecraft.getInstance();
@@ -39,12 +42,22 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private ClientTextInput input;
   private byte[] source;
   private design.inherent.reform.operation.OperationHandle<?> undo;
+  private design.inherent.reform.operation.OperationHandle<
+          design.inherent.reform.owner.EditorActor.Commit<PlatformData.Values>>
+      save;
+  private final boolean reopened;
+  private final String baseline;
+  private double scrollBefore;
+  private long versionBeforeScroll;
+  private int caretBeforeScroll, anchorBeforeScroll;
   private int stage, oldWidth;
   private long frame;
   private final int[] width = new int[1], height = new int[1];
 
-  private PlatformMultilineChecks(PlatformFormProbe.Driver driver) {
+  private PlatformMultilineChecks(PlatformFormProbe.Driver driver, boolean reopened) {
     this.driver = driver;
+    this.reopened = reopened;
+    baseline = reopened ? RAW : "platform";
   }
 
   private void check(String name, boolean accepted) {
@@ -55,6 +68,10 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private byte[] source() throws Exception {
     return Files.readAllBytes(
         client.gameDirectory.toPath().resolve("config/reform_platform_example/typed_editor.json"));
+  }
+
+  private MultilineScrollObservation scroll() {
+    return (MultilineScrollObservation) widget();
   }
 
   private MultiLineEditBox widget() {
@@ -109,7 +126,25 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         if (editor.busy() || editor.form().fieldControl(PlatformTypedEditorExample.LABEL).isEmpty())
           return false;
         check("real native multiline widget is mounted", widget() != null);
+        var foreign = NativeClientProbe.foreignMultiline();
+        foreign.setValue("unbound");
+        foreign.setWidth(196);
+        check(
+            "unbound native input keeps its original geometry and text",
+            foreign.getWidth() == 196 && foreign.getValue().equals("unbound"));
         source = source();
+        facts.addProperty("reopenedSavedText", reopened);
+        facts.addProperty(
+            "loadedLabel",
+            editor
+                .view()
+                .snapshot()
+                .orElseThrow()
+                .inspect()
+                .candidate()
+                .orElseThrow()
+                .value()
+                .label());
         observationOwner =
             new OwnerContext(
                 client::execute,
@@ -128,7 +163,20 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         if (!painted()) return false;
         check(
             "actual text capability reads focused original value",
-            state().focused() && state().raw().equals("platform"));
+            state().focused()
+                && state().raw().equals(baseline)
+                && editor
+                    .view()
+                    .snapshot()
+                    .orElseThrow()
+                    .inspect()
+                    .candidate()
+                    .orElseThrow()
+                    .value()
+                    .label()
+                    .equals(baseline));
+        if (reopened)
+          check("fresh JVM reads exact saved multiline value", state().raw().equals(RAW));
         check(
             "public raw replacement admitted",
             !(replace(RAW, 3, 1) instanceof UiActionResult.Refused));
@@ -243,7 +291,8 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         if (editor.busy() || !painted()) return false;
         check(
             "restore original text through same owner",
-            !(replace("platform", 8, 8) instanceof UiActionResult.Refused));
+            !(replace(baseline, baseline.length(), baseline.length())
+                instanceof UiActionResult.Refused));
         next(8);
       }
       case 8 -> {
@@ -263,7 +312,7 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         if (editor.busy() || !painted()) return false;
         check(
             "native Enter uses original raw draft without Save",
-            state().raw().equals("platform\n") && Arrays.equals(source, source()));
+            state().raw().equals(baseline + "\n") && Arrays.equals(source, source()));
         undo =
             editor
                 .actions()
@@ -274,7 +323,135 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         if (!undo.snapshot().terminal() || editor.busy() || !painted()) return false;
         check(
             "one owner Undo restores the preceding text",
-            state().raw().equals("platform") && !editor.dirty());
+            state().raw().equals(baseline) && !editor.dirty());
+        check(
+            "finite overflow text admitted through original input",
+            !(replace(OVERFLOW, 0, 0) instanceof UiActionResult.Refused));
+        next(12);
+      }
+      case 12 -> {
+        if (editor.busy() || !painted()) return false;
+        check(
+            "native multiline content actually overflows finite viewport",
+            widget().getInnerHeight() > widget().getHeight() && state().raw().equals(OVERFLOW));
+        scrollBefore = scroll().reformProbe$scroll();
+        versionBeforeScroll = editor.view().snapshot().orElseThrow().version();
+        caretBeforeScroll = state().caret();
+        anchorBeforeScroll = state().anchor();
+        facts.addProperty("overflowHeight", widget().getInnerHeight());
+        facts.addProperty("viewportHeight", widget().getHeight());
+        facts.addProperty("wheelBefore", scrollBefore);
+        double x = widget().getX() + 10, y = widget().getY() + 10;
+        check(
+            "actual root wheel handled inside multiline input",
+            workflow.screen().mouseScrolled(x, y, 0, -2));
+        next(13);
+      }
+      case 13 -> {
+        if (!painted()) return false;
+        facts.addProperty("wheelAfter", scroll().reformProbe$scroll());
+        check(
+            "native child scroll changes without text or owner edit",
+            scroll().reformProbe$scroll() > scrollBefore
+                && state().raw().equals(OVERFLOW)
+                && editor.view().snapshot().orElseThrow().version() == versionBeforeScroll);
+        check(
+            "wheel scroll preserves directed text selection",
+            state().caret() == caretBeforeScroll && state().anchor() == anchorBeforeScroll);
+        int barLeft = scroll().reformProbe$barX();
+        facts.addProperty("nativeScrollbarLeft", barLeft);
+        facts.addProperty("nativeScrollbarWidth", widget().scrollbarWidth());
+        facts.addProperty("admittedInputLeft", widget().getX());
+        facts.addProperty("admittedInputRight", widget().getX() + widget().getWidth());
+        check(
+            "whole native scrollbar is inside admitted input",
+            barLeft >= widget().getX()
+                && barLeft + widget().scrollbarWidth() <= widget().getX() + widget().getWidth());
+        double x = barLeft + widget().scrollbarWidth() / 2.0;
+        double y = widget().getY() + 3;
+        check("native scrollbar lies within admitted hit bounds", widget().isMouseOver(x, y));
+        check(
+            "actual root scrollbar press is handled",
+            NativeClientProbe.pointerDown(workflow.screen(), x, y));
+        check("native scrollbar capture entered", scroll().reformProbe$dragging());
+        scrollBefore = scroll().reformProbe$scroll();
+        check(
+            "actual root scrollbar drag is handled",
+            NativeClientProbe.drag(workflow.screen(), x, y + 20, 0, 20));
+        NativeClientProbe.pointerUp(workflow.screen(), x, y + 20);
+        facts.addProperty("thumbBefore", scrollBefore);
+        facts.addProperty("thumbAfter", scroll().reformProbe$scroll());
+        check(
+            "native scrollbar drag scrolls and releases without owner edit",
+            scroll().reformProbe$scroll() > scrollBefore
+                && !scroll().reformProbe$dragging()
+                && state().raw().equals(OVERFLOW)
+                && editor.view().snapshot().orElseThrow().version() == versionBeforeScroll);
+        check("scrolling keeps actual source unchanged", Arrays.equals(source, source()));
+        check(
+            "scrollbar gesture preserves directed text selection",
+            state().caret() == caretBeforeScroll && state().anchor() == anchorBeforeScroll);
+        stage = 90;
+        driver.capture("multiline-scroll.png", () -> next(14));
+      }
+      case 14 -> {
+        if (!painted()) return false;
+        check("multiline input is current before native Tab", widget().isFocused());
+        boolean handled = NativeClientProbe.key(workflow.screen(), "key.keyboard.tab", true);
+        NativeClientProbe.key(workflow.screen(), "key.keyboard.tab", false);
+        facts.addProperty("tabHandled", handled);
+        next(141);
+      }
+      case 141 -> {
+        if (!painted()) return false;
+        check(
+            "native Tab leaves input without changing text or owner",
+            !widget().isFocused()
+                && state().raw().equals(OVERFLOW)
+                && editor.view().snapshot().orElseThrow().version() == versionBeforeScroll
+                && Arrays.equals(source, source()));
+        check(
+            "explicit save value admitted",
+            !(replace(reopened ? "platform" : RAW, 0, 0) instanceof UiActionResult.Refused));
+        next(15);
+      }
+      case 15 -> {
+        if (editor.busy() || !painted()) return false;
+        check("complete multiline candidate ready for explicit owner Save", editor.canSubmit());
+        save =
+            editor
+                .actions()
+                .save(design.inherent.reform.operation.OperationDescriptor.EntryPoint.GUI);
+        next(16);
+      }
+      case 16 -> {
+        if (!save.snapshot().terminal() || editor.busy() || !painted()) return false;
+        var receipt = save.snapshot().result().orElseThrow().receipt().orElseThrow();
+        String expected = reopened ? "platform" : RAW;
+        var value =
+            editor.view().snapshot().orElseThrow().inspect().candidate().orElseThrow().value();
+        check(
+            "actual owner confirms saved exact text and unchanged sibling",
+            receipt.persistence() == design.inherent.reform.owner.CommitReceipt.Persistence.SAVED
+                && value.label().equals(expected)
+                && value.distance() == 7
+                && !editor.dirty());
+        var saved =
+            com.google.gson.JsonParser.parseString(
+                    new String(source(), java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        check(
+            "existing native JSON envelope is preserved",
+            saved.keySet().equals(java.util.Set.of("schemaVersion", "values"))
+                && saved.get("schemaVersion").getAsInt() == 1);
+        var values = saved.getAsJsonObject("values");
+        check(
+            "native JSON owner roundtrips exact line endings and Unicode",
+            values.get("label").getAsString().equals(expected)
+                && values.get("distance").getAsInt() == 7);
+        facts.addProperty("savedLabel", expected);
+        facts.addProperty("persistence", receipt.persistence().toString());
+        facts.addProperty("application", receipt.application().toString());
         input.close();
         scope.close();
         observationOwner.close();
@@ -287,7 +464,7 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         check(
             "retired native text is released and disabled",
             !retired.active && !retired.visible && retired.getValue().isEmpty());
-        check("source never changed", Arrays.equals(source, source()));
+        check("only explicit Save changed source", !Arrays.equals(source, source()));
         NativeScreens.open(client, parent);
         next(11);
       }

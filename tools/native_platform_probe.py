@@ -1904,7 +1904,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "multiline":
-                roles = {"platform-multiline-before-wrap.png", "platform-multiline-reflow.png"}
+                roles = {"platform-multiline-before-wrap.png", "platform-multiline-reflow.png", "platform-multiline-scroll.png"}
                 for key in ("multiline", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

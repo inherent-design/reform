@@ -159,6 +159,15 @@ final class NativeClientProbe {
     return screen.mouseClicked(pointer(x, y), false);
   }
 
+  static net.minecraft.client.gui.components.MultiLineEditBox foreignMultiline() {
+    return net.minecraft.client.gui.components.MultiLineEditBox.builder()
+        .build(
+            Minecraft.getInstance().font,
+            180,
+            44,
+            net.minecraft.network.chat.Component.literal("Unbound native input"));
+  }
+
   static void pointerUp(Screen screen, double x, double y) {
     screen.mouseReleased(pointer(x, y));
   }

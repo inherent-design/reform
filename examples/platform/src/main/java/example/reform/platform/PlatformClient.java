@@ -603,7 +603,7 @@ public final class PlatformClient {
             return;
           }
           if ("multiline".equals(isolatedScene)) {
-            pending = PlatformMultilineChecks.run(clientRegistration).toCompletableFuture();
+            pending = PlatformMultilineChecks.run(clientRegistration, reopen).toCompletableFuture();
             stage = 153;
             return;
           }

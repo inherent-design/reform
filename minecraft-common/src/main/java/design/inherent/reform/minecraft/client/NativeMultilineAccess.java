@@ -9,4 +9,7 @@ public interface NativeMultilineAccess {
   void reform$buffer(MultilineTextField value);
 
   void reform$revealCaret();
+
+  /** Only the built-in factory opts into its pinned native gutter geometry. */
+  default void reform$boundedGeometry() {}
 }

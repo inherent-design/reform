@@ -3697,49 +3697,57 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     return button;
   }
 
-  private void structural(FieldPath path, DraftEdit.Action edit) {
-    if (closed || !isCurrent() || !locallyAvailable(path)) return;
+  private UiActionResult structural(FieldPath path, DraftEdit.Action edit) {
+    if (closed || !isCurrent() || !locallyAvailable(path)) return new UiActionResult.Applied();
     var current = actions.view();
     if (pendingEdits > 0
         || saving
         || loading
         || unsent()
         || current.availability() != EditorActor.Availability.READY
-        || current.snapshot().isEmpty()) return;
+        || current.snapshot().isEmpty()) return new UiActionResult.Applied();
     if (layoutChanged(current)) {
       notice = text("review_changed_form", "The form changed; review this control again.");
       rebuildWidgets();
-      return;
+      return new UiActionResult.Applied();
     }
     var before = Map.copyOf(versions);
     pendingEdits++;
     notice = null;
-    action(
-            () ->
-                actions.edit(
-                    EntryPoint.GUI,
-                    new DraftEdit(current.snapshot().orElseThrow().target(path), edit)))
-        .whenComplete(
-            (result, failed) ->
-                minecraft.execute(
-                    () -> {
-                      pendingEdits--;
-                      if (failed != null) notice = failure(failed);
-                      else {
-                        synchronize(before);
-                        if (edit instanceof DraftEdit.RestoreOverride)
-                          notice =
-                              text(
-                                  "recovered_input",
-                                  "Input recovered. Enable Override to use it if the default is still active.");
-                      }
-                      if (isCurrent()) {
-                        if (edit instanceof DraftEdit.SelectDefaultedScalar
-                            || layoutChanged(actions.view())) rebuildWidgets();
-                        else feedback();
-                      }
-                    }));
+    UiActionResult admission;
+    CompletionStage<?> completion;
+    try {
+      var operation =
+          actions.edit(
+              EntryPoint.GUI, new DraftEdit(current.snapshot().orElseThrow().target(path), edit));
+      admission = new UiActionResult.Pending(operation);
+      completion = DocumentActions.result(operation);
+    } catch (RuntimeException refused) {
+      admission = refusedEdit(path, refused);
+      completion = java.util.concurrent.CompletableFuture.failedFuture(refused);
+    }
+    completion.whenComplete(
+        (result, failed) ->
+            minecraft.execute(
+                () -> {
+                  pendingEdits--;
+                  if (failed != null) notice = failure(failed);
+                  else {
+                    synchronize(before);
+                    if (edit instanceof DraftEdit.RestoreOverride)
+                      notice =
+                          text(
+                              "recovered_input",
+                              "Input recovered. Enable Override to use it if the default is still active.");
+                  }
+                  if (isCurrent()) {
+                    if (edit instanceof DraftEdit.SelectDefaultedScalar
+                        || layoutChanged(actions.view())) rebuildWidgets();
+                    else feedback();
+                  }
+                }));
     feedback();
+    return admission;
   }
 
   private static String preview(DraftNode node) {
@@ -4133,6 +4141,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     if (current == null || current.token() != token) return new UiActionResult.Applied();
     if (!locallyAvailable(path)) return new UiActionResult.Applied();
     if (updating || value.equals(local.get(path))) return new UiActionResult.Applied();
+    // Choices are explicit owner edits, not a typing stream. Reuse the exact-target,
+    // pending-input, layout/currentness, and acknowledgment path used by other controls.
+    if (current.cycle()) return structural(path, new DraftEdit.SelectScalar(value));
     advancePreviewInput();
     if (current.quantity() != null) {
       current.quantity().input = current.quantity().input.edit(value);
@@ -4147,11 +4158,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     var submittedVersion = versions.get(path);
     var target = control.target();
     DraftEdit.Action input =
-        control.cycle()
-            ? new DraftEdit.SelectScalar(value)
-            : control.quantity() == null
-                ? new DraftEdit.SetRaw(value)
-                : control.quantity().input.action().orElseThrow();
+        control.quantity() == null
+            ? new DraftEdit.SetRaw(value)
+            : control.quantity().input.action().orElseThrow();
     pendingEdits++;
     notice = null;
     UiActionResult admission;
@@ -4161,18 +4170,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       admission = new UiActionResult.Pending(admitted);
       completion = DocumentActions.result(admitted);
     } catch (RuntimeException refused) {
-      admission =
-          new UiActionResult.Refused(
-              refused instanceof PolicyRefusal policy
-                  ? policy.report()
-                  : new ValidationReport(
-                      List.of(
-                          design.inherent.reform.validation.Issue.error(
-                              "field.input_failed",
-                              path,
-                              "The field edit failed. Check the retained input before retrying.")),
-                      true),
-              Optional.of(refused));
+      admission = refusedEdit(path, refused);
       completion = java.util.concurrent.CompletableFuture.failedFuture(refused);
     }
     completion.whenComplete(
@@ -4193,6 +4191,20 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                 }));
     feedback();
     return admission;
+  }
+
+  private UiActionResult.Refused refusedEdit(FieldPath path, RuntimeException refused) {
+    return new UiActionResult.Refused(
+        refused instanceof PolicyRefusal policy
+            ? policy.report()
+            : new ValidationReport(
+                List.of(
+                    design.inherent.reform.validation.Issue.error(
+                        "field.input_failed",
+                        path,
+                        "The field edit failed. Check the retained input before retrying.")),
+                true),
+        Optional.of(refused));
   }
 
   private boolean unsent() {

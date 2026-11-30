@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Native editing/rendering stay intact; only explicitly owned inputs use these guards. */
@@ -37,6 +38,20 @@ abstract class MultilineWidgetMixin extends AbstractWidget implements NativeMult
 
   private boolean reform$unavailable() {
     return ((NativeControlStyle) this).reform$controlOwner() != null && (!active || !visible);
+  }
+
+  @Inject(
+      method = "renderDecorations",
+      at =
+          @At(
+              value = "INVOKE",
+              target =
+                  "Lnet/minecraft/client/gui/components/MultilineTextField;hasCharacterLimit()Z"),
+      cancellable = true)
+  private void reform$ownedCounter(CallbackInfo callback) {
+    // Native super decorations (including the scrollbar) have already been drawn.
+    // The form owns feedback; this counter would draw below its admitted bounds.
+    if (((NativeControlStyle) this).reform$controlOwner() != null) callback.cancel();
   }
 
   @Inject(

@@ -69,6 +69,7 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
   private final JsonArray checks = new JsonArray();
+  private final JsonArray choiceHistory = new JsonArray();
   private ClientEditingWorkflow workflow;
   private ClientEditor<?> editor;
   private Object actions;
@@ -92,6 +93,22 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
 
   private String raw(FieldPath path) {
     return ((DraftNode.Scalar) editor.view().snapshot().orElseThrow().draft().at(path)).raw();
+  }
+
+  private void historyPoint(String event) throws java.io.IOException {
+    var revision =
+        design.inherent.reform.edit.DraftRevision.of(editor.view().snapshot().orElseThrow());
+    var value = new JsonObject();
+    value.addProperty("event", event);
+    value.addProperty("raw", raw(MODE_PATH));
+    value.addProperty("document", revision.document().toString());
+    value.addProperty("context", revision.context().toString());
+    value.addProperty("session", revision.session().toString());
+    value.addProperty("generation", revision.generation());
+    value.addProperty("version", revision.version());
+    value.addProperty("sourceRevision", revision.sourceRevision());
+    value.addProperty("savedBytesUnchanged", Arrays.equals(original, Files.readAllBytes(source)));
+    choiceHistory.add(value);
   }
 
   private void enter(ClientDestination target) {
@@ -146,6 +163,7 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
         check(
             "known choice is reached by actual native focus", editor.form().focusField(MODE_PATH));
         historyFrame = PlatformFrameObservations.sequence();
+        historyPoint("before");
         stage = 100;
       }
       case 100 -> {
@@ -164,6 +182,7 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
         if (editor.busy()
             || !raw(MODE_PATH).equals("ON")
             || PlatformFrameObservations.sequence() - historyFrame < 4) return false;
+        historyPoint("first-choice");
         check("second choice receives current focus", editor.form().focusField(MODE_PATH));
         historyFrame = PlatformFrameObservations.sequence();
         stage = 102;
@@ -187,6 +206,7 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
         if (editor.busy()
             || !raw(MODE_PATH).equals("OFF")
             || PlatformFrameObservations.sequence() - historyFrame < 4) return false;
+        historyPoint("second-choice");
         check(
             "two discrete choices retain original saved bytes",
             Arrays.equals(original, Files.readAllBytes(source)));
@@ -196,18 +216,21 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
       case 104 -> {
         if (!history.snapshot().terminal() || editor.busy()) return false;
         check("Undo one discrete choice restores ON rather than AUTO", raw(MODE_PATH).equals("ON"));
+        historyPoint("first-undo");
         history = editor.actions().undo(OperationDescriptor.EntryPoint.GUI);
         stage = 105;
       }
       case 105 -> {
         if (!history.snapshot().terminal() || editor.busy()) return false;
         check("second Undo restores AUTO", raw(MODE_PATH).equals("AUTO"));
+        historyPoint("second-undo");
         history = editor.actions().redo(OperationDescriptor.EntryPoint.GUI);
         stage = 106;
       }
       case 106 -> {
         if (!history.snapshot().terminal() || editor.busy()) return false;
         check("Redo restores exactly the first ON choice", raw(MODE_PATH).equals("ON"));
+        historyPoint("first-redo");
         ((EditBox) editor.form().fieldControl(COUNT_PATH).orElseThrow()).setValue("7");
         stage = 2;
       }
@@ -593,8 +616,9 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
   @Override
   public JsonObject report() {
     var value = new JsonObject();
-    value.addProperty("status", "PASS");
+    value.addProperty("status", stage == 20 ? "PASS" : "INCOMPLETE");
     value.add("checks", checks.deepCopy());
+    value.add("choiceHistory", choiceHistory.deepCopy());
     value.addProperty("intentionalExternalSourceEdit", externalObserved);
     value.addProperty("nativeStage", stage);
     if (imported != null) {

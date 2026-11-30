@@ -43,6 +43,44 @@ final class PlatformRootBatchChecks {
   private long version, twinVersion;
   private int stage;
 
+  static java.util.concurrent.CompletionStage<com.google.gson.JsonObject> run(
+      ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "ROOT_BATCH",
+        driver ->
+            new PlatformFormProbe.Scene() {
+              final com.google.gson.JsonArray checks = new com.google.gson.JsonArray();
+              final PlatformRootBatchChecks batch =
+                  new PlatformRootBatchChecks(
+                      (label, accepted) -> {
+                        if (!accepted) throw new AssertionError(label);
+                        checks.add(label);
+                      },
+                      driver::capture);
+
+              public boolean tick() throws Exception {
+                return batch.tick();
+              }
+
+              public String diagnostic() {
+                return "root batch stage=" + batch.stage;
+              }
+
+              public com.google.gson.JsonObject report() {
+                var value = new com.google.gson.JsonObject();
+                value.addProperty("status", "PASS");
+                value.add("checks", checks.deepCopy());
+                return value;
+              }
+
+              public void close() {
+                if (batch.workflow != null) batch.workflow.close();
+                NativeScreens.open(batch.client, batch.parent);
+              }
+            });
+  }
+
   PlatformRootBatchChecks(BiConsumer<String, Boolean> check, BiConsumer<String, Runnable> capture) {
     this.check = check;
     this.capture = capture;

@@ -153,6 +153,7 @@ public final class PlatformClient {
           || recipeLinksScenario
           || nativeRecipeScenario
           || "operations".equals(isolatedScene)
+          || "root-batch".equals(isolatedScene)
           || "batches".equals(isolatedScene)
           || "controls".equals(isolatedScene)
           || "clip-controls".equals(isolatedScene)
@@ -197,6 +198,7 @@ public final class PlatformClient {
         PlatformTaskChecks.register(registration);
         PlatformReferenceExample.register(registration);
       }
+      if ("root-batch".equals(isolatedScene)) PlatformWorkspaceChecks.register(registration);
       if (workspaceScenario) {
         PlatformWorkspaceChecks.register(registration);
         PlatformTaskChecks.register(registration);
@@ -574,6 +576,11 @@ public final class PlatformClient {
             stage = 37;
             return;
           }
+          if ("root-batch".equals(isolatedScene)) {
+            pending = PlatformRootBatchChecks.run(clientRegistration).toCompletableFuture();
+            stage = 86;
+            return;
+          }
           if ("batches".equals(isolatedScene)) {
             pending = PlatformBatchFailureChecks.run(clientRegistration).toCompletableFuture();
             stage = 36;
@@ -866,6 +873,11 @@ public final class PlatformClient {
         case 63 -> {
           if (!pending.isDone()) return;
           report.add("semanticThemes", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 86 -> {
+          if (!pending.isDone()) return;
+          report.add("rootBatch", (JsonObject) pending.join());
           beginShutdown();
         }
         case 85 -> {

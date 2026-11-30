@@ -2406,6 +2406,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     }
 
     private void activateOperation(OperationBinding binding) {
+      if (deferNavigation(() -> activateOperation(binding))) return;
+      if (operationViews.get(binding.view().handle().snapshot().id()) != binding
+          || !binding.view().retained()) return;
       beforeRebuild();
       if (binding.destination() instanceof ClientDestination.BatchResult result) {
         if (batchBody == null || !batchBody.retained() || !result.scope().equals(batchId))

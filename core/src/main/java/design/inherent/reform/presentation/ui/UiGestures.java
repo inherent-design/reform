@@ -1,0 +1,549 @@
+package design.inherent.reform.presentation.ui;
+
+import com.google.gson.JsonElement;
+import com.mojang.serialization.JsonOps;
+import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.edit.DraftRevision;
+import design.inherent.reform.operation.OperationHandle;
+import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.validation.ValidationReport;
+import design.inherent.reform.value.SnapshotContext;
+import design.inherent.reform.value.SnapshotPolicy;
+import design.inherent.reform.value.ValueType;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Scoped transient proposals. The original field or local cell remains the only accepted value. */
+public final class UiGestures {
+  private static final long MAXIMUM_BYTES = 16384;
+
+  record InputStamp(String raw, long epoch, boolean accepted, boolean pending) {
+    static InputStamp of(FieldFrontend.Input input) {
+      return new InputStamp(input.raw(), input.epoch(), input.accepted(), input.pending());
+    }
+  }
+
+  record Basis(Optional<DraftRevision> field, Optional<InputStamp> input, long local) {
+    static Basis field(FieldState<?> state) {
+      return new Basis(Optional.of(state.revision()), state.input().map(InputStamp::of), 0);
+    }
+
+    static Basis local(long revision) {
+      return new Basis(Optional.empty(), Optional.empty(), revision);
+    }
+  }
+
+  private record Frame<V>(
+      UiValueGesture.Phase phase,
+      Optional<UiValueGesture.Capture> capture,
+      Optional<V> proposal,
+      Optional<Basis> basis,
+      Optional<UUID> operation,
+      ValidationReport report) {}
+
+  private interface Target<V> {
+    UiRead<?> source();
+
+    Basis current();
+
+    Basis observed();
+
+    UiActionResult commit(Basis basis, V value);
+
+    default void requireEditing() {}
+
+    default AutoCloseable onRetire(Runnable action) {
+      return () -> {};
+    }
+  }
+
+  static <V> UiValueGesture<V> field(UiScope attachment, FieldBinding<?, V> field) {
+    return new Controller<>(
+        attachment,
+        field.identity().type(),
+        new Target<>() {
+          public UiRead<?> source() {
+            return field.state();
+          }
+
+          public Basis current() {
+            return Basis.field(field.gestureBasis());
+          }
+
+          public Basis observed() {
+            var state = field.state().snapshot().value();
+            if (!state.editing().available()) throw new PolicyRefusal(state.editing().report());
+            return Basis.field(state);
+          }
+
+          public UiActionResult commit(Basis basis, V value) {
+            return field.commitGesture(basis, value);
+          }
+
+          public void requireEditing() {
+            field.requireGestureEditing();
+          }
+
+          public AutoCloseable onRetire(Runnable action) {
+            return field.retireGesture(action);
+          }
+        });
+  }
+
+  /**
+   * The local's own complete codec/budget still admits its final replacement. The declared type
+   * describes proposals; it does not replace the local's actual contract or add document authority.
+   */
+  public static <V> UiValueGesture<V> local(
+      UiScope attachment, UiLocal<V> local, ValueType<V> type) {
+    Objects.requireNonNull(local);
+    return new Controller<>(
+        attachment,
+        type,
+        new Target<>() {
+          public UiRead<?> source() {
+            return local;
+          }
+
+          public Basis current() {
+            return Basis.local(local.snapshot().revision());
+          }
+
+          public Basis observed() {
+            return current();
+          }
+
+          public UiActionResult commit(Basis basis, V value) {
+            if (!basis.equals(current())) throw stale();
+            return UiBindings.local(local).changes().invoke(value);
+          }
+        });
+  }
+
+  static <V> JsonElement encode(ValueType<V> type, V value) {
+    var encoded =
+        type.codec().encodeStart(JsonOps.INSTANCE, type.freeze(Objects.requireNonNull(value)));
+    if (encoded.error().isPresent()
+        || encoded.result().filter(JsonElement::isJsonPrimitive).isEmpty())
+      throw new PolicyRefusal(
+          "gesture.value_invalid", "Use a value accepted by the declared scalar type.");
+    return encoded.result().orElseThrow();
+  }
+
+  private static PolicyRefusal stale() {
+    return new PolicyRefusal("gesture.stale", "The value or input changed. Start a new gesture.");
+  }
+
+  private static long reportBytes(ValidationReport report) {
+    long size = 64;
+    for (var issue : report.issues()) {
+      size +=
+          128L
+              + 2L * issue.code().length()
+              + 2L * issue.fallback().length()
+              + 2L * issue.path().toString().length();
+      for (var path : issue.related()) size += 2L * path.toString().length();
+      for (var argument : issue.arguments().entrySet())
+        size += 2L * argument.getKey().length() + 2L * argument.getValue().length();
+    }
+    return size;
+  }
+
+  private static final class Controller<V> implements UiValueGesture<V> {
+    private final UiScope scope;
+    private final ValueType<V> type;
+    private final Target<V> target;
+    private final UiLocal<Frame<V>> frame;
+    private final UiRead<State<V>> state;
+    private OperationHandle<?> submitted;
+    private UiDisclosure readAdmission = UiDisclosure.OPEN, editAdmission = UiDisclosure.OPEN;
+
+    Controller(UiScope attachment, ValueType<V> type, Target<V> target) {
+      this.type = Objects.requireNonNull(type);
+      this.target = target;
+      scope = attachment.child();
+      try {
+        // Register retirement before admitting any retained data or observations.
+        var link = target.onRetire(this::close);
+        scope.onRetire(
+            () -> {
+              submitted = null;
+              readAdmission = UiDisclosure.OPEN;
+              editAdmission = UiDisclosure.OPEN;
+              try {
+                link.close();
+              } catch (RuntimeException failed) {
+                throw failed;
+              } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+              }
+            });
+        var frameKey =
+            new UiReadKey<Frame<V>>(
+                DocumentId.parse("reform:value_gesture_frame"),
+                new SnapshotPolicy<>() {
+                  public Frame<V> freeze(Frame<V> value, SnapshotContext context) {
+                    return new Frame<>(
+                        value.phase(),
+                        value.capture(),
+                        value.proposal().map(v -> type.freeze(v, context)),
+                        value.basis(),
+                        value.operation(),
+                        value.report());
+                  }
+
+                  public boolean equivalent(Frame<V> a, Frame<V> b) {
+                    return a.phase() == b.phase()
+                        && a.capture().equals(b.capture())
+                        && a.basis().equals(b.basis())
+                        && a.operation().equals(b.operation())
+                        && a.report().equals(b.report())
+                        && same(a.proposal(), b.proposal());
+                  }
+                },
+                SnapshotContext.Limits.CONFIGURATION,
+                Math.min(MAXIMUM_BYTES, scope.limits().maximumStateBytes()),
+                this::weight);
+        frame =
+            scope.transientState(
+                frameKey, empty(Phase.IDLE, Optional.empty(), ValidationReport.VALID));
+        var key =
+            new UiReadKey<State<V>>(
+                DocumentId.parse("reform:value_gesture_state"),
+                new SnapshotPolicy<>() {
+                  public State<V> freeze(State<V> value, SnapshotContext context) {
+                    return new State<>(
+                        value.phase(),
+                        value.capture(),
+                        value.proposal().map(v -> type.freeze(v, context)),
+                        value.operation(),
+                        value.report());
+                  }
+
+                  public boolean equivalent(State<V> a, State<V> b) {
+                    return a.phase() == b.phase()
+                        && a.capture().equals(b.capture())
+                        && a.operation().equals(b.operation())
+                        && a.report().equals(b.report())
+                        && same(a.proposal(), b.proposal());
+                  }
+                },
+                SnapshotContext.Limits.CONFIGURATION,
+                Math.min(MAXIMUM_BYTES, scope.limits().maximumStateBytes()),
+                value ->
+                    weight(
+                        new Frame<>(
+                            value.phase(),
+                            value.capture(),
+                            value.proposal(),
+                            Optional.empty(),
+                            value.operation(),
+                            value.report())));
+        state =
+            scope.derive(
+                key,
+                List.of(frame, target.source()),
+                values -> {
+                  var value = values.value(frame);
+                  if (value.phase() == Phase.ACTIVE) {
+                    try {
+                      requireAdmission();
+                      if (!value.basis().orElseThrow().equals(target.observed())) throw stale();
+                    } catch (PolicyRefusal refused) {
+                      return new State<>(
+                          Phase.REFUSED,
+                          value.capture(),
+                          Optional.empty(),
+                          Optional.empty(),
+                          refused.report());
+                    }
+                  }
+                  return new State<>(
+                      value.phase(),
+                      value.capture(),
+                      value.proposal(),
+                      value.operation(),
+                      value.report());
+                });
+      } catch (RuntimeException | Error failed) {
+        try {
+          scope.close();
+        } catch (RuntimeException | Error cleanup) {
+          if (cleanup != failed) failed.addSuppressed(cleanup);
+        }
+        throw failed;
+      }
+    }
+
+    private boolean same(Optional<V> first, Optional<V> second) {
+      return first.isPresent() == second.isPresent()
+          && (first.isEmpty() || type.equivalent(first.orElseThrow(), second.orElseThrow()));
+    }
+
+    private void requireAdmission() {
+      readAdmission
+          .refusal()
+          .ifPresent(
+              refusal -> {
+                throw refusal;
+              });
+      editAdmission
+          .refusal()
+          .ifPresent(
+              refusal -> {
+                throw refusal;
+              });
+    }
+
+    private long weight(Frame<V> value) {
+      long size = 256 + reportBytes(value.report());
+      if (value.proposal().isPresent())
+        size +=
+            2L
+                * encode(type, value.proposal().orElseThrow())
+                    .toString()
+                    .getBytes(StandardCharsets.UTF_8)
+                    .length;
+      if (value.basis().isPresent()) {
+        var basis = value.basis().orElseThrow();
+        size +=
+            basis
+                .field()
+                .map(
+                    v ->
+                        256L
+                            + 2L * v.sourceRevision().length()
+                            + 2L * v.document().namespace().length()
+                            + 2L * v.document().path().length())
+                .orElse(32L);
+        size += basis.input().map(v -> 64L + 2L * v.raw().length()).orElse(16L);
+      }
+      if (size > Math.min(MAXIMUM_BYTES, scope.limits().maximumStateBytes()))
+        throw new PolicyRefusal(
+            "gesture.proposal_budget",
+            "This control cannot retain that proposal within its state budget. Use the original input.");
+      return size;
+    }
+
+    private Frame<V> empty(Phase phase, Optional<Capture> capture, ValidationReport report) {
+      return new Frame<>(
+          phase, capture, Optional.empty(), Optional.empty(), Optional.empty(), report);
+    }
+
+    private UiActionResult.Refused refused(PolicyRefusal reason, boolean discard) {
+      if (scope.isOpen()) {
+        try {
+          var prior = frame.snapshot().value();
+          if (prior.phase() == Phase.SUBMITTING && !prior.report().complete())
+            return new UiActionResult.Refused(reason.report(), Optional.of(reason));
+          frame.replace(
+              discard
+                  ? empty(Phase.REFUSED, prior.capture(), reason.report())
+                  : new Frame<>(
+                      prior.phase(),
+                      prior.capture(),
+                      prior.proposal(),
+                      prior.basis(),
+                      prior.operation(),
+                      reason.report()));
+        } catch (PolicyRefusal | IllegalArgumentException unavailable) {
+          // Budget/lifetime refusal preserves the prior cell. The actual refusal is still returned.
+        }
+      }
+      return new UiActionResult.Refused(reason.report(), Optional.of(reason));
+    }
+
+    private UiActionResult.Refused invalid(IllegalArgumentException cause) {
+      var reason =
+          new PolicyRefusal(
+              "gesture.value_invalid",
+              "The proposal exceeds this control's admitted value or state budget.");
+      refused(reason, false);
+      return new UiActionResult.Refused(reason.report(), Optional.of(cause));
+    }
+
+    private void uncertain(RuntimeException failed) {
+      try {
+        frame.replace(
+            empty(
+                Phase.SUBMITTING,
+                frame.snapshot().value().capture(),
+                new PolicyRefusal(
+                        "gesture.commit_unknown",
+                        "The commit outcome could not be confirmed. Check the current value before trying again.",
+                        false)
+                    .report()));
+      } catch (RuntimeException feedback) {
+        if (feedback != failed) failed.addSuppressed(feedback);
+      }
+    }
+
+    public UiRead<State<V>> state() {
+      scope.requireCurrent();
+      return state;
+    }
+
+    public Start begin(V initial) {
+      try {
+        scope.requireCurrent();
+        var prior = frame.snapshot().value();
+        if (prior.phase() == Phase.ACTIVE)
+          throw new PolicyRefusal("gesture.active", "Finish or cancel the current gesture first.");
+        if (prior.phase() == Phase.SUBMITTING
+            || submitted != null && !submitted.snapshot().terminal())
+          throw new PolicyRefusal(
+              "gesture.commit_pending",
+              "Check the requested commit before starting another gesture.");
+        var basis = target.current();
+        var read = scope.captureDisclosure(List.of(target.source()));
+        var edit = scope.captureDisclosure(target::requireEditing);
+        read.refusal()
+            .ifPresent(
+                refusal -> {
+                  throw refusal;
+                });
+        edit.refusal()
+            .ifPresent(
+                refusal -> {
+                  throw refusal;
+                });
+        encode(type, initial);
+        readAdmission = read;
+        editAdmission = edit;
+        var capture = new Capture(UUID.randomUUID());
+        frame.replace(
+            new Frame<>(
+                Phase.ACTIVE,
+                Optional.of(capture),
+                Optional.of(initial),
+                Optional.of(basis),
+                Optional.empty(),
+                ValidationReport.VALID));
+        submitted = null;
+        return new Start(new UiActionResult.Applied(), Optional.of(capture));
+      } catch (PolicyRefusal blocked) {
+        return new Start(refused(blocked, false), Optional.empty());
+      } catch (IllegalArgumentException invalid) {
+        return new Start(invalid(invalid), Optional.empty());
+      }
+    }
+
+    private boolean matches(Capture capture, Frame<V> current) {
+      return current.capture().filter(Objects.requireNonNull(capture)::equals).isPresent();
+    }
+
+    private UiActionResult.Refused staleCapture() {
+      var reason =
+          new PolicyRefusal("gesture.stale_capture", "This event belongs to a previous gesture.");
+      return new UiActionResult.Refused(reason.report(), Optional.of(reason));
+    }
+
+    public UiActionResult update(Capture capture, V value) {
+      try {
+        scope.requireCurrent();
+        var prior = frame.snapshot().value();
+        if (!matches(capture, prior)) return staleCapture();
+        if (prior.phase() != Phase.ACTIVE)
+          throw new PolicyRefusal(
+              "gesture.not_active", "Start a current gesture before changing its proposal.");
+        try {
+          requireAdmission();
+          if (!prior.basis().orElseThrow().equals(target.current())) throw stale();
+        } catch (PolicyRefusal changed) {
+          return refused(changed, true);
+        }
+        encode(type, value);
+        frame.replace(
+            new Frame<>(
+                Phase.ACTIVE,
+                prior.capture(),
+                Optional.of(value),
+                prior.basis(),
+                Optional.empty(),
+                ValidationReport.VALID));
+        return new UiActionResult.Applied();
+      } catch (PolicyRefusal blocked) {
+        return refused(blocked, false);
+      } catch (IllegalArgumentException invalid) {
+        return invalid(invalid);
+      }
+    }
+
+    public UiActionResult commit(Capture capture) {
+      Frame<V> prior;
+      try {
+        scope.requireCurrent();
+        prior = frame.snapshot().value();
+        if (!matches(capture, prior)) return staleCapture();
+        if (prior.phase() != Phase.ACTIVE)
+          return refused(
+              new PolicyRefusal("gesture.not_active", "Start a current gesture before committing."),
+              false);
+        requireAdmission();
+        if (!prior.basis().orElseThrow().equals(target.current())) throw stale();
+        frame.replace(empty(Phase.SUBMITTING, prior.capture(), ValidationReport.VALID));
+      } catch (PolicyRefusal blocked) {
+        return refused(blocked, true);
+      }
+      // Beyond this boundary an entered operation may exist. Do not turn a later observer failure
+      // into a claim that no edit happened, cancel it, retry it, or invoke Undo.
+      UiActionResult result;
+      try {
+        result = target.commit(prior.basis().orElseThrow(), prior.proposal().orElseThrow());
+      } catch (PolicyRefusal blocked) {
+        return refused(blocked, true);
+      } catch (RuntimeException failed) {
+        uncertain(failed);
+        throw failed;
+      }
+      try {
+        if (result instanceof UiActionResult.Pending pending) {
+          submitted = pending.operation();
+          frame.replace(
+              new Frame<>(
+                  Phase.SUBMITTED,
+                  prior.capture(),
+                  Optional.empty(),
+                  Optional.empty(),
+                  Optional.of(submitted.snapshot().id()),
+                  ValidationReport.VALID));
+        } else if (result instanceof UiActionResult.Refused failure) {
+          frame.replace(empty(Phase.REFUSED, prior.capture(), failure.report()));
+        } else frame.replace(empty(Phase.COMMITTED, prior.capture(), ValidationReport.VALID));
+      } catch (RuntimeException failed) {
+        uncertain(failed);
+        throw failed;
+      }
+      return result;
+    }
+
+    public UiActionResult cancel(Capture capture) {
+      try {
+        scope.requireCurrent();
+        var prior = frame.snapshot().value();
+        if (!matches(capture, prior)) return staleCapture();
+        if (prior.phase() == Phase.COMMITTED)
+          throw new PolicyRefusal(
+              "gesture.commit_applied",
+              "The local value was already changed. Cancellation cannot undo it.");
+        if (prior.phase() == Phase.SUBMITTING || prior.phase() == Phase.SUBMITTED)
+          throw new PolicyRefusal(
+              "gesture.commit_requested",
+              "The commit was requested. Check its actual outcome; cancellation cannot undo it.");
+        frame.replace(empty(Phase.CANCELLED, prior.capture(), prior.report()));
+        return new UiActionResult.Applied();
+      } catch (PolicyRefusal blocked) {
+        return refused(blocked, false);
+      }
+    }
+
+    public void close() {
+      scope.close();
+    }
+  }
+
+  private UiGestures() {}
+}

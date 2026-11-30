@@ -788,8 +788,8 @@ public final class EditorActor<T> implements AutoCloseable {
               selected.typingUnit = unit;
               selected.editor.execute(input, selected.typing);
             } else {
-              selected.typing = null;
               selected.editor.execute(edit);
+              selected.typing = null;
             }
           } catch (DraftEditRefusal refusal) {
             throw new PolicyRefusal(refusal.report());

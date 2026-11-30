@@ -122,6 +122,49 @@ public final class FieldBinding<T, V> implements AutoCloseable {
     return state;
   }
 
+  /** A local gesture under an actual host attachment; no edit occurs before commit. */
+  public UiValueGesture<V> gesture(UiScope attachment) {
+    scope.requireCurrent();
+    return UiGestures.field(attachment, this);
+  }
+
+  UiScope.CloseHook retireGesture(Runnable cleanup) {
+    return scope.onRetire(cleanup);
+  }
+
+  void requireGestureEditing() {
+    scope.requireCurrent();
+    actions.requireEditing();
+  }
+
+  FieldState<V> gestureBasis() {
+    var current = readOwner().value();
+    if (!current.editing().available()) throw new PolicyRefusal(current.editing().report());
+    if (!(current.draft() instanceof DraftNode.Scalar))
+      throw new PolicyRefusal("gesture.scalar_required", "Use a declared scalar control.");
+    if (current.input().filter(input -> !input.accepted() || input.pending()).isPresent())
+      throw new PolicyRefusal(
+          "gesture.input_pending", "Wait for the current text input before starting a drag.");
+    return current;
+  }
+
+  UiActionResult commitGesture(UiGestures.Basis expected, V value) {
+    if (!expected.equals(UiGestures.Basis.field(gestureBasis())))
+      throw new PolicyRefusal(
+          "gesture.stale", "The field changed. Start a new gesture from its current value.");
+    var encoded = UiGestures.encode(identity.type(), value);
+    return new UiActionResult.Pending(
+        actions.edit(
+            EntryPoint.GUI,
+            new DraftEdit(
+                new design.inherent.reform.edit.DraftTarget(
+                    expected.field().orElseThrow().session(),
+                    expected.field().orElseThrow().generation(),
+                    Optional.of(expected.field().orElseThrow().version()),
+                    identity.path()),
+                new DraftEdit.SelectScalar(encoded.getAsString()))));
+  }
+
   /** Borrow only the actual frontend restrictions, fenced by this binding's lifetime. */
   public FieldFrontend frontend() {
     scope.requireCurrent();

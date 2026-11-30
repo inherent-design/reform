@@ -154,7 +154,7 @@ public final class UiScope implements AutoCloseable {
   }
 
   private final class Cell<T> extends Node<T> implements UiLocal<T> {
-    Cell(ViewStateKey<T> key, T initial) {
+    Cell(UiCaptureKey<T> key, T initial) {
       super(key);
       publish(kernel.pure(Set.of(), () -> key.capture(initial)));
     }
@@ -645,6 +645,15 @@ public final class UiScope implements AutoCloseable {
   }
 
   public <T> UiLocal<T> local(ViewStateKey<T> state, T initial) {
+    return cell(state, initial);
+  }
+
+  /** Internal transient controller data; never admitted as a portable bookmark. */
+  <T> UiLocal<T> transientState(UiReadKey<T> state, T initial) {
+    return cell(state, initial);
+  }
+
+  private <T> UiLocal<T> cell(UiCaptureKey<T> state, T initial) {
     requireWrite();
     Objects.requireNonNull(state);
     var existing = nodes.get(state.id());

@@ -146,7 +146,15 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       DestinationId id, design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
     requireOpen();
     var existing = customViews.get(Objects.requireNonNull(id));
-    return existing == null ? Optional.empty() : existing.view().inspect(limits);
+    return existing == null
+        ? Optional.empty()
+        : existing
+            .view()
+            .inspect(
+                limits,
+                () -> {
+                  if (existing.owner() != null) existing.owner().actions().requireInspection();
+                });
   }
 
   /** Reads current admitted disclosure failures without opening or refreshing a component. */

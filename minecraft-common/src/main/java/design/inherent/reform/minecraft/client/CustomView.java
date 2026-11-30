@@ -143,9 +143,16 @@ final class CustomView {
   }
 
   java.util.Optional<ClientUiInspectionSnapshot> inspect(
-      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits,
+      Runnable requireOwner) {
     context.requireCurrent();
-    return ui == null ? java.util.Optional.empty() : java.util.Optional.of(ui.inspect(limits));
+    Objects.requireNonNull(requireOwner);
+    if (ui == null) {
+      requireOwner.run();
+      return java.util.Optional.empty();
+    }
+    var admission = ui.scope().captureDisclosure(requireOwner);
+    return java.util.Optional.of(ui.inspect(limits, admission));
   }
 
   void append(FormPanel panel, ClientTheme theme, ClientNavigation navigation, Runnable rebuild) {

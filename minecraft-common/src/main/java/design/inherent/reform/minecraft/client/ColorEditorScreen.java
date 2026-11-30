@@ -295,12 +295,18 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
                       "color:prefix",
                       text("prefix", "Stored hex prefix"),
                       Component.literal(format.prefix())));
+      panel.row(
+          "color:range_explanation",
+          Component.empty(),
+          text(
+              "range_explanation",
+              "Channel values keep this field's precision. The swatch uses the display black and white values below."));
       for (var channel : display.channels()) {
         var range = display.range(channel);
         var help =
             text(
                 "range",
-                "Display black: %s; display white: %s. The owner's accepted numeric domain is unchanged.",
+                "Display black: %s; display white: %s.",
                 range.black().toPlainString(),
                 range.white().toPlainString());
         var problem = invalid.get(channel.name());

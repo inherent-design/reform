@@ -259,7 +259,12 @@ public final class FieldBinding<T, V> implements AutoCloseable {
       throw new PolicyRefusal(
           "gesture.record_unselected", "The proposal changes fields outside this control.");
     var values = new java.util.LinkedHashMap<String, String>();
-    fields.forEach(f -> values.put(f.id(), after.get(f.id()).getAsString()));
+    for (var field : fields) {
+      // Declared participation is not an instruction to normalize unchanged accepted input.
+      // Keep its original raw spelling and unit-input metadata by leaving that node untouched.
+      if (!before.get(field.id()).toString().equals(after.get(field.id()).toString()))
+        values.put(field.id(), after.get(field.id()).getAsString());
+    }
     return new UiActionResult.Pending(
         actions.edit(
             EntryPoint.GUI,

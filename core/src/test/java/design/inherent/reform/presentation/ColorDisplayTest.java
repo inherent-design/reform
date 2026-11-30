@@ -226,6 +226,53 @@ class ColorDisplayTest {
   }
 
   @Test
+  void unsignedByteUsesMathematicalBoundsAndRefusesNarrowOrExclusiveDomains() {
+    record Bytes(byte x, byte y, byte z) {}
+    java.util.function.Function<design.inherent.reform.value.NumericDomain, ColorDisplay<Bytes>>
+        declare =
+            domain -> {
+              var number = ValueTypes.byteInteger(domain);
+              var x = FieldKey.of("x", number);
+              var y = FieldKey.of("y", number);
+              var z = FieldKey.of("z", number);
+              var type =
+                  RecordType.<Bytes>builder(v -> new Bytes(v.get(x), v.get(y), v.get(z)))
+                      .field(x, Bytes::x)
+                      .field(y, Bytes::y)
+                      .field(z, Bytes::z)
+                      .build();
+              return ColorDisplay.record(
+                  type,
+                  Space.SRGB,
+                  Map.of(
+                      Channel.RED,
+                      new FieldChannel(x, Range.UNSIGNED_BYTE),
+                      Channel.GREEN,
+                      new FieldChannel(y, Range.UNSIGNED_BYTE),
+                      Channel.BLUE,
+                      new FieldChannel(z, Range.UNSIGNED_BYTE)));
+            };
+    var minimum = new BigDecimal("-128.0");
+    var maximum = new BigDecimal("127.00");
+    var complete =
+        assertDoesNotThrow(
+            () ->
+                declare.apply(design.inherent.reform.value.NumericDomain.closed(minimum, maximum)));
+    assertEquals(
+        0xffff8000,
+        value(complete.project(new Bytes((byte) -1, (byte) -128, (byte) 0))).swatchArgb());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> declare.apply(design.inherent.reform.value.NumericDomain.open(minimum, maximum)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            declare.apply(
+                design.inherent.reform.value.NumericDomain.closed(
+                    BigDecimal.valueOf(-127), maximum)));
+  }
+
+  @Test
   void malformedOrIncompleteInputIsReturnedAsFeedbackWithoutACandidate() {
     var model = ColorDisplay.packed(INTEGER, Packing.RGB, Space.SRGB);
     for (String raw :

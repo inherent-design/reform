@@ -35,7 +35,7 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
   private ClientEditingWorkflow workflow;
   private ClientEditor<PlatformColorExample.Palette> editor;
   private CompletableFuture<NavigationAttempt.Result> navigation;
-  private OperationHandle<?> undo;
+  private OperationHandle<?> undo, prefill;
   private Screen auxiliary;
   private EditBox retained;
   private byte[] source;
@@ -132,12 +132,37 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
         if (!navigation.isDone()) return false;
         editor = workflow.editor(PlatformColorExample.DEFINITION);
         if (editor.busy()) return false;
+        source = Files.readAllBytes(path());
+        attributes = Files.readAttributes(path(), BasicFileAttributes.class);
+        var green = FieldPath.ROOT.field("color").field("g");
+        prefill =
+            editor
+                .actions()
+                .edit(
+                    EntryPoint.GUI,
+                    new design.inherent.reform.edit.DraftEdit(
+                        editor.view().snapshot().orElseThrow().target(green),
+                        new design.inherent.reform.edit.DraftEdit.SetRaw("0.2000000000000000")));
+        next(101);
+      }
+      case 101 -> {
+        if (!prefill.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check(
+            "original owner acknowledges noncanonical selected-channel input",
+            prefill.snapshot().state()
+                == design.inherent.reform.operation.OperationSnapshot.State.COMPLETED);
         initialRevision =
             design.inherent.reform.edit.DraftRevision.of(editor.view().snapshot().orElseThrow());
         initialDraft = editor.view().snapshot().orElseThrow().draft();
         facts.addProperty("initialVersion", initialRevision.version());
-        source = Files.readAllBytes(path());
-        attributes = Files.readAttributes(path(), BasicFileAttributes.class);
+        facts.addProperty(
+            "initialGreenRaw",
+            ((design.inherent.reform.edit.DraftNode.Scalar)
+                    initialDraft.at(FieldPath.ROOT.field("color").field("g")))
+                .raw());
+        facts.addProperty(
+            "setup", "Original public DocumentActions SetRaw; no widget or source replacement");
+        unchanged();
         reveal("color");
         next(2);
       }
@@ -161,7 +186,8 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
         replace(current(), retained, "0.9");
         check(
             "many native channel text samples do not edit accepted draft",
-            value().color().red() == .1 && !editor.dirty());
+            value().color().red() == .1
+                && editor.view().snapshot().orElseThrow().version() == initialRevision.version());
         next(5);
       }
       case 5 -> {
@@ -192,6 +218,11 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
             ((design.inherent.reform.edit.DraftNode.Scalar) current.draft().at(redPath)).raw();
         facts.addProperty("stagedVersion", revision.version());
         facts.addProperty("stagedRed", red);
+        facts.addProperty(
+            "stagedGreenRaw",
+            ((design.inherent.reform.edit.DraftNode.Scalar)
+                    current.draft().at(FieldPath.ROOT.field("color").field("g")))
+                .raw());
         facts.addProperty("sameEditor", workflow.editor(PlatformColorExample.DEFINITION) == editor);
         check(
             "Stage edits same original owner once",

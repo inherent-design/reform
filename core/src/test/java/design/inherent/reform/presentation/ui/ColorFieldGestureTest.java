@@ -157,6 +157,84 @@ class ColorFieldGestureTest {
   }
 
   @Test
+  void changingOneChannelPreservesOtherSelectedChannelsExactAcceptedRaw() throws Exception {
+    try (var h = new Host()) {
+      var path = FieldPath.ROOT.field("g");
+      var original = "0.2000000000000000";
+      h.actions
+          .edit(
+              EntryPoint.GUI,
+              new design.inherent.reform.edit.DraftEdit(
+                  h.actions.view().snapshot().orElseThrow().target(path),
+                  new design.inherent.reform.edit.DraftEdit.SetRaw(original)))
+          .completion()
+          .toCompletableFuture()
+          .join();
+      var initial = h.value();
+      try (var gesture = h.field.recordGesture(h.scope, DISPLAY.recordFields())) {
+        var capture = gesture.begin(initial).capture().orElseThrow();
+        var next =
+            DISPLAY.withChannel(initial, ColorDisplay.Channel.RED, "0.3").value().orElseThrow();
+        assertInstanceOf(UiActionResult.Applied.class, gesture.update(capture, next));
+        assertInstanceOf(UiActionResult.Pending.class, gesture.commit(capture))
+            .operation()
+            .completion()
+            .toCompletableFuture()
+            .join();
+        var actual =
+            (design.inherent.reform.edit.DraftNode.Scalar)
+                h.actions.view().snapshot().orElseThrow().draft().at(path);
+        assertEquals(
+            original, actual.raw(), "Changing red must not normalize unchanged green input");
+        assertEquals(.3, h.value().red());
+        h.sourceUnchanged();
+      }
+    }
+  }
+
+  @Test
+  void unchangedProposalPreservesRawAndAddsNoEmptyUndoStep() throws Exception {
+    try (var h = new Host()) {
+      var path = FieldPath.ROOT.field("g");
+      var raw = "0.2000000000000000";
+      h.actions
+          .edit(
+              EntryPoint.GUI,
+              new design.inherent.reform.edit.DraftEdit(
+                  h.actions.view().snapshot().orElseThrow().target(path),
+                  new design.inherent.reform.edit.DraftEdit.SetRaw(raw)))
+          .completion()
+          .toCompletableFuture()
+          .join();
+      var initial = h.value();
+      try (var gesture = h.field.recordGesture(h.scope, DISPLAY.recordFields())) {
+        var capture = gesture.begin(initial).capture().orElseThrow();
+        var result =
+            assertInstanceOf(UiActionResult.Pending.class, gesture.commit(capture))
+                .operation()
+                .completion()
+                .toCompletableFuture()
+                .join();
+        assertEquals(
+            design.inherent.reform.operation.OperationSnapshot.State.COMPLETED, result.state());
+        assertEquals(
+            raw,
+            ((design.inherent.reform.edit.DraftNode.Scalar)
+                    h.actions.view().snapshot().orElseThrow().draft().at(path))
+                .raw());
+        h.actions.undo(EntryPoint.GUI).completion().toCompletableFuture().join();
+        assertEquals(
+            "0.2",
+            ((design.inherent.reform.edit.DraftNode.Scalar)
+                    h.actions.view().snapshot().orElseThrow().draft().at(path))
+                .raw());
+        assertFalse(h.actions.view().canUndo());
+        h.sourceUnchanged();
+      }
+    }
+  }
+
+  @Test
   void colorCancellationAndLostWritePermissionNeverEditOrSaveTheOwner() throws Exception {
     try (var h = new Host();
         var gesture = h.field.recordGesture(h.scope, DISPLAY.recordFields())) {

@@ -236,8 +236,10 @@ public final class ColorDisplay<V> {
         throw new IllegalArgumentException("Color channels need declared numeric scalar types");
       if (field.range().unsignedByte()
           && (scalar.kind() != ValueShape.ScalarKind.BYTE
-              || !Objects.equals(scalar.domain().minimum(), BigDecimal.valueOf(-128))
-              || !Objects.equals(scalar.domain().maximum(), BigDecimal.valueOf(127))
+              || scalar.domain().minimum() == null
+              || scalar.domain().minimum().compareTo(BigDecimal.valueOf(-128)) != 0
+              || scalar.domain().maximum() == null
+              || scalar.domain().maximum().compareTo(BigDecimal.valueOf(127)) != 0
               || !scalar.domain().minimumInclusive()
               || !scalar.domain().maximumInclusive()))
         throw new IllegalArgumentException(

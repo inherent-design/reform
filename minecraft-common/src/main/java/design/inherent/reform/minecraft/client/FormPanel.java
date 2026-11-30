@@ -734,20 +734,18 @@ final class FormPanel extends ScrollFrame {
   }
 
   void actionFlow(String key, List<ActionPart> parts) {
-    var summary = Component.empty();
+    var support = new ArrayList<ActionHelp.Part>();
     for (var part : parts) {
       if (part.theme() != null) controlThemes.put(part.control(), part.theme());
       controlIds.put(part.control(), part.key());
       controlHelp.put(part.control(), part.help().copy());
-      if (!part.help().getString().isBlank()) {
-        if (!summary.getString().isEmpty()) summary.append("\n");
-        var selected = part.theme() == null ? currentTheme : part.theme();
-        summary
-            .append(actionText(selected, ClientTheme.TextRole.SUPPORT, part.control().getMessage()))
-            .append(": ")
-            .append(actionText(selected, ClientTheme.TextRole.SUPPORT, part.help()));
-      }
+      var selected = part.theme() == null ? currentTheme : part.theme();
+      support.add(
+          new ActionHelp.Part(
+              actionText(selected, ClientTheme.TextRole.SUPPORT, part.control().getMessage()),
+              actionText(selected, ClientTheme.TextRole.SUPPORT, part.help())));
     }
+    var summary = ActionHelp.summarize(support);
     var block =
         row(
             key,

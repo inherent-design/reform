@@ -25,7 +25,7 @@ Keep explicit labels such as Save for restart or Apply recipe when the ordinary 
 
 ## Feedback and recovery
 
-Give routine success a short summary. Keep detailed source, revision, policy, and per-field information available through the existing inspection and result views. Show a result summary once in a view. A successful save does not need a second narrative explaining that it succeeded.
+Give routine success a short summary. Keep detailed source, revision, policy, and per-field information available through the existing inspection and result views. Show a result summary once in a view. A successful save does not need a second narrative explaining that it succeeded. Adjacent actions with identical support Components share one visible explanation, with every affected action named. Different explanations, translation identities, styles, and intervening actions retain their authored order. Each action keeps its own help and narration; grouping does not classify or suppress a report, remove a recovery step, or change command admission.
 
 Describe what is known. Saved, applied, staged, partial, failed, and unknown are different outcomes. Keep later edits separate from the submitted values. Preserve a known save when application fails, and retain uncertainty when readback cannot establish the final state.
 

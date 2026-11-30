@@ -53,6 +53,15 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private static PlatformSubjectPreviewChecks observing;
   private static PlatformSubjectPreviewChecks returnObserving;
 
+  /** Exact actual action-flow formatter result; no replacement, private read, or paint claim. */
+  public static void observeActionHelp(Component help) {
+    var scene = returnObserving;
+    if (scene == null || scene.stage != 3100) return;
+    var value = help.getString();
+    if (value.contains("Rotate left") && value.contains("Reset view"))
+      scene.waitingInspectionObservation.addProperty("cameraActionHelp", value);
+  }
+
   /** Passive internal policy diagnostics; never changes the controller or native events. */
   public static void observeReturnPolicy(
       Object controller, String point, boolean mounted, boolean explicit, long gesture) {
@@ -3482,6 +3491,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && reading.contains("Waiting for profile inspection")
                 && !reading.contains("Preview preparation refused")
                 && !reading.contains("Inspect a resolved profile before preparing it"));
+        var actionHelp = waitingInspectionObservation.get("cameraActionHelp");
+        check(
+            "mounted camera help retains five action names and one shared reason",
+            actionHelp != null
+                && actionHelp
+                    .getAsString()
+                    .equals(
+                        "Rotate left, Rotate right, Zoom in, Zoom out, Reset view: Prepare a preview first."));
         var availability = preview.prepare().availability();
         var attempted = preview.prepare().invoke(null);
         check(

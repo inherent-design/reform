@@ -178,7 +178,7 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
               new ClientWorkflowLayout(
                   List.of(
                       new ClientWorkflowLayout.Group(
-                          List.of(),
+                          form.title(),
                           List.of(
                               new ClientWorkflowLayout.Placement(
                                   form.route(),

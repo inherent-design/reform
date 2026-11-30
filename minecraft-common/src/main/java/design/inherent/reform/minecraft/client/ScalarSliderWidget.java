@@ -28,7 +28,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
   private Consumer<UiActionResult> outcome = ignored -> {};
   private Input input;
   private int heldKey;
-  private boolean pointerBlocked, moved, rebase;
+  private boolean pointerBlocked, moved, rebase, finishQueued;
   private double startX, lastX, proposed;
   private int oldX, oldWidth;
   private long wheelDeadline;
@@ -96,8 +96,11 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
       oldWidth = getWidth();
       rebase = true;
     }
-    if (input == Input.WHEEL && System.nanoTime() >= wheelDeadline) {
+    if (input == Input.WHEEL && !finishQueued && System.nanoTime() >= wheelDeadline) {
       var expected = capture;
+      // Dispatch refreshes mounted observations before running the effect. That refresh polls
+      // this same live input again, so claim the finish before entering the dispatcher.
+      finishQueued = true;
       dispatch.accept(() -> finish(expected));
     }
   }
@@ -139,6 +142,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
       outcome.accept(start.result());
       if (start.capture().isEmpty()) return false;
       capture = start.capture().orElseThrow();
+      finishQueued = false;
       input = kind;
       capturedTuning = tuning;
       moved = false;
@@ -300,6 +304,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
     }
     var wasMoved = moved;
     capture = null;
+    finishQueued = false;
     input = null;
     wheelDeadline = 0;
     outcome.accept(wasMoved ? control.commit(expected) : control.cancel(expected));
@@ -310,6 +315,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
     if (expected == null) return false;
     pointerBlocked |= input == Input.POINTER;
     capture = null;
+    finishQueued = false;
     input = null;
     wheelDeadline = 0;
     try {

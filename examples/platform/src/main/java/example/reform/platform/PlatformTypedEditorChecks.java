@@ -172,7 +172,30 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
                               "details",
                               Component.literal("Shared owner details"),
                               Component.empty())));
-        workflow = ClientEditingWorkflow.open(parent, List.of(form), presentation);
+        ClientWorkflowLayout layout = null;
+        if (sectionMode)
+          layout =
+              new ClientWorkflowLayout(
+                  List.of(
+                      new ClientWorkflowLayout.Group(
+                          List.of(),
+                          List.of(
+                              new ClientWorkflowLayout.Placement(
+                                  form.route(),
+                                  form.route(),
+                                  form.title(),
+                                  java.util.Optional.empty())),
+                          List.of()),
+                      new ClientWorkflowLayout.Group(
+                          List.of(
+                              new ClientWorkflowLayout.Category(
+                                  details.value(),
+                                  Component.literal("Owner details"),
+                                  Component.empty())),
+                          List.of(),
+                          List.of())),
+                  List.of());
+        workflow = ClientEditingWorkflow.open(parent, List.of(form), layout, presentation);
         NativeScreens.open(client, workflow.screen());
         navigation =
             workflow

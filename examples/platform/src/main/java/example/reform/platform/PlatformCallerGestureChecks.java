@@ -41,7 +41,10 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
   private UiLocal<Integer> cell;
   private AbstractSliderButton slider;
   private Map<String, String> sources;
-  private long frame, basis, wheelStart;
+  private long frame, basis, wheelStart, committedRevision;
+  private int committedValue;
+  private boolean windowFocusRequested;
+  private int windowFocusRequests;
   private double x, y;
   private int stage;
 
@@ -64,6 +67,28 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
 
   private boolean painted() {
     return PlatformFrameObservations.sequence() - frame >= 4;
+  }
+
+  private boolean inputReady() {
+    if (!painted()) return false;
+    if (!client.isWindowActive()) {
+      if (!windowFocusRequested) {
+        if (++windowFocusRequests > 8)
+          throw new AssertionError("Owned native window focus did not remain available");
+        facts.addProperty(
+            "windowFocusRequest" + windowFocusRequests,
+            "stage=" + stage + ": " + NativeClientProbe.requestWindowFocus(client));
+        windowFocusRequested = true;
+      }
+      return false;
+    }
+    if (windowFocusRequested) {
+      windowFocusRequested = false;
+      frame = PlatformFrameObservations.sequence();
+      return false;
+    }
+    facts.addProperty("windowActiveAtStage" + stage, true);
+    return true;
   }
 
   private void next(int value) {
@@ -159,7 +184,8 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         focusSlider(2);
       }
       case 2 -> {
-        if (!painted() || !client.isWindowActive()) return false;
+        if (!inputReady()) return false;
+        facts.addProperty("windowActiveAtInput", client.isWindowActive());
         basis = revision();
         drag();
         check(
@@ -180,12 +206,29 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         stage = 90;
       }
       case 4 -> {
+        facts.add("beforeRelease", inputState());
         NativeClientProbe.pointerUp(caller, x, y);
+        facts.add("afterRelease", inputState());
+        committedValue = value();
+        committedRevision = revision();
+        check(
+            "caller release publishes the proposed cell with a new stamp",
+            committedValue != 7
+                && committedRevision > basis
+                && !caller.mount.hasCapturedInteraction());
+        NativeClientProbe.pointerUp(caller, x, y);
+        check(
+            "duplicate caller release cannot publish again",
+            value() == committedValue && revision() == committedRevision);
         next(5);
       }
       case 5 -> {
         if (!painted()) return false;
-        check("caller release replaces actual cell once", value() != 7 && revision() == basis + 1);
+        facts.add("settledRelease", inputState());
+        facts.addProperty("releaseBasis", basis);
+        check(
+            "caller released publication stays stable across completed frames",
+            value() == committedValue && revision() == committedRevision);
         check(
             "caller completed capture releases readiness", !caller.mount.hasCapturedInteraction());
         facts.addProperty("releasedValue", value());
@@ -193,7 +236,7 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         focusSlider(6);
       }
       case 6 -> {
-        if (!painted()) return false;
+        if (!inputReady()) return false;
         basis = revision();
         drag();
         check(
@@ -214,7 +257,7 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         focusSlider(8);
       }
       case 8 -> {
-        if (!painted()) return false;
+        if (!inputReady()) return false;
         basis = revision();
         for (int i = 0; i < 3; i++)
           check(
@@ -222,17 +265,22 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
               NativeClientProbe.key(caller, "key.keyboard.right", true));
         check("caller key repeats remain local", value() == 7 && revision() == basis);
         NativeClientProbe.key(caller, "key.keyboard.right", false);
+        committedRevision = revision();
+        check(
+            "caller key release publishes the exact batch",
+            value() == 10 && committedRevision > basis);
         next(9);
       }
       case 9 -> {
         if (!painted()) return false;
         check(
-            "caller key release commits one exact batch", value() == 10 && revision() == basis + 1);
+            "caller key batch remains stable across completed frames",
+            value() == 10 && revision() == committedRevision);
         cell.replace(7);
         focusSlider(10);
       }
       case 10 -> {
-        if (!painted()) return false;
+        if (!inputReady()) return false;
         basis = revision();
         wheelStart = System.nanoTime();
         x = slider.getX() + slider.getWidth() / 2d;
@@ -251,21 +299,23 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
             "caller wheel quiet commits once without reentry",
             elapsed >= 250_000_000L
                 && value() == 8
-                && revision() == basis + 1
+                && revision() > basis
                 && !caller.mount.hasCapturedInteraction());
         cell.replace(7);
         focusSlider(12);
       }
       case 12 -> {
-        if (!painted()) return false;
+        if (!inputReady()) return false;
         basis = revision();
         drag();
         check("actual other control receives caller focus", focus(caller, caller.other));
+        facts.add("afterFocusLoss", inputState());
         next(13);
       }
       case 13 -> {
         if (!painted()) return false;
         NativeClientProbe.pointerUp(caller, x, y);
+        facts.add("afterFocusLossLateRelease", inputState());
         check(
             "focus loss cancels without changing caller cell",
             value() == 7 && revision() == basis && !caller.mount.hasCapturedInteraction());

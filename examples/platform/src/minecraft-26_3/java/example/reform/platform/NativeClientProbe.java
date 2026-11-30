@@ -171,6 +171,20 @@ final class NativeClientProbe {
     SDLVideo.SDL_SetWindowSize(client.getWindow().handle(), width, height);
   }
 
+  /** Request focus on this fixture's real window; success still needs its actual focus event. */
+  static String requestWindowFocus(Minecraft client) {
+    if (!client.isSameThread()) throw new IllegalStateException("Native client thread required");
+    long window = client.getWindow().handle();
+    long before = SDLVideo.SDL_GetWindowFlags(window);
+    boolean requested = SDLVideo.SDL_RaiseWindow(window);
+    return "SDL raise="
+        + requested
+        + ", flags="
+        + before
+        + "→"
+        + SDLVideo.SDL_GetWindowFlags(window);
+  }
+
   /** Logical screen reflow only; this does not resize the OS window. */
   static void resizeScreen(Screen screen, int width, int height) {
     screen.resize(width, height);

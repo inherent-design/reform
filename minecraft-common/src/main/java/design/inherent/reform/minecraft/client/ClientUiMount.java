@@ -249,6 +249,15 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   }
 
   @Override
+  public void setFocused(boolean focused) {
+    if (!focused) {
+      cancelCapturedInteraction();
+      setDragging(false);
+      setFocused((GuiEventListener) null);
+    }
+  }
+
+  @Override
   public void render(FormCanvas canvas, int x, int y, float delta) {
     if (!visible || !isOpen() || panel == null) return;
     context.checkNativeThread();

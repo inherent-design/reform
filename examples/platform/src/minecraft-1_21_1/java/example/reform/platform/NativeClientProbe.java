@@ -140,6 +140,15 @@ final class NativeClientProbe {
     GLFW.glfwSetWindowSize(client.getWindow().getWindow(), width, height);
   }
 
+  /** Request focus on this fixture's real window; never fabricate the game's focus flag. */
+  static String requestWindowFocus(Minecraft client) {
+    if (!client.isSameThread()) throw new IllegalStateException("Native client thread required");
+    long window = client.getWindow().getWindow();
+    int before = GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED);
+    GLFW.glfwFocusWindow(window);
+    return "GLFW focused=" + before + "→" + GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED);
+  }
+
   /** Logical screen reflow only; this does not resize the OS window. */
   static void resizeScreen(Screen screen, int width, int height) {
     screen.resize(Minecraft.getInstance(), width, height);

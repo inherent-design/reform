@@ -166,6 +166,38 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
         facts.addProperty(
             "setup", "Original public DocumentActions SetRaw; no widget or source replacement");
         unchanged();
+        reveal("packed");
+        next(200);
+      }
+      case 200 -> {
+        if (!painted()) return false;
+        PlatformColorExample.refuseNextAuxiliaryInitialization();
+        open("packed");
+        next(201);
+      }
+      case 201 -> {
+        if (!painted()) return false;
+        check(
+            "failed auxiliary init returns to the actual original workspace",
+            current() == workflow.screen());
+        check(
+            "failed screen retirement cannot abandon the original editor",
+            editor.isOpen()
+                && workflow.editor(PlatformColorExample.DEFINITION) == editor
+                && PlatformColorExample.refusedInitializationEntered
+                && PlatformColorExample.refusedInitializationRemoved);
+        var snapshot = editor.view().snapshot().orElseThrow();
+        check(
+            "failed auxiliary init keeps original complete raw draft and revision",
+            snapshot.version() == initialRevision.version()
+                && snapshot.context().equals(initialRevision.context())
+                && snapshot.draft().root().equals(initialDraft.root()));
+        var reading = current().getNarrationMessage().getString();
+        facts.addProperty("openingFailureReading", reading);
+        check(
+            "original typed initialization refusal remains available",
+            reading.contains("Color editor initialization was refused"));
+        unchanged();
         reveal("color");
         next(2);
       }

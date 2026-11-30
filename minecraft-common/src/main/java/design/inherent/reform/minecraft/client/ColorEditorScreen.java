@@ -44,7 +44,18 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
   @Override
   protected void init() {
     suspendView();
-    mount(view);
+    try {
+      mount(view);
+    } catch (RuntimeException | Error primary) {
+      suspendView();
+      view.failedOpening(primary);
+      try {
+        view.request.finish();
+      } catch (RuntimeException | Error cleanup) {
+        if (cleanup != primary) primary.addSuppressed(cleanup);
+      }
+      throw primary;
+    }
   }
 
   @Override
@@ -235,9 +246,10 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
         this.channel = channel;
         this.type = type;
         this.tuning = tuning;
+        var leaf = scope.child();
         accepted = decode();
         local =
-            scope.local(
+            leaf.local(
                 new ViewStateKey<>(
                     DocumentId.parse(
                         "reform:color_slider_" + channel.name().toLowerCase(java.util.Locale.ROOT)),
@@ -250,7 +262,7 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
                     type,
                     local,
                     tuning)
-                .attach(scope);
+                .attach(leaf);
         widget = new ScalarSliderWidget<>(channelName(channel), control);
         widget.setTooltip(Tooltip.create(sliderHelp()));
       }
@@ -612,6 +624,23 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
       for (var slider : sliders) slider.widget.suspend();
       lifetime.close();
       request.finish();
+    }
+
+    private void failedOpening(Throwable primary) {
+      if (closed) return;
+      closed = true;
+      for (var slider : sliders) {
+        try {
+          slider.widget.suspend();
+        } catch (RuntimeException | Error cleanup) {
+          if (cleanup != primary) primary.addSuppressed(cleanup);
+        }
+      }
+      try {
+        lifetime.close();
+      } catch (RuntimeException | Error cleanup) {
+        if (cleanup != primary) primary.addSuppressed(cleanup);
+      }
     }
 
     @Override

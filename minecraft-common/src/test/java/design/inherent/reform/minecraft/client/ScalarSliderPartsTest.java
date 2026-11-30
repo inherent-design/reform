@@ -43,6 +43,38 @@ class ScalarSliderPartsTest {
   }
 
   @Test
+  void multipleLocalSlidersNeedIndependentLeafScopesAndRefusalKeepsExistingControlUsable() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var red = root.local(new ViewStateKey<>(DocumentId.parse("test:color_red"), NUMBER), 7);
+      var green = root.local(new ViewStateKey<>(DocumentId.parse("test:color_green"), NUMBER), 12);
+      var tune = tuning(root);
+      var first = ScalarSliderParts.local(LABEL, HELP, NUMBER, red, tune).attach(root);
+      var before = root.usage();
+      var failed =
+          assertThrows(
+              PolicyRefusal.class,
+              () -> ScalarSliderParts.local(LABEL, HELP, NUMBER, green, tune).attach(root));
+      assertEquals("ui.binding_mismatch", failed.report().issues().getFirst().code());
+      assertEquals(before, root.usage());
+      var firstCapture = first.begin().capture().orElseThrow();
+      applied(first.step(firstCapture, 1));
+      applied(first.cancel(firstCapture));
+      assertEquals(7, red.snapshot().value());
+      assertEquals(12, green.snapshot().value());
+      try (var leaf = root.child()) {
+        var second = ScalarSliderParts.local(LABEL, HELP, NUMBER, green, tune).attach(leaf);
+        var capture = second.begin().capture().orElseThrow();
+        applied(second.step(capture, 1));
+        applied(second.commit(capture));
+        assertEquals(13, green.snapshot().value());
+        assertEquals(7, red.snapshot().value());
+      }
+      assertEquals(before, root.usage());
+    }
+  }
+
+  @Test
   void localToolKeepsTheOriginalCellUntilOneCommitAndCancellationDoesNotEditIt() {
     try (var context = context();
         var root = UiScope.borrow(context, UiLimits.STANDARD)) {

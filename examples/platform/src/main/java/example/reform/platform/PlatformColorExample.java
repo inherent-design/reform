@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Explicit native color declarations; no channel meaning is inferred from property names. */
@@ -72,6 +73,38 @@ final class PlatformColorExample {
                               "Reduce the channel total before saving.")),
                       true));
   static ClientFileSettings<Palette> settings;
+  private static boolean refuseNextInitialization;
+  static boolean refusedInitializationEntered, refusedInitializationRemoved;
+
+  static void refuseNextAuxiliaryInitialization() {
+    refuseNextInitialization = true;
+    refusedInitializationEntered = refusedInitializationRemoved = false;
+  }
+
+  private static Screen packedEditor(FieldEditors.Request<Palette> request) {
+    if (refuseNextInitialization) {
+      refuseNextInitialization = false;
+      return new Screen(Component.literal("Controlled auxiliary initialization")) {
+        @Override
+        protected void init() {
+          refusedInitializationEntered = true;
+          throw new design.inherent.reform.owner.PolicyRefusal(
+              "fixture.color_initialization",
+              "Color editor initialization was refused. Reopen the field to try again.");
+        }
+
+        @Override
+        public void removed() {
+          super.removed();
+          refusedInitializationRemoved = true;
+          request.abandon();
+        }
+      };
+    }
+    return ColorEditors.<Palette, Integer>editor(
+            ColorDisplay.packed(PACKED.type(), ColorDisplay.Packing.RGB, ColorDisplay.Space.SRGB))
+        .open(request);
+  }
 
   static void register(ClientRegistration registration) {
     settings = ClientFileSettings.clientJson(registration, DEFINITION);
@@ -98,11 +131,7 @@ final class PlatformColorExample {
             definition ->
                 FieldEditors.builder(definition)
                     .type(COLOR_TYPE, ColorEditors.editor(record))
-                    .type(
-                        PACKED.type(),
-                        ColorEditors.editor(
-                            ColorDisplay.packed(
-                                PACKED.type(), ColorDisplay.Packing.RGB, ColorDisplay.Space.SRGB)))
+                    .type(PACKED.type(), PlatformColorExample::packedEditor)
                     .type(
                         HEX.type(),
                         ColorEditors.editor(

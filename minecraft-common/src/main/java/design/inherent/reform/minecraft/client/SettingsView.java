@@ -3455,8 +3455,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       return;
     }
     var snapshot = view.snapshot().orElseThrow();
+    FieldEditors.Request<T> request = null;
     try {
-      var request =
+      request =
           new FieldEditors.Request<>(
               label,
               contextLabel,
@@ -3480,8 +3481,17 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       } finally {
         handoff = false;
       }
-    } catch (RuntimeException refused) {
-      notice = failure(refused);
+    } catch (RuntimeException | Error primary) {
+      if (request != null) {
+        try {
+          request.finish();
+        } catch (RuntimeException | Error cleanup) {
+          if (cleanup != primary) primary.addSuppressed(cleanup);
+        }
+      }
+      if (primary instanceof Error fatal) throw fatal;
+      notice = failure((RuntimeException) primary);
+      if (isCurrent()) feedback();
     }
   }
 

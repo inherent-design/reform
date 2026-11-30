@@ -26,6 +26,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     HIDDEN,
     IDLE,
     DEBOUNCING,
+    WAITING_INSPECTION,
     QUEUED,
     PREPARING,
     CANCELLING,
@@ -100,7 +101,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private boolean privateBasis;
   private long revision = 1, subjectRevision, deadline;
   private boolean mounted, activated, pending, ended, explicitRequired;
-  private boolean cancelledPending;
+  private boolean cancelledPending, waitingInspection;
   private ClientGraphicHost.View<T, S> view;
   private ClientGraphicHost.Attempt attempt;
   private ReferenceAudition<T> audition;
@@ -301,6 +302,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     role = requestedRole;
     roleTitle = caption;
     auditionRequested = true;
+    waitingInspection = false;
     audition = null;
     basisDescription = auditionUnavailable();
     privateBasis = false;
@@ -385,6 +387,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       observedSelections.clear();
       picker = null;
       auditionRequested = true;
+      waitingInspection = false;
       audition = Objects.requireNonNull(requested);
       basisDescription = ClientReferenceTask.caption(description, 1024, false);
       privateBasis = true;
@@ -404,6 +407,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     require();
     picker = null;
     auditionRequested = false;
+    waitingInspection = false;
     cancelledPending = false;
     audition = null;
     basisDescription = currentDraft();
@@ -416,15 +420,23 @@ public final class PreviewController<T, S> implements AutoCloseable {
   public UiCommand<Void> prepare() {
     return command(
         () ->
-            mounted
-                ? UiAvailability.READY
-                : UiAvailability.blocked(
-                    "preview.hidden", "Open this preview before preparing it."),
+            !mounted
+                ? UiAvailability.blocked("preview.hidden", "Open this preview before preparing it.")
+                : waitingInspection
+                    ? UiAvailability.blocked(
+                        "preview.reference_pending", "Wait for the profile inspection to finish.")
+                    : UiAvailability.READY,
         () -> {
           pending = false;
           cancelledPending = false;
           explicitRequired = false;
-          if (picker == null || followInspection(false)) request();
+          if (picker != null && !followInspection(false)) {
+            publish();
+            return waitingInspection
+                ? refused("preview.reference_pending", "Wait for the profile inspection to finish.")
+                : new UiActionResult.Refused(failure, Optional.empty());
+          }
+          request();
           return new UiActionResult.Applied();
         });
   }
@@ -511,6 +523,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
         view = host.open(editor, provider);
         if (camera != null) view.camera(camera);
         mounted = true;
+        waitingInspection = false;
         activated = false;
         pending = false;
         cancelledPending = false;
@@ -560,6 +573,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private boolean followInspection(boolean roleGesture) {
+    waitingInspection = false;
     long nextGesture = picker.inspectionGestures().snapshot().value();
     var value = picker.state().snapshot().value();
     if (value.source() != PickerState.Source.READY
@@ -569,6 +583,20 @@ public final class PreviewController<T, S> implements AutoCloseable {
           "preview.reference_unavailable",
           "Refresh the available profiles before preparing again.");
     var inspected = value.inspection();
+    if (value.source() == PickerState.Source.READY
+        && (value.inspecting() == PickerState.Phase.RUNNING
+            || value.inspecting() == PickerState.Phase.DRAINING)) {
+      pending = false;
+      waitingInspection = true;
+      audition = null;
+      basisDescription =
+          Component.translatableWithFallback(
+              "reform.ui.preview_inspection_pending", "Profile inspection pending");
+      privateBasis = false;
+      failure = ValidationReport.VALID;
+      if (view != null) view.invalidate();
+      return false;
+    }
     if (value.source() != PickerState.Source.READY
         || value.inspecting() != PickerState.Phase.READY
         || inspected.filter(v -> v.status() == ReferenceResolution.Status.RESOLVED).isEmpty()) {
@@ -615,6 +643,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
 
   private void schedule() {
     cancelledPending = false;
+    waitingInspection = false;
     activated = true;
     pending = true;
     deadline = clock.getAsLong() + 120_000_000L;
@@ -625,6 +654,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
 
   private void request() {
     cancelledPending = false;
+    waitingInspection = false;
     if (view == null)
       throw new PolicyRefusal("preview.hidden", "Open this preview before preparing it.");
     var frozen = subjects.value().snapshot().value();
@@ -643,6 +673,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     cancelledPending = false;
     pending = false;
     failure = refused.report();
+    waitingInspection = false;
     if (failure.issues().stream().anyMatch(issue -> !issue.code().startsWith("preview.input_"))) {
       activated = false;
       explicitRequired = true;
@@ -661,6 +692,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     design.inherent.reform.minecraft.internal.ClientSettingsRuntime.requireClientThread();
     mounted = false;
     pending = false;
+    waitingInspection = false;
     activated = false;
     cancelledPending = false;
     if (view != null) {
@@ -686,14 +718,16 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 ? Phase.HIDDEN
                 : !failure.valid()
                     ? Phase.REFUSED
-                    : pending ? Phase.DEBOUNCING : Phase.valueOf(hostState.name());
+                    : waitingInspection
+                        ? Phase.WAITING_INSPECTION
+                        : pending ? Phase.DEBOUNCING : Phase.valueOf(hostState.name());
     // Debounce cancellation has no invented host operation. Retain its task acknowledgement,
     // while any actual unfinished attempt still reports draining and keeps its reservations.
     if (cancelledPending && (phase == Phase.IDLE || phase == Phase.STALE))
       phase = attempt != null && !attempt.completion.isDone() ? Phase.CANCELLING : Phase.CANCELLED;
     // An accepted automatic update already replaces this stale host input. Its old instruction to
     // prepare again is no longer actionable; retain every other diagnostic and the host's report.
-    if (phase == Phase.DEBOUNCING)
+    if (phase == Phase.DEBOUNCING || phase == Phase.WAITING_INSPECTION)
       report =
           new ValidationReport(
               report.issues().stream()
@@ -747,6 +781,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     if (ended) return;
     ended = true;
     hide();
+    waitingInspection = false;
     if (scope.isOpen()) scope.close();
   }
 
@@ -777,6 +812,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
           case HIDDEN -> "Preview is hidden.";
           case IDLE -> "Prepare a preview to see this subject.";
           case DEBOUNCING -> "Preview update pending…";
+          case WAITING_INSPECTION -> "Waiting for profile inspection…";
           case QUEUED -> "Preview preparation queued…";
           case PREPARING -> "Preparing preview…";
           case CANCELLING -> "Waiting for preparation to stop…";

@@ -168,6 +168,10 @@ final class NativeClientProbe {
             net.minecraft.network.chat.Component.literal("Unbound native input"));
   }
 
+  static int scrollbarX(net.minecraft.client.gui.components.MultiLineEditBox widget) {
+    return ((example.reform.platform.mixin.MultilineScrollObservation) widget).reformProbe$barX();
+  }
+
   static void pointerUp(Screen screen, double x, double y) {
     screen.mouseReleased(pointer(x, y));
   }

@@ -9,27 +9,49 @@ final class NativeMultilineFactory {
       Font font, int width, int height, Component label, ClientTheme theme) {
     // This native version draws its scrollbar eight units outside its content width.
     // Include that gutter in the actual owned offer and hit area.
-    return new MultiLineEditBox(font, 0, 0, width - 8, height, Component.empty(), label) {
-      @Override
-      public int getWidth() {
-        return super.getWidth() + 8;
-      }
+    return new Bounded(font, width, height, label);
+  }
 
-      @Override
-      public void setWidth(int value) {
-        super.setWidth(Math.max(1, value - 8));
-      }
+  static double scroll(MultiLineEditBox widget) {
+    return ((Bounded) widget).readScroll();
+  }
 
-      @Override
-      public boolean isMouseOver(double x, double y) {
-        return active
-            && visible
-            && x >= getX()
-            && x < getX() + getWidth()
-            && y >= getY()
-            && y < getY() + getHeight();
-      }
-    };
+  static void scroll(MultiLineEditBox widget, double amount) {
+    ((Bounded) widget).writeScroll(amount);
+  }
+
+  private static final class Bounded extends MultiLineEditBox {
+    Bounded(Font font, int width, int height, Component label) {
+      super(font, 0, 0, width - 8, height, Component.empty(), label);
+    }
+
+    double readScroll() {
+      return scrollAmount();
+    }
+
+    void writeScroll(double amount) {
+      setScrollAmount(amount);
+    }
+
+    @Override
+    public int getWidth() {
+      return super.getWidth() + 8;
+    }
+
+    @Override
+    public void setWidth(int value) {
+      super.setWidth(Math.max(1, value - 8));
+    }
+
+    @Override
+    public boolean isMouseOver(double x, double y) {
+      return active
+          && visible
+          && x >= getX()
+          && x < getX() + getWidth()
+          && y >= getY()
+          && y < getY() + getHeight();
+    }
   }
 
   private NativeMultilineFactory() {}

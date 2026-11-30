@@ -21,7 +21,6 @@ import net.minecraft.network.chat.Component;
 /** Actual native multiline input, public stamped edits, and original file/draft/history. */
 final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private static final String RAW = "line1\r\nline2\nλ😀";
-  private static final String INVALID = "blocked" + "x".repeat(44) + "\nline2";
   private static final String OVERFLOW = "W\n".repeat(24) + "end";
 
   static CompletionStage<JsonObject> run(ClientRegistration registration, boolean reopened) {
@@ -41,6 +40,8 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private UiScope scope;
   private ClientTextInput input;
   private byte[] source;
+  private String invalid;
+  private int wideContentHeight;
   private design.inherent.reform.operation.OperationHandle<?> undo;
   private design.inherent.reform.operation.OperationHandle<
           design.inherent.reform.owner.EditorActor.Commit<PlatformData.Values>>
@@ -50,6 +51,9 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private double scrollBefore;
   private long versionBeforeScroll;
   private int caretBeforeScroll, anchorBeforeScroll;
+  private double scrollAtResize;
+  private int widthAtScroll;
+  private MultiLineEditBox inputAtScroll;
   private int stage, oldWidth;
   private long frame;
   private final int[] width = new int[1], height = new int[1];
@@ -178,6 +182,114 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         if (reopened)
           check("fresh JVM reads exact saved multiline value", state().raw().equals(RAW));
         check(
+            "full-length selected text admitted through original input",
+            !(replace("A".repeat(64), 64, 0) instanceof UiActionResult.Refused));
+        next(201);
+      }
+      case 201 -> {
+        if (editor.busy() || !painted()) return false;
+        check(
+            "full-length selected text acknowledged before native character",
+            state().raw().equals("A".repeat(64))
+                && state().caret() == 64
+                && state().anchor() == 0
+                && widget().isFocused());
+        facts.addProperty("selectedReplacementBefore", widget().getValue());
+        facts.addProperty("selectedReplacementCaret", state().caret());
+        facts.addProperty("selectedReplacementAnchor", state().anchor());
+        facts.addProperty(
+            "selectedReplacementHandled", NativeClientProbe.character(workflow.screen(), 'Z'));
+        next(202);
+      }
+      case 202 -> {
+        if (editor.busy() || !painted()) return false;
+        facts.addProperty("selectedReplacementAfter", widget().getValue());
+        facts.addProperty("selectedReplacementOwnerRaw", state().raw());
+        facts.addProperty("selectedReplacementAfterCaret", state().caret());
+        facts.addProperty("selectedReplacementAfterAnchor", state().anchor());
+        check(
+            "native typing credits selected text at the length limit",
+            widget().getValue().equals("Z")
+                && state().raw().equals("Z")
+                && facts.get("selectedReplacementHandled").getAsBoolean()
+                && Arrays.equals(source, source()));
+        check(
+            "astral text admitted through original input",
+            !(replace("X😀", 3, 3) instanceof UiActionResult.Refused));
+        next(203);
+      }
+      case 203 -> {
+        if (editor.busy() || !painted()) return false;
+        check(
+            "astral text and ending caret acknowledged before native deletion",
+            state().raw().equals("X😀") && state().caret() == 3 && state().anchor() == 3);
+        facts.addProperty(
+            "astralBackspaceHandled",
+            NativeClientProbe.key(workflow.screen(), "key.keyboard.backspace", true));
+        NativeClientProbe.key(workflow.screen(), "key.keyboard.backspace", false);
+        next(204);
+      }
+      case 204 -> {
+        if (editor.busy() || !painted()) return false;
+        facts.addProperty("astralBackspaceLength", widget().getValue().length());
+        var ownerUnits = new JsonArray();
+        state().raw().chars().forEach(ownerUnits::add);
+        facts.add("astralBackspaceOwnerUtf16Units", ownerUnits);
+        var units = new JsonArray();
+        widget().getValue().chars().forEach(units::add);
+        facts.add("astralBackspaceUtf16Units", units);
+        check(
+            "native Backspace removes a whole astral character",
+            widget().getValue().equals("X")
+                && state().raw().equals("X")
+                && facts.get("astralBackspaceHandled").getAsBoolean()
+                && Arrays.equals(source, source()));
+        facts.addProperty(
+            "typedCandidateAfterBackspace",
+            editor
+                .view()
+                .snapshot()
+                .orElseThrow()
+                .inspect()
+                .candidate()
+                .orElseThrow()
+                .value()
+                .label());
+        check(
+            "native deletion reaches the complete original typed candidate",
+            facts.get("typedCandidateAfterBackspace").getAsString().equals("X"));
+        check(
+            "astral cursor fixture uses the same original input",
+            !(replace("X😀", 3, 3) instanceof UiActionResult.Refused));
+        next(205);
+      }
+      case 205 -> {
+        if (editor.busy() || !painted()) return false;
+        check(
+            "native Left key is handled in the multiline input",
+            NativeClientProbe.key(workflow.screen(), "key.keyboard.left", true));
+        NativeClientProbe.key(workflow.screen(), "key.keyboard.left", false);
+        next(206);
+      }
+      case 206 -> {
+        if (editor.busy() || !painted()) return false;
+        facts.addProperty("astralLeftCaret", state().caret());
+        check(
+            "native Left moves across the complete astral character",
+            state().caret() == 1 && state().anchor() == 1 && state().raw().equals("X😀"));
+        check(
+            "native Right key is handled in the multiline input",
+            NativeClientProbe.key(workflow.screen(), "key.keyboard.right", true));
+        NativeClientProbe.key(workflow.screen(), "key.keyboard.right", false);
+        next(207);
+      }
+      case 207 -> {
+        if (editor.busy() || !painted()) return false;
+        facts.addProperty("astralRightCaret", state().caret());
+        check(
+            "native Right moves across the complete astral character",
+            state().caret() == 3 && state().anchor() == 3 && state().raw().equals("X😀"));
+        check(
             "public raw replacement admitted",
             !(replace(RAW, 3, 1) instanceof UiActionResult.Refused));
         next(3);
@@ -223,9 +335,15 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
             "over-limit text refuses rather than truncating",
             replace("x".repeat(65), 0, 0) instanceof UiActionResult.Refused
                 && state().raw().equals(RAW));
+        var firstLine = new StringBuilder("blocked");
+        int available = widget().getWidth() - widget().scrollbarWidth() - 8;
+        while (firstLine.length() + 1 + "\nline2".length() <= current.maximumCharacters()
+            && client.font.width(firstLine + "W") <= available) firstLine.append("W");
+        invalid = firstLine + "\nline2";
+        facts.addProperty("invalidFirstLineWidth", client.font.width(firstLine.toString()));
         check(
             "invalid complete domain input still stages",
-            !(replace(INVALID, 3, 1) instanceof UiActionResult.Refused));
+            !(replace(invalid, 3, 1) instanceof UiActionResult.Refused));
         next(4);
       }
       case 4 -> {
@@ -234,16 +352,16 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
             "original complete validation blocks Save and retains invalid raw",
             !editor.canSubmit()
                 && !editor.view().validation().valid()
-                && state().raw().equals(INVALID));
+                && state().raw().equals(invalid));
         var stale = state().stamp();
         check(
             "selection-only input command admitted",
-            !(replace(INVALID, 2, 0) instanceof UiActionResult.Refused));
+            !(replace(invalid, 2, 0) instanceof UiActionResult.Refused));
         var refused =
             input.replacements().invoke(new ClientTextInput.Replacement(stale, 0, 0, "x", 0, 0));
         check(
             "old directed-input stamp refuses",
-            refused instanceof UiActionResult.Refused && state().raw().equals(INVALID));
+            refused instanceof UiActionResult.Refused && state().raw().equals(invalid));
         next(5);
       }
       case 5 -> {
@@ -252,6 +370,11 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
             "selected invalid input acknowledged before resize",
             state().caret() == 2 && state().anchor() == 0 && state().focused());
         oldWidth = widget().getWidth();
+        wideContentHeight = widget().getInnerHeight();
+        facts.addProperty("wideInvalidContentHeight", wideContentHeight);
+        check(
+            "wide native text has only its two explicit lines",
+            wideContentHeight == 2 * client.font.lineHeight);
         stage = 90;
         driver.capture("multiline-before-wrap.png", () -> stage = 51);
       }
@@ -270,9 +393,17 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         facts.addProperty("anchor", current.anchor());
         facts.addProperty("focused", current.focused());
         check("actual native input width changes", oldWidth != widget().getWidth());
+        facts.addProperty("narrowInvalidContentHeight", widget().getInnerHeight());
+        check(
+            "invalid first line crosses the narrower native content offer",
+            facts.get("invalidFirstLineWidth").getAsInt()
+                > widget().getWidth() - widget().scrollbarWidth() - 8);
+        check(
+            "native wrapping follows the newly assigned width immediately",
+            widget().getInnerHeight() == wideContentHeight + client.font.lineHeight);
         check(
             "native reflow retains invalid raw directed selection focus and editor",
-            current.raw().equals(INVALID)
+            current.raw().equals(invalid)
                 && current.caret() == 2
                 && current.anchor() == 0
                 && current.focused()
@@ -358,7 +489,7 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         check(
             "wheel scroll preserves directed text selection",
             state().caret() == caretBeforeScroll && state().anchor() == anchorBeforeScroll);
-        int barLeft = scroll().reformProbe$barX();
+        int barLeft = NativeClientProbe.scrollbarX(widget());
         facts.addProperty("nativeScrollbarLeft", barLeft);
         facts.addProperty("nativeScrollbarWidth", widget().scrollbarWidth());
         facts.addProperty("admittedInputLeft", widget().getX());
@@ -392,7 +523,56 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
             "scrollbar gesture preserves directed text selection",
             state().caret() == caretBeforeScroll && state().anchor() == anchorBeforeScroll);
         stage = 90;
-        driver.capture("multiline-scroll.png", () -> next(14));
+        driver.capture("multiline-scroll.png", () -> next(142));
+      }
+      case 142 -> {
+        scrollAtResize = scroll().reformProbe$scroll();
+        inputAtScroll = widget();
+        widthAtScroll = widget().getWidth();
+        NativeClientProbe.resize(client, 480, 360);
+        NativeClientProbe.reflow(client);
+        next(143);
+      }
+      case 143 -> {
+        if (editor.busy() || !painted()) return false;
+        facts.addProperty("scrolledResizeBefore", scrollAtResize);
+        facts.addProperty("scrolledResizeAfter", scroll().reformProbe$scroll());
+        facts.addProperty("sameScrolledInput", widget() == inputAtScroll);
+        facts.addProperty("scrolledResizeWidthBefore", widthAtScroll);
+        facts.addProperty("scrolledResizeWidthAfter", widget().getWidth());
+        check(
+            "same native multiline input survives scrolled resize",
+            widget() == inputAtScroll && widget().getWidth() != widthAtScroll);
+        check(
+            "scrolled resize retains directed text and owner",
+            state().raw().equals(OVERFLOW)
+                && state().caret() == caretBeforeScroll
+                && state().anchor() == anchorBeforeScroll
+                && editor.view().snapshot().orElseThrow().version() == versionBeforeScroll
+                && Arrays.equals(source, source()));
+        check(
+            "scrolled resize retains native vertical offset",
+            Math.abs(scrollAtResize - scroll().reformProbe$scroll()) < 0.01);
+        NativeClientProbe.resize(client, width[0], height[0]);
+        NativeClientProbe.reflow(client);
+        next(144);
+      }
+      case 144 -> {
+        if (editor.busy() || !painted()) return false;
+        facts.addProperty("returnScrollOffset", scroll().reformProbe$scroll());
+        facts.addProperty("returnSameInput", widget() == inputAtScroll);
+        facts.addProperty("returnInputWidth", widget().getWidth());
+        facts.addProperty("returnInputHeight", widget().getHeight());
+        facts.addProperty("returnContentHeight", widget().getInnerHeight());
+        facts.addProperty("returnCaret", state().caret());
+        facts.addProperty("returnAnchor", state().anchor());
+        facts.addProperty("returnRaw", state().raw());
+        facts.addProperty("returnOwnerVersion", editor.view().snapshot().orElseThrow().version());
+        check(
+            "return resize retains the same scrolled input",
+            widget() == inputAtScroll
+                && Math.abs(scrollAtResize - scroll().reformProbe$scroll()) < 0.01);
+        next(14);
       }
       case 14 -> {
         if (!painted()) return false;
@@ -457,6 +637,8 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         observationOwner.close();
         var retired = widget();
         workflow.close();
+        ((NativeMultilineAccess) retired).reform$resized();
+        check("retired native geometry callback is inert", retired.getValue().isEmpty());
         check(
             "retired native text key is inert",
             !NativeClientProbe.key(retired, "key.keyboard.enter", true)

@@ -36,6 +36,8 @@ FLOW_FLAGS = ("immediateWithdrawal", "noInspectionPolls", "oldPacketsDenied", "p
 PICKER_CAPTURES = {"platform-pickers-completion-feedback.png","platform-pickers-completion-stale.png","platform-pickers-completion-narrow.png","platform-pickers-completion-returned.png","platform-pickers-completion-standalone.png","platform-pickers-completion.png","platform-pickers-surface-diagnostic.png","platform-pickers-pointer.png","platform-pickers-task.png","platform-pickers-task-returned.png","platform-pickers-inline.png","platform-pickers-narrow.png"}
 
 
+PREVIEW_CAPTURES = {"platform-preview-waiting-inspection.png"} | PICKER_CAPTURES | {f"platform-preview-keyboard-{phase}-{size}.png" for phase in ("idle", "ready", "preparing", "cancelled") for size in range(2)} | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-cancellation-standalone.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
+
 WORKSPACE_CAPTURES = {
     'platform-caller-gestures-pending.png',
     'platform-caller-gestures-restored.png',
@@ -1859,7 +1861,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene in ("pickers", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "preview-selections", "preview-layout", "preview-grid", "preview-section"):
-                roles=PICKER_CAPTURES | {f"platform-preview-keyboard-{phase}-{size}.png" for phase in ("idle", "ready", "preparing", "cancelled") for size in range(2)} | {"platform-previews-ready.png", "platform-previews-returned.png", "platform-preview-cancellation-debounced.png", "platform-preview-cancellation-queued.png", "platform-preview-cancellation-terminal.png", "platform-preview-cancellation-standalone.png", "platform-preview-basis-ready.png", "platform-profile-browser-wide.png", "platform-profile-browser-compact.png", "platform-profile-browser-returned.png", "platform-preview-selections-ready.png", "platform-preview-layout-wide.png", "platform-preview-layout-compact.png", "platform-preview-layout-returned.png", "platform-preview-section-input.png", "platform-preview-readonly-review.png", "platform-preview-readonly-nowrite.png"}
+                roles = PREVIEW_CAPTURES
                 for key in ("semanticCallerBrowser","semanticProfileBrowser","semanticPickers","semanticPreviews","semanticPreviewCancel","semanticPreviewKeyboard","semanticPreviewBasis","semanticPreviewReadonly","semanticPreviewSelections","semanticPreviewLayout","semanticPreviewGrid","semanticPreviewSection","sceneFailure"):
                     if isinstance(native.get(key),dict):
                         native[key]["captures"]=retain_captures(fixture,reports,native[key].get("captures",[]),roles,reopen)

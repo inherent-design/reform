@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MultiLineEditBox.class)
 abstract class MultilineWidgetMixin extends AbstractWidget implements NativeMultilineAccess {
   @Shadow @Final @Mutable private MultilineTextField textField;
+  @Unique private Runnable reform$onResize;
 
   protected MultilineWidgetMixin(int x, int y, int width, int height, Component label) {
     super(x, y, width, height, label);
@@ -35,6 +37,14 @@ abstract class MultilineWidgetMixin extends AbstractWidget implements NativeMult
 
   @Invoker("scrollToCursor")
   public abstract void reform$revealCaret();
+
+  public void reform$onResize(Runnable callback) {
+    reform$onResize = java.util.Objects.requireNonNull(callback);
+  }
+
+  public void reform$resized() {
+    if (reform$onResize != null) reform$onResize.run();
+  }
 
   private boolean reform$unavailable() {
     return ((NativeControlStyle) this).reform$controlOwner() != null && (!active || !visible);

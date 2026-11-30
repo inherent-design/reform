@@ -16,6 +16,8 @@ While an accepted automatic update is pending, the controller reports that pendi
 
 An ordinarily hidden picker has a suspended presentation until its visible attachment re-admits. The preview waits for that admission without treating suspension as source or READ loss. Returning alone does not prepare work; a new resolved inspection may activate the opted-in automatic audition. Actual source staleness, READ denial, or changed resources still invalidate the old output and require explicit preparation after recovery.
 
+Development 93 distinguishes a running or draining reference inspection from an unresolved selection. `PreviewController.Phase.WAITING_INSPECTION` reports that dependency without inventing a preview request. `State.pending()` continues to identify automatic debounce demand; it does not identify the picker's lookup work. Prepare is unavailable with `preview.reference_pending` until the current inspection finishes. A direct command that cannot prepare returns a refusal rather than a successful no-op. Actual host work and its resource/cancellation state remain separate, and real unresolved, unavailable, or denied inputs retain their refusal paths. This is implemented development behavior. The Fabric 26.3 initial/reopened reference journey has scoped native qualification in [verification](verification.md); the other affected targets and actual consumer adoption remain pending.
+
 This API's exact packaged qualification belongs in [verification](verification.md). A graphics host is not itself a mounted browser, a native screen, or a second editor frontend.
 
 ## Capture the actual draft

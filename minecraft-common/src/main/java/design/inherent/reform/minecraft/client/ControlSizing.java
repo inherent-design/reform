@@ -102,6 +102,7 @@ final class ControlSizing {
     preferred(widget);
     if (widget.getWidth() == width) return;
     widget.setWidth(width);
+    if (widget instanceof NativeMultilineAccess multiline) multiline.reform$resized();
     if (widget instanceof EditBox input) {
       int cursor = input.getCursorPosition();
       int selection = input instanceof FormEditBox form ? form.selection() : cursor;

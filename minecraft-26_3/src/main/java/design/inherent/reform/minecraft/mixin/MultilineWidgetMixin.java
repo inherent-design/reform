@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class MultilineWidgetMixin extends AbstractWidget implements NativeMultilineAccess {
   @Shadow @Final @Mutable private MultilineTextField textField;
   @Unique private boolean reform$bounded;
+  @Unique private Runnable reform$onResize;
 
   protected MultilineWidgetMixin(int x, int y, int width, int height, Component label) {
     super(x, y, width, height, label);
@@ -41,6 +42,14 @@ abstract class MultilineWidgetMixin extends AbstractWidget implements NativeMult
 
   public void reform$boundedGeometry() {
     reform$bounded = true;
+  }
+
+  public void reform$onResize(Runnable callback) {
+    reform$onResize = java.util.Objects.requireNonNull(callback);
+  }
+
+  public void reform$resized() {
+    if (reform$onResize != null) reform$onResize.run();
   }
 
   private int reform$gutter() {

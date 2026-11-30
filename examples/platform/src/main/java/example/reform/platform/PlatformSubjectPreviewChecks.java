@@ -1204,6 +1204,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   private final boolean basisMode, inlineMode, layoutMode, gridMode, sectionMode;
   private boolean returnJourney, returnPreludeComplete;
+  private final AtomicBoolean holdNextReference = new AtomicBoolean();
+  private final AtomicReference<Runnable> heldReference = new AtomicReference<>();
+  private final JsonObject waitingInspectionObservation = new JsonObject();
+  private design.inherent.reform.operation.OperationHandle<?> waitingInspectionHandle;
   private final JsonArray returnObservations = new JsonArray();
   private final JsonArray returnPolicy = new JsonArray();
   private final Map<String, String> lastReturnPolicy = new java.util.HashMap<>();
@@ -1642,7 +1646,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     sourceContext =
         new OwnerContext(
             client::execute,
-            NativeClientProbe.ioPool(),
+            work -> {
+              if (returnJourney && holdNextReference.getAndSet(false)) {
+                if (!heldReference.compareAndSet(null, work))
+                  throw new IllegalStateException("One owned reference worker at a time");
+              } else NativeClientProbe.ioPool().execute(work);
+            },
             () -> {
               if (!client.isSameThread()) throw new IllegalStateException("Client thread required");
             },
@@ -3431,10 +3440,79 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           frames = PlatformFrameObservations.sequence();
           stage = 200;
         } else {
-          picker.inspect().invoke("fixture:alternate");
+          if (returnJourney) holdNextReference.set(true);
+          var inspection = picker.inspect().invoke("fixture:alternate");
           focusPreview();
-          stage++;
+          if (returnJourney) {
+            check(
+                "actual reference inspection is admitted as pending",
+                inspection instanceof UiActionResult.Pending);
+            waitingInspectionHandle = ((UiActionResult.Pending) inspection).operation();
+            frames = PlatformFrameObservations.sequence();
+            stage = 3100;
+          } else stage++;
         }
+      }
+      case 3100 -> {
+        if (PlatformFrameObservations.sequence() - frames < 4) return false;
+        var state = preview.state().snapshot().value();
+        var reference = picker.state().snapshot().value();
+        var reading = screen().getNarrationMessage().getString();
+        waitingInspectionObservation.addProperty("phase", state.phase().name());
+        waitingInspectionObservation.addProperty("host", state.host().name());
+        waitingInspectionObservation.addProperty("basis", state.basisLabel());
+        waitingInspectionObservation.addProperty("report", state.report().toString());
+        waitingInspectionObservation.addProperty("rootReading", reading);
+        waitingInspectionObservation.addProperty("providerInputs", entries.size());
+        waitingInspectionObservation.addProperty("referencePhase", reference.inspecting().name());
+        waitingInspectionObservation.addProperty(
+            "operationState", waitingInspectionHandle.snapshot().state().name());
+        check(
+            "held original reference lookup remains pending without preview preparation",
+            heldReference.get() != null
+                && !waitingInspectionHandle.snapshot().terminal()
+                && reference.source() == PickerState.Source.READY
+                && reference.inspecting() == PickerState.Phase.RUNNING
+                && entries.isEmpty()
+                && preview.attempt().isEmpty());
+        check(
+            "pending inspection has waiting feedback rather than unresolved refusal",
+            state.phase() == PreviewController.Phase.WAITING_INSPECTION
+                && state.report().valid()
+                && reading.contains("Waiting for profile inspection")
+                && !reading.contains("Preview preparation refused")
+                && !reading.contains("Inspect a resolved profile before preparing it"));
+        var availability = preview.prepare().availability();
+        var attempted = preview.prepare().invoke(null);
+        check(
+            "pending Prepare refuses with a truthful wait result and no provider entry",
+            !availability.available()
+                && availability.report().issues().stream()
+                    .anyMatch(i -> i.code().equals("preview.reference_pending"))
+                && attempted instanceof UiActionResult.Refused
+                && preview.state().snapshot().value().phase()
+                    == PreviewController.Phase.WAITING_INSPECTION
+                && entries.isEmpty());
+        check(
+            "waiting inspection preserves complete draft and source identity",
+            revision.equals(DraftRevision.of(editor.view().snapshot().orElseThrow()))
+                && Arrays.equals(bytes, Files.readAllBytes(file))
+                && attributes
+                    .lastModifiedTime()
+                    .equals(
+                        Files.readAttributes(file, BasicFileAttributes.class).lastModifiedTime())
+                && Objects.equals(
+                    attributes.fileKey(),
+                    Files.readAttributes(file, BasicFileAttributes.class).fileKey()));
+        driver.capture(
+            "preview-waiting-inspection.png",
+            () -> {
+              var work = heldReference.getAndSet(null);
+              if (work == null)
+                throw new IllegalStateException("Missing admitted reference worker");
+              NativeClientProbe.ioPool().execute(work);
+              stage = 3;
+            });
       }
       case 3000 -> {
         if (!arrived() || !empty()) return false;
@@ -4205,6 +4283,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     result.addProperty("noReturnPrepare", noReturnPrepare);
     result.addProperty("draws", draws);
     result.add("replacement", replacementObservations.deepCopy());
+    result.add("waitingInspection", waitingInspectionObservation.deepCopy());
     result.addProperty("viewportX", viewportX);
     result.addProperty("viewportY", viewportY);
     result.addProperty("visiblePixels", visiblePixels);
@@ -4333,6 +4412,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   public void close() {
+    var referenceWork = heldReference.getAndSet(null);
+    if (referenceWork != null) NativeClientProbe.ioPool().execute(referenceWork);
     // Restore a live parent before GLFW can synchronously resize a just-retired workflow.
     if (viewportJourney) NativeScreens.open(client, parent);
     observing = null;

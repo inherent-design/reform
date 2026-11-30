@@ -12,4 +12,9 @@ public interface NativeMultilineAccess {
 
   /** Only the built-in factory opts into its pinned native gutter geometry. */
   default void reform$boundedGeometry() {}
+
+  /** Internal presentation-only notification; retirement replaces it with an inert callback. */
+  default void reform$onResize(Runnable callback) {}
+
+  default void reform$resized() {}
 }

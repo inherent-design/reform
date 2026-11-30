@@ -618,6 +618,24 @@ class CaptureRetentionTests(unittest.TestCase):
                                    "sha256": hashlib.sha256(content).hexdigest()}], kept)
                 self.assertEqual(content, (reports / (prefix + name)).read_bytes())
 
+    def test_pending_inspection_capture_retains_exact_owned_name_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture, reports = root / "fixture", root / "reports"
+            fixture.mkdir()
+            reports.mkdir()
+            name = "platform-preview-waiting-inspection.png"
+            (fixture / name).write_bytes(b"actual owned waiting capture")
+            for reopened, prefix in ((False, "first-"), (True, "reopen-")):
+                kept = retain_captures(fixture, reports, [name], platform.PREVIEW_CAPTURES, reopened)
+                self.assertEqual(kept[0]["file"], prefix + name)
+                self.assertEqual((reports / (prefix + name)).read_bytes(), (fixture / name).read_bytes())
+            for refused in ("platform-preview-waiting-foreign.png", "../" + name):
+                with self.subTest(refused=refused), self.assertRaisesRegex(ValueError, "Unrecognized native capture"):
+                    retain_captures(fixture, reports, [refused], platform.PREVIEW_CAPTURES, False)
+            with self.assertRaisesRegex(ValueError, "Duplicate native capture"):
+                retain_captures(fixture, reports, [name, name], platform.PREVIEW_CAPTURES, False)
+
     def test_actual_report_survives_later_capture_refusal(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -12,10 +12,4 @@ public interface MultilineScrollObservation {
 
   @Accessor("scrolling")
   boolean reformProbe$dragging();
-
-  /** The pinned implementation renders its scrollbar at native content width. */
-  default int reformProbe$barX() {
-    var widget = (AbstractScrollWidget) (Object) this;
-    return widget.getX() + widget.getWidth() - widget.scrollbarWidth();
-  }
 }

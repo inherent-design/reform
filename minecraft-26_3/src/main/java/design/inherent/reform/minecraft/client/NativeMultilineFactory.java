@@ -19,4 +19,12 @@ final class NativeMultilineFactory {
   }
 
   private NativeMultilineFactory() {}
+
+  static double scroll(MultiLineEditBox widget) {
+    return widget.scrollAmount();
+  }
+
+  static void scroll(MultiLineEditBox widget, double amount) {
+    widget.setScrollAmount(amount);
+  }
 }

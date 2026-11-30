@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.Whence;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.StringUtil;
 
 /** One native multiline buffer, synchronized through the actual field's existing raw input. */
 final class MultilineFieldControl implements ClientControlAdapter.TextInput {
@@ -33,7 +34,9 @@ final class MultilineFieldControl implements ClientControlAdapter.TextInput {
         NativeMultilineFactory.create(
             font, lastWidth, height, binding.label(), binding.state().theme());
     padding = lastWidth - ((MultilineBufferAccessor) buffer()).reform$width();
+    access().reform$buffer(new BoundedTextField(font, Math.max(1, lastWidth - padding)));
     listen();
+    access().reform$onResize(this::rewrap);
     widget.setTooltip(
         Tooltip.create(
             Component.translatableWithFallback(
@@ -108,16 +111,7 @@ final class MultilineFieldControl implements ClientControlAdapter.TextInput {
   private void synchronize(ClientControlAdapter.State state) {
     current();
     allowance = state.maximumCharacters();
-    if (widget.getWidth() != lastWidth) {
-      var raw = raw();
-      var selection = selection();
-      buffer().setValueListener(ignored -> {});
-      access()
-          .reform$buffer(new MultilineTextField(font, Math.max(1, widget.getWidth() - padding)));
-      lastWidth = widget.getWidth();
-      listen();
-      present(raw, selection);
-    }
+    rewrap();
     buffer().setCharacterLimit(Math.max(allowance, state.raw().length()));
     if (!raw().equals(state.raw()))
       present(
@@ -129,10 +123,84 @@ final class MultilineFieldControl implements ClientControlAdapter.TextInput {
     widget.active = state.editable();
   }
 
+  private void rewrap() {
+    current();
+    if (widget.getWidth() != lastWidth) {
+      var raw = raw();
+      var selection = selection();
+      double scroll = NativeMultilineFactory.scroll(widget);
+      buffer().setValueListener(ignored -> {});
+      access().reform$buffer(new BoundedTextField(font, Math.max(1, widget.getWidth() - padding)));
+      lastWidth = widget.getWidth();
+      listen();
+      present(raw, selection);
+      // Geometry must not reveal an offscreen caret or discard a deliberately scrolled view.
+      // The native setter clamps the retained pixel offset to its new content range.
+      NativeMultilineFactory.scroll(widget, scroll);
+    }
+  }
+
+  /** Native filtering and mutation, with selection-aware UTF-16 insertion allowance. */
+  private static final class BoundedTextField extends MultilineTextField {
+    BoundedTextField(Font font, int width) {
+      super(font, width);
+    }
+
+    private int boundary(long requested, int direction) {
+      int at = (int) Math.max(0, Math.min(value().length(), requested));
+      if (at > 0
+          && at < value().length()
+          && Character.isHighSurrogate(value().charAt(at - 1))
+          && Character.isLowSurrogate(value().charAt(at))) at += direction < 0 ? -1 : 1;
+      return at;
+    }
+
+    @Override
+    public void seekCursor(Whence whence, int offset) {
+      long requested =
+          switch (whence) {
+            case ABSOLUTE -> offset;
+            case RELATIVE -> (long) cursor() + offset;
+            case END -> (long) value().length() + offset;
+          };
+      super.seekCursor(Whence.ABSOLUTE, boundary(requested, Long.compare(requested, cursor())));
+    }
+
+    @Override
+    public void deleteText(int direction) {
+      super.deleteText(
+          hasSelection() ? direction : boundary((long) cursor() + direction, direction) - cursor());
+    }
+
+    @Override
+    public void insertText(String text) {
+      int limit = characterLimit();
+      int selected = getSelectedText().length();
+      int remaining = Math.max(0, limit - (value().length() - selected));
+      String filtered = StringUtil.filterText(text, true);
+      int end = Math.min(remaining, filtered.length());
+      if (end > 0
+          && end < filtered.length()
+          && Character.isHighSurrogate(filtered.charAt(end - 1))
+          && Character.isLowSurrogate(filtered.charAt(end))) end--;
+      // An insertion that cannot fit one complete code point must not erase selected text.
+      if (!filtered.isEmpty() && end == 0) return;
+      try {
+        // The pinned native method subtracts the full current value, including the selection.
+        // Credit that range for this insertion only, then keep native filtering/callbacks.
+        setCharacterLimit((int) Math.min(Integer.MAX_VALUE, (long) limit + selected));
+        super.insertText(filtered.substring(0, end));
+      } finally {
+        setCharacterLimit(limit);
+      }
+    }
+  }
+
   private void close() {
     if (closed) return;
     widget.active = false;
     widget.visible = false;
+    access().reform$onResize(() -> {});
     buffer().setValueListener(ignored -> {});
     buffer().setCursorListener(() -> {});
     buffer().setValue("");

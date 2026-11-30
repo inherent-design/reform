@@ -139,6 +139,11 @@ final class NativeClientProbe {
         net.minecraft.network.chat.Component.literal("Unbound native input"));
   }
 
+  static int scrollbarX(net.minecraft.client.gui.components.MultiLineEditBox widget) {
+    // This fixture's built-in adapter includes the pinned native eight-unit gutter.
+    return widget.getX() + widget.getWidth() - widget.scrollbarWidth();
+  }
+
   static void pointerUp(Screen screen, double x, double y) {
     screen.mouseReleased(x, y, 0);
   }

@@ -14,6 +14,8 @@ Explicitly cancelling queued preparation completes that request as `CANCELLED`; 
 
 While an accepted automatic update is pending, the controller reports that pending demand without repeating the previous host's `preview.stale` instruction to prepare again. The host retains its original report, and the controller preserves other diagnostics. Cancelling the pending demand restores its explicit cancellation feedback; a stale preview without an automatic replacement still explains the need to prepare again.
 
+An ordinarily hidden picker has a suspended presentation until its visible attachment re-admits. The preview waits for that admission without treating suspension as source or READ loss. Returning alone does not prepare work; a new resolved inspection may activate the opted-in automatic audition. Actual source staleness, READ denial, or changed resources still invalidate the old output and require explicit preparation after recovery.
+
 This API's exact packaged qualification belongs in [verification](verification.md). A graphics host is not itself a mounted browser, a native screen, or a second editor frontend.
 
 ## Capture the actual draft

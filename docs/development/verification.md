@@ -1,5 +1,7 @@
 # Verification
 
+The development 70 operation-result correction waits for native pointer dispatch to settle before mounting the retained result. An isolated actual two-owner batch script reproduces development 69's immediate mount failure on Save reviewed documents. The same 204 observer input hashes pass on development 70 across all four targets, initial and reopened: eight normal client exits and 824 selected checks. These cases retain original/remapped runtime identities, native root navigation and result bookmarks, separate COMMIT/CHECK receipts, original-file restoration, partial/UNKNOWN outcomes, and refusal to repeat consumed submissions. Four selected original comparison images were inspected. This is batch-boundary qualification; it does not establish current Styled audition behavior, full 0.4 acceptance, or final release readiness.
+
 ## 0.4.1 development: native action focus
 
 Dev.69 adds scoped native-action focus bookmarks and preserves the existing passive body-focus hint separately. Four policy tests pass against native button classes on each target, including scoped replacement, disabled/hidden/detached refusal without later replay, duplicate/capacity refusal, and retirement without activation. The required build passes with 200 tooling tests.

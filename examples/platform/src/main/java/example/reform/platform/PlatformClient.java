@@ -180,6 +180,7 @@ public final class PlatformClient {
           || "caller-browser".equals(isolatedScene)
           || "caller-graphics".equals(isolatedScene)
           || "profile-browser".equals(isolatedScene)
+          || "preview-return".equals(isolatedScene)
           || "preview-basis".equals(isolatedScene)
           || "preview-readonly".equals(isolatedScene)
           || "preview-selections".equals(isolatedScene)
@@ -475,6 +476,12 @@ public final class PlatformClient {
           if ("preview-readonly".equals(isolatedScene)) {
             pending =
                 PlatformSubjectPreviewChecks.runReadOnly(clientRegistration).toCompletableFuture();
+            stage = 41;
+            return;
+          }
+          if ("preview-return".equals(isolatedScene)) {
+            pending =
+                PlatformSubjectPreviewChecks.runReturn(clientRegistration).toCompletableFuture();
             stage = 41;
             return;
           }

@@ -563,12 +563,13 @@ public final class PreviewController<T, S> implements AutoCloseable {
     long nextGesture = picker.inspectionGestures().snapshot().value();
     var value = picker.state().snapshot().value();
     if (value.source() != PickerState.Source.READY
-        && value.source() != PickerState.Source.UNADMITTED)
+        && value.source() != PickerState.Source.UNADMITTED
+        && value.source() != PickerState.Source.SUSPENDED)
       throw new PolicyRefusal(
           "preview.reference_unavailable",
           "Refresh the available profiles before preparing again.");
     var inspected = value.inspection();
-    if (value.source() == PickerState.Source.UNADMITTED
+    if (value.source() != PickerState.Source.READY
         || value.inspecting() != PickerState.Phase.READY
         || inspected.filter(v -> v.status() == ReferenceResolution.Status.RESOLVED).isEmpty()) {
       pending = false;

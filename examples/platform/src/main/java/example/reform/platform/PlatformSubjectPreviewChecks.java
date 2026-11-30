@@ -51,6 +51,26 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   static final DocumentId PAGE = DocumentId.parse("fixture:semantic_preview"),
       PROVIDER = DocumentId.parse("fixture:semantic_preview_provider");
   private static PlatformSubjectPreviewChecks observing;
+  private static PlatformSubjectPreviewChecks returnObserving;
+
+  /** Passive internal policy diagnostics; never changes the controller or native events. */
+  public static void observeReturnPolicy(
+      Object controller, String point, boolean mounted, boolean explicit, long gesture) {
+    var scene = returnObserving;
+    if (scene == null || scene.preview != controller) return;
+    var row = new JsonObject();
+    row.addProperty("stage", scene.stage);
+    row.addProperty("point", point);
+    row.addProperty("mounted", mounted);
+    row.addProperty("explicitRequired", explicit);
+    row.addProperty("inspectionGesture", gesture);
+    var signature = row.toString();
+    if (signature.equals(scene.lastReturnPolicy.get(point)) || scene.returnPolicy.size() >= 128)
+      return;
+    row.addProperty("nanos", System.nanoTime());
+    scene.returnPolicy.add(row);
+    scene.lastReturnPolicy.put(point, signature);
+  }
 
   private record NativeClipDraw(
       PlatformSubjectPreviewChecks scene, int x, int y, int width, int height) {}
@@ -469,6 +489,18 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   static CompletionStage<JsonObject> runBasis(ClientRegistration registration) {
     return PlatformFormProbe.run(
         registration, "PREVIEW_BASIS", driver -> new PlatformSubjectPreviewChecks(driver, true));
+  }
+
+  static CompletionStage<JsonObject> runReturn(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "PREVIEW_RETURN",
+        driver -> {
+          var scene = new PlatformSubjectPreviewChecks(driver, true);
+          scene.returnJourney = true;
+          returnObserving = scene;
+          return scene;
+        });
   }
 
   static CompletionStage<JsonObject> runReadOnly(ClientRegistration registration) {
@@ -1171,6 +1203,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   private final boolean basisMode, inlineMode, layoutMode, gridMode, sectionMode;
+  private boolean returnJourney, returnPreludeComplete;
+  private final JsonArray returnObservations = new JsonArray();
+  private final JsonArray returnPolicy = new JsonArray();
+  private final Map<String, String> lastReturnPolicy = new java.util.HashMap<>();
+  private String lastReturnObservation;
   private boolean browserJourney,
       browserQueryNative,
       browserChoiceNative,
@@ -3318,6 +3355,27 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   }
 
   private boolean tickBasis() throws Exception {
+    if (returnJourney && preview != null) {
+      var row = new JsonObject();
+      row.addProperty("stage", stage);
+      row.addProperty("prepares", entries.size());
+      try {
+        var current = preview.state().snapshot().value();
+        row.addProperty("phase", current.phase().name());
+        row.addProperty("pending", current.pending());
+        row.addProperty("basis", current.basisLabel());
+        row.addProperty("report", current.report().toString());
+        row.addProperty("inspectionGesture", picker.inspectionGestures().snapshot().value());
+      } catch (PolicyRefusal refused) {
+        row.addProperty("readRefusal", refused.report().toString());
+      }
+      var signature = row.toString();
+      if (!signature.equals(lastReturnObservation) && returnObservations.size() < 64) {
+        row.addProperty("nanos", System.nanoTime());
+        returnObservations.add(row);
+        lastReturnObservation = signature;
+      }
+    }
     switch (stage) {
       case 1 -> {
         if (PlatformFrameObservations.sequence() - frames < 8) return false;
@@ -3338,6 +3396,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             || picker == null
             || picker.state().snapshot().value().source() != PickerState.Source.READY) return false;
         check("opening the browser does not prepare", entries.isEmpty());
+        if (returnJourney && !returnPreludeComplete) {
+          navigate(new ClientDestination.Home(), 3000);
+          return false;
+        }
         if (callerMode) {
           try {
             editor.openAuxiliary(parent);
@@ -3373,6 +3435,41 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           focusPreview();
           stage++;
         }
+      }
+      case 3000 -> {
+        if (!arrived() || !empty()) return false;
+        navigate(new ClientDestination.Document(PlatformAuditionChecks.DEFINITION.id()), 3001);
+      }
+      case 3001 -> {
+        if (!arrived() || editor.busy()) return false;
+        var path = FieldPath.ROOT.field("distance");
+        if (editor.form().fieldControl(path).isEmpty()) return false;
+        check("ordinary-return edit uses the actual native field", editor.form().focusField(path));
+        replace(screen(), (EditBox) editor.form().fieldControl(path).orElseThrow(), "65");
+        stage = 3002;
+      }
+      case 3002 -> {
+        if (editor.busy() || !editor.dirty()) return false;
+        var path = FieldPath.ROOT.field("distance");
+        replace(screen(), (EditBox) editor.form().fieldControl(path).orElseThrow(), "64");
+        stage = 3003;
+      }
+      case 3003 -> {
+        if (editor.busy() || editor.dirty()) return false;
+        check(
+            "hidden controller does not prepare after ordinary draft roundtrip", entries.isEmpty());
+        navigate(new ClientDestination.Home(), 3004);
+      }
+      case 3004 -> {
+        if (!arrived() || !empty()) return false;
+        navigate(previewDestination(), 3005);
+        frames = PlatformFrameObservations.sequence();
+      }
+      case 3005 -> {
+        if (!arrived() || PlatformFrameObservations.sequence() - frames < 12) return false;
+        check("ordinary return alone does not audition", entries.isEmpty());
+        returnPreludeComplete = true;
+        stage = 2;
       }
       case 200 -> {
         var current = picker.state().snapshot().value();
@@ -4072,6 +4169,8 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
       result.addProperty("manualRaw", manualRaw);
     }
     result.addProperty("sectionFactories", sectionFactories);
+    result.add("ordinaryReturn", returnObservations.deepCopy());
+    result.add("ordinaryReturnInternalPolicy", returnPolicy.deepCopy());
     result.addProperty("canonicalOwner", canonicalOwner);
     result.addProperty("invalidSiblingRetained", invalidSiblingRetained);
     result.addProperty("nativeInputRetained", nativeInputRetained);
@@ -4237,6 +4336,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     // Restore a live parent before GLFW can synchronously resize a just-retired workflow.
     if (viewportJourney) NativeScreens.open(client, parent);
     observing = null;
+    if (returnObserving == this) returnObserving = null;
     if (idleFeedbackView != null) idleFeedbackView.close();
     if (drain != null) drain.complete(null);
     lateClosing = true;

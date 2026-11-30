@@ -27,11 +27,19 @@ class DistributionRefusals(unittest.TestCase):
         if not self.version:
             self.fail("Built publication has no version")
         self.targets = VERIFY.load_targets(ROOT)
-        paths = ["core/build/libs", "gradle"]
+        # The verifier admits one exact built cohort. Copying every historical build/libs
+        # artifact makes each negative control allocate gigabytes unrelated to that case.
+        paths = [f"core/build/libs/reform-core-{self.version}.jar"]
         for target in self.targets:
-            paths.extend([f"{target['directory']}/build/libs", f"{target['directory']}/build/publications"])
+            names = VERIFY.artifact_names(target, self.version)
+            paths.extend(f"{target['directory']}/build/libs/{names[role]}"
+                         for role in ("binary", "sources"))
+            paths.append(f"{target['directory']}/build/publications/mavenJava/pom-default.xml")
         for name in paths:
-            shutil.copytree(ROOT / name, self.root / name)
+            destination = self.root / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, destination)
+        shutil.copytree(ROOT / "gradle", self.root / "gradle")
         self.binary = self.root / f"neoforge-1_21_1/build/libs/reform-{self.version}-mc1.21.1-neoforge.jar"
 
     def test_real_distribution_accepted(self):

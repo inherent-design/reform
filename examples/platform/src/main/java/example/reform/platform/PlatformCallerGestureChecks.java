@@ -43,6 +43,8 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
   private Map<String, String> sources;
   private long frame, basis, wheelStart, committedRevision;
   private int committedValue;
+  private int originalWidth, originalHeight, beforeResizeWidth;
+  private String beforeResizeProposal;
   private boolean windowFocusRequested;
   private int windowFocusRequests;
   private double x, y;
@@ -146,6 +148,8 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
     out.addProperty("sliderId", System.identityHashCode(slider));
     out.addProperty("sliderFocused", slider.isFocused());
     out.addProperty("sliderAttached", widgets(caller).contains(slider));
+    out.addProperty("sliderMessage", slider.getMessage().getString());
+    out.addProperty("sliderWidth", slider.getWidth());
     out.addProperty("lastAction", caller.mount.lastAction().map(Object::toString).orElse("none"));
     var path = new JsonArray();
     net.minecraft.client.gui.components.events.ContainerEventHandler current = caller;
@@ -174,6 +178,10 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
     switch (stage) {
       case 0 -> {
         sources = sourceSnapshot();
+        int[] width = {0}, height = {0};
+        NativeClientProbe.size(client, width, height);
+        originalWidth = width[0];
+        originalHeight = height[0];
         caller = new CallerScreen();
         NativeScreens.open(client, caller);
         next(1);
@@ -322,10 +330,137 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         check(
             "caller creates or changes no fixture settings source",
             sources.equals(sourceSnapshot()));
-        driver.capture("caller-gestures-restored.png", () -> stage = 14);
-        stage = 90;
+        focusSlider(14);
       }
       case 14 -> {
+        if (!inputReady()) return false;
+        basis = revision();
+        drag();
+        double outsideX = slider.getX() + slider.getWidth() + 40;
+        double outsideY = caller.height + 20;
+        check(
+            "outside sample is outside the actual slider", !slider.isMouseOver(outsideX, outsideY));
+        check(
+            "caller retains drag outside its measured control and viewport",
+            NativeClientProbe.drag(caller, outsideX, outsideY, outsideX - x, outsideY - y));
+        x = outsideX;
+        y = outsideY;
+        check(
+            "outside pointer proposal remains local",
+            value() == 7 && revision() == basis && caller.mount.hasCapturedInteraction());
+        facts.add("outsideCapture", inputState());
+        next(15);
+      }
+      case 15 -> {
+        if (!painted()) return false;
+        check("outside capture survives completed frames", caller.mount.hasCapturedInteraction());
+        NativeClientProbe.pointerUp(caller, x, y);
+        committedValue = value();
+        committedRevision = revision();
+        check(
+            "outside release publishes once through original local owner",
+            committedValue > 7
+                && committedRevision > basis
+                && !caller.mount.hasCapturedInteraction());
+        NativeClientProbe.pointerUp(caller, x, y);
+        check("duplicate outside release is inert", revision() == committedRevision);
+        cell.replace(7);
+        focusSlider(16);
+      }
+      case 16 -> {
+        if (!inputReady()) return false;
+        basis = revision();
+        drag();
+        facts.add("immediateResizeBaseline", inputState());
+        next(160);
+      }
+      case 160 -> {
+        if (!painted()) return false;
+        check(
+            "resize baseline is an acknowledged local capture across completed frames",
+            value() == 7 && revision() == basis && caller.mount.hasCapturedInteraction());
+        beforeResizeWidth = slider.getWidth();
+        beforeResizeProposal = slider.getMessage().getString();
+        facts.add("beforeResize", inputState());
+        NativeClientProbe.resize(client, 480, 360);
+        next(17);
+      }
+      case 17 -> {
+        if (!painted() || slider.getWidth() == beforeResizeWidth) return false;
+        facts.add("afterResize", inputState());
+        check("resize retains the same mounted native slider", widgets(caller).contains(slider));
+        check(
+            "resize preserves local proposal and native capture",
+            caller.mount.hasCapturedInteraction()
+                && slider.isFocused()
+                && value() == 7
+                && revision() == basis
+                && slider.getMessage().getString().equals(beforeResizeProposal));
+        x = slider.getX() + slider.getWidth() / 2d;
+        y = slider.getY() + slider.getHeight() / 2d;
+        check("first resized drag rebases the pointer", NativeClientProbe.drag(caller, x, y, 0, 0));
+        check(
+            "rebase does not jump the local proposal",
+            slider.getMessage().getString().equals(beforeResizeProposal));
+        check("resized drag continues", NativeClientProbe.drag(caller, x + 20, y, 20, 0));
+        NativeClientProbe.pointerUp(caller, x + 20, y);
+        check(
+            "resized release publishes once without implicit persistence",
+            value() > 7 && revision() > basis && !caller.mount.hasCapturedInteraction());
+        cell.replace(7);
+        NativeClientProbe.resize(client, originalWidth, originalHeight);
+        next(18);
+      }
+      case 18 -> {
+        int[] width = {0}, height = {0};
+        NativeClientProbe.size(client, width, height);
+        if (!painted() || width[0] != originalWidth || height[0] != originalHeight) return false;
+        focusSlider(19);
+      }
+      case 19 -> {
+        if (!inputReady()) return false;
+        basis = revision();
+        drag();
+        caller.mount.visible(false);
+        facts.add("suspended", inputState());
+        check(
+            "suspension removes native children and cancels local capture",
+            caller.mount.children().isEmpty() && !caller.mount.hasCapturedInteraction());
+        NativeClientProbe.pointerUp(caller, x, y);
+        check(
+            "late suspended release cannot publish",
+            value() == 7 && revision() == basis && caller.owner.isOpen());
+        next(20);
+      }
+      case 20 -> {
+        if (!painted()) return false;
+        caller.mount.visible(true);
+        next(21);
+      }
+      case 21 -> {
+        if (!painted()) return false;
+        check(
+            "resume retains original local state without reviving capture",
+            value() == 7 && revision() == basis && !caller.mount.hasCapturedInteraction());
+        focusSlider(22);
+      }
+      case 22 -> {
+        if (!inputReady()) return false;
+        drag();
+        NativeClientProbe.pointerUp(caller, x, y);
+        check(
+            "resumed mount accepts a fresh independently completed gesture",
+            value() > 7 && revision() > basis && !caller.mount.hasCapturedInteraction());
+        cell.replace(7);
+        next(23);
+      }
+      case 23 -> {
+        if (!painted()) return false;
+        check("geometry and suspension preserve fixture source", sources.equals(sourceSnapshot()));
+        driver.capture("caller-gestures-restored.png", () -> stage = 24);
+        stage = 90;
+      }
+      case 24 -> {
         UiScope scope = caller.mount.scope();
         caller.closeHost();
         var usage = scope.usage();
@@ -338,9 +473,9 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         check(
             "caller source remains unchanged after actual close", sources.equals(sourceSnapshot()));
         NativeScreens.open(client, parent);
-        stage = 15;
+        stage = 25;
       }
-      case 15 -> {
+      case 25 -> {
         return true;
       }
       case 90 -> {
@@ -424,13 +559,13 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
 
   public JsonObject report() {
     var out = new JsonObject();
-    out.addProperty("status", stage == 15 ? "PASS" : "INCOMPLETE");
+    out.addProperty("status", stage == 25 ? "PASS" : "INCOMPLETE");
     out.addProperty("stage", stage);
     out.add("checks", checks.deepCopy());
     out.add("facts", facts.deepCopy());
     out.addProperty(
         "scope",
-        "Actual caller-owned local cell/native mount; no document, Save, or Undo backend. Fixture callbacks/real frames; physical modifiers, resize/outside-bounds and READ withdrawal remain separate.");
+        "Actual caller-owned local cell/native mount; no document, Save, or Undo backend. Fixture callbacks, outside release, OS-window resize/rebase, suspension/resume and completed frames; physical modifiers and READ withdrawal remain separate.");
     return out;
   }
 
@@ -440,6 +575,8 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
 
   public void close() {
     if (caller != null) caller.closeHost();
+    if (originalWidth > 0 && originalHeight > 0)
+      NativeClientProbe.resize(client, originalWidth, originalHeight);
     NativeScreens.open(client, parent);
   }
 }

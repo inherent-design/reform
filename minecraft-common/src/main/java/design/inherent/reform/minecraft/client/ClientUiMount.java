@@ -27,6 +27,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   private ClientTheme theme;
   private boolean visible = true;
   private boolean reflowRequested;
+  private boolean retainingInputReflow;
   private final StatusAnnouncements announcements;
   private net.minecraft.client.gui.screens.Screen announcementHost;
 
@@ -43,6 +44,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
               announcements.clear();
               announcementHost = null;
               visible = false;
+              retainingInputReflow = false;
               setFocused((GuiEventListener) null);
             });
   }
@@ -95,6 +97,30 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     context.requireCurrent();
     context.checkNativeThread();
     return tree.hasCapturedInteraction();
+  }
+
+  boolean beginInputReflow() {
+    if (retainingInputReflow
+        || !visible
+        || !isOpen()
+        || panel == null
+        || getFocused() != panel
+        || !hasCapturedInteraction()) return false;
+    retainingInputReflow = true;
+    return true;
+  }
+
+  boolean finishInputReflow(boolean keep) {
+    retainingInputReflow = false;
+    if (keep
+        && visible
+        && isOpen()
+        && panel != null
+        && getFocused() == panel
+        && Minecraft.getInstance().isWindowActive()
+        && hasCapturedInteraction()) return true;
+    setFocused(false);
+    return false;
   }
 
   public boolean isOpen() {
@@ -162,6 +188,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     if (visible == value) return;
     visible = value;
     if (!value) {
+      retainingInputReflow = false;
       announcements.clear();
       tree.hide();
       if (panel != null) panel.cancelPointerCapture();
@@ -251,6 +278,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   @Override
   public void setFocused(boolean focused) {
     if (!focused) {
+      if (retainingInputReflow) return;
       cancelCapturedInteraction();
       setDragging(false);
       setFocused((GuiEventListener) null);

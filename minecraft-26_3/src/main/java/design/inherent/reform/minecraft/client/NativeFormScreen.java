@@ -12,6 +12,8 @@ import net.minecraft.network.chat.Component;
 
 /** Native extraction boundary; forms use the game's retained GUI pipeline. */
 public abstract class NativeFormScreen extends Screen {
+  private NativeInputReflow inputReflow;
+
   /** Consume Escape only for an actual focused local gesture; no service operation is cancelled. */
   public final boolean cancelCapturedInteraction() {
     design.inherent.reform.minecraft.internal.ClientSettingsRuntime.requireClientThread();
@@ -99,10 +101,30 @@ public abstract class NativeFormScreen extends Screen {
   @Override
   public final void resize(int width, int height) {
     beforeResize();
-    super.resize(width, height);
+    if (inputReflow != null) {
+      super.resize(width, height);
+      return;
+    }
+    var retained = NativeInputReflow.begin(this);
+    inputReflow = retained;
+    try {
+      retained.run(() -> super.resize(width, height));
+    } finally {
+      inputReflow = null;
+    }
   }
 
   protected void beforeResize() {}
+
+  @Override
+  public void clearFocus() {
+    if (inputReflow == null || !inputReflow.retaining()) super.clearFocus();
+  }
+
+  @Override
+  protected void setInitialFocus() {
+    if (inputReflow == null || !inputReflow.retaining()) super.setInitialFocus();
+  }
 
   @Override
   public final void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
@@ -213,6 +235,7 @@ public abstract class NativeFormScreen extends Screen {
 
   @Override
   public void setFocused(GuiEventListener listener) {
+    if (inputReflow != null) inputReflow.focusChanged(listener);
     if (listener != null && !children().contains(listener)) return;
     if (getFocused() != listener) super.setFocused(listener);
   }

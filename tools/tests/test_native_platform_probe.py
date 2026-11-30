@@ -15,6 +15,47 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class ColorPersistenceTests(unittest.TestCase):
+    def packet(self, reopened=False):
+        original = (0.1, 0x123456, "0x8012ab34")
+        authored = (0.15, 0xabcdef, "0x44112233")
+        loaded, saved = (authored, original) if reopened else (original, authored)
+        facts = dict(reopened=reopened, stagesBeforeSave=0 if reopened else 3,
+                     persistence="SAVED", application="NOT_REQUIRED",
+                     loadedSourceSha256="a" * 64, savedSourceSha256="b" * 64,
+                     savedRevision="sha256:" + "b" * 64)
+        facts.update({k: True for k in ("loadedClean", "savedClean", "sameEditor",
+                     "unselectedDataPreserved", "sourceUntouchedUntilSave", "schemaPreserved", "closed")})
+        facts.update(zip(("loadedRed", "loadedPacked", "loadedHex"), loaded))
+        facts.update(zip(("savedRed", "savedPacked", "savedHex"), saved))
+        return dict(status="PASS", stage=14, facts=facts)
+
+    def test_actual_save_and_reopened_restore_have_distinct_expected_values(self):
+        for reopened in (False, True):
+            value = self.packet(reopened)
+            self.assertTrue(platform.color_persistence_match(value))
+            wrong = dict(value, facts={**value["facts"], "reopened": not reopened})
+            self.assertFalse(platform.color_persistence_match(wrong))
+
+    def test_missing_owner_source_and_save_evidence_cannot_qualify(self):
+        value = self.packet()
+        for key in value["facts"]:
+            with self.subTest(missing=key):
+                facts = dict(value["facts"])
+                del facts[key]
+                self.assertFalse(platform.color_persistence_match({**value, "facts": facts}))
+        for key, wrong in (("savedRed", 0.1), ("savedPacked", 0x123456),
+                           ("savedHex", "0x11223344"), ("sameEditor", False),
+                           ("sourceUntouchedUntilSave", False), ("loadedClean", False),
+                           ("persistence", "UNKNOWN"), ("stagesBeforeSave", True),
+                           ("savedRevision", "sha256:" + "a" * 64),
+                           ("savedSourceSha256", "a" * 64)):
+            with self.subTest(key=key):
+                self.assertFalse(platform.color_persistence_match(
+                    {**value, "facts": {**value["facts"], key: wrong}}))
+        self.assertFalse(platform.color_persistence_match({**value, "status": "INCOMPLETE"}))
+
+
 class ReportIsolationTests(unittest.TestCase):
     def test_early_window_setting_requires_owned_fresh_config(self):
         with tempfile.TemporaryDirectory() as temporary:

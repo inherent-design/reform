@@ -5,6 +5,8 @@ import hashlib
 import json
 from pathlib import Path, PureWindowsPath
 import tempfile
+import subprocess
+import sys
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -369,6 +371,15 @@ class OptionalAdmissionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     platform.run(target, None, 1, minimum_recipe_viewer=True, **options)
                 resolve.assert_not_called()
+
+    def test_cli_accepts_field_gesture_mode_and_refuses_unknown_mode(self):
+        for scene, expected in [("gestures-field", 0), ("not-a-scene", 2)]:
+            with self.subTest(scene=scene):
+                result = subprocess.run(
+                    [sys.executable, str(Path(platform.__file__).resolve()),
+                     "--isolated-scene", scene, "--target", "neoforge-1_21_1", "--help"],
+                    capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_isolated_scene_refuses_unknown_or_mixed_scope_before_resolution(self):
         for scene, options in [("unknown", {"client": True}), ("gestures", {}), ("gestures-field", {}),

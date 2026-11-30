@@ -586,6 +586,11 @@ public final class PlatformClient {
             stage = 37;
             return;
           }
+          if ("caller-gestures".equals(isolatedScene)) {
+            pending = PlatformCallerGestureChecks.run(clientRegistration).toCompletableFuture();
+            stage = 152;
+            return;
+          }
           if ("gestures-field".equals(isolatedScene)) {
             pending = PlatformGestureChecks.runField(clientRegistration).toCompletableFuture();
             stage = 151;
@@ -898,6 +903,11 @@ public final class PlatformClient {
         case 63 -> {
           if (!pending.isDone()) return;
           report.add("semanticThemes", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 152 -> {
+          if (!pending.isDone()) return;
+          report.add("callerGestures", (JsonObject) pending.join());
           beginShutdown();
         }
         case 150, 151 -> {

@@ -26,6 +26,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   private FormGeometry.Placement bounds;
   private ClientTheme theme;
   private boolean visible = true;
+  private boolean reflowRequested;
   private final StatusAnnouncements announcements;
   private net.minecraft.client.gui.screens.Screen announcementHost;
 
@@ -138,7 +139,10 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   /** Explicit cached-observation/update boundary; never call this from paint or measurement. */
   public void update() {
     context.requireCurrent();
-    if (visible && tree.refresh(false)) reflow(bounds, theme);
+    if (visible) {
+      boolean changed = tree.refresh(false);
+      if (changed || reflowRequested) reflow(bounds, theme);
+    }
     if (visible
         && isOpen()
         && announcementHost != null
@@ -176,10 +180,16 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     Objects.requireNonNull(theme);
     if (bounds.width() < 1 || bounds.height() < 1)
       throw new IllegalArgumentException("A component viewport needs a positive measured offer");
+    reflowRequested = false;
     var old = panel;
     var bookmark = old == null ? null : old.bookmark();
     String focus = old == null ? null : old.rememberedFocusKey();
     boolean wasFocused = old != null && getFocused() == old;
+    boolean wasDragging = isDragging();
+    GuiEventListener captured =
+        wasFocused && wasDragging && old.isDragging() && !old.scrollbarDragging()
+            ? old.getFocused()
+            : null;
     var next =
         new FormPanel(
             Minecraft.getInstance(),
@@ -196,7 +206,9 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
             () -> {
               if (visible && isOpen()) effect.run();
             },
-        () -> reflow(this.bounds, this.theme),
+        // A native parent finishes focus and drag admission after the child callback returns.
+        // Replacing that parent inside this effect loses its just-started pointer capture.
+        () -> reflowRequested = true,
         () -> setFocused(next));
     next.readingContent(tree::readingContent);
     next.finish(0);
@@ -210,6 +222,12 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     this.theme = theme;
     panel = next;
     if (wasFocused) setFocused(next);
+    if (wasDragging) {
+      boolean retained =
+          captured != null && next.getFocused() == captured && next.children().contains(captured);
+      next.setDragging(retained);
+      setDragging(retained);
+    }
   }
 
   @Override
@@ -225,7 +243,9 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   @Override
   public void setFocused(GuiEventListener listener) {
     if (listener != null && !children().contains(listener)) return;
-    super.setFocused(listener);
+    // Native pointer admission reaffirms this panel after its child handled the press.
+    // Clearing and restoring that same container would discard the child's focus.
+    if (getFocused() != listener) super.setFocused(listener);
   }
 
   @Override

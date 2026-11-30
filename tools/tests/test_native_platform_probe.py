@@ -373,7 +373,7 @@ class OptionalAdmissionTests(unittest.TestCase):
                 resolve.assert_not_called()
 
     def test_cli_accepts_field_gesture_mode_and_refuses_unknown_mode(self):
-        for scene, expected in [("gestures-field", 0), ("not-a-scene", 2)]:
+        for scene, expected in [("gestures-field", 0), ("caller-gestures", 0), ("not-a-scene", 2)]:
             with self.subTest(scene=scene):
                 result = subprocess.run(
                     [sys.executable, str(Path(platform.__file__).resolve()),
@@ -382,7 +382,9 @@ class OptionalAdmissionTests(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_isolated_scene_refuses_unknown_or_mixed_scope_before_resolution(self):
-        for scene, options in [("unknown", {"client": True}), ("gestures", {}), ("gestures-field", {}),
+        for scene, options in [("caller-gestures", {}),
+                               ("caller-gestures", {"client": True, "workspace_client": True}),
+                               ("unknown", {"client": True}), ("gestures", {}), ("gestures-field", {}),
                                ("gestures-field", {"client": True, "workspace_client": True}),
                                ("gestures", {"client": True, "workspace_client": True}), ("operations", {}),
                                ("operations", {"client": True, "workspace_client": True}),

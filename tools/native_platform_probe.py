@@ -1637,10 +1637,29 @@ def recipe_mod_version(original, provider, loader):
     return versions[0]
 
 
-def run(project, java_home, timeout, version=None, tested_loader=False, client=False, synced_override=False, world_client=False, mod_menu=False, initialization_failure=False, recipe_client=False, authoring_client=False, chooser_client=False, connector=False, command_client=False, workspace_client=False, workflow_client=False, recipe_viewer=None, recipe_links_client=False, native_recipe_client=False, isolated_scene=None, minimum_recipe_viewer=False, report_root=None):
+def configure_early_window_fixture(fixture, token):
+    """Select the native FML setting only in a fresh, owned disposable fixture."""
+    marker = fixture / ".reform-form-fixture.json"
+    if (fixture.is_symlink() or marker.is_symlink() or not marker.is_file()
+            or json.loads(marker.read_text()) != {"token": token, "purpose": "independent-native-form"}):
+        raise ValueError("Early loading window control requires the owned fixture")
+    config = fixture / "config"
+    if config.is_symlink():
+        raise ValueError("Expected the owned config directory")
+    config.mkdir(exist_ok=True)
+    path = config / "fml.toml"
+    with path.open("x") as stream:
+        stream.write("earlyWindowControl = false\n")
+    return {"path": "config/fml.toml", "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "earlyWindowControl": False, "scope": "Explicit disposable fixture setting; normal startup remains unqualified"}
+
+
+def run(project, java_home, timeout, version=None, tested_loader=False, client=False, synced_override=False, world_client=False, mod_menu=False, initialization_failure=False, recipe_client=False, authoring_client=False, chooser_client=False, connector=False, command_client=False, workspace_client=False, workflow_client=False, recipe_viewer=None, recipe_links_client=False, native_recipe_client=False, isolated_scene=None, minimum_recipe_viewer=False, report_root=None, early_window_off=False):
     target = next((t for t in load_targets(ROOT) if t["project"] == project), None)
     if target is None:
         raise ValueError("Select an admitted native target")
+    if early_window_off and (not client or target["loader"] != "neoforge"):
+        raise ValueError("Early loading window control requires a separate NeoForge client fixture")
     if isolated_scene is not None and (isolated_scene not in ("gestures", "gestures-field", "caller-gestures", "typed-editor", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
@@ -1721,6 +1740,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     reports = (report_root or ROOT / "build/reports/native-platform") / project / role / mode
     reports.mkdir(parents=True, exist_ok=report_root is None)
     create_fixture(fixture, token, client=client)
+    early_window = configure_early_window_fixture(fixture, token) if early_window_off else None
     required_scenarios = tuple(name for name, enabled in
                                [("callerGestures",isolated_scene=="caller-gestures"),("gestures",isolated_scene=="gestures"),("gesturesField",isolated_scene=="gestures-field"),("typedEditor",isolated_scene=="typed-editor"),("rootBatch",isolated_scene=="root-batch"),("historyFocus",isolated_scene=="history-focus"),("historyHeader",isolated_scene=="history"),("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene in ("preview-basis", "preview-return")),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviewKeyboard",isolated_scene=="preview-keyboard"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
@@ -1753,7 +1773,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
         command.append("-PminimumRecipeViewer=" + str(minimum_recipe_viewer).lower())
     if viewer_companion:
         command.append("-PviewerCompanionSha256=" + viewer_companion["sha256"])
-    report = {"isolatedScene": isolated_scene, "nativeRecipeClient": native_recipe_client, "recipeLinksClient": recipe_links_client, "recipeViewer": viewer_input, "recipeViewerCompanion": viewer_companion, "minimumRecipeViewer": minimum_recipe_viewer, "status": "FAIL", "target": target, "version": library.version, "sha256": library.sha256,
+    report = {"earlyLoadingWindowFixture": early_window, "isolatedScene": isolated_scene, "nativeRecipeClient": native_recipe_client, "recipeLinksClient": recipe_links_client, "recipeViewer": viewer_input, "recipeViewerCompanion": viewer_companion, "minimumRecipeViewer": minimum_recipe_viewer, "status": "FAIL", "target": target, "version": library.version, "sha256": library.sha256,
               "launch": "Independent addon source container; verified Maven library; no library source roots",
               "loaderRole": role, "loaderVersion": loader_version, "mode": "client" if client else "dedicated", "syncedWorldOverride": synced_override, "worldClient": world_client, "recipeClient": recipe_client, "authoringClient": authoring_client, "chooserClient": chooser_client, "commandClient": command_client, "workspaceClient": workspace_client, "workflowClient": workflow_client, "modMenu": mod_menu, "connector": connector, "initializationFailure": initialization_failure, "boots": [],
               "sources": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -2019,6 +2039,7 @@ if __name__ == "__main__":
     parser.add_argument("--library-version", help="Frozen staged version; otherwise use the built POM")
     parser.add_argument("--tested-loader", action="store_true", help="Use the matrix's additional qualified-input pin")
     parser.add_argument("--client", action="store_true", help="Native GUI checks; requires current coordinated desktop access")
+    parser.add_argument("--early-window-off", action="store_true", help="NeoForge client only: explicitly set native earlyWindowControl=false in the disposable fixture; does not qualify default startup")
     parser.add_argument("--synced-world-override", action="store_true", help="NeoForge 26.3 dedicated: retain distinct installation and actual world SYNCED source")
     parser.add_argument("--world-client", action="store_true", help="With --client: actual integrated world, typed chat, native links and repeated sessions")
     parser.add_argument("--mod-menu", action="store_true", help="Fabric client: qualify the real optional Mod Menu entry")
@@ -2033,4 +2054,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not 1 <= args.timeout <= 600:
         parser.error("Expected a bounded 1..600 second timeout")
-    raise SystemExit(run(args.target, args.java_home, args.timeout, args.library_version, args.tested_loader, args.client, args.synced_world_override, args.world_client, args.mod_menu, args.init_failure, args.recipe_client, args.authoring_client, args.chooser_client, args.connector, args.commands_client, args.workspace_client, args.workflow_client, args.recipe_viewer, args.recipe_links_client, args.native_recipe_client, args.isolated_scene, args.minimum_recipe_viewer, args.report_root))
+    raise SystemExit(run(args.target, args.java_home, args.timeout, args.library_version, args.tested_loader, args.client, args.synced_world_override, args.world_client, args.mod_menu, args.init_failure, args.recipe_client, args.authoring_client, args.chooser_client, args.connector, args.commands_client, args.workspace_client, args.workflow_client, args.recipe_viewer, args.recipe_links_client, args.native_recipe_client, args.isolated_scene, args.minimum_recipe_viewer, args.report_root, args.early_window_off))

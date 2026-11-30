@@ -16,6 +16,34 @@ from tools.native_platform_probe import retain_captures, retain_native_report, s
 
 
 class ReportIsolationTests(unittest.TestCase):
+    def test_early_window_setting_requires_owned_fresh_config(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary) / "fixture"
+            platform.create_fixture(fixture, "owned")
+            with self.assertRaises(ValueError):
+                platform.configure_early_window_fixture(fixture, "foreign")
+            self.assertFalse((fixture / "config").exists())
+            result = platform.configure_early_window_fixture(fixture, "owned")
+            path = fixture / "config/fml.toml"
+            self.assertEqual(path.read_text(), "earlyWindowControl = false\n")
+            self.assertEqual(result["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            path.write_text("retained native setting")
+            with self.assertRaises(FileExistsError):
+                platform.configure_early_window_fixture(fixture, "owned")
+            self.assertEqual(path.read_text(), "retained native setting")
+
+    def test_early_window_rejects_non_neoforge_client_before_effects(self):
+        for client, loader in ((False, "neoforge"), (True, "fabric")):
+            with (self.subTest(client=client, loader=loader),
+                  patch.object(platform, "load_targets", return_value=[{
+                      "project": "fixture", "loader": loader}]),
+                  patch.object(platform, "create_fixture") as create,
+                  patch.object(platform, "select_library") as select):
+                with self.assertRaises(ValueError):
+                    platform.run("fixture", None, 1, client=client, early_window_off=True)
+                create.assert_not_called()
+                select.assert_not_called()
+
     def test_existing_explicit_report_tree_refuses_before_fixture_creation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

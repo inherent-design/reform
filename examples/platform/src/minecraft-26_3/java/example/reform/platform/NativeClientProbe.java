@@ -125,6 +125,14 @@ final class NativeClientProbe {
             InputConstants.getKey("key.keyboard.enter").getValue(), 0, 0));
   }
 
+  static boolean key(
+      net.minecraft.client.gui.components.events.GuiEventListener target,
+      String name,
+      boolean pressed) {
+    var event = keyEvent(name);
+    return pressed ? target.keyPressed(event) : target.keyReleased(event);
+  }
+
   static boolean key(Screen screen, String name, boolean pressed) {
     var event = keyEvent(name);
     return pressed ? screen.keyPressed(event) : screen.keyReleased(event);

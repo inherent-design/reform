@@ -77,6 +77,8 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
   private byte[] original;
   private Path source, imported;
   private int stage;
+  private long historyFrame;
+  private OperationHandle<?> history;
   private boolean externalWritten, externalObserved;
 
   private PlatformChoiceCaptionChecks(PlatformFormProbe.Driver driver) {
@@ -143,10 +145,69 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
             control.getMessage().getString().equals("Auto") && raw(MODE_PATH).equals("AUTO"));
         check(
             "known choice is reached by actual native focus", editor.form().focusField(MODE_PATH));
+        historyFrame = PlatformFrameObservations.sequence();
+        stage = 100;
+      }
+      case 100 -> {
+        if (PlatformFrameObservations.sequence() - historyFrame < 4) return false;
+        check(
+            "first choice is presented and focused",
+            editor.form().fieldControl(MODE_PATH).orElseThrow().isFocused());
         check(
             "native key chooses the next declared value",
             NativeClientProbe.key(workflow.screen(), "key.keyboard.space", true));
         NativeClientProbe.key(workflow.screen(), "key.keyboard.space", false);
+        historyFrame = PlatformFrameObservations.sequence();
+        stage = 101;
+      }
+      case 101 -> {
+        if (editor.busy()
+            || !raw(MODE_PATH).equals("ON")
+            || PlatformFrameObservations.sequence() - historyFrame < 4) return false;
+        check("second choice receives current focus", editor.form().focusField(MODE_PATH));
+        historyFrame = PlatformFrameObservations.sequence();
+        stage = 102;
+      }
+      case 102 -> {
+        if (PlatformFrameObservations.sequence() - historyFrame < 4) return false;
+        var control = editor.form().fieldControl(MODE_PATH).orElseThrow();
+        check(
+            "acknowledged On is presented before second choice",
+            control.getMessage().getString().equals("On") && control.isFocused());
+        double x = control.getX() + control.getWidth() / 2.0;
+        double y = control.getY() + control.getHeight() / 2.0;
+        check(
+            "actual root pointer selects second choice",
+            NativeClientProbe.pointerDown(workflow.screen(), x, y));
+        NativeClientProbe.pointerUp(workflow.screen(), x, y);
+        historyFrame = PlatformFrameObservations.sequence();
+        stage = 103;
+      }
+      case 103 -> {
+        if (editor.busy()
+            || !raw(MODE_PATH).equals("OFF")
+            || PlatformFrameObservations.sequence() - historyFrame < 4) return false;
+        check(
+            "two discrete choices retain original saved bytes",
+            Arrays.equals(original, Files.readAllBytes(source)));
+        history = editor.actions().undo(OperationDescriptor.EntryPoint.GUI);
+        stage = 104;
+      }
+      case 104 -> {
+        if (!history.snapshot().terminal() || editor.busy()) return false;
+        check("Undo one discrete choice restores ON rather than AUTO", raw(MODE_PATH).equals("ON"));
+        history = editor.actions().undo(OperationDescriptor.EntryPoint.GUI);
+        stage = 105;
+      }
+      case 105 -> {
+        if (!history.snapshot().terminal() || editor.busy()) return false;
+        check("second Undo restores AUTO", raw(MODE_PATH).equals("AUTO"));
+        history = editor.actions().redo(OperationDescriptor.EntryPoint.GUI);
+        stage = 106;
+      }
+      case 106 -> {
+        if (!history.snapshot().terminal() || editor.busy()) return false;
+        check("Redo restores exactly the first ON choice", raw(MODE_PATH).equals("ON"));
         ((EditBox) editor.form().fieldControl(COUNT_PATH).orElseThrow()).setValue("7");
         stage = 2;
       }

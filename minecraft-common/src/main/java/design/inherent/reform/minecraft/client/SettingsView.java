@@ -4147,9 +4147,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     var submittedVersion = versions.get(path);
     var target = control.target();
     DraftEdit.Action input =
-        control.quantity() == null
-            ? new DraftEdit.SetRaw(value)
-            : control.quantity().input.action().orElseThrow();
+        control.cycle()
+            ? new DraftEdit.SelectScalar(value)
+            : control.quantity() == null
+                ? new DraftEdit.SetRaw(value)
+                : control.quantity().input.action().orElseThrow();
     pendingEdits++;
     notice = null;
     UiActionResult admission;

@@ -47,7 +47,19 @@ public final class PlatformTypedEditorExample {
   public static ClientForm form() {
     var options =
         new ClientFormOptions<PlatformData.Values>(FormPresentation.EMPTY, Map.of())
-            .withControl(LABEL, ClientControlAdapter.multiline(4))
+            .withControl(
+                LABEL,
+                binding -> {
+                  var nativeControl = ClientControlAdapter.multiline(4).create(binding);
+                  return new ClientControlAdapter.Control(
+                      nativeControl.widget(),
+                      new design.inherent.reform.presentation.FormGeometry.Size(
+                          320, nativeControl.preferred().height()),
+                      nativeControl.synchronize(),
+                      nativeControl.selection(),
+                      nativeControl.dispose(),
+                      nativeControl.textInput());
+                })
             .withFieldEditor(
                 DISTANCE,
                 DISTANCE_TYPE,

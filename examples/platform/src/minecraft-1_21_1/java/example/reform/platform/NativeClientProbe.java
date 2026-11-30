@@ -111,6 +111,14 @@ final class NativeClientProbe {
     return collector.collectNarrationText(true);
   }
 
+  static boolean key(
+      net.minecraft.client.gui.components.events.GuiEventListener target,
+      String name,
+      boolean pressed) {
+    int code = InputConstants.getKey(name).getValue();
+    return pressed ? target.keyPressed(code, 0, 0) : target.keyReleased(code, 0, 0);
+  }
+
   static boolean key(Screen screen, String name, boolean pressed) {
     int code = InputConstants.getKey(name).getValue();
     return pressed ? screen.keyPressed(code, 0, 0) : screen.keyReleased(code, 0, 0);

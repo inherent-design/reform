@@ -166,6 +166,8 @@ A native adapter is a control strategy below a field's parts, not another field 
 
 Separately declaring `withControl` and a field/section component remains a conflict. Nesting adapters or combining an adapted field with a replacement `controlSurface` also refuses: those declarations would give the same field competing control strategies. The explicit contribution must be registered intact, rather than delegated as opaque metadata from an unrelated component. Reflow and clipping may change geometry and native exposure without running edits, recreating an owner, or adding save authority. Actual custom-control input/focus/currentness and cleanup must be qualified through this admitted composition; a constructor or model pass is not native qualification.
 
+Generated boolean and cycling choices use a discrete scalar selection rather than a typing edit. Each accepted choice retains its own Undo step. Text editing keeps its typing grouping, numeric-unit edits keep their declared action, and none of these commands saves or applies a document. The selected correction follows an actual consumer pointer counterexample; its successor qualification remains separate from source inspection.
+
 ### Multiline field input: selected implementation contract
 
 The selected next editor is a finite native multiline control for an actual text scalar, registered through the existing native adapter contribution. It borrows the original raw-input, validation, accepted/pending epoch, owner, history, and save path. Its height is an explicit 2–16 visible-line offer; the original field owns character admission. Existing over-limit or invalid input remains representable rather than being truncated by presentation.

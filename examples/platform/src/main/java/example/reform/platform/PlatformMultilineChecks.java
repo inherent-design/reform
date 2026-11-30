@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Component;
 /** Actual native multiline input, public stamped edits, and original file/draft/history. */
 final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private static final String RAW = "line1\r\nline2\nλ😀";
-  private static final String INVALID = "blocked\nline2";
+  private static final String INVALID = "blocked" + "x".repeat(44) + "\nline2";
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(registration, "MULTILINE", PlatformMultilineChecks::new);
@@ -156,6 +156,13 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
                 .label()
                 .equals(RAW));
         check("raw edit does not save", Arrays.equals(source, source()));
+        var mounted = widget();
+        mounted.active = false;
+        check(
+            "disabled native text key is inert",
+            !NativeClientProbe.key(mounted, "key.keyboard.enter", true)
+                && mounted.getValue().equals(RAW));
+        mounted.active = true;
         int split = RAW.indexOf("😀") + 1;
         var malformed =
             input
@@ -197,7 +204,11 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
             "selected invalid input acknowledged before resize",
             state().caret() == 2 && state().anchor() == 0 && state().focused());
         oldWidth = widget().getWidth();
-        NativeClientProbe.resize(client, 720, 480);
+        stage = 90;
+        driver.capture("multiline-before-wrap.png", () -> stage = 51);
+      }
+      case 51 -> {
+        NativeClientProbe.resize(client, 480, 360);
         NativeClientProbe.reflow(client);
         next(6);
       }
@@ -210,6 +221,7 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         facts.addProperty("caret", current.caret());
         facts.addProperty("anchor", current.anchor());
         facts.addProperty("focused", current.focused());
+        check("actual native input width changes", oldWidth != widget().getWidth());
         check(
             "native reflow retains invalid raw directed selection focus and editor",
             current.raw().equals(INVALID)
@@ -268,6 +280,10 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         observationOwner.close();
         var retired = widget();
         workflow.close();
+        check(
+            "retired native text key is inert",
+            !NativeClientProbe.key(retired, "key.keyboard.enter", true)
+                && retired.getValue().isEmpty());
         check(
             "retired native text is released and disabled",
             !retired.active && !retired.visible && retired.getValue().isEmpty());

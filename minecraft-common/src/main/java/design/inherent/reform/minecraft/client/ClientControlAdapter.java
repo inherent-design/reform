@@ -14,6 +14,13 @@ import net.minecraft.network.chat.Component;
 /** An inline native control over the form's existing input, validation, and edit pipeline. */
 @FunctionalInterface
 public interface ClientControlAdapter {
+  /** Native multiline text over the selected field's existing raw-input and owner pipeline. */
+  static ClientControlAdapter multiline(int visibleLines) {
+    if (visibleLines < 2 || visibleLines > 16)
+      throw new IllegalArgumentException("Use 2–16 visible lines for a multiline field");
+    return binding -> new MultilineFieldControl(binding, visibleLines).contribution();
+  }
+
   /**
    * Construct without editing or changing screens. The host owns mounting and disposal. A wrapper
    * may keep {@link Binding#nativeControl()}; a replacement dispatches through {@link
@@ -60,22 +67,46 @@ public interface ClientControlAdapter {
       FormGeometry.Size preferred,
       Consumer<State> synchronize,
       Supplier<Optional<Selection>> selection,
-      Runnable dispose) {
+      Runnable dispose,
+      Optional<TextInput> textInput) {
     public Control {
       Objects.requireNonNull(widget);
       Objects.requireNonNull(preferred);
       Objects.requireNonNull(synchronize);
       Objects.requireNonNull(selection);
       Objects.requireNonNull(dispose);
+      Objects.requireNonNull(textInput);
       if (preferred.width() < design.inherent.reform.presentation.FormTokens.Control.MINIMUM_WIDTH
           || preferred.height() < design.inherent.reform.presentation.FormTokens.Control.HEIGHT)
         throw new IllegalArgumentException("A native field control needs a usable intrinsic offer");
     }
 
     public Control(
+        AbstractWidget widget,
+        FormGeometry.Size preferred,
+        Consumer<State> synchronize,
+        Supplier<Optional<Selection>> selection,
+        Runnable dispose) {
+      this(widget, preferred, synchronize, selection, dispose, Optional.empty());
+    }
+
+    public Control(
         AbstractWidget widget, FormGeometry.Size preferred, Consumer<State> synchronize) {
       this(widget, preferred, synchronize, Optional::empty, () -> {});
     }
+  }
+
+  /**
+   * Explicit native text capability. Observation reads the actual displayed buffer. Presentation
+   * only synchronizes that buffer and selection; it must not dispatch an edit. The form retains
+   * stale-input, authority, Unicode-boundary, and owner checks for public replacement commands.
+   */
+  interface TextInput {
+    String raw();
+
+    Selection selection();
+
+    void present(String raw, Selection selection);
   }
 
   /** Restricted field interaction; no writer, owner actions, or authority to submit a document. */

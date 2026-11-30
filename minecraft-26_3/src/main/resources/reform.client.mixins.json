@@ -17,7 +17,9 @@
     "GraphicCanvasAccessor",
     "GraphicBlockResolverAccessor",
     "GraphicEquipmentAssetsAccessor",
-    "RecipeBookButtonSpritesAccessor"
+    "RecipeBookButtonSpritesAccessor",
+    "MultilineBufferAccessor",
+    "MultilineWidgetMixin"
   ],
   "injectors": {
     "defaultRequire": 1

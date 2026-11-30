@@ -141,6 +141,29 @@ class DistributionRefusals(unittest.TestCase):
     def test_native_recipe_book_identity_hook_cannot_run_on_dedicated_server(self):
         self.assert_client_hook_cannot_be_common("RecipeBookButtonSpritesAccessor")
 
+    def test_multiline_buffer_hook_cannot_run_on_dedicated_server(self):
+        self.assert_client_hook_cannot_be_common("MultilineBufferAccessor")
+
+    def test_multiline_input_hook_cannot_run_on_dedicated_server(self):
+        self.assert_client_hook_cannot_be_common("MultilineWidgetMixin")
+
+    def assert_multiline_hook_required(self, hook):
+        path = f"design/inherent/reform/minecraft/mixin/{hook}.class"
+        with zipfile.ZipFile(self.binary) as archive:
+            entries = [(entry, archive.read(entry)) for entry in archive.infolist()
+                       if entry.filename != path]
+        with zipfile.ZipFile(self.binary, "w") as archive:
+            for entry, data in entries:
+                archive.writestr(entry, data)
+        with self.assertRaisesRegex(ValueError, f"Missing admitted native adapter: {hook}"):
+            VERIFY.verify(self.root, self.version)
+
+    def test_multiline_buffer_hook_is_required(self):
+        self.assert_multiline_hook_required("MultilineBufferAccessor")
+
+    def test_multiline_input_hook_is_required(self):
+        self.assert_multiline_hook_required("MultilineWidgetMixin")
+
     def test_sprite_contents_hook_cannot_run_on_dedicated_server(self):
         self.assert_client_hook_cannot_be_common("GraphicSpriteContentsAccessor")
 

@@ -16,7 +16,9 @@
     "GraphicSpriteContentsAccessor",
     "GraphicGuiRendererMixin",
     "GraphicStateMixin",
-    "RecipeBookButtonSpritesAccessor"
+    "RecipeBookButtonSpritesAccessor",
+    "MultilineBufferAccessor",
+    "MultilineWidgetMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1393,6 +1393,19 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     return saving || loading || pendingEdits > 0;
   }
 
+  private Optional<ClientControlAdapter.TextInput> adaptedTextInput(FieldPath path) {
+    var adapted = adaptedControls.get(path);
+    var control = controls.get(path);
+    return adapted == null
+            || !adapted.live
+            || adapted.failed
+            || adapted.contribution == null
+            || control == null
+            || control.token() != adapted.token
+        ? Optional.empty()
+        : adapted.contribution.textInput();
+  }
+
   java.util.Optional<design.inherent.reform.presentation.ui.FieldFrontend.Input> boundFieldInput(
       FieldPath path) {
     ClientSettingsRuntime.requireClientThread();
@@ -1400,12 +1413,21 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     var control = controls.get(path);
     if (control == null || !(control.widget() instanceof FormEditBox input))
       return java.util.Optional.empty();
+    var adapted = adaptedTextInput(path);
+    var selection =
+        adapted
+            .map(ClientControlAdapter.TextInput::selection)
+            .orElseGet(
+                () ->
+                    new ClientControlAdapter.Selection(
+                        input.getCursorPosition(), input.selection()));
+    var raw = adapted.map(ClientControlAdapter.TextInput::raw).orElseGet(input::getValue);
     return java.util.Optional.of(
         new design.inherent.reform.presentation.ui.FieldFrontend.Input(
-            input.getValue(),
+            raw,
             previewInputEpoch,
-            input.getCursorPosition(),
-            input.selection(),
+            selection.cursor(),
+            selection.anchor(),
             Objects.equals(versions.get(path), acceptedVersions.get(path)),
             pendingWork()));
   }
@@ -1428,21 +1450,35 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     } catch (PolicyRefusal refused) {
       editable = false;
     }
+    var adapted = adaptedTextInput(path);
+    var raw = adapted.map(ClientControlAdapter.TextInput::raw).orElseGet(input::getValue);
+    var selection =
+        adapted
+            .map(ClientControlAdapter.TextInput::selection)
+            .orElseGet(
+                () ->
+                    new ClientControlAdapter.Selection(
+                        input.getCursorPosition(), input.selection()));
+    var presented = presentedControl(path, control);
+    if (adapted.isPresent() && !raw.equals(input.getValue()))
+      throw new PolicyRefusal(
+          "field.input_unaccepted", "Wait for the current input to be acknowledged.");
+    if (adapted.isPresent()) editable &= presented.active && presented.visible;
     return new ClientTextInput.State(
         new ClientTextInput.Stamp(
             producer,
             control.token(),
             design.inherent.reform.edit.DraftRevision.of(actions.view().snapshot().orElseThrow()),
             previewInputEpoch,
-            input.getValue(),
-            input.getCursorPosition(),
-            input.selection()),
-        input.getValue(),
-        input.getCursorPosition(),
-        input.selection(),
+            raw,
+            selection.cursor(),
+            selection.anchor()),
+        raw,
+        selection.cursor(),
+        selection.anchor(),
         input.maximumCharacters(),
         editable,
-        input.isFocused());
+        adapted.isPresent() ? presented.isFocused() : input.isFocused());
   }
 
   design.inherent.reform.presentation.ui.UiDisclosure inputDisclosure(
@@ -1463,6 +1499,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   FormEditBox inputWidget(FieldPath path, Object producer) {
     textInput(path, producer);
+    if (adaptedTextInput(path).isPresent())
+      throw new PolicyRefusal(
+          "field.completion_input_unsupported",
+          "This text control does not provide the single-line completion surface.");
     return (FormEditBox) controls.get(path).widget();
   }
 
@@ -1510,6 +1550,12 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     }
     input.setCursorPosition(replacement.caret());
     input.setHighlightPos(replacement.anchor());
+    adaptedTextInput(path)
+        .ifPresent(
+            value ->
+                value.present(
+                    next,
+                    new ClientControlAdapter.Selection(replacement.caret(), replacement.anchor())));
     return edit(path, control.token(), next);
   }
 

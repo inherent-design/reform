@@ -16,10 +16,29 @@ import net.minecraft.network.chat.Component;
 /** Independently compiled addon example: a typed field factory over one real file owner. */
 public final class PlatformTypedEditorExample {
   public static final FieldPath DISTANCE = FieldPath.ROOT.field("distance");
+  public static final FieldPath LABEL = FieldPath.ROOT.field("label");
   public static final ValueType<Integer> DISTANCE_TYPE = ValueTypes.integer(1, 64);
-  public static final DocumentDefinition<PlatformData.Values> DEFINITION =
-      PlatformData.definition("typed_editor", DISTANCE_TYPE);
+  public static final DocumentDefinition<PlatformData.Values> DEFINITION = definition();
   static ClientFileSettings<PlatformData.Values> settings;
+
+  private static DocumentDefinition<PlatformData.Values> definition() {
+    var original = PlatformData.definition("typed_editor", DISTANCE_TYPE);
+    return new DocumentDefinition<>(
+        original.id(),
+        original.schemaVersion(),
+        original.type(),
+        original::defaults,
+        value ->
+            value.label().contains("blocked")
+                ? new design.inherent.reform.validation.ValidationReport(
+                    List.of(
+                        design.inherent.reform.validation.Issue.error(
+                            "example.blocked_label",
+                            LABEL,
+                            "Remove the blocked marker before saving.")),
+                    true)
+                : design.inherent.reform.validation.ValidationReport.VALID);
+  }
 
   public static void register(ClientRegistration registration) {
     settings = ClientFileSettings.clientJson(registration, DEFINITION);
@@ -28,6 +47,7 @@ public final class PlatformTypedEditorExample {
   public static ClientForm form() {
     var options =
         new ClientFormOptions<PlatformData.Values>(FormPresentation.EMPTY, Map.of())
+            .withControl(LABEL, ClientControlAdapter.multiline(4))
             .withFieldEditor(
                 DISTANCE,
                 DISTANCE_TYPE,

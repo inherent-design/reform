@@ -166,6 +166,14 @@ A native adapter is a control strategy below a field's parts, not another field 
 
 Separately declaring `withControl` and a field/section component remains a conflict. Nesting adapters or combining an adapted field with a replacement `controlSurface` also refuses: those declarations would give the same field competing control strategies. The explicit contribution must be registered intact, rather than delegated as opaque metadata from an unrelated component. Reflow and clipping may change geometry and native exposure without running edits, recreating an owner, or adding save authority. Actual custom-control input/focus/currentness and cleanup must be qualified through this admitted composition; a constructor or model pass is not native qualification.
 
+### Multiline field input: selected implementation contract
+
+The selected next editor is a finite native multiline control for an actual text scalar, registered through the existing native adapter contribution. It borrows the original raw-input, validation, accepted/pending epoch, owner, history, and save path. Its height is an explicit 2–16 visible-line offer; the original field owns character admission. Existing over-limit or invalid input remains representable rather than being truncated by presentation.
+
+The native multiline widget keeps native text navigation, selection, scrolling, and supported input-method behavior. Enter inserts LF, Tab leaves the input, and neither Enter nor a modifier submits or saves the document. Existing raw line endings are retained; new lines and pasted line breaks follow the native LF insertion/filtering policy. Reflow retains raw text and directed UTF-16 caret/anchor offsets. Programmatic replacements refuse stale input, over-limit text, and split surrogate pairs before editing. Adapter text access is an explicit capability; ordinary reference completion remains tied to its original single-line input.
+
+The library owns the pinned native buffer/geometry seam and must qualify it on each target. Consumers use the supported adapter and input capability, without reflecting into game or library fields. Rebuilding native wrapping performs no owner edit. Disabled, hidden, or retired controls cannot accept input, and disposal removes retained edit callbacks. This contract is selected work, not an implemented or native-qualified claim until its evidence is recorded.
+
 ### Generated field text
 
 The selected generated-form seam is `FormPresentation.FieldText`, attached with `withFieldText(List<FieldText>)`. It names an actual static `FieldPath`, caption translation key and fallback, help translation key and fallback, and separately supplied supplemental facts. The help key may differ from the caption key; the ordinary constructor derives `<caption key>.help`. This metadata changes no schema, codec, default, field order, editor, authority, or effect.

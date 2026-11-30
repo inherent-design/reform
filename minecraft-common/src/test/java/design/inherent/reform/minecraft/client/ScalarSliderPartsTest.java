@@ -198,6 +198,33 @@ class ScalarSliderPartsTest {
   }
 
   @Test
+  void displayOnlyUnitSelectionKeepsCanonicalStorageAndThePendingProposalExact() {
+    try (var context = context();
+        var root = UiScope.borrow(context, UiLimits.STANDARD)) {
+      var type =
+          ValueTypes.numericDisplay(
+              ValueTypes.decimal(0, 1), NumericDisplay.probability().withSlider());
+      var local = root.local(new ViewStateKey<>(DocumentId.parse("test:display_unit"), type), .35);
+      var control = ScalarSliderParts.local(LABEL, HELP, type, local, tuning(root)).attach(root);
+      var selected = control.presentation("percent");
+      assertEquals("35", selected.value());
+      assertEquals("0.35", selected.canonical());
+      assertEquals("percent", selected.unit().orElseThrow().id());
+      assertEquals(.35, local.snapshot().value());
+      assertFalse(control.presentation("unavailable-unit").availability().available());
+      assertTrue(control.presentation().availability().available());
+      var capture = control.begin().capture().orElseThrow();
+      applied(control.slide(capture, .427));
+      assertEquals("43", control.presentation("percent").value());
+      assertEquals("0.43", control.presentation("percent").canonical());
+      assertEquals(.35, local.snapshot().value());
+      applied(control.cancel(capture));
+      assertEquals("35", control.presentation("percent").value());
+      assertEquals(.35, local.snapshot().value());
+    }
+  }
+
+  @Test
   void finiteDeclarationProjectsThroughTheRealMountedTreeWithoutAWidgetFactoryOrDocument() {
     try (var context = context()) {
       var cell = new java.util.concurrent.atomic.AtomicReference<UiLocal<Integer>>();

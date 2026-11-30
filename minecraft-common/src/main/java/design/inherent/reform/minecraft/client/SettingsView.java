@@ -4439,7 +4439,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                         : Component.literal(more.reason())));
             if (quantity.slider != null && quantity.sliderScope.isOpen()) {
               quantity.sliderScope.refreshObservations();
-              var presentation = quantity.sliderControl.presentation();
+              var presentation = quantity.sliderControl.presentation(quantity.input.unit());
               quantity.slider.bind(
                   quantity.sliderLabel,
                   presentation,

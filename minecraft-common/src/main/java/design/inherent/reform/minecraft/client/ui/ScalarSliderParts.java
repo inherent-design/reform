@@ -36,7 +36,14 @@ public final class ScalarSliderParts<V> {
   }
 
   public record Presentation(
-      double position, String value, UiAvailability availability, UiValueGesture.Phase phase) {}
+      double position,
+      String value,
+      String canonical,
+      String unitId,
+      Optional<design.inherent.reform.presentation.NumericDisplay.Unit> unit,
+      Optional<design.inherent.reform.presentation.NumericDisplay.Caption> caption,
+      UiAvailability availability,
+      UiValueGesture.Phase phase) {}
 
   private record Source<V>(DraftNode draft, Optional<V> value, UiAvailability availability) {}
 
@@ -188,6 +195,58 @@ public final class ScalarSliderParts<V> {
       return presented.snapshot().value();
     }
 
+    /** Display-only selection through this same type's exact mapping; no proposal or owner edit. */
+    public Presentation presentation(String displayUnit) {
+      var current = presentation();
+      if (current.unitId().equals(displayUnit) || !current.availability().available())
+        return current;
+      try {
+        var selected =
+            NumericInput.open(
+                    (ValueShape.Scalar) type.shape(), new DraftNode.Scalar(current.canonical()))
+                .select(displayUnit);
+        if (!selected.accepted())
+          return unavailable(
+              current, UiAvailability.blocked("gesture.unit_unavailable", selected.reason()));
+        return view(selected.input(), current.availability(), current.phase());
+      } catch (IllegalArgumentException missing) {
+        return unavailable(
+            current,
+            UiAvailability.blocked(
+                "gesture.unit_unavailable",
+                "The display unit is unavailable. Choose an original declared unit."));
+      }
+    }
+
+    private static Presentation unavailable(Presentation current, UiAvailability unavailable) {
+      return new Presentation(
+          current.position(),
+          current.value(),
+          current.canonical(),
+          current.unitId(),
+          current.unit(),
+          current.caption(),
+          unavailable,
+          current.phase());
+    }
+
+    private static Presentation view(
+        NumericInput input, UiAvailability available, UiValueGesture.Phase phase) {
+      var unit =
+          input.display().units().stream()
+              .filter(value -> value.id().equals(input.unit()))
+              .findFirst();
+      return new Presentation(
+          input.position().orElse(0),
+          input.text(),
+          input.expected().raw(),
+          input.unit(),
+          unit,
+          input.caption(),
+          available,
+          phase);
+    }
+
     private Presentation projectPresentation() {
       var state = current.get();
       var interaction = gesture.state().snapshot().value();
@@ -197,6 +256,10 @@ public final class ScalarSliderParts<V> {
         return new Presentation(
             0,
             "",
+            "",
+            "",
+            Optional.empty(),
+            Optional.empty(),
             UiAvailability.blocked(
                 "gesture.value_invalid", "Repair the exact numeric input first."),
             interaction.phase());
@@ -212,12 +275,32 @@ public final class ScalarSliderParts<V> {
                 "gesture.commit_requested",
                 "Check the current edit outcome before starting another gesture.");
 
-      return new Presentation(
-          input.position().orElse(0), input.text(), available, interaction.phase());
+      return view(input, available, interaction.phase());
     }
 
     private static long weight(Presentation presentation) {
-      long bytes = 192L + 2L * presentation.value().length();
+      long bytes =
+          256L
+              + 2L * presentation.value().length()
+              + 2L * presentation.canonical().length()
+              + 2L * presentation.unitId().length();
+      if (presentation.unit().isPresent()) {
+        var unit = presentation.unit().orElseThrow();
+        bytes +=
+            64L
+                + 2L * unit.id().length()
+                + 2L * unit.translationKey().length()
+                + 2L * unit.fallback().length()
+                + 2L * unit.canonicalPerUnit().toString().length();
+      }
+      if (presentation.caption().isPresent()) {
+        var caption = presentation.caption().orElseThrow();
+        bytes +=
+            64L
+                + 2L * caption.translationKey().length()
+                + 2L * caption.fallback().length()
+                + 2L * caption.value().toString().length();
+      }
       for (var issue : presentation.availability().report().issues()) {
         bytes +=
             128L

@@ -102,7 +102,7 @@ public final class PlatformGestureExample {
                                 + value.fineGain()
                                 + ", threshold "
                                 + value.dragThreshold()
-                                + " px, wheel quiet "
+                                + " GUI units, wheel quiet "
                                 + value.wheelQuietMillis()
                                 + " ms. Changes apply to the next gesture."))),
             Views.actions(

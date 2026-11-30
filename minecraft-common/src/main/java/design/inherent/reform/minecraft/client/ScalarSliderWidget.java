@@ -59,7 +59,19 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider {
     this.outcome = outcome;
     value = presentation.position();
     if (capture == null) proposed = value;
-    setMessage(Component.literal(presentation.value()));
+    var number = Component.literal(presentation.value());
+    if (!presentation.unitId().isEmpty()) {
+      var unit =
+          presentation
+              .unit()
+              .<Component>map(
+                  value ->
+                      Component.translatableWithFallback(value.translationKey(), value.fallback()))
+              .orElseGet(() -> Component.literal(presentation.unitId()));
+      number.append(" ").append(unit);
+    }
+    setMessage(
+        design.inherent.reform.minecraft.NumericComponents.value(presentation.caption(), number));
   }
 
   /** Update-loop maintenance only; no clock, owner, or value callbacks in paint/narration. */

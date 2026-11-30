@@ -22,12 +22,19 @@ import net.minecraft.network.chat.Component;
  */
 final class PlatformGestureChecks implements PlatformFormProbe.Scene {
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
-    return PlatformFormProbe.run(registration, "GESTURES", PlatformGestureChecks::new);
+    return PlatformFormProbe.run(
+        registration, "GESTURES", driver -> new PlatformGestureChecks(driver, false));
+  }
+
+  static CompletionStage<JsonObject> runField(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "GESTURES_FIELD", driver -> new PlatformGestureChecks(driver, true));
   }
 
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
+  private final boolean fieldAlternative;
   private final JsonArray checks = new JsonArray();
   private final JsonObject facts = new JsonObject();
   private ClientEditingWorkflow workflow;
@@ -40,8 +47,9 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
   private long frame, basis, wheelStart;
   private double x, y;
 
-  private PlatformGestureChecks(PlatformFormProbe.Driver driver) {
+  private PlatformGestureChecks(PlatformFormProbe.Driver driver, boolean fieldAlternative) {
     this.driver = driver;
+    this.fieldAlternative = fieldAlternative;
   }
 
   private void check(String name, boolean value) {
@@ -120,7 +128,10 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
             ClientEditingWorkflow.open(
                 parent,
                 Component.literal("Captured numeric gesture checks"),
-                List.of(PlatformGestureExample.generatedForm()));
+                List.of(
+                    fieldAlternative
+                        ? PlatformGestureExample.form()
+                        : PlatformGestureExample.generatedForm()));
         NativeScreens.open(client, screen());
         opening =
             workflow
@@ -162,6 +173,12 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
         // The actual Save path must guard this too; it must not commit the local proposal.
         NativeClientProbe.press(save);
         facts.addProperty("disabledSaveCallbackInvoked", true);
+        check(
+            "current capture refusal has actionable root feedback",
+            screen()
+                .getNarrationMessage()
+                .getString()
+                .contains("Finish this numeric edit or press Escape to cancel before saving."));
         frame = PlatformFrameObservations.sequence();
         stage = 3;
       }
@@ -222,6 +239,11 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
             "late pointer release after cancellation cannot edit",
             revision() == basis && value() == 7 && !editor.dirty());
         check("cancelled input restores submission readiness", editor.canSubmit());
+        var reading = screen().getNarrationMessage().getString();
+        facts.addProperty("readingAfterCancellation", reading);
+        check(
+            "resolved capture instruction leaves current feedback",
+            !reading.contains("Finish this numeric edit or press Escape to cancel before saving."));
         focusSlider(9);
       }
       case 9 -> {
@@ -304,6 +326,7 @@ final class PlatformGestureChecks implements PlatformFormProbe.Scene {
     var report = new JsonObject();
     report.addProperty("status", stage == 16 ? "PASS" : "INCOMPLETE");
     report.addProperty("stage", stage);
+    report.addProperty("fieldAlternative", fieldAlternative);
     report.add("checks", checks.deepCopy());
     report.add("facts", facts.deepCopy());
     report.addProperty(

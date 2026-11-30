@@ -900,6 +900,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private long previewInputEpoch;
   private boolean activated, requested, updating, saving, loading, handoff, closed, formUnavailable;
   private Component notice;
+  private Component capturedSaveNotice;
   private DraftTree modelDraft;
   private FormModel cachedModel;
   private IllegalArgumentException modelFailure;
@@ -4177,7 +4178,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       boolean showOutcome) {
     if (saving || loading || pendingEdits > 0 || actions.view().snapshot().isEmpty()) return;
     if (capturedInteraction()) {
-      notice = capturedInputHelp();
+      notice = capturedSaveNotice = capturedInputHelp();
       feedback();
       return;
     }
@@ -4341,6 +4342,12 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private void feedback() {
     var current = actions.view();
     if (save == null) return;
+    if (capturedSaveNotice != null && !capturedInteraction()) {
+      // This is a resolved local-input refusal, not an owner/operation failure. Do not clear
+      // another notice which may have replaced it while the gesture was settling.
+      if (notice == capturedSaveNotice) notice = null;
+      capturedSaveNotice = null;
+    }
     boolean unaccepted = unsent();
     boolean historyReady =
         current.availability() == EditorActor.Availability.READY

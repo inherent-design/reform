@@ -371,7 +371,8 @@ class OptionalAdmissionTests(unittest.TestCase):
                 resolve.assert_not_called()
 
     def test_isolated_scene_refuses_unknown_or_mixed_scope_before_resolution(self):
-        for scene, options in [("unknown", {"client": True}), ("gestures", {}),
+        for scene, options in [("unknown", {"client": True}), ("gestures", {}), ("gestures-field", {}),
+                               ("gestures-field", {"client": True, "workspace_client": True}),
                                ("gestures", {"client": True, "workspace_client": True}), ("operations", {}),
                                ("operations", {"client": True, "workspace_client": True}),
                                ("operations", {"client": True, "recipe_viewer": "jei"}),

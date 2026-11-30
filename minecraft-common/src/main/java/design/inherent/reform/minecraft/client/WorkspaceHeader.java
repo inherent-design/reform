@@ -63,7 +63,7 @@ final class WorkspaceHeader implements AutoCloseable {
         new HeaderLayout.Offer(
             roles.value(ThemeValues.Role.CONTROL_MINIMUM_WIDTH),
             roles.value(ThemeValues.Role.MEASURE_INFORMATION_PREFERRED),
-            w -> locationLayout(w).height()));
+            w -> locationLayout(font, w).height()));
     if (!theme
         .text(ClientTheme.TextRole.SUPPORT, presentation.identity().subtitle())
         .getString()
@@ -206,7 +206,10 @@ final class WorkspaceHeader implements AutoCloseable {
                 locationControls(
                     font,
                     new FormGeometry.Placement(
-                        0, 0, panel.contentWidth(), locationLayout(panel.contentWidth()).height()),
+                        0,
+                        0,
+                        panel.contentWidth(),
+                        locationLayout(font, panel.contentWidth()).height()),
                     trail,
                     history,
                     current,
@@ -242,11 +245,15 @@ final class WorkspaceHeader implements AutoCloseable {
     return full;
   }
 
-  private FormGeometry.Controls locationLayout(int width) {
+  static int textY(Font font, int top, int height) {
+    return top + (height - font.lineHeight) / 2;
+  }
+
+  private FormGeometry.Controls locationLayout(Font font, int width) {
     return HeaderLayout.location(
         width,
         theme.values().value(ThemeValues.Role.CONTROL_HEIGHT),
-        31,
+        NativeHistoryControls.width(font, theme),
         theme.values().value(ThemeValues.Role.CONTROL_MINIMUM_WIDTH),
         theme.values().value(ThemeValues.Role.SPACE_INLINE));
   }
@@ -259,7 +266,7 @@ final class WorkspaceHeader implements AutoCloseable {
       BooleanSupplier current,
       Consumer<List<Crumb>> overflow) {
     if (history.size() != 2) throw new IllegalArgumentException("History needs Back and Forward");
-    var geometry = locationLayout(location.width());
+    var geometry = locationLayout(font, location.width());
     var controls = new ArrayList<AbstractWidget>();
     for (int i = 0; i < history.size(); i++) {
       var at = geometry.placements().get(i);
@@ -364,7 +371,7 @@ final class WorkspaceHeader implements AutoCloseable {
 
     @Override
     protected void renderNavigation(FormCanvas target, int mouseX, int mouseY, float delta) {
-      int y = getY() + (getHeight() - font.lineHeight) / 2;
+      int y = textY(font, getY(), getHeight());
       int leading = font.width(prefix);
       target.enableScissor(getX(), getY(), getRight(), getBottom());
       try {

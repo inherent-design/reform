@@ -13,6 +13,26 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class ReportIsolationTests(unittest.TestCase):
+    def test_existing_explicit_report_tree_refuses_before_fixture_creation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            reports = root / "retained"
+            selected = reports / "neoforge-1_21_1/minimum/dedicated"
+            selected.mkdir(parents=True)
+            witness = selected / "result.json"
+            witness.write_bytes(b"retained native failure")
+            with (patch.object(platform, "ROOT", root),
+                  patch.object(platform, "load_targets", return_value=[{
+                      "project": "neoforge-1_21_1", "loaderVersion": "21.1.265"}]),
+                  patch.object(platform, "select_library"),
+                  patch.object(platform, "create_fixture") as create):
+                with self.assertRaises(FileExistsError):
+                    platform.run("neoforge-1_21_1", None, 1, report_root=reports)
+                create.assert_not_called()
+            self.assertEqual(witness.read_bytes(), b"retained native failure")
+
+
 class EmptyQueryFeedbackTests(unittest.TestCase):
     def test_thumb_requires_current_capture_release_and_unchanged_owner_source(self):
         value = dict(downHandled=True, capturedAfterDown=True, capturedAfterFrames=True,

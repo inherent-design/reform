@@ -6,6 +6,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
+import design.inherent.reform.presentation.DestinationId;
+import design.inherent.reform.presentation.ViewKey;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
@@ -35,6 +37,10 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
   private final PlatformFormProbe.Driver driver;
   private final boolean sectionMode;
   private ClientUiInspectionSnapshot packet;
+  private final DestinationId details =
+      new DestinationId(
+          design.inherent.reform.definition.DocumentId.parse("fixture:typed_owner_details"));
+  private CompletableFuture<NavigationAttempt.Result> detailsNavigation;
   private final JsonObject inspectionFacts = new JsonObject();
   private final JsonArray checks = new JsonArray();
   private ClientEditingWorkflow workflow;
@@ -138,14 +144,35 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
     switch (stage) {
       case 0 -> {
         NativeClientProbe.size(client, width, height);
-        workflow =
-            ClientEditingWorkflow.open(
-                parent,
-                Component.literal("External typed editor"),
-                List.of(
-                    sectionMode
-                        ? PlatformTypedEditorExample.sectionForm()
-                        : PlatformTypedEditorExample.form()));
+        var form =
+            sectionMode
+                ? PlatformTypedEditorExample.sectionForm()
+                : PlatformTypedEditorExample.form();
+        var presentation =
+            ClientWorkspacePresentation.standard(
+                new WorkspaceIdentity(
+                    design.inherent.reform.definition.DocumentId.parse("reform:workspace"),
+                    Component.literal("External typed editor")));
+        if (sectionMode)
+          presentation =
+              presentation.withView(
+                  ClientCustomView.documentComponent(
+                      new ViewKey<>(
+                          details,
+                          new design.inherent.reform.presentation.ViewStateKey<>(
+                              design.inherent.reform.definition.DocumentId.parse(
+                                  "fixture:typed_details_state"),
+                              design.inherent.reform.value.ValueTypes.integer(0, 1))),
+                      0,
+                      design.inherent.reform.presentation.ui.UiLimits.STANDARD,
+                      form.route(),
+                      PlatformTypedEditorExample.DEFINITION,
+                      (scope, owner, state) ->
+                          design.inherent.reform.minecraft.client.ui.Views.text(
+                              "details",
+                              Component.literal("Shared owner details"),
+                              Component.empty())));
+        workflow = ClientEditingWorkflow.open(parent, List.of(form), presentation);
         NativeScreens.open(client, workflow.screen());
         navigation =
             workflow
@@ -280,20 +307,45 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
       case 8 -> {
         if (editor.busy() || editor.dirty()) return false;
         retired = button(workflow.screen(), "Set to 32");
-        workflow.close();
-        boolean refused = false;
-        try {
-          packet.metadata();
-        } catch (design.inherent.reform.owner.PolicyRefusal expected) {
-          refused = true;
+        if (sectionMode) {
+          detailsNavigation =
+              workflow
+                  .navigation()
+                  .open(new ClientDestination.View(details))
+                  .completion()
+                  .toCompletableFuture();
+          frame = PlatformFrameObservations.sequence();
+          stage = 80;
+          return false;
         }
-        check("retired original form refuses old inspection metadata", refused);
-        NativeClientProbe.press(retired);
+        finishClose();
+      }
+      case 80 -> {
+        if (!detailsNavigation.isDone() || PlatformFrameObservations.sequence() - frame < 4)
+          return false;
         check(
-            "retired semantic action cannot reopen or edit a closed owner",
-            !editor.isOpen() && Arrays.equals(before, source()));
-        NativeScreens.open(client, parent);
-        stage = 9;
+            "static associated view borrows the original ready document",
+            detailsNavigation.join().outcome() == NavigationAttempt.Outcome.REVEALED
+                && workflow.editor(PlatformTypedEditorExample.DEFINITION) == editor);
+        var owned =
+            workflow
+                .componentInspection(
+                    details,
+                    design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD)
+                .orElseThrow();
+        check(
+            "static document-associated view has admitted metadata",
+            !owned.metadata().parts().isEmpty());
+        editor.close();
+        boolean denied = false;
+        try {
+          owned.metadata();
+        } catch (design.inherent.reform.owner.PolicyRefusal expected) {
+          denied = true;
+        }
+        check(
+            "associated owner retirement revokes static custom-view metadata immediately", denied);
+        finishClose();
       }
       case 9 -> {
         return true;
@@ -304,6 +356,23 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
       default -> throw new AssertionError("Unknown typed editor stage " + stage);
     }
     return false;
+  }
+
+  private void finishClose() throws Exception {
+    workflow.close();
+    boolean refused = false;
+    try {
+      packet.metadata();
+    } catch (design.inherent.reform.owner.PolicyRefusal expected) {
+      refused = true;
+    }
+    check("retired original form refuses old inspection metadata", refused);
+    NativeClientProbe.press(retired);
+    check(
+        "retired semantic action cannot reopen or edit a closed owner",
+        !editor.isOpen() && Arrays.equals(before, source()));
+    NativeScreens.open(client, parent);
+    stage = 9;
   }
 
   public JsonObject report() {

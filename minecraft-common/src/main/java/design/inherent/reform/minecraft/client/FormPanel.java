@@ -294,7 +294,75 @@ final class FormPanel extends ScrollFrame {
         UiDisclosure.all(summaryGuards, disclosureLimit));
   }
 
-  private record Positioned(AbstractWidget widget, int x, int y, String key) {}
+  private record Positioned(
+      AbstractWidget widget, int x, int y, String key, int width, int height) {}
+
+  record Inspection(
+      List<ClientUiInspectionSnapshot.Control> controls,
+      List<UiDisclosure> admissions,
+      int unobservedControls,
+      boolean truncated) {}
+
+  /**
+   * Only owned committed layout and native parent fields; never asks a widget to describe itself.
+   */
+  Inspection inspectControls(java.util.Map<String, Long> scopes, int maximum) {
+    var result = new ArrayList<ClientUiInspectionSnapshot.Control>();
+    var admissions = new ArrayList<UiDisclosure>();
+    int visited = 0, unobserved = 0;
+    boolean truncated = false;
+    for (var at : positions) {
+      if (visited++ == maximum) {
+        truncated = true;
+        break;
+      }
+      var scope = scopes.get(at.key());
+      if (scope == null) {
+        unobserved++;
+        continue;
+      }
+      var admission = widgetDisclosures.getOrDefault(at.widget(), UiDisclosure.OPEN);
+      if (!admission.allowed()) {
+        unobserved++;
+        continue;
+      }
+      var clip = widgetClips.get(at.widget());
+      if (clip != null && !clip.disclosure().allowed()) {
+        unobserved++;
+        continue;
+      }
+      admissions.add(admission);
+      if (clip != null) admissions.add(clip.disclosure());
+      var bounds =
+          new FormGeometry.Placement(
+              left + border + at.x(),
+              top + border + at.y() - (int) scrollDistance,
+              at.width(),
+              at.height());
+      var effective =
+          FormGeometry.intersection(bounds, new FormGeometry.Placement(left, top, width, height));
+      if (clip != null)
+        effective =
+            clip.bounds()
+                .flatMap(value -> FormGeometry.intersection(bounds, screenClip(value)))
+                .flatMap(
+                    value ->
+                        FormGeometry.intersection(
+                            value, new FormGeometry.Placement(left, top, width, height)));
+      boolean focused = getFocused() == at.widget();
+      result.add(
+          new ClientUiInspectionSnapshot.Control(
+              scope,
+              result.size(),
+              bounds,
+              effective,
+              at.widget().visible,
+              at.widget().active,
+              focused,
+              focused && isDragging()));
+    }
+    return new Inspection(List.copyOf(result), List.copyOf(admissions), unobserved, truncated);
+  }
 
   private record Layout(
       Row row,
@@ -1548,7 +1616,8 @@ final class FormPanel extends ScrollFrame {
     }
     for (int i = from.positions(); i < to.positions(); i++) {
       var at = positions.get(i);
-      positions.set(i, new Positioned(at.widget, at.x, Math.addExact(at.y, dy), at.key));
+      positions.set(
+          i, new Positioned(at.widget, at.x, Math.addExact(at.y, dy), at.key, at.width, at.height));
     }
     for (int i = from.layouts(); i < to.layouts(); i++) {
       var at = layout.get(i);
@@ -1694,7 +1763,14 @@ final class FormPanel extends ScrollFrame {
         var position = positions.get(j);
         if (row.controls.contains(position.widget))
           positions.set(
-              j, new Positioned(position.widget, position.x, position.y + offset, position.key));
+              j,
+              new Positioned(
+                  position.widget,
+                  position.x,
+                  position.y + offset,
+                  position.key,
+                  position.width,
+                  position.height));
       }
       layout.set(
           i,
@@ -1811,7 +1887,7 @@ final class FormPanel extends ScrollFrame {
                           .size()
                       * client.font.lineHeight
                   + 10));
-      positions.add(new Positioned(button, left, y, row.key));
+      positions.add(new Positioned(button, left, y, row.key, wrap, button.getHeight()));
       layout.add(new Layout(row, left, y, button.getHeight(), wrap, wrap, 0, 0, false));
       return button.getHeight();
     }
@@ -1900,9 +1976,9 @@ final class FormPanel extends ScrollFrame {
               widget,
               left + start + at.x(),
               actionY + at.y(),
-              controlId != null
-                  ? controlId + "/0"
-                  : row.key == null ? null : row.key + "/" + index));
+              controlId != null ? controlId + "/0" : row.key == null ? null : row.key + "/" + index,
+              at.width(),
+              at.height()));
     }
     layout.add(
         new Layout(

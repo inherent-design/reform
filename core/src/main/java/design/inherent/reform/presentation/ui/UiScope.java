@@ -55,6 +55,7 @@ public final class UiScope implements AutoCloseable {
   }
 
   private abstract class Node<T> implements UiRead<T> {
+    final long inspectionIdentity = kernel.nextInspectionIdentity();
     final UiCaptureKey<T> key;
     final Set<Projection<?>> dependents = new LinkedHashSet<>();
     UiObservation<T> cached;
@@ -376,13 +377,17 @@ public final class UiScope implements AutoCloseable {
     final Set<UiScope.Source<?>> sources = new LinkedHashSet<>();
     Set<? extends UiRead<?>> reading;
     int scopes = 1, states, projections, dependencies, closeHooks, batch;
-    long revision, stateBytes;
+    long revision, stateBytes, inspectionSequence;
     boolean flushing;
     OwnerContext.CloseHook ownerHook;
 
     Kernel(OwnerContext owner, UiLimits limits) {
       this.owner = owner;
       this.limits = limits;
+    }
+
+    long nextInspectionIdentity() {
+      return inspectionSequence = Math.incrementExact(inspectionSequence);
     }
 
     void requireMutable() {
@@ -428,6 +433,7 @@ public final class UiScope implements AutoCloseable {
   }
 
   private final Kernel kernel;
+  private final long inspectionIdentity;
   private final UiScope parent;
   private final Object key;
   private final int depth;
@@ -441,6 +447,7 @@ public final class UiScope implements AutoCloseable {
 
   private UiScope(Kernel kernel, UiScope parent, Object key) {
     this.kernel = kernel;
+    inspectionIdentity = kernel.nextInspectionIdentity();
     this.parent = parent;
     this.key = key;
     depth = parent == null ? 0 : parent.depth + 1;
@@ -466,6 +473,118 @@ public final class UiScope implements AutoCloseable {
 
   public UiLimits limits() {
     return kernel.limits;
+  }
+
+  /** Opaque kernel-local identity, never an authored key, document ID or authorization token. */
+  public long inspectionIdentity() {
+    requireCurrent();
+    return inspectionIdentity;
+  }
+
+  /**
+   * Explicit developer capture outside paint/projection. Reads only committed graph metadata; never
+   * polls a source, evaluates a projection, formats a value, or invokes a command. Current
+   * disclosure checks run under the existing pure-phase mutation guard. Denied nodes are omitted.
+   */
+  public UiInspectionSnapshot inspect(UiInspectionSnapshot.Limits limits) {
+    requireWrite();
+    Objects.requireNonNull(limits);
+    return kernel.pure(Set.of(), () -> inspectCached(limits));
+  }
+
+  private UiInspectionSnapshot inspectCached(UiInspectionSnapshot.Limits limits) {
+    var scopes = new ArrayList<UiInspectionSnapshot.Scope>();
+    var metadata = new ArrayList<UiInspectionSnapshot.Node>();
+    var selected = new ArrayList<Node<?>>();
+    var edges = new ArrayList<UiInspectionSnapshot.Dependency>();
+    var admissions = new ArrayList<UiDisclosure>();
+    admissions.add(lifetime);
+    Set<Node<?>> included = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    var pending = new ArrayDeque<java.util.Iterator<UiScope>>();
+    pending.push(List.of(this).iterator());
+    boolean truncated = false;
+    int redacted = 0, visits = 0;
+    while (!pending.isEmpty()) {
+      var iterator = pending.peek();
+      if (!iterator.hasNext()) {
+        pending.pop();
+        continue;
+      }
+      if (scopes.size() == limits.maximumScopes()) {
+        truncated = true;
+        break;
+      }
+      var scope = iterator.next();
+      scopes.add(
+          new UiInspectionSnapshot.Scope(
+              scope.inspectionIdentity, scope == this ? 0 : scope.parent.inspectionIdentity));
+      for (var node : scope.nodes.values()) {
+        if (visits++ == limits.maximumNodes()) {
+          truncated = true;
+          break;
+        }
+        boolean allowed = node.disclosure.allowed();
+        requireCurrent();
+        if (!allowed) {
+          redacted++;
+          continue;
+        }
+        admissions.add(node.disclosure);
+        selected.add(node);
+        included.add(node);
+        metadata.add(
+            new UiInspectionSnapshot.Node(
+                node.inspectionIdentity,
+                scope.inspectionIdentity,
+                node instanceof UiScope.Cell<?>
+                    ? UiInspectionSnapshot.Kind.LOCAL
+                    : node instanceof UiScope.Source<?>
+                        ? UiInspectionSnapshot.Kind.SOURCE
+                        : UiInspectionSnapshot.Kind.PROJECTION,
+                node.cached instanceof UiObservation.Available<?>
+                    ? UiInspectionSnapshot.State.AVAILABLE
+                    : UiInspectionSnapshot.State.UNAVAILABLE,
+                node.cached.revision()));
+      }
+      if (truncated) break;
+      pending.push(scope.children.values().iterator());
+    }
+    int edgeVisits = 0;
+    outer:
+    for (var node : selected) {
+      if (!(node instanceof UiScope.Projection<?> projection)) continue;
+      for (var input : projection.inputs) {
+        if (edgeVisits++ == limits.maximumEdges()) {
+          truncated = true;
+          break outer;
+        }
+        if (included.contains(input))
+          edges.add(
+              new UiInspectionSnapshot.Dependency(
+                  input.inspectionIdentity, node.inspectionIdentity));
+      }
+    }
+    var admitted = UiDisclosure.all(admissions, disclosureLimit());
+    var guard =
+        UiDisclosure.capture(
+            () ->
+                kernel.pure(
+                    Set.of(),
+                    () -> {
+                      requireCurrent();
+                      admitted
+                          .refusal()
+                          .ifPresent(
+                              failed -> {
+                                throw failed;
+                              });
+                      requireCurrent();
+                      return null;
+                    }));
+    return new UiInspectionSnapshot(
+        new UiInspectionSnapshot.Metadata(
+            kernel.revision, scopes, metadata, edges, truncated, redacted),
+        guard);
   }
 
   /** Existing finite graph allowances also bound a flattened publication's disclosure checks. */

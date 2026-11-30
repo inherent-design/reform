@@ -25,6 +25,82 @@ import org.junit.jupiter.api.Test;
  */
 class MountedUiTreeTest {
   @Test
+  void inspectionUsesCommittedOffersWithoutCallingTextFactoriesCommandsOrSources() {
+    try (var owner = host()) {
+      var textCalls = new AtomicInteger();
+      var readinessCalls = new AtomicInteger();
+      var invocations = new AtomicInteger();
+      var input = new AtomicReference<UiLocal<String>>();
+      var ready =
+          new AtomicReference<>(
+              design.inherent.reform.presentation.ui.UiAvailability.blocked(
+                  "example.pending", "Secret contextual fallback"));
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                var label = scope.local(textKey("private_label"), "Private caption");
+                input.set(label);
+                return Views.action(
+                    "private-action-key",
+                    UiText.from(
+                        label,
+                        value -> {
+                          textCalls.incrementAndGet();
+                          return Component.literal(value);
+                        }),
+                    UiText.of(Component.literal("Private help")),
+                    new design.inherent.reform.presentation.ui.UiCommand<Void>() {
+                      public List<design.inherent.reform.presentation.ui.UiRead<?>> dependencies() {
+                        return List.of(label);
+                      }
+
+                      public design.inherent.reform.presentation.ui.UiAvailability availability() {
+                        readinessCalls.incrementAndGet();
+                        return ready.get();
+                      }
+
+                      public design.inherent.reform.presentation.ui.UiActionResult invoke(
+                          Void ignored) {
+                        invocations.incrementAndGet();
+                        return new design.inherent.reform.presentation.ui.UiActionResult.Applied();
+                      }
+                    });
+              },
+              "fixed")) {
+        int textBefore = textCalls.get(), readyBefore = readinessCalls.get();
+        var snapshot =
+            tree.inspect(
+                design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD);
+        var metadata = snapshot.metadata();
+        assertEquals(1, metadata.parts().size());
+        assertEquals(List.of("example.pending"), metadata.parts().getFirst().refusalCodes());
+        assertFalse(metadata.parts().getFirst().available());
+        assertFalse(metadata.locallyAttached());
+        assertTrue(metadata.controls().isEmpty());
+        assertFalse(metadata.toString().contains("Private"));
+        assertFalse(metadata.toString().contains("Secret"));
+        assertFalse(metadata.toString().contains("private-action-key"));
+        assertEquals(textBefore, textCalls.get());
+        assertEquals(readyBefore, readinessCalls.get());
+        assertEquals(0, invocations.get());
+        ready.set(design.inherent.reform.presentation.ui.UiAvailability.READY);
+        input.get().replace("Updated private caption");
+        tree.refresh(true);
+        assertThrows(PolicyRefusal.class, snapshot::metadata);
+        assertTrue(
+            tree.inspect(
+                    design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD)
+                .metadata()
+                .parts()
+                .getFirst()
+                .available());
+      }
+    }
+  }
+
+  @Test
   void errorBoundaryCannotRecoverPastFailedChildRetirement() {
     for (var mode : List.of("conditional", "disclosure", "keyed")) {
       try (var owner = host()) {

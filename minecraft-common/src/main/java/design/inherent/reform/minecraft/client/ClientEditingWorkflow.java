@@ -141,6 +141,14 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     return existing == null ? List.of() : existing.view().rowFailures();
   }
 
+  /** Opt-in metadata for an already admitted semantic component; never opens or refreshes it. */
+  public Optional<ClientUiInspectionSnapshot> componentInspection(
+      DestinationId id, design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    requireOpen();
+    var existing = customViews.get(Objects.requireNonNull(id));
+    return existing == null ? Optional.empty() : existing.view().inspect(limits);
+  }
+
   /** Reads current admitted disclosure failures without opening or refreshing a component. */
   public List<design.inherent.reform.minecraft.client.ui.UiDisclosureFailure>
       componentDisclosureFailures(DestinationId id) {

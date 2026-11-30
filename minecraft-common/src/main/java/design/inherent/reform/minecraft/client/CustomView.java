@@ -142,6 +142,12 @@ final class CustomView {
     return ui == null ? List.of() : ui.disclosureFailures();
   }
 
+  java.util.Optional<ClientUiInspectionSnapshot> inspect(
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    context.requireCurrent();
+    return ui == null ? java.util.Optional.empty() : java.util.Optional.of(ui.inspect(limits));
+  }
+
   void append(FormPanel panel, ClientTheme theme, ClientNavigation navigation, Runnable rebuild) {
     context.requireCurrent();
     this.rebuild = Objects.requireNonNull(rebuild);

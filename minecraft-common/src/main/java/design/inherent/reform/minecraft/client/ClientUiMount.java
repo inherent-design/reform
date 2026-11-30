@@ -78,6 +78,16 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   }
 
   /**
+   * Explicit opt-in developer capture; no source refresh, UI construction or service invocation.
+   */
+  public ClientUiInspectionSnapshot inspect(
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    context.requireCurrent();
+    context.checkNativeThread();
+    return tree.inspect(limits);
+  }
+
+  /**
    * A caller-owned screen may offer Escape here before its normal close handler. Returns true only
    * when its actual focused control cancels a local gesture. Does not close this mount, edit a
    * document, cancel a service operation, or claim rollback. NativeFormScreen routes this itself.

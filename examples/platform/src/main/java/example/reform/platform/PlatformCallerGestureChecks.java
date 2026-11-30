@@ -40,6 +40,7 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
   private CallerScreen caller;
   private UiLocal<Integer> cell;
   private AbstractSliderButton slider;
+  private ClientUiInspectionSnapshot inspection;
   private Map<String, String> sources;
   private long frame, basis, wheelStart, committedRevision;
   private int committedValue;
@@ -174,6 +175,67 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
     return out;
   }
 
+  private ClientUiInspectionSnapshot inspect(String name) {
+    var scope = caller.mount.scope();
+    var usage = scope.usage();
+    long before = scope.revision();
+    long started = System.nanoTime();
+    var snapshot = caller.mount.inspect(UiInspectionSnapshot.Limits.STANDARD);
+    var metadata = snapshot.metadata();
+    long elapsed = System.nanoTime() - started;
+    check(
+        "inspection leaves original cell and scope revision unchanged", before == scope.revision());
+    check("inspection retains no charged state or lifecycle hook", usage.equals(scope.usage()));
+    check("inspection records actual local attachment", metadata.locallyAttached());
+    var control =
+        metadata.controls().stream()
+            .filter(
+                at ->
+                    at.bounds()
+                        .equals(
+                            new FormGeometry.Placement(
+                                slider.getX(),
+                                slider.getY(),
+                                slider.getWidth(),
+                                slider.getHeight())))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Measured slider missing from inspection"));
+    check(
+        "inspection records native parent focus without reading the input value",
+        control.panelFocused() && control.active() && control.visible());
+    check(
+        "inspection never infers paint extraction or presentation",
+        metadata.drawn() == ClientUiInspectionSnapshot.Observation.UNOBSERVED
+            && metadata.extracted() == ClientUiInspectionSnapshot.Observation.UNOBSERVED
+            && metadata.presented() == ClientUiInspectionSnapshot.Observation.UNOBSERVED);
+    check(
+        "inspection redacts authored keys captions and local values",
+        !metadata.toString().contains("example:") && !metadata.toString().contains("Tool scale"));
+    var report = new JsonObject();
+    report.addProperty("scopes", metadata.graph().scopes().size());
+    report.addProperty("nodes", metadata.graph().nodes().size());
+    report.addProperty("dependencies", metadata.graph().dependencies().size());
+    report.addProperty("parts", metadata.parts().size());
+    report.addProperty("controls", metadata.controls().size());
+    report.addProperty("attachment", metadata.attachment());
+    report.addProperty("elapsedNanos", elapsed);
+    report.addProperty("panelPointerCaptured", control.panelPointerCaptured());
+    report.addProperty("bounds", control.bounds().toString());
+    report.addProperty("clip", control.clip().toString());
+    facts.add("inspection-" + name, report);
+    return snapshot;
+  }
+
+  private void inspectionRefuses(ClientUiInspectionSnapshot old, String name) {
+    boolean refused = false;
+    try {
+      old.metadata();
+    } catch (design.inherent.reform.owner.PolicyRefusal expected) {
+      refused = true;
+    }
+    check(name, refused);
+  }
+
   public boolean tick() throws Exception {
     switch (stage) {
       case 0 -> {
@@ -193,6 +255,7 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
       }
       case 2 -> {
         if (!inputReady()) return false;
+        inspect("ready");
         facts.addProperty("windowActiveAtInput", client.isWindowActive());
         basis = revision();
         drag();
@@ -206,6 +269,7 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
       }
       case 3 -> {
         if (!painted()) return false;
+        inspect("captured");
         check(
             "caller capture survives completed frames",
             value() == 7 && revision() == basis && caller.mount.hasCapturedInteraction());
@@ -382,11 +446,14 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         beforeResizeWidth = slider.getWidth();
         beforeResizeProposal = slider.getMessage().getString();
         facts.add("beforeResize", inputState());
+        inspection = inspect("before-resize");
         NativeClientProbe.resize(client, 480, 360);
         next(17);
       }
       case 17 -> {
         if (!painted() || slider.getWidth() == beforeResizeWidth) return false;
+        inspectionRefuses(inspection, "replacement attachment revokes old inspector snapshot");
+        inspect("after-resize");
         facts.add("afterResize", inputState());
         check("resize retains the same mounted native slider", widgets(caller).contains(slider));
         check(
@@ -421,7 +488,13 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
         if (!inputReady()) return false;
         basis = revision();
         drag();
+        inspection = inspect("before-suspension");
         caller.mount.visible(false);
+        inspectionRefuses(inspection, "suspension revokes old inspector snapshot");
+        var hidden = caller.mount.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata();
+        check(
+            "suspended inspection fabricates no native controls",
+            !hidden.locallyAttached() && hidden.controls().isEmpty());
         facts.add("suspended", inputState());
         check(
             "suspension removes native children and cancels local capture",
@@ -462,7 +535,9 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
       }
       case 24 -> {
         UiScope scope = caller.mount.scope();
+        inspection = caller.mount.inspect(UiInspectionSnapshot.Limits.STANDARD);
         caller.closeHost();
+        inspectionRefuses(inspection, "original host retirement revokes inspector snapshot");
         var usage = scope.usage();
         check(
             "caller closure retires charged local UI state",

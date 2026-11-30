@@ -2019,7 +2019,7 @@ final class MountedUiTree implements AutoCloseable {
   private final String nativePrefix = "ui:" + java.util.UUID.randomUUID() + ":";
   private final UiScope root;
   private Node tree;
-  private long sequence, revision = -1;
+  private long sequence, revision = -1, inspectionAttachment;
   private Object attachment;
   private FormPanel nativeAttachmentPanel;
   private boolean attached;
@@ -2542,6 +2542,79 @@ final class MountedUiTree implements AutoCloseable {
     return root;
   }
 
+  /**
+   * Inspect committed offers only. No snapshot(), command availability(), refresh, or row factory.
+   */
+  ClientUiInspectionSnapshot inspect(
+      design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits limits) {
+    var graph = root.inspect(limits);
+    var capturedRows = rows;
+    var token = attachment;
+    var admissions = new ArrayList<UiDisclosure>();
+    var parts = new ArrayList<ClientUiInspectionSnapshot.Part>();
+    var scopes = new LinkedHashMap<String, Long>();
+    boolean[] truncated = {false};
+    var controls =
+        root.project(
+            List.of(),
+            () -> {
+              int visited = 0;
+              for (var row : capturedRows) {
+                if (visited++ == limits.maximumNodes()) {
+                  truncated[0] = true;
+                  break;
+                }
+                if (!row.disclosure().allowed()) continue;
+                root.requireCurrent();
+                admissions.add(row.disclosure());
+                long identity = row.node().scope.inspectionIdentity();
+                scopes.put(row.node().id, identity);
+                scopes.put(row.node().id + "/0", identity);
+                var codes =
+                    row.availability().report().issues().stream()
+                        .limit(4)
+                        .map(issue -> issue.code())
+                        .filter(code -> code.length() <= 96 && code.matches("[a-z0-9_.:-]+"))
+                        .toList();
+                parts.add(
+                    new ClientUiInspectionSnapshot.Part(
+                        identity, row.kind().name(), row.availability().available(), codes));
+              }
+              return !attached || nativeAttachmentPanel == null
+                  ? new FormPanel.Inspection(List.of(), List.of(), 0, false)
+                  : nativeAttachmentPanel.inspectControls(scopes, limits.maximumNodes());
+            });
+    admissions.addAll(controls.admissions());
+    var disclosure = UiDisclosure.all(admissions, root.disclosureLimit());
+    var guard =
+        root.captureDisclosure(
+            () -> {
+              if (attachment != token || rows != capturedRows)
+                throw new PolicyRefusal(
+                    "ui.inspection_stale", "Capture the current mounted metadata again.");
+              disclosure
+                  .refusal()
+                  .ifPresent(
+                      failed -> {
+                        throw failed;
+                      });
+            });
+    return new ClientUiInspectionSnapshot(
+        graph,
+        new ClientUiInspectionSnapshot.Metadata(
+            graph.metadata(),
+            inspectionAttachment,
+            attached,
+            parts,
+            controls.controls(),
+            controls.unobservedControls(),
+            truncated[0] || controls.truncated() || graph.metadata().truncated(),
+            ClientUiInspectionSnapshot.Observation.UNOBSERVED,
+            ClientUiInspectionSnapshot.Observation.UNOBSERVED,
+            ClientUiInspectionSnapshot.Observation.UNOBSERVED),
+        guard);
+  }
+
   List<Row> snapshot() {
     root.requireCurrent();
     return rows.stream().filter(row -> row.disclosure().allowed()).toList();
@@ -2624,6 +2697,7 @@ final class MountedUiTree implements AutoCloseable {
     // Reformat only committed Components; no source, text factory, or command is evaluated here.
     updateReadingContent();
     Object token = new Object();
+    inspectionAttachment = Math.incrementExact(inspectionAttachment);
     attachment = token;
     nativeAttachmentPanel = panel;
     attached = true;

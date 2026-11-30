@@ -1,13 +1,22 @@
 package design.inherent.reform.minecraft.client;
 
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
+import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.minecraft.client.ui.ScalarSliderParts;
+import design.inherent.reform.minecraft.client.ui.UiText;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.ColorDisplay;
 import design.inherent.reform.presentation.FormGeometry;
 import design.inherent.reform.presentation.SectionNavigation;
+import design.inherent.reform.presentation.ViewStateKey;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.validation.ValidationReport;
+import design.inherent.reform.value.ValueShape;
+import design.inherent.reform.value.ValueType;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -55,6 +64,7 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
         new EnumMap<>(ColorDisplay.Channel.class);
     private final Map<String, ValidationReport> invalid = new LinkedHashMap<>();
     private final List<EditBox> allInputs = new ArrayList<>();
+    private final List<ChannelSlider<?>> sliders = new ArrayList<>();
     private UiValueGesture.Capture capture;
     private UiActionResult.Pending submitted;
     private V proposal;
@@ -93,7 +103,7 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
                     () ->
                         new PolicyRefusal(
                             "color.input_invalid",
-                            "Repair the stored value before opening the color editor."));
+                            "Repair the draft value before opening the color editor."));
         gesture =
             display.encoding() == ColorDisplay.Encoding.RECORD_CHANNELS
                 ? binding.recordGesture(scope, display.recordFields())
@@ -193,6 +203,155 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
             }
           });
       swatch = new ColorSwatchWidget();
+      var tuning =
+          scope.local(
+              new ViewStateKey<>(
+                  DocumentId.parse("reform:color_slider_tuning"),
+                  RecordTypes.record(ScalarSliderParts.Tuning.class).build()),
+              ScalarSliderParts.Tuning.DEFAULT);
+      for (var channel : display.channels()) {
+        var type = display.channelType(channel);
+        if (projection != null
+            && type.shape() instanceof ValueShape.Scalar scalar
+            && scalar.numericDisplay().flatMap(value -> value.slider()).isPresent())
+          sliders.add(new ChannelSlider<>(channel, type, tuning));
+      }
+    }
+
+    /** A slider edits only one local proposal cell; Stage remains the sole document command. */
+    private final class ChannelSlider<N extends Number> {
+      final ColorDisplay.Channel channel;
+      final ValueType<N> type;
+      final UiLocal<N> local;
+      final ScalarSliderParts.Control<N> control;
+      final ScalarSliderWidget<N> widget;
+      final UiRead<ScalarSliderParts.Tuning> tuning;
+      N accepted;
+
+      ChannelSlider(
+          ColorDisplay.Channel channel,
+          ValueType<N> type,
+          UiRead<ScalarSliderParts.Tuning> tuning) {
+        this.channel = channel;
+        this.type = type;
+        this.tuning = tuning;
+        accepted = decode();
+        local =
+            scope.local(
+                new ViewStateKey<>(
+                    DocumentId.parse(
+                        "reform:color_slider_" + channel.name().toLowerCase(java.util.Locale.ROOT)),
+                    type),
+                accepted);
+        control =
+            ScalarSliderParts.local(
+                    UiText.of(channelName(channel)),
+                    UiText.of(Component.empty()),
+                    type,
+                    local,
+                    tuning)
+                .attach(scope);
+        widget = new ScalarSliderWidget<>(channelName(channel), control);
+        widget.setTooltip(Tooltip.create(sliderHelp()));
+      }
+
+      private N decode() {
+        return type.codec()
+            .parse(JsonOps.INSTANCE, new JsonPrimitive(projection.channels().get(channel)))
+            .getOrThrow();
+      }
+
+      String id() {
+        return "color:" + channel.name();
+      }
+
+      void bind() {
+        var token = generation;
+        widget.bind(
+            channelName(channel),
+            control.presentation(),
+            tuning.snapshot().value(),
+            () -> generation == token && sliderReady(this) && panel.nativeCallbackAllowed(id()),
+            work -> {
+              scope.refreshObservations();
+              if (generation == token && sliderReady(this) && panel.nativeCallbackAllowed(id())) {
+                work.run();
+                updateEnabled();
+              }
+            },
+            result -> {
+              if (result instanceof UiActionResult.Refused refused) {
+                notice = reason(refused.report());
+                rebuild = true;
+              }
+            });
+      }
+
+      void mount() {
+        bind();
+        ClientControls.theme(widget, theme());
+      }
+
+      Component rangeHelp() {
+        var scalar = (ValueShape.Scalar) type.shape();
+        var domain = scalar.domain();
+        return text(
+            "adjustment_range",
+            "Adjustment range: %s; step: %s.",
+            (domain.minimumInclusive() ? "[" : "(")
+                + domain.minimum().toPlainString()
+                + ", "
+                + domain.maximum().toPlainString()
+                + (domain.maximumInclusive() ? "]" : ")"),
+            scalar.numericDisplay().orElseThrow().step().toPlainString());
+      }
+
+      void poll() {
+        widget.active = sliderReady(this);
+        widget.poll();
+        var value = local.snapshot().value();
+        if (!type.equivalent(accepted, value)) {
+          accepted = value;
+          var raw = type.codec().encodeStart(JsonOps.INSTANCE, value).getOrThrow().getAsString();
+          if (changed(channel.name(), display.withChannel(proposal, channel, raw))) {
+            syncing = true;
+            try {
+              inputs.get(channel).setValue(raw);
+            } finally {
+              syncing = false;
+            }
+          }
+        } else if (!widget.hasCapturedInteraction()) {
+          var current = decode();
+          if (!type.equivalent(value, current)) {
+            local.replace(current);
+            accepted = current;
+          }
+        }
+        bind();
+        if (widget.hasCapturedInteraction()) {
+          var preview = display.withChannel(proposal, channel, control.presentation().canonical());
+          swatch.synchronize(
+              preview.value().flatMap(v -> display.project(v).value()).orElse(projection));
+        }
+      }
+    }
+
+    private Component sliderHelp() {
+      return text(
+          "slider_help",
+          "Drag or use arrow keys to adjust the proposal; Shift drags more slowly. Escape cancels the adjustment. Stage color edits the draft once; text entry stays exact.");
+    }
+
+    private boolean adjusting() {
+      return sliders.stream().anyMatch(slider -> slider.widget.hasCapturedInteraction());
+    }
+
+    private boolean sliderReady(ChannelSlider<?> slider) {
+      return editable()
+          && invalid.isEmpty()
+          && sliders.stream()
+              .noneMatch(other -> other != slider && other.widget.hasCapturedInteraction());
     }
 
     private boolean changed(String id, ColorDisplay.Result<V> result) {
@@ -239,7 +398,8 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
                   font,
                   text("stage", "Stage color"),
                   () -> {
-                    if (generation == token && editable() && invalid.isEmpty()) stage();
+                    if (generation == token && editable() && invalid.isEmpty() && !adjusting())
+                      stage();
                   },
                   theme())
               .build();
@@ -305,14 +465,31 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
         var range = display.range(channel);
         var help =
             text(
-                "range",
-                "Display black: %s; display white: %s.",
+                channel == ColorDisplay.Channel.ALPHA ? "alpha_range" : "range",
+                channel == ColorDisplay.Channel.ALPHA
+                    ? "Transparent: %s; opaque: %s."
+                    : "Display black: %s; display white: %s.",
                 range.black().toPlainString(),
                 range.white().toPlainString());
         var problem = invalid.get(channel.name());
         if (problem != null) help = help.copy().append("\n").append(reason(problem));
+        var slider = sliders.stream().filter(value -> value.channel == channel).findFirst();
+        if (slider.isPresent()) {
+          var adjustment = slider.orElseThrow();
+          help = help.copy().append("\n").append(adjustment.rangeHelp());
+          adjustment.mount();
+          adjustment.widget.setTooltip(
+              Tooltip.create(help.copy().append("\n").append(sliderHelp())));
+          panel.row(
+              "color:" + channel.name(),
+              channelName(channel),
+              help,
+              inputs.get(channel),
+              adjustment.widget);
+        } else {
+          panel.row("color:" + channel.name(), channelName(channel), help, inputs.get(channel));
+        }
         inputs.get(channel).setTooltip(Tooltip.create(help));
-        panel.row("color:" + channel.name(), channelName(channel), help, inputs.get(channel));
       }
       var hexHelp =
           text(
@@ -361,8 +538,8 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
 
     private void updateEnabled() {
       var ready = editable();
-      for (var input : allInputs) input.setEditable(ready);
-      stage.active = ready && invalid.isEmpty();
+      for (var input : allInputs) input.setEditable(ready && !adjusting());
+      stage.active = ready && invalid.isEmpty() && !adjusting();
       cancel.active = submitted == null && !closed;
     }
 
@@ -391,6 +568,7 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
               || !binding.state().snapshot().value().editing().available()
               || gesture.state().snapshot().value().phase() != UiValueGesture.Phase.ACTIVE
               || windowWasActive && !activeWindow)) {
+        for (var slider : sliders) slider.widget.suspend();
         gesture.cancel(capture);
         capture = null;
         notice =
@@ -399,6 +577,8 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
                 "The color proposal is no longer active. Cancel and reopen this editor from the current field.");
         rebuild = true;
       }
+      if (projection != null) swatch.synchronize(projection);
+      for (var slider : sliders) slider.poll();
       if (submitted != null && submitted.operation().completion().toCompletableFuture().isDone()) {
         var pending = submitted;
         submitted = null;
@@ -429,6 +609,7 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
       if (closed) return;
       if (!staged && capture != null) gesture.cancel(capture);
       closed = true;
+      for (var slider : sliders) slider.widget.suspend();
       lifetime.close();
       request.finish();
     }
@@ -442,6 +623,7 @@ final class ColorEditorScreen<T, V> extends FormHostScreen {
     public void removed() {
       if (closed || !mounted) return;
       closed = true;
+      for (var slider : sliders) slider.widget.suspend();
       lifetime.close();
       request.abandon();
     }

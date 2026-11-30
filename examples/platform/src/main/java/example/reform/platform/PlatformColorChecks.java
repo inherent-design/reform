@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -38,6 +39,8 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
   private OperationHandle<?> undo, prefill;
   private Screen auxiliary;
   private EditBox retained;
+  private AbstractSliderButton slider;
+  private double dragX, dragY;
   private byte[] source;
   private BasicFileAttributes attributes;
   private int stage;
@@ -179,6 +182,83 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
             "original field opens actual auxiliary color screen",
             current().getTitle().getString().equals("Edit color"));
         check("record native red input is focusable", focus(current(), retained));
+        slider =
+            widgets(current()).stream()
+                .filter(AbstractSliderButton.class::isInstance)
+                .map(AbstractSliderButton.class::cast)
+                .filter(w -> NativeNarrationProbe.read(w).contains("Red"))
+                .findFirst()
+                .orElseThrow();
+        check("declared exact channel slider is mounted", focus(current(), slider));
+        next(110);
+      }
+      case 110 -> {
+        if (!painted() || !client.isWindowActive()) return false;
+        dragX = slider.getX() + slider.getWidth() / 2d;
+        dragY = slider.getY() + slider.getHeight() / 2d;
+        check(
+            "color slider native press admitted",
+            NativeClientProbe.pointerDown(current(), dragX, dragY));
+        for (int i = 0; i < 8; i++) {
+          check(
+              "color slider captured sample admitted",
+              NativeClientProbe.drag(current(), dragX + 4, dragY, 4, 0));
+          dragX += 4;
+        }
+        check("slider capture blocks Stage", !button(current(), "Stage color").active);
+        check(
+            "slider samples retain original owner revision",
+            editor.view().snapshot().orElseThrow().version() == initialRevision.version()
+                && value().color().red() == .1);
+        next(111);
+      }
+      case 111 -> {
+        if (!painted()) return false;
+        check(
+            "native Escape cancels color adjustment",
+            NativeClientProbe.key(current(), "key.keyboard.escape", true));
+        NativeClientProbe.key(current(), "key.keyboard.escape", false);
+        NativeClientProbe.pointerUp(current(), dragX, dragY);
+        next(112);
+      }
+      case 112 -> {
+        if (!painted()) return false;
+        check(
+            "Escape retains color screen and exact pre-adjustment input",
+            current() == auxiliary && input("Red").getValue().equals("0.1"));
+        check(
+            "cancelled drag and late release do not edit original owner",
+            editor.view().snapshot().orElseThrow().version() == initialRevision.version());
+        check("slider remains current after cancellation", focus(current(), slider));
+        next(113);
+      }
+      case 113 -> {
+        if (!painted()) return false;
+        for (int i = 0; i < 3; i++)
+          check(
+              "color native repeated arrow admitted",
+              NativeClientProbe.key(current(), "key.keyboard.right", true));
+        check(
+            "held color key keeps exact accepted owner",
+            value().color().red() == .1 && !button(current(), "Stage color").active);
+        check(
+            "color key release admitted",
+            NativeClientProbe.key(current(), "key.keyboard.right", false));
+        next(114);
+      }
+      case 114 -> {
+        if (!painted()) return false;
+        check(
+            "released channel keys update only exact local proposal",
+            input("Red").getValue().equals("0.13")
+                && value().color().red() == .1
+                && editor.view().snapshot().orElseThrow().version() == initialRevision.version());
+        check(
+            "Stage becomes available after local channel release",
+            button(current(), "Stage color").active);
+        facts.addProperty("sliderProposalAfterThreeKeys", input("Red").getValue());
+        unchanged();
+        check("exact input remains focusable after slider", focus(current(), retained));
         next(4);
       }
       case 4 -> {

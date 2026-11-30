@@ -4,10 +4,14 @@ import design.inherent.reform.definition.*;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.presentation.ColorDisplay;
 import design.inherent.reform.presentation.FormPresentation;
+import design.inherent.reform.presentation.NumericDisplay;
+import design.inherent.reform.serialization.DecimalText;
 import design.inherent.reform.validation.*;
 import design.inherent.reform.value.*;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.network.chat.Component;
 
 /** Explicit native color declarations; no channel meaning is inferred from property names. */
@@ -16,11 +20,20 @@ final class PlatformColorExample {
 
   record Palette(Color color, int packed, String hex) {}
 
-  static final ValueType<Double> CHANNEL = ValueTypes.decimal(-2, 4);
+  private static final NumericDisplay CHANNEL_DISPLAY =
+      new NumericDisplay(
+              "channel",
+              List.of(new NumericDisplay.Unit("channel", "channel", BigDecimal.ONE)),
+              new BigDecimal("0.01"),
+              Optional.empty(),
+              DecimalText.Limits.CONFIGURATION)
+          .withSlider();
+  static final ValueType<Double> CHANNEL =
+      ValueTypes.numericDisplay(ValueTypes.decimal(-2, 4), CHANNEL_DISPLAY);
   static final FieldKey<Double> R = FieldKey.of("r", CHANNEL),
       G = FieldKey.of("g", CHANNEL),
       B = FieldKey.of("b", CHANNEL),
-      A = FieldKey.of("a", ValueTypes.decimal(0, 1));
+      A = FieldKey.of("a", ValueTypes.numericDisplay(ValueTypes.decimal(0, 1), CHANNEL_DISPLAY));
   static final FieldKey<String> NOTE = FieldKey.of("note", ValueTypes.text(64));
   static final ValueType<Color> COLOR_TYPE =
       RecordType.<Color>builder(v -> new Color(v.get(R), v.get(G), v.get(B), v.get(A), v.get(NOTE)))

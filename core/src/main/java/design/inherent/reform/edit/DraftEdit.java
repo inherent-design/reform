@@ -33,11 +33,21 @@ public record DraftEdit(DraftTarget target, Action action) {
           RestoreOverride,
           DiscardOverride,
           RemoveUnknown,
-          Repair {}
+          Repair,
+          SelectScalar {}
 
   public record SetRaw(String text) implements Action {
     public SetRaw {
       Objects.requireNonNull(text);
+    }
+  }
+
+  /** One explicit scalar choice with an exact target and a separate Undo boundary. */
+  public record SelectScalar(String text) implements Action {
+    public SelectScalar {
+      Objects.requireNonNull(text);
+      if (text.length() > 32768)
+        throw new IllegalArgumentException("Scalar input exceeds its admitted text budget");
     }
   }
 

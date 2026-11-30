@@ -28,6 +28,9 @@ public final class DraftEdits {
     if (action instanceof DraftEdit.SetRaw raw
         && (shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
       return new DraftNode.Scalar(raw.text());
+    if (action instanceof DraftEdit.SelectScalar choice
+        && (shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
+      return new DraftNode.Scalar(choice.text());
     if (action instanceof DraftEdit.SetUnitRaw input && shape instanceof ValueShape.Scalar scalar) {
       var display =
           scalar

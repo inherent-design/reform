@@ -160,6 +160,12 @@ final class DraftEditTypes {
                   .build())
           .variant(
               "repair", DraftEdit.Repair.class, RecordTypes.record(DraftEdit.Repair.class).build())
+          .variant(
+              "scalar_selection",
+              DraftEdit.SelectScalar.class,
+              RecordTypes.record(DraftEdit.SelectScalar.class)
+                  .field("text", FieldKey.of("text", ValueTypes.text(32768)))
+                  .build())
           .build();
 
   static final ValueType<DraftEdit> TYPE =

@@ -56,6 +56,88 @@ class ScalarSelectionEditTest {
   }
 
   @Test
+  void explicitScalarChoicesKeepSeparateHistoryBesideGroupedInvalidTyping() {
+    try (var editor = editor(NUMBER, 1)) {
+      var typing = editor.beginGroup(FieldPath.ROOT);
+      editor.setRaw(FieldPath.ROOT, "2", typing);
+      editor.setRaw(FieldPath.ROOT, "-", typing);
+      assertEquals(1, editor.historySize());
+      for (String value : List.of("16", "32"))
+        editor.execute(
+            new DraftEdit(
+                editor.snapshot().target(FieldPath.ROOT), new DraftEdit.SelectScalar(value)));
+      assertEquals(3, editor.historySize());
+      assertTrue(editor.undo());
+      assertEquals(16, editor.snapshot().inspect().candidate().orElseThrow().value());
+      assertTrue(editor.undo());
+      assertEquals("-", ((DraftNode.Scalar) editor.snapshot().draft().root()).raw());
+      assertTrue(editor.snapshot().inspect().candidate().isEmpty());
+      assertTrue(editor.undo());
+      assertEquals(1, editor.snapshot().inspect().candidate().orElseThrow().value());
+      assertTrue(editor.redo());
+      assertTrue(editor.redo());
+      assertEquals(16, editor.snapshot().inspect().candidate().orElseThrow().value());
+    }
+  }
+
+  @Test
+  void scalarChoicesRequireExactVersionOwnerGenerationShapeAndBoundedInput() {
+    try (var editor = editor(NUMBER, 1);
+        var foreign = editor(NUMBER, 1)) {
+      var target = editor.snapshot().target(FieldPath.ROOT);
+      var action = new DraftEdit.SelectScalar("16");
+      assertThrows(IllegalArgumentException.class, () -> new DraftEdit(target.typing(), action));
+      refusedUnchanged(foreign, () -> foreign.execute(new DraftEdit(target, action)));
+      editor.execute(new DraftEdit(target, action));
+      refusedUnchanged(editor, () -> editor.execute(new DraftEdit(target, action)));
+      var fresh = editor.snapshot().target(FieldPath.ROOT);
+      editor.reload(1, "two");
+      refusedUnchanged(editor, () -> editor.execute(new DraftEdit(fresh, action)));
+    }
+    try (var editor = editor(ValueTypes.list(NUMBER, 4), List.of(1))) {
+      refusedUnchanged(
+          editor,
+          () ->
+              editor.execute(
+                  new DraftEdit(
+                      editor.snapshot().target(FieldPath.ROOT), new DraftEdit.SelectScalar("2"))));
+    }
+    assertThrows(NullPointerException.class, () -> new DraftEdit.SelectScalar(null));
+    assertThrows(
+        IllegalArgumentException.class, () -> new DraftEdit.SelectScalar("a".repeat(32769)));
+  }
+
+  @Test
+  void scalarSelectionCodecPreservesOldRawTagAndRejectsExtraOrOversizedChoiceData() {
+    try (var editor = editor(NUMBER, 1)) {
+      var codec = DraftEdits.type().codec();
+      var target = editor.snapshot().target(FieldPath.ROOT);
+      var selected = new DraftEdit(target, new DraftEdit.SelectScalar("16"));
+      var raw = new DraftEdit(target.typing(), new DraftEdit.SetRaw("-"));
+      for (var ops : List.of(JsonOps.INSTANCE, JsonOps.COMPRESSED)) {
+        assertEquals(
+            selected, codec.parse(ops, codec.encodeStart(ops, selected).getOrThrow()).getOrThrow());
+        assertEquals(raw, codec.parse(ops, codec.encodeStart(ops, raw).getOrThrow()).getOrThrow());
+      }
+      var encoded = codec.encodeStart(JsonOps.INSTANCE, selected).getOrThrow().getAsJsonObject();
+      assertEquals("scalar_selection", encoded.getAsJsonObject("action").get("kind").getAsString());
+      var old = codec.encodeStart(JsonOps.INSTANCE, raw).getOrThrow().getAsJsonObject();
+      assertEquals("raw", old.getAsJsonObject("action").get("kind").getAsString());
+      assertEquals(
+          "-", old.getAsJsonObject("action").getAsJsonObject("value").get("text").getAsString());
+      var extra = encoded.deepCopy();
+      extra.getAsJsonObject("action").getAsJsonObject("value").addProperty("save", true);
+      assertTrue(codec.parse(JsonOps.INSTANCE, extra).error().isPresent());
+      var oversized = encoded.deepCopy();
+      oversized
+          .getAsJsonObject("action")
+          .getAsJsonObject("value")
+          .addProperty("text", "a".repeat(32769));
+      assertTrue(codec.parse(JsonOps.INSTANCE, oversized).error().isPresent());
+    }
+  }
+
+  @Test
   void oneSelectionChangeRetainsUnrelatedInvalidRowsAndHasOneAtomicUndo() {
     try (var editor = editor(ValueTypes.list(NUMBER, 8), List.of(1, 2, 3))) {
       var initial = rows(editor).rows();

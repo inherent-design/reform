@@ -125,6 +125,35 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
                 && input().getValue().equals("16")
                 && editor.dirty());
         check("typed edit does not save", Arrays.equals(before, source()));
+        pressed = button(workflow.screen(), "Set to 32");
+        check("second preset accepts actual native focus", focus(workflow.screen(), pressed));
+        frame = PlatformFrameObservations.sequence();
+        stage = 30;
+      }
+      case 30 -> {
+        if (PlatformFrameObservations.sequence() - frame < 4) return false;
+        check(
+            "second preset remains current and focused before activation",
+            button(workflow.screen(), "Set to 32") == pressed && pressed.isFocused());
+        check(
+            "native Space activates second typed preset",
+            NativeClientProbe.key(workflow.screen(), "key.keyboard.space", true));
+        NativeClientProbe.key(workflow.screen(), "key.keyboard.space", false);
+        stage = 31;
+      }
+      case 31 -> {
+        if (editor.busy() || distance() != 32) return false;
+        check(
+            "second explicit choice uses original input and does not save",
+            input().getValue().equals("32") && Arrays.equals(before, source()));
+        undo = editor.actions().undo(EntryPoint.GUI);
+        stage = 32;
+      }
+      case 32 -> {
+        if (!undo.snapshot().terminal() || editor.busy()) return false;
+        check(
+            "Undo one explicit choice retains the previous choice",
+            distance() == 16 && input().getValue().equals("16") && editor.dirty());
         undo = editor.actions().undo(EntryPoint.GUI);
         stage = 4;
       }

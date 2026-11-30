@@ -687,6 +687,68 @@ class ClientFieldPartsTest {
     assertEquals(0, calls.get());
   }
 
+  @Test
+  void separateTypedChoicesHaveSeparateUndoBoundaries() {
+    try (var h = new Host(directory)) {
+      var seen = new AtomicReference<ClientFieldParts<String>>();
+      try (var tree =
+          MountedUiTree.field(
+              h.scope,
+              new TypedFieldComponent<>(
+                  h.type,
+                  (scope, field) -> {
+                    seen.set(field);
+                    return field.standard("choices");
+                  }),
+              h::parts)) {
+        for (var choice : List.of("first choice", "second choice")) {
+          var result =
+              seen.get()
+                  .binding()
+                  .edits()
+                  .invoke(new design.inherent.reform.presentation.ui.FieldEdit.Typed<>(choice));
+          assertInstanceOf(
+                  design.inherent.reform.presentation.ui.UiActionResult.Pending.class, result)
+              .operation()
+              .completion()
+              .toCompletableFuture()
+              .join();
+          tree.refresh(false);
+          assertEquals(choice, seen.get().state().snapshot().value().value().orElseThrow());
+        }
+        h.actions.undo(EntryPoint.GUI).completion().toCompletableFuture().join();
+        tree.refresh(false);
+        assertEquals(
+            "first choice",
+            seen.get().state().snapshot().value().value().orElseThrow(),
+            "Undo one explicit typed choice must retain the previous choice");
+        h.actions.undo(EntryPoint.GUI).completion().toCompletableFuture().join();
+        tree.refresh(false);
+        assertEquals("original", seen.get().state().snapshot().value().value().orElseThrow());
+        for (var text : List.of("t", "typing")) {
+          var result =
+              seen.get()
+                  .binding()
+                  .edits()
+                  .invoke(new design.inherent.reform.presentation.ui.FieldEdit.Raw<>(text));
+          assertInstanceOf(
+                  design.inherent.reform.presentation.ui.UiActionResult.Pending.class, result)
+              .operation()
+              .completion()
+              .toCompletableFuture()
+              .join();
+          tree.refresh(false);
+        }
+        h.actions.undo(EntryPoint.GUI).completion().toCompletableFuture().join();
+        tree.refresh(false);
+        assertEquals(
+            "original",
+            seen.get().state().snapshot().value().value().orElseThrow(),
+            "Original raw input must still coalesce into one typing step");
+      }
+    }
+  }
+
   private static final class Host implements AutoCloseable {
     final OwnerContext context =
         new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);

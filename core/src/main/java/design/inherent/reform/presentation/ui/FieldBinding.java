@@ -352,7 +352,7 @@ public final class FieldBinding<T, V> implements AutoCloseable {
                     throw new PolicyRefusal(
                         "field.value_invalid",
                         "This value cannot be represented by the declared scalar field.");
-                  action = new DraftEdit.SetRaw(encoded.result().orElseThrow().getAsString());
+                  action = new DraftEdit.SelectScalar(encoded.result().orElseThrow().getAsString());
                 }
                 result[0] =
                     new UiActionResult.Pending(

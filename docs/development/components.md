@@ -305,6 +305,8 @@ Register cleanup on the supplied scope before allocating resources. Failed field
 
 The independent platform example `PlatformTypedEditorExample` registers two explicit numeric presets beside the original input. Each command sends a `FieldEdit.Typed` through the existing binding; neither rendering nor declaration opens another owner or writes a file. The example project compiles against the packaged Maven input. Qualification and remaining native cases belong in [verification](verification.md); this development API is not a claim of final candidate readiness.
 
+An explicit `FieldEdit.Typed` scalar choice uses `DraftEdit.SelectScalar` with the current exact draft target. Each accepted choice has its own Undo boundary; two preset choices undo to the previous choice, then the original value. Raw text and unit input retain their existing typing groups. Stale or foreign scalar selections refuse without changing the draft. The edit-request codec appends the bounded `scalar_selection` variant; callers must not send it to an older library. This changes no stored setting format and does not define continuous gesture commit/cancel behavior.
+
 ### Canonical generated sections
 
 `ClientFormOptions.withSection(target, component)` composes the actual fields of a generated group or range under one retained component scope. `SettingsScreen.withSections` supplies the same declaration for a standalone form. The target is a `FormTarget.Section` from the form presentation, such as `group:profiles` for a declared `FormLayout.Group`, or `range:distance` for a declared range. A workflow navigation section ID is a different identity and cannot manufacture a group or field path.

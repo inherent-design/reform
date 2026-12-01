@@ -346,18 +346,22 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
         facts.addProperty("ownerVersion", editor.view().snapshot().orElseThrow().version());
         if (ownerClose) {
           var captured = input.state().snapshot();
+          var disclosure = input.state().disclosure();
           var last = captured.value();
-          check("raw observation is admitted before actual editor close", last.raw().equals(RAW));
+          check(
+              "raw observation is admitted before actual editor close",
+              disclosure.allowed() && last.raw().equals(RAW));
           editor.close();
           check("actual editor close keeps sibling observation scope open", scope.isOpen());
           check("actual editor close keeps owning workspace open", workflow.isOpen());
+          check("actual editor close denies retained raw disclosure lease", !disclosure.allowed());
           boolean denied = false;
           try {
-            captured.value();
+            input.state().snapshot().value();
           } catch (design.inherent.reform.owner.PolicyRefusal expected) {
             denied = true;
           }
-          check("actual editor close revokes previously captured raw access", denied);
+          check("actual editor close refuses current raw access", denied);
           var refused =
               input
                   .replacements()

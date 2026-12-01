@@ -404,6 +404,7 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
         check("history and reflow preserve source bytes", Arrays.equals(source, source()));
         var last = state();
         var disclosure = input.state().disclosure();
+        var presentation = editor.form();
         editor.close();
         check("original editor close denies nested input disclosure", !disclosure.allowed());
         check(
@@ -421,7 +422,7 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
         check(
             "closed original editor withdraws current nested input and native control",
             input.state().snapshot() instanceof UiObservation.Unavailable<?>
-                && editor.form().fieldControl(mappedPath).isEmpty());
+                && presentation.fieldControl(mappedPath).isEmpty());
         input.close();
         scope.close();
         observationOwner.close();

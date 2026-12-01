@@ -55,7 +55,9 @@ public final class UiOperations {
       UUID context,
       Optional<DocumentId> target,
       long revision,
-      OperationSnapshot.State state) {
+      OperationSnapshot.State state,
+      boolean started,
+      boolean cancellationRequested) {
     static OperationStamp of(OperationSnapshot<?> value) {
       return new OperationStamp(
           value.id(),
@@ -63,13 +65,20 @@ public final class UiOperations {
           value.context(),
           value.target(),
           value.revision(),
-          value.state());
+          value.state(),
+          value.started(),
+          value.cancellationRequested());
+    }
+
+    UiInspectionSnapshot.OperationState inspection() {
+      return new UiInspectionSnapshot.OperationState(
+          revision, state, started, cancellationRequested);
     }
   }
 
   private record Stamp(OperationStamp current, Optional<OperationStamp> previous) {}
 
-  private static final class Source<T> implements UiRead<UiAsyncState<T>> {
+  private static final class Source<T> implements UiRead<UiAsyncState<T>>, UiOperationInspection {
     final UiReadKey<UiAsyncState<T>> key;
     final UiReadKey<T> valueKey;
     Supplier<OperationSnapshot<T>> current;
@@ -118,6 +127,23 @@ public final class UiOperations {
     @Override
     public UiDisclosure disclosure() {
       return disclosure;
+    }
+
+    @Override
+    public Optional<UiOperationInspection.Cached> operationInspection() {
+      if (requireRead == null) return Optional.empty();
+      requireRead.run();
+      disclosure
+          .refusal()
+          .ifPresent(
+              failed -> {
+                throw failed;
+              });
+      return stamp == null
+          ? Optional.empty()
+          : Optional.of(
+              new UiOperationInspection.Cached(
+                  stamp.current().inspection(), stamp.previous().map(OperationStamp::inspection)));
     }
 
     void close() {

@@ -44,6 +44,226 @@ class UiOperationsTest {
   }
 
   @Test
+  void inspectionUsesPublishedOperationMetadataWithoutPollingPrivateResults() {
+    try (var owner = host();
+        var ui = UiScope.borrow(owner, UiLimits.STANDARD);
+        var borrowedUi = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var readable = new AtomicBoolean(true);
+      var access = owner.access(readable::get, () -> true);
+      ui.local(
+          new design.inherent.reform.presentation.ViewStateKey<>(
+              DocumentId.parse("test:public_marker"), ValueTypes.bool()),
+          false);
+      try (var operations = new OperationScope(owner, access, OperationScope.Limits.STANDARD)) {
+        var execution = new AtomicReference<OperationScope.Execution>();
+        var work = new AtomicReference<>(new CompletableFuture<String>());
+        var descriptor =
+            new OperationDescriptor<Integer, String>(
+                DocumentId.parse("secret:inspect_request"),
+                ValueTypes.integer(0, 10),
+                OwnerContext.Right.READ,
+                Set.of(OperationDescriptor.Effect.INSPECT),
+                Set.of(OperationDescriptor.EntryPoint.GUI));
+        operations.register(
+            descriptor,
+            (running, input) -> {
+              execution.set(running);
+              return work.get();
+            });
+        operations.freeze();
+        var firstHandle = operations.submit(descriptor, OperationDescriptor.EntryPoint.GUI, 0);
+        var selected = new AtomicReference<>(firstHandle);
+        var previous = new AtomicReference<Optional<OperationSnapshot<String>>>(Optional.empty());
+        var polls = new AtomicInteger();
+        var priorPolls = new AtomicInteger();
+        var original =
+            UiOperations.observe(
+                ui,
+                DocumentId.parse("secret:status"),
+                key(),
+                () -> {
+                  polls.incrementAndGet();
+                  return selected.get().snapshot();
+                },
+                () -> {
+                  priorPolls.incrementAndGet();
+                  return previous.get();
+                },
+                () -> access.require(OwnerContext.Right.READ));
+        assertThrows(
+            PolicyRefusal.class,
+            () ->
+                ui.observe(
+                    UiAsyncState.<String>key(
+                        DocumentId.parse("test:invalid_same_root_borrow"), 16384),
+                    original));
+        var borrowed =
+            borrowedUi.observe(
+                UiAsyncState.<String>key(DocumentId.parse("secret:borrowed"), 16384), original);
+        execution
+            .get()
+            .progress(
+                new OperationSnapshot.Progress(
+                    "PRIVATE_PHASE", 3, java.util.OptionalLong.of(10), "PRIVATE_UNIT"));
+        ui.refreshObservations();
+        borrowedUi.refreshObservations();
+        var usage = ui.usage();
+        var borrowedUsage = borrowedUi.usage();
+        long revision = ui.revision(), borrowedRevision = borrowedUi.revision();
+        int before = polls.get(), beforePrior = priorPolls.get();
+        var captured = ui.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata();
+        var borrowedCapture = borrowedUi.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata();
+        for (var observed : java.util.List.of(captured, borrowedCapture)) {
+          assertEquals(1, observed.operations().size());
+          assertTrue(
+              observed.nodes().stream()
+                  .anyMatch(
+                      node ->
+                          node.identity() == observed.operations().getFirst().node()
+                              && node.kind() == UiInspectionSnapshot.Kind.SOURCE));
+          var state = observed.operations().getFirst().current();
+          assertEquals(firstHandle.snapshot().revision(), state.revision());
+          assertEquals(OperationSnapshot.State.RUNNING, state.state());
+          assertTrue(state.started());
+          assertFalse(state.cancellationRequested());
+          assertFalse(observed.toString().contains("PRIVATE"));
+          assertFalse(observed.toString().contains("secret"));
+        }
+        assertThrows(UnsupportedOperationException.class, () -> captured.operations().clear());
+        assertEquals(
+            borrowed.snapshot().value().current().revision(),
+            borrowedCapture.operations().getFirst().current().revision());
+        var partial = ui.inspect(new UiInspectionSnapshot.Limits(1, 1, 1)).metadata();
+        assertTrue(partial.truncated());
+        assertTrue(partial.operations().isEmpty());
+        assertTrue(
+            partial.includedStateBytes().orElseThrow()
+                < captured.includedStateBytes().orElseThrow());
+        assertEquals(before, polls.get());
+        assertEquals(beforePrior, priorPolls.get());
+        assertEquals(usage, ui.usage());
+        assertEquals(borrowedUsage, borrowedUi.usage());
+        assertEquals(revision, ui.revision());
+        assertEquals(borrowedRevision, borrowedUi.revision());
+        firstHandle.requestCancellation().toCompletableFuture().join();
+        ui.refreshObservations();
+        borrowedUi.refreshObservations();
+        for (var observed :
+            java.util.List.of(
+                ui.inspect(UiInspectionSnapshot.Limits.STANDARD),
+                borrowedUi.inspect(UiInspectionSnapshot.Limits.STANDARD))) {
+          var state = observed.metadata().operations().getFirst().current();
+          assertEquals(OperationSnapshot.State.CANCELLATION_REQUESTED, state.state());
+          assertTrue(state.cancellationRequested());
+        }
+        work.get().complete("PRIVATE_RESULT");
+        previous.set(Optional.of(firstHandle.snapshot()));
+        work.set(new CompletableFuture<>());
+        selected.set(operations.submit(descriptor, OperationDescriptor.EntryPoint.GUI, 0));
+        ui.refreshObservations();
+        borrowedUi.refreshObservations();
+        var old = ui.inspect(UiInspectionSnapshot.Limits.STANDARD);
+        var oldBorrowed = borrowedUi.inspect(UiInspectionSnapshot.Limits.STANDARD);
+        for (var observed : java.util.List.of(old, oldBorrowed)) {
+          var state = observed.metadata().operations().getFirst().previous().orElseThrow();
+          assertEquals(OperationSnapshot.State.COMPLETED, state.state());
+          assertTrue(state.cancellationRequested());
+          assertFalse(observed.metadata().toString().contains("PRIVATE_RESULT"));
+        }
+        before = polls.get();
+        beforePrior = priorPolls.get();
+        revision = ui.revision();
+        borrowedRevision = borrowedUi.revision();
+        readable.set(false);
+        assertThrows(PolicyRefusal.class, old::metadata);
+        assertThrows(PolicyRefusal.class, oldBorrowed::metadata);
+        var denied = ui.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata();
+        var deniedBorrowed = borrowedUi.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata();
+        assertTrue(denied.operations().isEmpty());
+        assertTrue(deniedBorrowed.operations().isEmpty());
+        assertEquals(partial.includedStateBytes(), denied.includedStateBytes());
+        assertEquals(0, deniedBorrowed.includedStateBytes().orElseThrow());
+        assertEquals(before, polls.get());
+        assertEquals(beforePrior, priorPolls.get());
+        assertEquals(revision, ui.revision());
+        assertEquals(borrowedRevision, borrowedUi.revision());
+        readable.set(true);
+        assertThrows(PolicyRefusal.class, old::metadata);
+        assertThrows(PolicyRefusal.class, oldBorrowed::metadata);
+        ui.refreshObservations();
+        borrowedUi.refreshObservations();
+        assertEquals(
+            1, ui.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata().operations().size());
+        assertEquals(
+            1,
+            borrowedUi
+                .inspect(UiInspectionSnapshot.Limits.STANDARD)
+                .metadata()
+                .operations()
+                .size());
+        work.get().complete("NEXT_PRIVATE_RESULT");
+      }
+    }
+  }
+
+  @Test
+  void failedPayloadPublicationCannotRetainAnOldOperationSummary() {
+    try (var owner = host();
+        var ui = UiScope.borrow(owner, UiLimits.STANDARD);
+        var borrowedUi = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var access = owner.access(() -> true, () -> true);
+      try (var operations = new OperationScope(owner, access, OperationScope.Limits.STANDARD)) {
+        var work = new CompletableFuture<String>();
+        var descriptor =
+            new OperationDescriptor<Integer, String>(
+                DocumentId.parse("test:oversize_result"),
+                ValueTypes.integer(0, 10),
+                OwnerContext.Right.READ,
+                Set.of(OperationDescriptor.Effect.INSPECT),
+                Set.of(OperationDescriptor.EntryPoint.GUI));
+        operations.register(descriptor, (execution, input) -> work);
+        operations.freeze();
+        var handle = operations.submit(descriptor, OperationDescriptor.EntryPoint.GUI, 0);
+        var original =
+            UiOperations.observe(
+                ui,
+                DocumentId.parse("test:status"),
+                key(),
+                handle::snapshot,
+                Optional::empty,
+                () -> access.require(OwnerContext.Right.READ));
+        borrowedUi.observe(
+            UiAsyncState.<String>key(DocumentId.parse("test:borrowed"), 16384), original);
+        assertEquals(
+            1, ui.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata().operations().size());
+        assertEquals(
+            1,
+            borrowedUi
+                .inspect(UiInspectionSnapshot.Limits.STANDARD)
+                .metadata()
+                .operations()
+                .size());
+        work.complete("PRIVATE".repeat(1000));
+        ui.refreshObservations();
+        borrowedUi.refreshObservations();
+        assertEquals(OperationSnapshot.State.COMPLETED, handle.snapshot().state());
+        for (var observed :
+            java.util.List.of(
+                ui.inspect(UiInspectionSnapshot.Limits.STANDARD),
+                borrowedUi.inspect(UiInspectionSnapshot.Limits.STANDARD))) {
+          var unavailable = observed.metadata();
+          assertTrue(unavailable.operations().isEmpty());
+          assertTrue(
+              unavailable.nodes().stream()
+                  .allMatch(node -> node.state() == UiInspectionSnapshot.State.UNAVAILABLE));
+          assertEquals(0, unavailable.includedStateBytes().orElseThrow());
+          assertFalse(unavailable.toString().contains("PRIVATE"));
+        }
+      }
+    }
+  }
+
+  @Test
   void existingOperationResultIsDataEvenAfterCancellationAndDomainFailure() {
     try (var owner = host();
         var ui = UiScope.borrow(owner, UiLimits.STANDARD)) {

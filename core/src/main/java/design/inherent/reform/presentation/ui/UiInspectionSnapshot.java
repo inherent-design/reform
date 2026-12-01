@@ -1,7 +1,10 @@
 package design.inherent.reform.presentation.ui;
 
+import design.inherent.reform.operation.OperationSnapshot;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * A bounded historical metadata observation, not a value snapshot or an action capability. Keys,
@@ -9,6 +12,8 @@ import java.util.Objects;
  * source refresh. The library retains no sampling task or snapshot history.
  */
 public final class UiInspectionSnapshot {
+  public static final int FORMAT_VERSION = 1;
+
   public record Limits(int maximumScopes, int maximumNodes, int maximumEdges) {
     public static final Limits STANDARD = new Limits(256, 512, 2048);
 
@@ -41,17 +46,68 @@ public final class UiInspectionSnapshot {
 
   public record Dependency(long input, long dependent) {}
 
+  /**
+   * Existing published state only; no operation identity, target, result, report, or progress text.
+   */
+  public record OperationState(
+      long revision,
+      OperationSnapshot.State state,
+      boolean started,
+      boolean cancellationRequested) {
+    public OperationState {
+      if (revision < 0) throw new IllegalArgumentException("Use an observed operation revision");
+      Objects.requireNonNull(state);
+    }
+  }
+
+  /** One admitted source node, not an enumeration or count of unique service jobs. */
+  public record Operation(long node, OperationState current, Optional<OperationState> previous) {
+    public Operation {
+      Objects.requireNonNull(current);
+      Objects.requireNonNull(previous);
+    }
+  }
+
   public record Metadata(
+      int formatVersion,
       long revision,
       List<Scope> scopes,
       List<Node> nodes,
       List<Dependency> dependencies,
       boolean truncated,
-      int redactedNodes) {
+      int redactedNodes,
+      OptionalLong includedStateBytes,
+      List<Operation> operations) {
+    /** Earlier authored metadata has unknown charge/operation coverage, never an invented total. */
+    public Metadata(
+        long revision,
+        List<Scope> scopes,
+        List<Node> nodes,
+        List<Dependency> dependencies,
+        boolean truncated,
+        int redactedNodes) {
+      this(
+          FORMAT_VERSION,
+          revision,
+          scopes,
+          nodes,
+          dependencies,
+          truncated,
+          redactedNodes,
+          OptionalLong.empty(),
+          List.of());
+    }
+
     public Metadata {
+      if (formatVersion != FORMAT_VERSION)
+        throw new IllegalArgumentException("Unsupported inspection metadata version");
       scopes = List.copyOf(scopes);
       nodes = List.copyOf(nodes);
       dependencies = List.copyOf(dependencies);
+      Objects.requireNonNull(includedStateBytes);
+      if (includedStateBytes.isPresent() && includedStateBytes.getAsLong() < 0)
+        throw new IllegalArgumentException("Included payload charges cannot be negative");
+      operations = List.copyOf(operations);
     }
   }
 

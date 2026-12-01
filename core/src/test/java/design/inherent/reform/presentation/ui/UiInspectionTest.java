@@ -29,6 +29,16 @@ class UiInspectionTest {
   }
 
   @Test
+  void earlierMetadataConstructorPreservesUnknownChargesInsteadOfInventingZero() {
+    var authored =
+        new UiInspectionSnapshot.Metadata(
+            1, List.of(new UiInspectionSnapshot.Scope(1, 0)), List.of(), List.of(), false, 0);
+    assertEquals(UiInspectionSnapshot.FORMAT_VERSION, authored.formatVersion());
+    assertTrue(authored.includedStateBytes().isEmpty());
+    assertTrue(authored.operations().isEmpty());
+  }
+
+  @Test
   void capturesOnlyCommittedRedactedMetadataWithoutPollingOrEvaluating() {
     try (var owner = host();
         var root = UiScope.borrow(owner, UiLimits.STANDARD)) {
@@ -63,6 +73,9 @@ class UiInspectionTest {
       assertEquals(1, computes.get());
       assertEquals(revision, root.revision());
       assertEquals(usage, root.usage());
+      assertEquals(UiInspectionSnapshot.FORMAT_VERSION, first.formatVersion());
+      assertEquals(usage.stateBytes(), first.includedStateBytes().orElseThrow());
+      assertTrue(first.operations().isEmpty());
       assertFalse(first.toString().contains("private"));
       assertFalse(first.toString().contains("password"));
       assertFalse(first.truncated());
@@ -106,6 +119,8 @@ class UiInspectionTest {
       var redacted = root.inspect(UiInspectionSnapshot.Limits.STANDARD).metadata();
       assertTrue(redacted.nodes().isEmpty());
       assertEquals(1, redacted.redactedNodes());
+      assertEquals(0, redacted.includedStateBytes().orElseThrow());
+      assertTrue(root.usage().stateBytes() > 0, "Redacted bytes remain charged, not disclosed");
       assertEquals(revision, root.revision(), "Inspection must not create denied value packets");
       assertThrows(PolicyRefusal.class, old::metadata);
       allowed.set(true);
@@ -125,6 +140,7 @@ class UiInspectionTest {
       var clipped = root.inspect(new UiInspectionSnapshot.Limits(1, 2, 1)).metadata();
       assertTrue(clipped.truncated());
       assertEquals(2, clipped.nodes().size());
+      assertTrue(clipped.includedStateBytes().orElseThrow() < root.usage().stateBytes());
       var identities = clipped.nodes().stream().map(UiInspectionSnapshot.Node::identity).toList();
       assertTrue(
           clipped.dependencies().stream()

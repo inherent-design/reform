@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -170,16 +171,35 @@ public final class UiScope implements AutoCloseable {
     }
   }
 
-  private final class Source<T> extends Node<T> {
+  private final class Source<T> extends Node<T> implements UiOperationInspection {
     final UiRead<T> source;
     long seen = -1;
     UiDisclosure seenDisclosure;
     UiDisclosure unverifiedDisclosure;
     PolicyRefusal unverifiedRefusal;
+    Optional<UiOperationInspection.Cached> inspectedOperation = Optional.empty();
 
     Source(UiCaptureKey<T> key, UiRead<T> source) {
       super(key);
       this.source = source;
+    }
+
+    @Override
+    public Optional<UiOperationInspection.Cached> operationInspection() {
+      requireCurrent();
+      disclosure
+          .refusal()
+          .ifPresent(
+              failed -> {
+                throw failed;
+              });
+      return cached instanceof UiObservation.Available<?> ? inspectedOperation : Optional.empty();
+    }
+
+    @Override
+    void unavailable(PolicyRefusal failure, Throwable cause, UiDisclosure admitted) {
+      super.unavailable(failure, cause, admitted);
+      inspectedOperation = Optional.empty();
     }
 
     void refresh() {
@@ -215,8 +235,13 @@ public final class UiScope implements AutoCloseable {
                               && key.owns(available.data())
                           ? available.data()
                           : key.capture(next.value()));
+          var inspection =
+              source instanceof UiOperationInspection observed
+                  ? kernel.pure(Set.of(source), observed::operationInspection)
+                  : Optional.<UiOperationInspection.Cached>empty();
           if (!publish(captured, admitted))
             cached = new UiObservation.Available<>(captured, ++kernel.revision);
+          inspectedOperation = inspection;
         }
         seen = next.revision();
         seenDisclosure = admitted;
@@ -497,6 +522,8 @@ public final class UiScope implements AutoCloseable {
     var metadata = new ArrayList<UiInspectionSnapshot.Node>();
     var selected = new ArrayList<Node<?>>();
     var edges = new ArrayList<UiInspectionSnapshot.Dependency>();
+    var operations = new ArrayList<UiInspectionSnapshot.Operation>();
+    long includedBytes = 0;
     var admissions = new ArrayList<UiDisclosure>();
     admissions.add(lifetime);
     Set<Node<?>> included = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
@@ -532,6 +559,14 @@ public final class UiScope implements AutoCloseable {
         admissions.add(node.disclosure);
         selected.add(node);
         included.add(node);
+        includedBytes = Math.addExact(includedBytes, node.bytes);
+        if (node instanceof UiScope.Source<?> source
+            && node.cached instanceof UiObservation.Available<?>)
+          source.inspectedOperation.ifPresent(
+              observed ->
+                  operations.add(
+                      new UiInspectionSnapshot.Operation(
+                          node.inspectionIdentity, observed.current(), observed.previous())));
         metadata.add(
             new UiInspectionSnapshot.Node(
                 node.inspectionIdentity,
@@ -583,7 +618,15 @@ public final class UiScope implements AutoCloseable {
                     }));
     return new UiInspectionSnapshot(
         new UiInspectionSnapshot.Metadata(
-            kernel.revision, scopes, metadata, edges, truncated, redacted),
+            UiInspectionSnapshot.FORMAT_VERSION,
+            kernel.revision,
+            scopes,
+            metadata,
+            edges,
+            truncated,
+            redacted,
+            OptionalLong.of(includedBytes),
+            operations),
         guard);
   }
 

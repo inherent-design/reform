@@ -18,6 +18,19 @@ import org.lwjgl.sdl.SDLKeyboard;
 import org.lwjgl.sdl.SDLVideo;
 
 final class NativeClientProbe {
+  static long millis() {
+    return net.minecraft.util.Util.getMillis();
+  }
+
+  /** Original native event consumer, including native input-type tracking; not backend delivery. */
+  static void keyboardEvent(Minecraft client, Screen screen, String name) {
+    if (!client.isWindowActive()
+        || design.inherent.reform.minecraft.client.NativeScreens.current(client) != screen)
+      throw new AssertionError("Keyboard event requires the current owned active screen");
+    client.keyboardHandler.keyPress(client.getWindow().handle(), 1, keyEvent(name));
+    client.keyboardHandler.keyPress(client.getWindow().handle(), 0, keyEvent(name));
+  }
+
   static void queue(Runnable action) {
     Minecraft.getInstance().schedule(action);
   }

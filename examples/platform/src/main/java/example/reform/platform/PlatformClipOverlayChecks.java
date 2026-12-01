@@ -36,6 +36,8 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray(), pointerFacts = new JsonArray();
   private final JsonObject facts = new JsonObject();
   private final JsonObject enterFacts = new JsonObject();
+  private final JsonObject helpPolicy = new JsonObject();
+  private int helpBaseline;
   private final int[] width = new int[1], height = new int[1];
   private final int oldScale;
   private ClientEditor<?> editor;
@@ -51,6 +53,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private byte[] bytes;
   private BasicFileAttributes attrs;
   private DraftTree original;
+  private DraftTree helpDraft;
   private String originalRaw;
   private DraftRevision typedRevision;
   private int stage, factories, retirements, hiddenSearches, hoverBaseline, activations;
@@ -716,21 +719,133 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
             Arrays.equals(bytes, Files.readAllBytes(file))
                 && now.lastModifiedTime().equals(attrs.lastModifiedTime())
                 && Objects.equals(now.fileKey(), attrs.fileKey()));
-        editor.close();
-        if (source != null) source.close();
+        if (completionOnly) finish();
+        else {
+          hover = button(screen(), HOVER);
+          hover.setTooltipDelay(java.time.Duration.ofMillis(300));
+          move(2, 2);
+          waitFrames();
+          stage = 120;
+        }
+      }
+      case 120 -> {
+        if (!painted()) return false;
+        PlatformHelpObservations.watch(hover, screen());
+        move(Math.min(hover.getRight() - 3, clipRight - 3), hover.getY() + hover.getHeight() / 2.0);
+        stage = 121;
+      }
+      case 121 -> {
+        if (PlatformHelpObservations.count() == 0) return false;
+        var observed = PlatformHelpObservations.snapshot();
         check(
-            "actual field scope and owned source close once",
-            !scope.isOpen() && retirements == 1 && source != null && !source.isOpen());
-        complete = true;
-        stage = 13;
+            "native tooltip scheduling respects explicit review-local 300 ms delay",
+            observed.getAsJsonObject("first").get("elapsedMillis").getAsLong() >= 300);
+        helpPolicy.add("delayedHover", observed);
+        move(2, 2);
+        waitFrames();
+        stage = 122;
+      }
+      case 122 -> {
+        if (!painted()) return false;
+        helpBaseline = PlatformHelpObservations.count();
+        waitFrames();
+        stage = 123;
+      }
+      case 123 -> {
+        if (!painted()) return false;
+        check(
+            "native tooltip leaving has no deferred scheduling grace",
+            PlatformHelpObservations.count() == helpBaseline);
+        helpPolicy.addProperty("leaveQuiet", true);
+        PlatformHelpObservations.watch(hover, screen());
+        move(Math.min(hover.getRight() - 3, clipRight - 3), hover.getY() + hover.getHeight() / 2.0);
+        stage = 124;
+      }
+      case 124 -> {
+        if (PlatformHelpObservations.count() == 0) return false;
+        var observed = PlatformHelpObservations.snapshot();
+        check(
+            "native tooltip rehover starts a fresh 300 ms delay",
+            observed.getAsJsonObject("first").get("elapsedMillis").getAsLong() >= 300);
+        helpPolicy.add("rehover", observed);
+        replace(screen(), input, "not an id");
+        stage = 1241;
+      }
+      case 1241 -> {
+        if (editor.busy() || !raw().equals("not an id")) return false;
+        helpDraft = draft();
+        click(screen(), input);
+        NativeClientProbe.keyboardEvent(client, screen(), "key.keyboard.right");
+        check(
+            "actual native keyboard handler preserves original input focus",
+            input.isFocused() && client.getLastInputType().isKeyboard());
+        PlatformHelpObservations.watch(input, screen());
+        move(Math.min(hover.getRight() - 3, clipRight - 3), hover.getY() + hover.getHeight() / 2.0);
+        waitFrames();
+        stage = 125;
+      }
+      case 125 -> {
+        if (!painted() || PlatformHelpObservations.count() == 0) return false;
+        var observed = PlatformHelpObservations.snapshot();
+        var first = observed.getAsJsonObject("first");
+        check(
+            "keyboard-focused help still schedules with pointer over unrelated action",
+            input.isFocused()
+                && first.get("focused").getAsBoolean()
+                && first.get("keyboard").getAsBoolean()
+                && !first.get("hovered").getAsBoolean());
+        helpPolicy.add("keyboardFocus", observed);
+        check(
+            "help and native keyboard navigation preserve the actual invalid draft",
+            draft().sameValue(helpDraft));
+        helpPolicy.addProperty("helpNavigationPreservedDraft", true);
+        replace(screen(), input, originalRaw);
+        waitFrames();
+        stage = 126;
+      }
+      case 126 -> {
+        if (!painted() || editor.busy() || !raw().equals(originalRaw)) return false;
+        helpBaseline = PlatformHelpObservations.count();
+        waitFrames();
+        stage = 127;
+      }
+      case 127 -> {
+        if (!painted()) return false;
+        check(
+            "repaired validation cannot schedule late error help for the retained control",
+            PlatformHelpObservations.count() == helpBaseline);
+        check(
+            "explicit repair restores the whole original draft after help checks",
+            draft().sameValue(original));
+        var now = Files.readAttributes(file, BasicFileAttributes.class);
+        check(
+            "help leaves original source bytes time and identity unchanged",
+            Arrays.equals(bytes, Files.readAllBytes(file))
+                && now.lastModifiedTime().equals(attrs.lastModifiedTime())
+                && Objects.equals(now.fileKey(), attrs.fileKey()));
+        helpPolicy.addProperty("removedQuiet", true);
+        helpPolicy.addProperty("restoredOwner", true);
+        helpPolicy.addProperty("complete", true);
+        finish();
       }
       default -> {}
     }
     return complete;
   }
 
+  private void finish() {
+    editor.close();
+    if (source != null) source.close();
+    check(
+        "actual field scope and owned source close once",
+        !scope.isOpen() && retirements == 1 && source != null && !source.isOpen());
+    complete = true;
+    stage = 13;
+  }
+
   @Override
   public void close() {
+    PlatformHelpObservations.clear();
     PlatformClipOverlayObservations.clear();
     if (editor != null && editor.isOpen()) editor.close();
     if (source != null) source.close();
@@ -764,6 +879,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.add("pointerFacts", pointerFacts.deepCopy());
     r.add("nativeHoverRenders", PlatformClipOverlayObservations.renders());
     r.add("facts", facts.deepCopy());
+    r.add("helpPolicy", helpPolicy.deepCopy());
     r.addProperty(
         "scope",
         completionOnly

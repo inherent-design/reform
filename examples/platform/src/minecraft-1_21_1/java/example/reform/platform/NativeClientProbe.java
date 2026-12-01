@@ -13,6 +13,20 @@ import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.glfw.GLFW;
 
 final class NativeClientProbe {
+  static long millis() {
+    return net.minecraft.Util.getMillis();
+  }
+
+  /** Original native event consumer, including native input-type tracking; not backend delivery. */
+  static void keyboardEvent(Minecraft client, Screen screen, String name) {
+    if (!client.isWindowActive()
+        || design.inherent.reform.minecraft.client.NativeScreens.current(client) != screen)
+      throw new AssertionError("Keyboard event requires the current owned active screen");
+    int code = InputConstants.getKey(name).getValue();
+    client.keyboardHandler.keyPress(client.getWindow().getWindow(), code, 0, GLFW.GLFW_PRESS, 0);
+    client.keyboardHandler.keyPress(client.getWindow().getWindow(), code, 0, GLFW.GLFW_RELEASE, 0);
+  }
+
   static void queue(Runnable action) {
     Minecraft.getInstance().tell(action);
   }

@@ -11,6 +11,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Observe the original scheduling branch without changing hover, delay, or tooltip contents. */
 @Mixin(WidgetTooltipHolder.class)
 abstract class NativeTooltipObservationMixin {
+  @Inject(method = "refreshTooltipForNextRenderPass", at = @At("HEAD"))
+  private void reform$refresh(
+      boolean hovered, boolean focused, ScreenRectangle rectangle, CallbackInfo callback) {
+    example.reform.platform.PlatformHelpObservations.refresh(this, hovered, focused);
+  }
+
   @Inject(
       method = "refreshTooltipForNextRenderPass",
       at =

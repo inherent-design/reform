@@ -30,6 +30,7 @@ public final class PlatformClipOverlayObservations {
   }
 
   public static void rendering(Object widget, Object holder, String label) {
+    PlatformHelpObservations.rendering(widget, holder);
     if (!currentScreen() || !label.equals(watchedLabel)) return;
     if (widget != watchedWidget) attachments++;
     watchedWidget = widget;
@@ -37,6 +38,7 @@ public final class PlatformClipOverlayObservations {
   }
 
   public static void scheduled(Object holder) {
+    PlatformHelpObservations.scheduled(holder);
     if (!currentScreen() || holder != watchedHolder) return;
     scheduled++;
     lastFrame = PlatformFrameObservations.sequence();

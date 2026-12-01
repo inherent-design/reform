@@ -15,6 +15,48 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class HelpPolicyTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        result = dict(complete=True, leaveQuiet=True, removedQuiet=True,
+                      helpNavigationPreservedDraft=True, restoredOwner=True)
+        for name in ("delayedHover", "rehover", "keyboardFocus"):
+            keyboard = name == "keyboardFocus"
+            result[name] = dict(clock="native Util.getMillis", refreshes=30, schedules=2,
+                                first=dict(eligibleAtMillis=1000, scheduledAtMillis=1301,
+                                           elapsedMillis=301, hovered=not keyboard,
+                                           focused=keyboard, keyboard=keyboard))
+        return result
+
+    def test_requires_actual_clock_order_focus_and_withdrawal_observations(self):
+        self.assertTrue(platform.help_policy_match(self.packet()))
+        for value in (None, {}, {**self.packet(), "complete": False}):
+            self.assertFalse(platform.help_policy_match(value))
+        for phase in ("delayedHover", "rehover", "keyboardFocus"):
+            for key, wrong in (("elapsedMillis", True), ("scheduledAtMillis", 999),
+                               ("eligibleAtMillis", -1), ("keyboard", "true")):
+                packet = self.packet()
+                packet[phase]["first"][key] = wrong
+                self.assertFalse(platform.help_policy_match(packet), (phase, key))
+            packet = self.packet()
+            packet[phase]["clock"] = "unrelated nanoTime"
+            self.assertFalse(platform.help_policy_match(packet))
+
+    def test_refuses_early_delay_and_mouse_only_focus(self):
+        for phase in ("delayedHover", "rehover"):
+            packet = self.packet()
+            packet[phase]["first"].update(scheduledAtMillis=1299, elapsedMillis=299)
+            self.assertFalse(platform.help_policy_match(packet))
+        for key in ("focused", "keyboard"):
+            packet = self.packet()
+            packet["keyboardFocus"]["first"][key] = False
+            self.assertFalse(platform.help_policy_match(packet))
+        for key in ("leaveQuiet", "removedQuiet", "helpNavigationPreservedDraft", "restoredOwner"):
+            packet = self.packet()
+            del packet[key]
+            self.assertFalse(platform.help_policy_match(packet))
+
+
 class MultilineInsertionTests(unittest.TestCase):
     def packet(self):
         cases = []
@@ -1554,6 +1596,7 @@ class PlatformOutcomeTests(unittest.TestCase):
         for key, value in (("generation", 3), ("searches", 2), ("selected", ""), ("cursor", True)):
             wrong = copy.deepcopy(facts); wrong["facts"]["returned"][key] = value
             self.assertFalse(platform.clip_overlays_match(wrong), key)
+        facts["helpPolicy"] = HelpPolicyTests.packet()
         self.native["semanticClipOverlays"] = facts
         self.assertTrue(successful_boot(self.process, self.native, self.library, self.target,
                                        "0.20.1", required_scenarios=("semanticClipOverlays",)))

@@ -1014,6 +1014,33 @@ def clip_completion_match(facts):
                     for k in ("generation", "searches")))
 
 
+def help_policy_match(value):
+    if not isinstance(value, dict):
+        return False
+    if any(value.get(key) is not True for key in (
+            "complete", "leaveQuiet", "removedQuiet", "helpNavigationPreservedDraft", "restoredOwner")):
+        return False
+    for phase in ("delayedHover", "rehover", "keyboardFocus"):
+        observation = value.get(phase)
+        if (not isinstance(observation, dict) or observation.get("clock") != "native Util.getMillis"
+                or any(type(observation.get(key)) is not int or observation[key] <= 0
+                       for key in ("refreshes", "schedules"))):
+            return False
+        first = observation.get("first")
+        if (not isinstance(first, dict)
+                or any(type(first.get(key)) is not int or first[key] < 0
+                       for key in ("eligibleAtMillis", "scheduledAtMillis", "elapsedMillis"))
+                or first["scheduledAtMillis"] - first["eligibleAtMillis"] != first["elapsedMillis"]
+                or any(type(first.get(key)) is not bool for key in ("hovered", "focused", "keyboard"))):
+            return False
+        if phase == "keyboardFocus":
+            if not first["focused"] or not first["keyboard"] or first["hovered"]:
+                return False
+        elif first["elapsedMillis"] < 300 or not first["hovered"]:
+            return False
+    return True
+
+
 def clip_overlays_match(facts):
     if (not isinstance(facts, dict) or facts.get("passed") is not True or facts.get("status") != "PASS"
             or any(type(facts.get(key)) is not int or facts[key] != value
@@ -1525,7 +1552,9 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and ("semanticCallerClipPreview" not in required_scenarios or clip_preview_match(native["semanticCallerClipPreview"], caller=True))
             and ("semanticClipPreview" not in required_scenarios or clip_preview_match(native["semanticClipPreview"]))
             and ("semanticClipCompletion" not in required_scenarios or clip_completion_match(native["semanticClipCompletion"]))
-            and ("semanticClipOverlays" not in required_scenarios or clip_overlays_match(native["semanticClipOverlays"]))
+            and ("semanticClipOverlays" not in required_scenarios or (
+                clip_overlays_match(native["semanticClipOverlays"])
+                and help_policy_match(native["semanticClipOverlays"].get("helpPolicy"))))
             and ("semanticClipControls" not in required_scenarios or clip_controls_match(native["semanticClipControls"]))
             and ("semanticClipping" not in required_scenarios or clipping_match(native["semanticClipping"]))
             and ("semanticPadding" not in required_scenarios or padding_match(native["semanticPadding"]))

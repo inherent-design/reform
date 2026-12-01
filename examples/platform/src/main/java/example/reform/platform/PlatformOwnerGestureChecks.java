@@ -121,6 +121,20 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
             && screen.mount.hasCapturedInteraction());
   }
 
+  private JsonObject inputState() {
+    var state = new JsonObject();
+    state.addProperty("ownerAmount", screen.amount);
+    state.addProperty("ownerRevision", screen.revision);
+    state.addProperty("ownerCalls", screen.calls);
+    state.addProperty("captured", screen.mount.hasCapturedInteraction());
+    state.addProperty("sliderId", System.identityHashCode(slider));
+    state.addProperty("sliderAttached", widgets(screen).contains(slider));
+    state.addProperty("sliderFocused", slider.isFocused());
+    state.addProperty("sliderMessage", slider.getMessage().getString());
+    state.addProperty("sliderWidth", slider.getWidth());
+    return state;
+  }
+
   private Map<String, String> sourceSnapshot() throws Exception {
     var root = client.gameDirectory.toPath().resolve("config/reform_platform_example");
     var hashes = new TreeMap<String, String>();
@@ -264,6 +278,17 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
       case 14 -> {
         if (!inputReady()) return false;
         drag();
+        facts.add("immediateResizeBaseline", inputState());
+        next(140);
+      }
+      case 140 -> {
+        if (!painted()) return false;
+        check(
+            "resize baseline is an acknowledged local capture",
+            screen.amount == 7.25
+                && screen.calls == beforeCalls
+                && screen.mount.hasCapturedInteraction());
+        facts.add("beforeResize", inputState());
         proposal = slider.getMessage().getString();
         oldWidth = slider.getWidth();
         NativeClientProbe.resize(client, 480, 360);
@@ -271,6 +296,7 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
       }
       case 15 -> {
         if (!painted() || slider.getWidth() == oldWidth) return false;
+        facts.add("afterResize", inputState());
         fact(
             "reflowRetained",
             widgets(screen).contains(slider)
@@ -628,8 +654,8 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
 
   public void close() {
     if (screen != null) screen.closeHost();
+    NativeScreens.open(client, parent);
     if (originalWidth > 0 && originalHeight > 0)
       NativeClientProbe.resize(client, originalWidth, originalHeight);
-    NativeScreens.open(client, parent);
   }
 }

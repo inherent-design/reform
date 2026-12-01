@@ -133,6 +133,8 @@ public final class PlatformClient {
         check("pre-client runtime callback gives a deliberate lifecycle refusal", refused);
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
+      if ("recursive-mapped".equals(isolatedScene))
+        PlatformRecursiveMappedChecks.register(registration);
       if ("custom-json".equals(isolatedScene)
           || "custom-json-owner-close".equals(isolatedScene)
           || "custom-json-save".equals(isolatedScene))
@@ -664,6 +666,11 @@ public final class PlatformClient {
             stage = 158;
             return;
           }
+          if ("recursive-mapped".equals(isolatedScene)) {
+            pending = PlatformRecursiveMappedChecks.run(clientRegistration).toCompletableFuture();
+            stage = 158;
+            return;
+          }
           if ("typed-editor".equals(isolatedScene) || "typed-section".equals(isolatedScene)) {
             pending =
                 PlatformTypedEditorChecks.run(
@@ -997,6 +1004,7 @@ public final class PlatformClient {
               switch (isolatedScene) {
                 case "custom-json-owner-close" -> "customJsonOwnerClose";
                 case "custom-json-save" -> "customJsonSave";
+                case "recursive-mapped" -> "recursiveMapped";
                 default -> "customJson";
               };
           report.add(key, (JsonObject) pending.join());

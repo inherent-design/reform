@@ -140,6 +140,7 @@ public final class PlatformClient {
       if ("quantities".equals(isolatedScene)) PlatformNumericExample.register(registration);
       if ("typed-editor".equals(isolatedScene)
           || "typed-section".equals(isolatedScene)
+          || "workflow-inspection".equals(isolatedScene)
           || "multiline".equals(isolatedScene)) PlatformTypedEditorExample.register(registration);
       if ("history".equals(isolatedScene) || "history-focus".equals(isolatedScene))
         PlatformHeaderChecks.register(registration);

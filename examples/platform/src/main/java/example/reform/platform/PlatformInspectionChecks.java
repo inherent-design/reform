@@ -81,6 +81,28 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
     return screen.inspector.readingContent().narrationMessage().getString();
   }
 
+  private String nativeHelp(String label, String restore) {
+    var control = button(screen, label);
+    check(
+        "native help control remains in its original focus path: " + label, focus(screen, control));
+    var value = narration(screen, control);
+    check(
+        "native focus restores before original input: " + restore,
+        focus(screen, button(screen, restore)));
+    return value;
+  }
+
+  private String narration(
+      net.minecraft.client.gui.components.events.ContainerEventHandler parent, Button control) {
+    if (parent.children().contains(control)
+        && parent instanceof net.minecraft.client.gui.narration.NarratableEntry entry)
+      return NativeClientProbe.narration(entry::updateNarration);
+    for (var child : parent.children())
+      if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested
+          && widgets(nested).contains(control)) return narration(nested, control);
+    throw new AssertionError("Native narration parent missing");
+  }
+
   private void capture(String name, int after) {
     driver.capture("inspection-" + name + ".png", () -> next(after));
     stage = -1;
@@ -196,10 +218,12 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
       case 2 -> {
         if (!settled() || !reading().contains("Historical metadata")) return false;
         check("root pointer Capture enters the target exactly once", captureCalls == 1);
+        var firstHelp = nativeHelp("Previous page", "Capture");
+        facts.addProperty("firstPageNativeNarration", firstHelp);
         check(
             "first-page feedback identifies the unavailable previous direction",
-            reading().contains("This is the first page of this capture.")
-                && !reading().contains("There are no more pages in this capture."));
+            firstHelp.contains("This is the first page of this capture.")
+                && !firstHelp.contains("There are no more pages in this capture."));
         check(
             "inspection includes actual attached native control geometry",
             previousPacket.metadata().locallyAttached()
@@ -224,10 +248,12 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
       case 4 -> {
         if (!settled() || !reading().contains("Page 2 of")) return false;
         check("native Tab and Space page the same original capture", captureCalls == 1);
+        var lastHelp = nativeHelp("Next page", "Next page");
+        facts.addProperty("lastPageNativeNarration", lastHelp);
         check(
             "last-page feedback identifies the unavailable next direction",
             !button(screen, "Next page").active
-                && reading().contains("This is the last page of this capture."));
+                && lastHelp.contains("This is the last page of this capture."));
         facts.addProperty("keyboardPage", true);
         screen.narrow(true);
         next(5);

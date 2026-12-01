@@ -627,7 +627,8 @@ public final class UiScope implements AutoCloseable {
             redacted,
             OptionalLong.of(includedBytes),
             operations),
-        guard);
+        guard,
+        this);
   }
 
   /** Existing finite graph allowances also bound a flattened publication's disclosure checks. */

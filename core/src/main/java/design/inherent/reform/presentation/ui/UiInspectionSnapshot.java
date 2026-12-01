@@ -113,10 +113,25 @@ public final class UiInspectionSnapshot {
 
   private final Metadata metadata;
   private final UiDisclosure admission;
+  private final UiScope origin;
 
-  UiInspectionSnapshot(Metadata metadata, UiDisclosure admission) {
+  UiInspectionSnapshot(Metadata metadata, UiDisclosure admission, UiScope origin) {
     this.metadata = Objects.requireNonNull(metadata);
     this.admission = Objects.requireNonNull(admission);
+    this.origin = Objects.requireNonNull(origin);
+  }
+
+  /**
+   * Whether the capture originated at this scope or an ancestor, even if traversal omitted it. Uses
+   * actual scope identity, never kernel-local numbers from different roots. An inspection
+   * presentation can reject inspecting its own source tree to avoid retaining prior captures
+   * through their disclosure checks. This grants no access or mutation capability.
+   */
+  public boolean originContains(UiScope candidate) {
+    Objects.requireNonNull(candidate);
+    metadata();
+    candidate.requireCurrent();
+    return candidate.within(origin);
   }
 
   /**

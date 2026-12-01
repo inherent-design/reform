@@ -76,6 +76,10 @@ The world flow also stops actual integrated servers during held preparation and 
 
 `--client --isolated-scene preview-grid` uses that same retained owner/provider journey with explicit grid cells: a two-row preview span and a full-width Artwork span. The independent helper requires observed nonoverlap and actual span bounds, in addition to compact/return identity, camera, candidate, and retirement guards. Cell declaration order remains the logical order; this coordinate/ordering stress fixture is not the final browser's reading or height policy.
 
+## Opt-in developer inspection
+
+Development 105 adds `--client --isolated-scene inspection` for the [guarded inspection panel](../../docs/development/scoped-state.md#opt-in-native-inspection-panel). The source fixture mounts it beside an original caller-owned tool using two normal `ClientUiMount` roots. It creates no settings document or writer. It checks explicit pointer Capture, native Tab/Space paging, inspector-only narrow reflow, READ withdrawal and fresh recovery, target retirement while inspection stays open, stale callbacks, unchanged fixture files, zero extra source/factory/action/projection work during capture, and final scoped retirement. Its five original images and structured receipts are retained per boot. This describes the fixture contract; compilation and source-model checks do not establish native execution or release readiness. The owning [verification record](../../docs/development/verification.md) states actual target qualification.
+
 ## Clipped ID completion
 
 After building the matching local library coordinate, run `python3 tools/native_platform_probe.py --target neoforge-1_21_1 --library-version 0.4.1-dev.48 --client --isolated-scene clip-completion --timeout 180` from the repository root. The same mode accepts the other three declared targets. It checks the original standalone ID input, native resizing and painted clip bounds, current root/input narration, cached source recovery, full draft/source preservation, and real scope closure in initial/reopen JVMs. It does not qualify hover, READ withdrawal, entered work, prepared graphics, or physical input delivery.

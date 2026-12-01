@@ -92,6 +92,28 @@ final class PlatformRuntimeArtifacts {
           }
         }
         fact.add("inspectionCore", core);
+        var panelPath = "design/inherent/reform/minecraft/client/ClientUiInspector.class";
+        try (var zip = new ZipFile(archive.toFile())) {
+          var member = zip.getEntry(panelPath);
+          if (member != null) {
+            String expected;
+            try (var input = zip.getInputStream(member)) {
+              expected = hash(input, 4L * 1024 * 1024);
+            }
+            var loaded = ServerSettings.class.getResource("/" + panelPath);
+            if (loaded == null) throw new IllegalStateException("Missing owned inspector resource");
+            try (var input = loaded.openStream()) {
+              if (!expected.equals(hash(input, 4L * 1024 * 1024)))
+                throw new IllegalStateException("Loader archive and inspector resource differ");
+            }
+            var row = new JsonObject();
+            row.addProperty("member", panelPath);
+            row.addProperty("sha256", expected);
+            row.addProperty("resource", loaded.toString());
+            row.addProperty("resourceMatchesArchive", true);
+            fact.add("inspectionPanel", row);
+          }
+        }
       }
       result.add(entry.getKey(), fact);
     }

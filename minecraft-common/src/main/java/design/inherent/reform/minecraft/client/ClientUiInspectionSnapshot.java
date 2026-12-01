@@ -76,6 +76,11 @@ public final class ClientUiInspectionSnapshot {
     return metadata;
   }
 
+  boolean originContains(design.inherent.reform.presentation.ui.UiScope scope) {
+    metadata();
+    return graph.originContains(scope);
+  }
+
   @Override
   public String toString() {
     return "ClientUiInspectionSnapshot[redacted metadata]";

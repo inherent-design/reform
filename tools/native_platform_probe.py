@@ -1244,6 +1244,37 @@ def color_persistence_match(value):
             and f.get("savedRevision") == "sha256:" + f["savedSourceSha256"])
 
 
+def inspection_panel_match(value):
+    """An explicit native inspection needs original target, input, withdrawal and retirement facts."""
+    if not isinstance(value, dict) or value.get("status") != "PASS" or value.get("sourceUnchanged") is not True:
+        return False
+    counts = {"captureCalls": 3, "pageAdvances": 1, "targetActions": 0, "factories": 1,
+              "paintReads": 0, "targetScopes": 0, "targetBytes": 0,
+              "inspectorScopes": 0, "inspectorBytes": 0}
+    if not all(type(value.get(k)) is int and value[k] == expected for k, expected in counts.items()):
+        return False
+    if type(value.get("nativeTabs")) is not int or not 1 <= value["nativeTabs"] <= 64:
+        return False
+    facts = value.get("facts")
+    if not isinstance(facts, dict) or not all(facts.get(k) is True for k in (
+            "pointerCapture", "keyboardPage", "narrowRetention", "readWithdrawn",
+            "readRestoredFresh", "targetRetired", "staleCaptureInert")):
+        return False
+    samples = value.get("captureObservations")
+    if not isinstance(samples, list) or len(samples) != 2:
+        return False
+    for index, sample in enumerate(samples, 1):
+        if (not isinstance(sample, dict) or type(sample.get("capture")) is not int
+                or sample["capture"] != index or sample.get("locallyAttached") is not True
+                or not all(type(sample.get(k)) is int and sample[k] > 0
+                           for k in ("scopes", "nodes", "parts", "controls"))
+                or not all(type(sample.get(k)) is int and sample[k] == 0
+                           for k in ("extraReads", "extraProjections", "extraFactories", "extraActions"))):
+            return False
+    return (isinstance(value.get("checks"), list) and len(value["checks"]) >= 20
+            and isinstance(value.get("captures"), list) and len(value["captures"]) == 5)
+
+
 def successful_boot(result, native, library, target, loader_version, client=False, required_scenarios=(), viewer_input=None):
     return (result["exitCode"] == 0 and result["termination"] is None
             and native.get("status") == "PASS" and native.get("shutdownClosed") is True
@@ -1290,6 +1321,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and measured_grid_matches(native["semanticPreviewGrid"])
                 and isinstance(native["semanticPreviewGrid"].get("captures"), list)
                 and len(native["semanticPreviewGrid"]["captures"]) == 4))
+            and ("semanticInspection" not in required_scenarios or inspection_panel_match(native["semanticInspection"]))
             and ("semanticLoading" not in required_scenarios or (
                 native["semanticLoading"].get("sourceUnchanged") is True
                 and all(isinstance(native["semanticLoading"].get(host), dict)
@@ -1685,7 +1717,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
         raise ValueError("Select an admitted native target")
     if early_window_off and (not client or target["loader"] != "neoforge"):
         raise ValueError("Early loading window control requires a separate NeoForge client fixture")
-    if isolated_scene is not None and (isolated_scene not in ("gestures", "gestures-field", "caller-gestures", "typed-editor", "typed-section", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
+    if isolated_scene is not None and (isolated_scene not in ("gestures", "gestures-field", "caller-gestures", "typed-editor", "typed-section", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "inspection", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
         raise ValueError("Connector requires a declared dedicated NeoForge target")
@@ -1767,7 +1799,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     create_fixture(fixture, token, client=client)
     early_window = configure_early_window_fixture(fixture, token) if early_window_off else None
     required_scenarios = tuple(name for name, enabled in
-                               [("quantities",isolated_scene=="quantities"),("colors",isolated_scene=="colors"),("colorPersistence",isolated_scene=="colors-save"),("multiline",isolated_scene=="multiline"),("callerGestures",isolated_scene=="caller-gestures"),("gestures",isolated_scene=="gestures"),("gesturesField",isolated_scene=="gestures-field"),("typedEditor",isolated_scene in ("typed-editor", "typed-section")),("rootBatch",isolated_scene=="root-batch"),("historyFocus",isolated_scene=="history-focus"),("historyHeader",isolated_scene=="history"),("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene in ("preview-basis", "preview-return")),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviewKeyboard",isolated_scene=="preview-keyboard"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
+                               [("quantities",isolated_scene=="quantities"),("colors",isolated_scene=="colors"),("colorPersistence",isolated_scene=="colors-save"),("multiline",isolated_scene=="multiline"),("callerGestures",isolated_scene=="caller-gestures"),("gestures",isolated_scene=="gestures"),("gesturesField",isolated_scene=="gestures-field"),("typedEditor",isolated_scene in ("typed-editor", "typed-section")),("rootBatch",isolated_scene=="root-batch"),("historyFocus",isolated_scene=="history-focus"),("historyHeader",isolated_scene=="history"),("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("semanticInspection",isolated_scene=="inspection"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene in ("preview-basis", "preview-return")),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviewKeyboard",isolated_scene=="preview-keyboard"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
                                 ("nativeCommands", not client), ("nativeSearch", not client),
                                 ("clientCommands", command_client), ("workspace", workspace_client), ("workflow", workflow_client)] if enabled)
@@ -1970,6 +2002,11 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                 for key in ("semanticBrowser", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
+            elif isolated_scene == "inspection":
+                roles = {f"platform-inspection-{part}.png" for part in ("wide", "narrow", "withdrawn", "restored", "retired")}
+                for key in ("semanticInspection", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "loading":
                 roles = {f"platform-loading-{host}-{step}.png" for host in ("framework", "caller")
                     for step in ("pending", "ready", "stale", "failed", "cancelled", "restored")}
@@ -2068,7 +2105,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--isolated-scene", choices=["gestures", "gestures-field", "caller-gestures", "typed-editor", "typed-section", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
+    parser.add_argument("--isolated-scene", choices=["gestures", "gestures-field", "caller-gestures", "typed-editor", "typed-section", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "inspection", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
     parser.add_argument("--native-recipe-client", action="store_true", help="Actual owner-supplied native book and optional inventory viewer context")
     parser.add_argument("--recipe-links-client", action="store_true", help="Separate optional recipe-viewer and exact parent-return qualification")
     parser.add_argument("--recipe-viewer", choices=["jei", "emi", "both"], help="Recipe client with exact optional runtimes and original-input hash verification")

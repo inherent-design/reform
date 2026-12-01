@@ -95,6 +95,28 @@ The initial dev.100 native control found that an event can publish new semantic 
 
 The focused tests cover redaction, immutable results, unchanged source/evaluation counts and kernel revision/usage, READ withdrawal and denial latching, finite traversal/edges, pure-phase and owner-thread refusal, retirement, hostile disclosure checks, and committed native-offer observation. Dev.104 also checks actual operation progress, cancellation, private previous results, cross-root borrowing, rejected payload publication, admitted-node charge filtering, and old-constructor unknown charges. Packaged native results retain their exact versions and limits in [verification](verification.md#read-only-component-inspection-development-100103). An interactive developer view and broader admitted basis/native-resource observations remain separate from these APIs.
 
+### Opt-in native inspection panel
+
+Development 105 supplies `ClientUiInspector.component()` and an `Options` overload. Mount it explicitly as a separate semantic contribution. For example, a caller-owned screen can give a second mount its own measured bounds and the existing target mount:
+
+```java
+var inspector = ClientUiMount.mount(
+    context,
+    UiLimits.STANDARD,
+    ClientUiInspector.component(),
+    limits -> Optional.of(target.inspect(limits)),
+    inspectorBounds,
+    theme);
+```
+
+Keep the normal mount lifecycle: add that stable child to the actual native screen, update outside paint, reflow its measured bounds, and close it with its owner. A capture target may instead delegate to the original `editor.form().componentInspection(formTarget, limits)` or `workflow.componentInspection(destination, limits)`. It must use an already existing supported target; it must not open a source or component to satisfy inspection. Capturing a subtree that contains the inspector itself refuses. The guarded `originContains(scope)` query uses actual ancestry rather than numeric identities, including when traversal omits a descendant.
+
+Capture is explicit. Opening, update, measurement, paint, narration, and page navigation do not call the target. Clear capture releases the retained packet and display data. A denied or retired packet withdraws details through the existing `UiRead`/`UiDisclosure` path; restoring access cannot revive it. Capture again to request a fresh packet. Inspector-only reflow retains the capture when its original target remains valid; reflow or replacement of the target can revoke its attachment observation normally.
+
+The default traversal uses `UiInspectionSnapshot.Limits.STANDARD`, with a 64 KiB retained metadata/display allowance. Options admit payload allowances from 1 KiB to 1 MiB; the actual host's scoped budget still applies. These are retained-data charges, not heap or native-memory measurements. Pages contain whole records and fit the existing text allowance; traversal truncation, redaction, and unobserved facts remain explicit. An oversized payload refuses instead of silently reducing the requested traversal. Expected absence and recursion have distinct safe refusal codes. An unexpected target failure produces `ui.inspection_failed` without attaching a private message or cause to the public Capture action.
+
+Focused neutral and mounted-model checks cover the source contract, including a retained private-target-failure negative and the strict corrected refusal. The independent native fixture and complete matrix qualification remain separate until recorded in [verification](verification.md).
+
 ## Subtree semantic roles
 
 The dev.39 implementation introduces immutable `Views.theme(key, patch, content)` and `Views.themeDefaults(key, patch, content)` declarations. An override layer applies semantic roles to its subtree; component defaults fill otherwise unauthored roles. An inherited explicit choice, including zero or a transparent color, is not an absent value. `inherit(role)` keeps the inherited role, while `libraryDefault(role)` deliberately selects the library value. Duplicate operations for one role in the same `ThemePatch` refuse. Ordered nesting does not mutate parents or siblings, create a settings source, or grant service authority.

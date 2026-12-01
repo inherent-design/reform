@@ -29,6 +29,28 @@ class UiInspectionTest {
   }
 
   @Test
+  void originUsesActualAncestryNotKernelLocalIdsAndSurvivesTraversalTruncation() {
+    try (var owner = host();
+        var otherRoot = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var target = UiScope.borrow(owner, UiLimits.STANDARD);
+      var child = target.child();
+      var sibling = target.child();
+      assertEquals(target.inspectionIdentity(), otherRoot.inspectionIdentity());
+      var packet = target.inspect(new UiInspectionSnapshot.Limits(1, 1, 1));
+      assertTrue(packet.metadata().truncated());
+      assertTrue(packet.originContains(target));
+      assertTrue(packet.originContains(child));
+      assertFalse(packet.originContains(otherRoot));
+      var nested = child.inspect(UiInspectionSnapshot.Limits.STANDARD);
+      assertTrue(nested.originContains(child));
+      assertFalse(nested.originContains(target));
+      assertFalse(nested.originContains(sibling));
+      target.close();
+      assertThrows(PolicyRefusal.class, () -> packet.originContains(otherRoot));
+    }
+  }
+
+  @Test
   void earlierMetadataConstructorPreservesUnknownChargesInsteadOfInventingZero() {
     var authored =
         new UiInspectionSnapshot.Metadata(

@@ -576,6 +576,11 @@ public final class PlatformClient {
             stage = 48;
             return;
           }
+          if ("inspection".equals(isolatedScene)) {
+            pending = PlatformInspectionChecks.run(clientRegistration).toCompletableFuture();
+            stage = 88;
+            return;
+          }
           if ("loading".equals(isolatedScene)) {
             pending = PlatformLoadingChecks.run(clientRegistration).toCompletableFuture();
             stage = 47;
@@ -963,6 +968,11 @@ public final class PlatformClient {
         case 150, 151 -> {
           if (!pending.isDone()) return;
           report.add(stage == 151 ? "gesturesField" : "gestures", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 88 -> {
+          if (!pending.isDone()) return;
+          report.add("semanticInspection", (JsonObject) pending.join());
           beginShutdown();
         }
         case 87 -> {

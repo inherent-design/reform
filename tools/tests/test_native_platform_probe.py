@@ -15,6 +15,53 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class InspectionPanelTests(unittest.TestCase):
+    def packet(self):
+        facts = {key: True for key in ("pointerCapture", "keyboardPage", "narrowRetention",
+                 "readWithdrawn", "readRestoredFresh", "targetRetired", "staleCaptureInert")}
+        counts = dict(captureCalls=3, pageAdvances=1, targetActions=0, factories=1, paintReads=0,
+                      targetScopes=0, targetBytes=0, inspectorScopes=0, inspectorBytes=0)
+        samples = [dict(capture=i, scopes=50, nodes=1, parts=50, controls=1, locallyAttached=True,
+                        extraReads=0, extraProjections=0, extraFactories=0, extraActions=0)
+                   for i in (1, 2)]
+        return dict(status="PASS", sourceUnchanged=True, nativeTabs=2, facts=facts,
+                    captureObservations=samples, checks=["actual check"] * 20,
+                    captures=[f"image-{i}" for i in range(5)], **counts)
+
+    def test_original_native_inspection_and_retirement_receipt_is_admitted(self):
+        self.assertTrue(platform.inspection_panel_match(self.packet()))
+
+    def test_missing_or_changed_capture_input_privacy_and_retirement_fact_refuses(self):
+        original = self.packet()
+        for key in original:
+            value = json.loads(json.dumps(original))
+            del value[key]
+            with self.subTest(missing=key):
+                self.assertFalse(platform.inspection_panel_match(value))
+        for key in original["facts"]:
+            value = json.loads(json.dumps(original))
+            value["facts"][key] = False
+            with self.subTest(fact=key):
+                self.assertFalse(platform.inspection_panel_match(value))
+        for sample in range(2):
+            for key in original["captureObservations"][sample]:
+                value = json.loads(json.dumps(original))
+                del value["captureObservations"][sample][key]
+                with self.subTest(sample=sample, missing=key):
+                    self.assertFalse(platform.inspection_panel_match(value))
+            for key in ("extraReads", "extraProjections", "extraFactories", "extraActions"):
+                value = json.loads(json.dumps(original))
+                value["captureObservations"][sample][key] = 1
+                with self.subTest(sample=sample, work=key):
+                    self.assertFalse(platform.inspection_panel_match(value))
+        for key, wrong in (("captureCalls", 2), ("captureCalls", True), ("nativeTabs", 0),
+                           ("nativeTabs", 65), ("targetActions", 1), ("inspectorBytes", 1),
+                           ("sourceUnchanged", False), ("status", "INCOMPLETE"),
+                           ("captureObservations", []), ("checks", []), ("captures", [])):
+            with self.subTest(key=key, wrong=wrong):
+                self.assertFalse(platform.inspection_panel_match({**original, key: wrong}))
+
+
 class ColorPersistenceTests(unittest.TestCase):
     def packet(self, reopened=False):
         original = (0.1, 0x123456, "0x8012ab34")

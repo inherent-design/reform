@@ -168,6 +168,7 @@ public final class ReviewProfile {
     ScopedPresentation.verify();
     OwnerGesture.verify();
     TimeCurves.verify();
+    TimeLanes.verify();
     CustomJsonEditing.verify();
     UnitsEditing.verify();
     NumericDomains.verify();

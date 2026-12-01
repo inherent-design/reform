@@ -1,0 +1,240 @@
+package design.inherent.reform.authoring;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.Set;
+
+/**
+ * Immutable prepared key geometry and navigation. Original owners retain selection, disclosure, key
+ * admission, commands, history, and persistence; this snapshot grants no authority.
+ */
+public final class TimeLane {
+  public static final int MAXIMUM_HIT_CANDIDATES = 64;
+
+  /** Exact lane-local owner identity, independent of time, caption, or list position. */
+  public record Entry(String id, TimeCurve.Key key) {
+    public Entry {
+      if (!Objects.requireNonNull(id).matches("[A-Za-z0-9][A-Za-z0-9_.:/-]{0,254}"))
+        throw new IllegalArgumentException("Expected a bounded lane key identity");
+      Objects.requireNonNull(key);
+    }
+  }
+
+  public enum Direction {
+    PREVIOUS,
+    NEXT
+  }
+
+  /**
+   * One inclusive time window and its local measured width, shared by projection and hit testing.
+   */
+  public record Viewport(TimeCurve.Domain domain, double first, double last, double width) {
+    public Viewport {
+      Objects.requireNonNull(domain);
+      finite(first);
+      finite(last);
+      finite(width);
+      if (first >= last || width <= 0)
+        throw new IllegalArgumentException(
+            "A lane viewport requires increasing time and positive width");
+    }
+
+    /** Offscreen samples stay offscreen; they are never clamped onto a visible endpoint. */
+    public OptionalDouble project(TimeCurve.Sample sample) {
+      sameDomain(domain, sample.domain());
+      if (sample.time() < first || sample.time() > last) return OptionalDouble.empty();
+      double span = last - first;
+      double fraction =
+          Double.isFinite(span)
+              ? (sample.time() - first) / span
+              : (sample.time() / 2 - first / 2) / (last / 2 - first / 2);
+      return OptionalDouble.of(fraction * width);
+    }
+
+    /** A local visible coordinate, not a native integer key or an acknowledged transport sample. */
+    public TimeCurve.Sample sampleAt(double x) {
+      finite(x);
+      if (x < 0 || x > width)
+        throw new IllegalArgumentException("The coordinate is outside the lane viewport");
+      if (x == 0) return new TimeCurve.Sample(domain, first);
+      if (x == width) return new TimeCurve.Sample(domain, last);
+      double t = x / width;
+      double time = first < 0 && last > 0 ? first * (1 - t) + last * t : first + (last - first) * t;
+      return new TimeCurve.Sample(domain, time);
+    }
+  }
+
+  public record Projected(Entry entry, double x) {
+    public Projected {
+      Objects.requireNonNull(entry);
+      finite(x);
+    }
+  }
+
+  /** Total includes every matching key; the bounded prefix does not silently select a winner. */
+  public record Matches(int total, List<Projected> candidates) {
+    public Matches {
+      candidates = List.copyOf(candidates);
+      if (total < candidates.size() || total > TimeCurve.MAXIMUM_KEYS || total < 0)
+        throw new IllegalArgumentException("Invalid lane match count");
+    }
+  }
+
+  private final TimeCurve curve;
+  private final List<Entry> entries;
+  private final Map<String, Integer> indices;
+
+  private TimeLane(TimeCurve curve, List<Entry> entries, Map<String, Integer> indices) {
+    this.curve = curve;
+    this.entries = entries;
+    this.indices = Map.copyOf(indices);
+  }
+
+  /**
+   * Prepare outside painting after complete original-owner validation. Uses the existing curve's
+   * key/mode/time bounds without sorting, merging, or assigning replacement identities.
+   */
+  public static TimeLane prepare(
+      TimeCurve.Domain domain, List<Entry> entries, Set<TimeCurve.Interpolation> admitted) {
+    Objects.requireNonNull(entries);
+    if (entries.size() > TimeCurve.MAXIMUM_KEYS)
+      throw new IllegalArgumentException("A time lane accepts at most 4096 keys");
+    var owned = List.copyOf(entries);
+    var indices = new HashMap<String, Integer>();
+    for (int i = 0; i < owned.size(); i++)
+      if (indices.put(owned.get(i).id(), i) != null)
+        throw new IllegalArgumentException("Lane key identities must be unique");
+    var curve = TimeCurve.compile(domain, owned.stream().map(Entry::key).toList(), admitted);
+    return new TimeLane(curve, owned, indices);
+  }
+
+  public TimeCurve curve() {
+    return curve;
+  }
+
+  public List<Entry> entries() {
+    return entries;
+  }
+
+  public Optional<Entry> find(String id) {
+    Integer index = indices.get(Objects.requireNonNull(id));
+    return index == null ? Optional.empty() : Optional.of(entries.get(index));
+  }
+
+  /** Stale IDs refuse; reaching an end returns empty rather than wrapping or changing selection. */
+  public Optional<Entry> neighbor(String id, Direction direction) {
+    int next = requireIndex(id) + (Objects.requireNonNull(direction) == Direction.NEXT ? 1 : -1);
+    return next < 0 || next >= entries.size() ? Optional.empty() : Optional.of(entries.get(next));
+  }
+
+  /** Projects only the bounded prefix; the full inclusive visible count remains available. */
+  public Matches visible(Viewport viewport, int maximumCandidates) {
+    requireViewport(viewport);
+    limit(maximumCandidates, TimeCurve.MAXIMUM_KEYS);
+    int first = lower(viewport.first());
+    int last = upper(viewport.last());
+    var result = new ArrayList<Projected>();
+    for (int i = first; i < last && result.size() < maximumCandidates; i++)
+      result.add(projected(viewport, entries.get(i)));
+    return new Matches(last - first, result);
+  }
+
+  /**
+   * Counts all visible keys in the pixel radius using the same projected coordinates as drawing.
+   * Work is at most 4096 projections; at most 64 candidates are retained in authored time order.
+   */
+  public Matches hit(Viewport viewport, double x, double radius, int maximumCandidates) {
+    requireViewport(viewport);
+    finite(x);
+    finite(radius);
+    if (radius < 0) throw new IllegalArgumentException("A hit radius must be nonnegative");
+    limit(maximumCandidates, MAXIMUM_HIT_CANDIDATES);
+    int count = 0;
+    var result = new ArrayList<Projected>();
+    int last = upper(viewport.last());
+    for (int i = lower(viewport.first()); i < last; i++) {
+      var entry = entries.get(i);
+      double projected =
+          viewport.project(new TimeCurve.Sample(curve.domain(), entry.key().time())).orElseThrow();
+      if (Math.abs(projected - x) <= radius) {
+        count++;
+        if (result.size() < maximumCandidates) result.add(new Projected(entry, projected));
+      }
+    }
+    return new Matches(count, result);
+  }
+
+  /**
+   * Reveal the actual key without selecting it. Preserves width and time span or refuses an
+   * unrepresentable shift; it never rounds a native key, edits the curve, or clamps another key.
+   */
+  public Viewport reveal(String id, Viewport viewport) {
+    requireViewport(viewport);
+    double time = entries.get(requireIndex(id)).key().time();
+    if (time >= viewport.first() && time <= viewport.last()) return viewport;
+    double span = viewport.last() - viewport.first();
+    finite(span);
+    var revealed =
+        time < viewport.first()
+            ? new Viewport(curve.domain(), time, time + span, viewport.width())
+            : new Viewport(curve.domain(), time - span, time, viewport.width());
+    if (revealed.last() - revealed.first() != span)
+      throw new IllegalArgumentException("The shifted lane span is not exactly representable");
+    return revealed;
+  }
+
+  private Projected projected(Viewport viewport, Entry entry) {
+    return new Projected(
+        entry,
+        viewport.project(new TimeCurve.Sample(curve.domain(), entry.key().time())).orElseThrow());
+  }
+
+  private int requireIndex(String id) {
+    Integer index = indices.get(Objects.requireNonNull(id));
+    if (index == null) throw new IllegalArgumentException("The lane key is unavailable");
+    return index;
+  }
+
+  private void requireViewport(Viewport viewport) {
+    sameDomain(curve.domain(), viewport.domain());
+  }
+
+  private int lower(double time) {
+    int low = 0, high = entries.size();
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (entries.get(middle).key().time() < time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  private int upper(double time) {
+    int low = 0, high = entries.size();
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (entries.get(middle).key().time() <= time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  private static void sameDomain(TimeCurve.Domain first, TimeCurve.Domain second) {
+    if (!first.equals(second)) throw new IllegalArgumentException("The lane time domain differs");
+  }
+
+  private static void limit(int value, int maximum) {
+    if (value < 1 || value > maximum)
+      throw new IllegalArgumentException("The lane candidate limit is outside its declared bound");
+  }
+
+  private static void finite(double value) {
+    if (!Double.isFinite(value))
+      throw new IllegalArgumentException("Lane coordinates must be finite");
+  }
+}

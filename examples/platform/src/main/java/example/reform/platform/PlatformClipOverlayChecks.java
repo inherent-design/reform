@@ -54,6 +54,8 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
   private BasicFileAttributes attrs;
   private DraftTree original;
   private DraftTree helpDraft;
+  private design.inherent.reform.operation.OperationHandle<?> helpEdit;
+  private static final String INVALID_HELP_RAW = "x".repeat(129);
   private String originalRaw;
   private DraftRevision typedRevision;
   private int stage, factories, retirements, hiddenSearches, hoverBaseline, activations;
@@ -768,11 +770,24 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
             "native tooltip rehover starts a fresh 300 ms delay",
             observed.getAsJsonObject("first").get("elapsedMillis").getAsLong() >= 300);
         helpPolicy.add("rehover", observed);
-        replace(screen(), input, "not an id");
+        helpEdit =
+            editor
+                .actions()
+                .edit(
+                    design.inherent.reform.operation.OperationDescriptor.EntryPoint.COMMAND,
+                    new DraftEdit(
+                        editor.view().snapshot().orElseThrow().target(FIELD),
+                        new DraftEdit.SetRaw(INVALID_HELP_RAW)));
         stage = 1241;
       }
       case 1241 -> {
-        if (editor.busy() || !raw().equals("not an id")) return false;
+        if (!helpEdit.completion().toCompletableFuture().isDone()
+            || editor.busy()
+            || !raw().equals(INVALID_HELP_RAW)) return false;
+        check(
+            "original COMMAND stages an actual over-limit invalid text draft",
+            helpEdit.snapshot().state()
+                == design.inherent.reform.operation.OperationSnapshot.State.COMPLETED);
         helpDraft = draft();
         click(screen(), input);
         NativeClientProbe.keyboardEvent(client, screen(), "key.keyboard.right");
@@ -880,6 +895,7 @@ final class PlatformClipOverlayChecks implements PlatformFormProbe.Scene {
     r.add("nativeHoverRenders", PlatformClipOverlayObservations.renders());
     r.add("facts", facts.deepCopy());
     r.add("helpPolicy", helpPolicy.deepCopy());
+    r.add("helpCurrent", PlatformHelpObservations.snapshot());
     r.addProperty(
         "scope",
         completionOnly

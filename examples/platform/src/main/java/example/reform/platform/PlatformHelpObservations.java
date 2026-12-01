@@ -69,6 +69,11 @@ public final class PlatformHelpObservations {
     result.addProperty("clock", "native Util.getMillis");
     result.addProperty("refreshes", refreshes);
     result.addProperty("schedules", schedules);
+    result.addProperty("currentScreen", current());
+    result.addProperty("holderObserved", holder != null);
+    result.addProperty("hovered", hovered);
+    result.addProperty("focused", focused);
+    result.addProperty("keyboard", keyboard);
     if (first != null) result.add("first", first.deepCopy());
     return result;
   }

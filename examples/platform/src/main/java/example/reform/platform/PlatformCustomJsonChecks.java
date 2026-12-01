@@ -129,7 +129,19 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
         NativeClientProbe.size(client, width, height);
         var options =
             new ClientFormOptions<Document>(FormPresentation.EMPTY, Map.of())
-                .withControl(PATH, ClientControlAdapter.customJson(4));
+                .withControl(
+                    PATH,
+                    binding -> {
+                      var control = ClientControlAdapter.customJson(4).create(binding);
+                      return new ClientControlAdapter.Control(
+                          control.widget(),
+                          new design.inherent.reform.presentation.FormGeometry.Size(
+                              320, control.preferred().height()),
+                          control.synchronize(),
+                          control.selection(),
+                          control.dispose(),
+                          control.textInput());
+                    });
         workflow =
             ClientEditingWorkflow.open(
                 parent,
@@ -252,6 +264,21 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
       }
       case 7 -> {
         if (!settled()) return false;
+        facts.addProperty(
+            "sameNativeWidgetAfterReflow",
+            editor.form().fieldControl(PATH).orElseThrow() == retained);
+        facts.addProperty("controlWidthBeforeReflow", priorWidth);
+        facts.addProperty("retainedControlWidthAfterReflow", retained.getWidth());
+        facts.addProperty(
+            "currentControlWidthAfterReflow",
+            editor.form().fieldControl(PATH).orElseThrow().getWidth());
+        facts.addProperty("windowWidthBeforeReflow", width[0]);
+        facts.addProperty("windowHeightBeforeReflow", height[0]);
+        var actualWidth = new int[1];
+        var actualHeight = new int[1];
+        NativeClientProbe.size(client, actualWidth, actualHeight);
+        facts.addProperty("windowWidthAfterReflow", actualWidth[0]);
+        facts.addProperty("windowHeightAfterReflow", actualHeight[0]);
         check(
             "custom reflow retains same native widget",
             editor.form().fieldControl(PATH).orElseThrow() == retained

@@ -131,6 +131,34 @@ class WorkflowInspectionTests(unittest.TestCase):
         self.assertFalse(platform.workflow_inspection_match(value))
 
 
+class ColorCaptureReflowTests(unittest.TestCase):
+    def packet(self):
+        capture = dict(complete=True, outsideBounds=True)
+        for phase, bounds in (("before", [100, 80, 160, 20]),
+                              ("narrow", [180, 120, 160, 20]),
+                              ("returned", [100, 80, 160, 20])):
+            capture[phase] = dict(windowActive=True, sameAuxiliary=True, sameOriginalWidget=True,
+                                  focused=True, stageActive=False, draftVersion=1,
+                                  ownerRed=0.1, proposalMessage="4 channel", bounds=bounds)
+        return dict(facts=dict(captureReflow=capture))
+
+    def test_requires_real_geometry_change_same_capture_proposal_and_owner(self):
+        self.assertTrue(platform.color_capture_reflow_match(self.packet()))
+        self.assertFalse(platform.color_capture_reflow_match(dict(facts={})))
+        for key in self.packet()["facts"]["captureReflow"]["narrow"]:
+            broken = self.packet()
+            del broken["facts"]["captureReflow"]["narrow"][key]
+            self.assertFalse(platform.color_capture_reflow_match(broken), key)
+        for key, wrong in (("windowActive", False), ("focused", False),
+                           ("stageActive", True), ("sameOriginalWidget", False),
+                           ("draftVersion", 2), ("ownerRed", 4),
+                           ("proposalMessage", "0.1 channel"),
+                           ("bounds", [100, 80, 160, 20])):
+            broken = self.packet()
+            broken["facts"]["captureReflow"]["narrow"][key] = wrong
+            self.assertFalse(platform.color_capture_reflow_match(broken), key)
+
+
 class ColorBoundaryTests(unittest.TestCase):
     def packet(self):
         boundary = {key: True for key in (

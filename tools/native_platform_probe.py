@@ -1222,6 +1222,36 @@ def scoped_themes_match(facts):
     return sorted(hosts, key=str) == ["caller", "framework"]
 
 
+def color_capture_reflow_match(value):
+    facts = value.get("facts") if isinstance(value, dict) else None
+    capture = facts.get("captureReflow") if isinstance(facts, dict) else None
+    if (not isinstance(capture, dict) or capture.get("complete") is not True
+            or capture.get("outsideBounds") is not True):
+        return False
+    states = []
+    for phase in ("before", "narrow", "returned"):
+        state = capture.get(phase)
+        if not isinstance(state, dict) or any(state.get(key) is not True for key in (
+                "windowActive", "sameAuxiliary", "sameOriginalWidget", "focused")):
+            return False
+        if (state.get("stageActive") is not False
+                or type(state.get("draftVersion")) is not int or state["draftVersion"] < 0
+                or type(state.get("ownerRed")) not in (int, float) or state["ownerRed"] != 0.1
+                or not isinstance(state.get("proposalMessage"), str)
+                or not 0 < len(state["proposalMessage"]) <= 512):
+            return False
+        bounds = state.get("bounds")
+        if (not isinstance(bounds, list) or len(bounds) != 4
+                or any(type(number) is not int for number in bounds)
+                or bounds[2] <= 0 or bounds[3] <= 0):
+            return False
+        states.append(state)
+    return (states[0]["bounds"] != states[1]["bounds"]
+            and states[0]["bounds"] == states[2]["bounds"]
+            and len({state["proposalMessage"] for state in states}) == 1
+            and len({state["draftVersion"] for state in states}) == 1)
+
+
 def color_boundaries_match(value):
     if (not isinstance(value, dict) or value.get("status") != "PASS"
             or type(value.get("stage")) is not int or value["stage"] != 29):
@@ -1364,6 +1394,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and all(isinstance(native.get(name), dict) and native[name].get("status") == "PASS"
                     for name in required_scenarios)
             and ("colors" not in required_scenarios or color_boundaries_match(native["colors"]))
+            and ("colors" not in required_scenarios or color_capture_reflow_match(native["colors"]))
             and ("colorPersistence" not in required_scenarios or color_persistence_match(native["colorPersistence"]))
             and ("nativeRecipes" not in required_scenarios or all(
                 native["nativeRecipes"].get(key) is True for key in (

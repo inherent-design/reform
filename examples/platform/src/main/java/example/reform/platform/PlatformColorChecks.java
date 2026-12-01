@@ -43,6 +43,8 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
   private long boundaryVersion;
   private final JsonObject boundaries = new JsonObject();
   private final JsonArray extremes = new JsonArray();
+  private final JsonObject captureReflow = new JsonObject();
+  private String capturedProposal;
   private Screen auxiliary;
   private EditBox retained;
   private AbstractSliderButton slider;
@@ -248,10 +250,80 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
             "slider samples retain original owner revision",
             editor.view().snapshot().orElseThrow().version() == initialRevision.version()
                 && value().color().red() == .1);
+        facts.add("captureReflow", captureReflow);
+        next(1101);
+      }
+      case 1101 -> {
+        if (!painted()) return false;
+        double outside = slider.getRight() + 20d;
+        check(
+            "color capture routes outside its actual control bounds",
+            NativeClientProbe.drag(current(), outside, dragY, outside - dragX, 0));
+        dragX = outside;
+        captureReflow.addProperty("outsideBounds", true);
+        next(1102);
+      }
+      case 1102 -> {
+        if (!painted()) return false;
+        captureState("before");
+        capturedProposal = slider.getMessage().getString();
+        check("outside color capture remains local and admitted", retainedCapture());
+        NativeClientProbe.resize(client, 920, 720);
+        next(1103);
+      }
+      case 1103 -> {
+        if (!painted()) return false;
+        captureState("narrow");
+        check("native color resize keeps the actual window active", client.isWindowActive());
+        check(
+            "native color bounds actually change under captured reflow",
+            !captureReflow
+                .getAsJsonObject("before")
+                .get("bounds")
+                .equals(captureReflow.getAsJsonObject("narrow").get("bounds")));
+        check(
+            "same color control retains focus capture and exact proposal through reflow",
+            retainedCapture() && slider.getMessage().getString().equals(capturedProposal));
+        dragX = slider.getX() + slider.getWidth() / 2d + 1;
+        dragY = slider.getY() + slider.getHeight() / 2d;
+        check(
+            "captured color drag continues through resized native root",
+            NativeClientProbe.drag(current(), dragX, dragY, 1, 0));
+        next(1104);
+      }
+      case 1104 -> {
+        if (!painted()) return false;
+        check(
+            "resized capture rebases without jumping from the endpoint",
+            slider.getMessage().getString().equals(capturedProposal) && retainedCapture());
+        NativeClientProbe.resize(client, width[0], height[0]);
+        next(1105);
+      }
+      case 1105 -> {
+        if (!painted()) return false;
+        captureState("returned");
+        check(
+            "returned color capture keeps original bounds and exact proposal",
+            captureReflow
+                    .getAsJsonObject("before")
+                    .get("bounds")
+                    .equals(captureReflow.getAsJsonObject("returned").get("bounds"))
+                && retainedCapture()
+                && slider.getMessage().getString().equals(capturedProposal));
+        dragX = slider.getX() + slider.getWidth() / 2d + 1;
+        dragY = slider.getY() + slider.getHeight() / 2d;
+        check(
+            "returned color root still routes the captured drag",
+            NativeClientProbe.drag(current(), dragX, dragY, 1, 0));
+        unchanged();
         next(111);
       }
       case 111 -> {
         if (!painted()) return false;
+        check(
+            "returned captured color drag retains endpoint through a completed frame",
+            retainedCapture() && slider.getMessage().getString().equals(capturedProposal));
+        captureReflow.addProperty("complete", true);
         check(
             "native Escape cancels color adjustment",
             NativeClientProbe.key(current(), "key.keyboard.escape", true));
@@ -743,6 +815,39 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
     extremes.add(entry);
   }
 
+  private boolean retainedCapture() {
+    return current() == auxiliary
+        && widgets(current()).contains(slider)
+        && slider.isFocused()
+        && !button(current(), "Stage color").active
+        && editor.view().snapshot().orElseThrow().version() == initialRevision.version()
+        && value().color().red() == .1;
+  }
+
+  private void captureState(String phase) {
+    var state = new JsonObject();
+    captureReflow.add(phase, state);
+    var bounds = new JsonArray();
+    for (int value :
+        new int[] {slider.getX(), slider.getY(), slider.getWidth(), slider.getHeight()})
+      bounds.add(value);
+    state.add("bounds", bounds);
+    state.addProperty("proposalMessage", slider.getMessage().getString());
+    state.addProperty("windowActive", client.isWindowActive());
+    state.addProperty("sameAuxiliary", current() == auxiliary);
+    state.addProperty("sameOriginalWidget", widgets(current()).contains(slider));
+    state.addProperty("focused", slider.isFocused());
+    var stageButton =
+        widgets(current()).stream()
+            .filter(Button.class::isInstance)
+            .map(Button.class::cast)
+            .filter(button -> button.getMessage().getString().equals("Stage color"))
+            .findFirst();
+    if (stageButton.isPresent()) state.addProperty("stageActive", stageButton.orElseThrow().active);
+    state.addProperty("draftVersion", editor.view().snapshot().orElseThrow().version());
+    state.addProperty("ownerRed", value().color().red());
+  }
+
   public JsonObject report() {
     var r = new JsonObject();
     r.addProperty("status", stage == 29 ? "PASS" : "INCOMPLETE");
@@ -753,7 +858,7 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
   }
 
   public String diagnostic() {
-    return "colors stage=" + stage;
+    return "colors stage=" + stage + "; capturedReflow=" + captureReflow;
   }
 
   public void close() {

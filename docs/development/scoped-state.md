@@ -179,6 +179,8 @@ Native forms keep custom values unsupported unless the caller explicitly registe
 
 The shared command codec and native input allow 32,768 UTF-16 code units. Local draft and JSON limits remain separately declared and can refuse smaller inputs. Direct Java action construction does not enforce the wire allowance; it preserves exact input for the existing local draft admission. Oversized or invalid input is not silently truncated into a valid replacement. The packaged `CustomJsonEditing` example uses only the neutral public draft API; native and real consumer qualification have separate scope.
 
+Saving uses the original owner's codec and source format and can acknowledge a normalized JSON representation. Exact JSON draft whitespace is distinct from persisted codec data. The native buffer retains exact input during editing; this adapter does not declare byte-preserving whole-file storage or replace the owner's serialization policy.
+
 ## Shared typed parameters
 
 `Parameter<T>` in `design.inherent.reform.authoring` declares one logical parameter independently of a settings document or serialized field. Supply its exact owner-declared ID, original `ValueType<T>`, default value, and admitted `TimeCurve.Interpolation` modes. IDs retain case and accept at most 255 ASCII letters, digits, or `_.:/-`, beginning with a letter or digit. Native parameter keys and versioned serialized keyframe IDs retain their distinct meanings; do not normalize one into the other.

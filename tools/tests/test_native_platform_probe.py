@@ -15,6 +15,47 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class OwnerGestureAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        facts = {key: True for key in (
+            "windowActiveAtInput", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
+            "wheelOneEdit", "reflowRetained", "outsideOneEdit", "staleOwnerRefused", "editWithdrawalNoEntry",
+            "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "closeNoEntry", "sourceUnchanged")}
+        facts.update(ownerCalls=6, acceptedEdits=5, finalScopes=0, finalStates=0, finalStateBytes=0,
+                     unrelatedValue=91, wheelObservedMillis=251.5)
+        return dict(status="PASS", stage=28, facts=facts, checks=["native action"] * 40,
+                    captures=["pending", "readonly", "restored"])
+
+    def test_process_success_cannot_replace_missing_owner_or_withdrawal_facts(self):
+        self.assertTrue(platform.owner_gestures_match(self.packet()))
+        for key in list(self.packet()["facts"]):
+            packet = self.packet()
+            del packet["facts"][key]
+            self.assertFalse(platform.owner_gestures_match(packet), key)
+        self.assertFalse(platform.owner_gestures_match(dict(status="PASS", stage=28)))
+
+    def test_repeated_owner_entry_unrelated_edits_and_early_wheel_are_not_accepted(self):
+        for key, wrong in (("ownerCalls", 7), ("acceptedEdits", 4), ("acceptedEdits", True),
+                           ("unrelatedValue", 92), ("wheelObservedMillis", 249.99)):
+            packet = self.packet()
+            packet["facts"][key] = wrong
+            self.assertFalse(platform.owner_gestures_match(packet), (key, wrong))
+
+    def test_nonzero_or_boolean_retirement_ledgers_are_not_final_zero(self):
+        for key in ("finalScopes", "finalStates", "finalStateBytes"):
+            for wrong in (1, False):
+                packet = self.packet()
+                packet["facts"][key] = wrong
+                self.assertFalse(platform.owner_gestures_match(packet), (key, wrong))
+
+    def test_partial_stage_checks_or_capture_set_are_not_a_complete_journey(self):
+        for key, wrong in (("stage", 27), ("stage", 28.0), ("checks", []), ("captures", [])):
+            packet = self.packet()
+            packet[key] = wrong
+            self.assertFalse(platform.owner_gestures_match(packet), key)
+
+
 class HelpPolicyTests(unittest.TestCase):
     @staticmethod
     def packet():

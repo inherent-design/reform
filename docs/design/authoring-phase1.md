@@ -50,6 +50,14 @@ The cached observation must be a bounded owned snapshot with explicit equality a
 
 An explicit accepted exact edit uses the same owner command. Keyboard nudges use that command with the same target and validation; they do not acquire a private writer. Many samples in one admitted drag produce one meaningful history entry. Separate accepted gestures remain separate entries. A no-op proposal preserves the owner's no-op policy and unrelated keys.
 
+### Native scalar adapter
+
+The next native adapter adds `ScalarSliderParts.owner` over the same source, complete numeric type, original command, and existing bounded slider tuning. It reuses the original slider widget and its pointer, precision, keyboard, wheel, focus, capture, reflow, and cancellation behavior. It creates no settings field, local accepted-value cell, history service, or persistence callback. The original numeric display mapping and step remain part of the supplied type.
+
+Command readiness may legitimately depend on the original accepted-value read. Compose that source once with the command's distinct declared dependencies; retain the kernel's distinct-live-read checks for invalid vectors. Capture the finite dependency declaration for the attachment, and use the same vector for the gesture and native presentation. Project readiness from those cached reads under the existing pure guard, including before Begin. Read-only values remain visible while edit readiness is false; READ withdrawal still removes private content. Presentation checks do not replace atomic admission at the original command entry.
+
+Qualification must cover one owner history edit for many native proposals, cancellation without owner entry, unchanged publication, changed owner stamp/value, declared availability changes, undeclared reads and presentation writes, foreign-root inputs, stale callbacks, and retirement. Native input and actual Replay adoption remain separate checks after model and artifact qualification.
+
 ## Parameter and time relationships
 
 AMOUNT is a concrete first-lane candidate: its native value is percent in the accepted interval 0–100, and the current effective snapshot converts its normalized amount to percent. This is a source-backed candidate, not a selected consumer migration. The owner must bind the same identity in the inspector, control, lane, command, and observation.

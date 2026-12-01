@@ -608,6 +608,11 @@ public final class PlatformClient {
             stage = 152;
             return;
           }
+          if ("owner-gestures".equals(isolatedScene)) {
+            pending = PlatformOwnerGestureChecks.run(clientRegistration).toCompletableFuture();
+            stage = 157;
+            return;
+          }
           if ("gestures-field".equals(isolatedScene)) {
             pending = PlatformGestureChecks.runField(clientRegistration).toCompletableFuture();
             stage = 151;
@@ -965,6 +970,11 @@ public final class PlatformClient {
         case 153 -> {
           if (!pending.isDone()) return;
           report.add("multiline", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 157 -> {
+          if (!pending.isDone()) return;
+          report.add("ownerGestures", (JsonObject) pending.join());
           beginShutdown();
         }
         case 152 -> {

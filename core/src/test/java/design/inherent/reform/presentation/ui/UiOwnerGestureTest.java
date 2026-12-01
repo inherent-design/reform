@@ -31,7 +31,7 @@ class UiOwnerGestureTest {
     UUID scene = UUID.randomUUID();
     long revision = 1;
     int value = 7, unrelated = 91, calls;
-    boolean readable = true, editable = true, failAfterEntry;
+    boolean readable = true, editable = true, failAfterEntry, readAcceptedValueForReadiness;
     UiObservation<UiValueGesture.OwnedValue<Stamp, Integer>> publication;
     UiObservation<Boolean> editPublication;
     long editRevision, publicationRevision;
@@ -103,10 +103,13 @@ class UiOwnerGestureTest {
           ValueTypes.integer(0, 100),
           new UiCommand<>() {
             public java.util.List<UiRead<?>> dependencies() {
-              return java.util.List.of(editing);
+              return readAcceptedValueForReadiness
+                  ? java.util.List.of(read, editing)
+                  : java.util.List.of(editing);
             }
 
             public UiAvailability availability() {
+              if (readAcceptedValueForReadiness) read.snapshot().value();
               return editing.snapshot().value()
                   ? UiAvailability.READY
                   : UiAvailability.blocked("owner.edit_denied", "This key is read-only.");
@@ -215,6 +218,21 @@ class UiOwnerGestureTest {
           7, owner.read.snapshot().value().value(), "No implicit accepted-value publication");
       owner.refresh();
       assertEquals(24, owner.read.snapshot().value().value());
+    }
+  }
+
+  @Test
+  void originalSourceCanAlsoBeDeclaredForCachedCommandReadiness() {
+    try (var owner = new Owner()) {
+      owner.readAcceptedValueForReadiness = true;
+      try (var gesture = owner.gesture()) {
+        var capture = begin(gesture);
+        assertInstanceOf(UiActionResult.Applied.class, gesture.update(capture, 24));
+        assertInstanceOf(UiActionResult.Applied.class, gesture.commit(capture));
+        assertEquals(1, owner.calls);
+        assertEquals(1, owner.undo.size());
+        assertEquals(24, owner.received.value());
+      }
     }
   }
 

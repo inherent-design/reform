@@ -214,7 +214,8 @@ public final class UiGestures {
                   "gesture.dependency_budget",
                   "This control exceeds its declared presentation dependency allowance.");
             return java.util.stream.Stream.concat(
-                    java.util.stream.Stream.<UiRead<?>>of(source), dependencies.stream())
+                    java.util.stream.Stream.<UiRead<?>>of(source),
+                    dependencies.stream().filter(read -> read != source))
                 .toList();
           }
 

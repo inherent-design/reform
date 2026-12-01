@@ -121,6 +121,61 @@ public final class ScalarSliderParts<V> {
                 UiGestures.local(scope, value, type)));
   }
 
+  /** Native numeric interaction through the original non-settings owner and its guarded command. */
+  public static <S, V> ScalarSliderParts<V> owner(
+      UiText label,
+      UiText help,
+      ValueType<V> type,
+      UiRead<UiValueGesture.OwnedValue<S, V>> source,
+      UiCommand<UiValueGesture.OwnerEdit<S, V>> command,
+      UiRead<Tuning> tuning) {
+    Objects.requireNonNull(source);
+    Objects.requireNonNull(command);
+    return new ScalarSliderParts<>(
+        label,
+        help,
+        type,
+        tuning,
+        scope -> {
+          var declared = command.dependencies();
+          if (declared.size() >= scope.limits().maximumDependencies())
+            throw new PolicyRefusal(
+                "gesture.dependency_budget",
+                "This control exceeds its declared presentation dependency allowance.");
+          var dependencies = List.copyOf(declared);
+          // Freeze one declaration for both adapters, while invoking the actual original service.
+          var bound =
+              new UiCommand<UiValueGesture.OwnerEdit<S, V>>() {
+                public List<UiRead<?>> dependencies() {
+                  return dependencies;
+                }
+
+                public UiAvailability availability() {
+                  return command.availability();
+                }
+
+                public UiActionResult invoke(UiValueGesture.OwnerEdit<S, V> input) {
+                  return command.invoke(input);
+                }
+              };
+          var inputs =
+              java.util.stream.Stream.concat(
+                      java.util.stream.Stream.<UiRead<?>>of(source),
+                      dependencies.stream().filter(read -> read != source))
+                  .toList();
+          return new Control<>(
+              scope,
+              type,
+              inputs,
+              () -> {
+                var current = source.snapshot().value().value();
+                return new Source<>(
+                    scalar(type, current), Optional.of(current), bound.availability());
+              },
+              UiGestures.owner(scope, source, type, bound));
+        });
+  }
+
   public UiText label() {
     return label;
   }
@@ -149,7 +204,7 @@ public final class ScalarSliderParts<V> {
   public static final class Control<V> {
     private final UiScope scope;
     private final ValueType<V> type;
-    private final UiRead<?> source;
+    private final List<UiRead<?>> sources;
     private final java.util.function.Supplier<Source<V>> current;
     private final UiValueGesture<V> gesture;
     private final UiRead<Presentation> presented;
@@ -160,9 +215,18 @@ public final class ScalarSliderParts<V> {
         UiRead<?> source,
         java.util.function.Supplier<Source<V>> current,
         UiValueGesture<V> gesture) {
+      this(scope, type, List.of(source), current, gesture);
+    }
+
+    private Control(
+        UiScope scope,
+        ValueType<V> type,
+        List<UiRead<?>> sources,
+        java.util.function.Supplier<Source<V>> current,
+        UiValueGesture<V> gesture) {
       this.scope = scope;
       this.type = type;
-      this.source = source;
+      this.sources = List.copyOf(sources);
       this.current = current;
       this.gesture = gesture;
       try {
@@ -175,7 +239,9 @@ public final class ScalarSliderParts<V> {
                     design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
                     Math.min(16384, scope.limits().maximumStateBytes()),
                     Control::weight),
-                List.of(source, gesture.state()),
+                java.util.stream.Stream.concat(
+                        this.sources.stream(), java.util.stream.Stream.of(gesture.state()))
+                    .toList(),
                 ignored -> projectPresentation());
       } catch (RuntimeException | Error failed) {
         try {
@@ -188,7 +254,9 @@ public final class ScalarSliderParts<V> {
     }
 
     public List<UiRead<?>> dependencies() {
-      return List.of(source, gesture.state(), presented);
+      return java.util.stream.Stream.concat(
+              sources.stream(), java.util.stream.Stream.of(gesture.state(), presented))
+          .toList();
     }
 
     public Presentation presentation() {
@@ -320,7 +388,7 @@ public final class ScalarSliderParts<V> {
     public UiValueGesture.Start begin() {
       var initial =
           scope.project(
-              List.of(source),
+              sources,
               () -> {
                 var state = current.get();
                 if (!state.availability().available())

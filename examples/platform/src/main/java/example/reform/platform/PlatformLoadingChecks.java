@@ -102,6 +102,8 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
     String pendingNarration = "", failedNarration = "", cancelledNarration = "";
     String pendingReading = "", failedReading = "";
     boolean readingStable, readingWithdrawn;
+    final JsonArray inspections = new JsonArray();
+    UiInspectionSnapshot lastInspection;
 
     State(String name) {
       this.name = name;
@@ -331,10 +333,84 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
         : NativeClientProbe.narration(external.mount::updateNarration);
   }
 
+  private void inspect(State state, boolean disclosed) {
+    int reads = state.reads, entries = state.calls, factories = state.factories;
+    var usage = state.scope.usage();
+    long revision = state.scope.revision();
+    var expected = disclosed ? state.current.snapshot() : null;
+    if (!disclosed) {
+      boolean refused = false;
+      try {
+        state.lastInspection.metadata();
+      } catch (design.inherent.reform.owner.PolicyRefusal expectedRefusal) {
+        refused = true;
+      }
+      check("READ loss revokes the previously admitted inspection packet", refused);
+    }
+    var packet = state.scope.inspect(UiInspectionSnapshot.Limits.STANDARD);
+    var metadata = packet.metadata();
+    check(
+        "inspection preserves original operation and UI work",
+        state.reads == reads
+            && state.calls == entries
+            && state.factories == factories
+            && state.scope.revision() == revision
+            && state.scope.usage().equals(usage));
+    check(
+        "native inspector observes versioned admitted payload charges",
+        metadata.formatVersion() == UiInspectionSnapshot.FORMAT_VERSION
+            && metadata.includedStateBytes().isPresent()
+            && metadata.includedStateBytes().orElseThrow() <= usage.stateBytes());
+    var ids = metadata.nodes().stream().map(UiInspectionSnapshot.Node::identity).toList();
+    check(
+        "operation observations belong only to included nodes",
+        metadata.operations().stream().allMatch(value -> ids.contains(value.node())));
+    if (disclosed) {
+      check(
+          "native operation metadata matches the original published service state",
+          !metadata.operations().isEmpty()
+              && metadata.operations().stream()
+                  .allMatch(
+                      value ->
+                          value.current().revision() == expected.revision()
+                              && value.current().state() == expected.state()
+                              && value.current().started() == expected.started()
+                              && value.current().cancellationRequested()
+                                  == expected.cancellationRequested()));
+      state.lastInspection = packet;
+    } else {
+      check(
+          "READ loss withholds private operation metadata",
+          metadata.operations().isEmpty() && metadata.redactedNodes() > 0);
+    }
+    check(
+        "native metadata omits operation role IDs and result text",
+        !metadata.toString().contains("fixture:")
+            && !metadata.toString().contains("Result ")
+            && !metadata.toString().contains("Observed result"));
+    var sample = new JsonObject();
+    sample.addProperty("disclosed", disclosed);
+    sample.addProperty("formatVersion", metadata.formatVersion());
+    sample.addProperty("sourceReads", state.reads - reads);
+    sample.addProperty("providerEntries", state.calls - entries);
+    sample.addProperty("valueFactories", state.factories - factories);
+    sample.addProperty("includedStateBytes", metadata.includedStateBytes().orElseThrow());
+    sample.addProperty("redactedNodes", metadata.redactedNodes());
+    sample.addProperty("operationObservations", metadata.operations().size());
+    if (disclosed) {
+      sample.addProperty("state", expected.state().name());
+      sample.addProperty("operationRevision", expected.revision());
+      sample.addProperty("started", expected.started());
+      sample.addProperty("cancellationRequested", expected.cancellationRequested());
+    }
+    state.inspections.add(sample);
+  }
+
   private boolean exercise(Screen screen, State state) {
     switch (state.step) {
       case 0 -> {
         if (!observed(state, OperationSnapshot.State.RUNNING)) return false;
+        inspect(state, true);
         check(
             "first pending state constructs no result view",
             state.factories == 0
@@ -362,6 +438,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       }
       case 2 -> {
         if (!observed(state, OperationSnapshot.State.COMPLETED)) return false;
+        inspect(state, true);
         check(
             "delivered result has one view and its actual operation identity",
             state.factories == 1
@@ -380,6 +457,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       case 4 -> {
         if (!observed(state, OperationSnapshot.State.RUNNING)
             || PlatformFrameObservations.sequence() - state.frame < 8) return false;
+        inspect(state, true);
         check(
             "previous result is retained but disabled",
             state.factories == 1 && state.closes == 0 && !button(screen, "Use result").active);
@@ -418,6 +496,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       }
       case 6 -> {
         if (!observed(state, OperationSnapshot.State.FAILED)) return false;
+        inspect(state, true);
         check(
             "failure remains typed data alongside disabled previous result",
             state.read.snapshot().value().phase() == UiAsyncState.Phase.FAILED
@@ -448,6 +527,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       }
       case 9 -> {
         if (!observed(state, OperationSnapshot.State.CANCELLATION_REQUESTED)) return false;
+        inspect(state, true);
         check(
             "cancellation request stays pending until actual drain",
             state.read.snapshot().value().phase() == UiAsyncState.Phase.PENDING
@@ -457,6 +537,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       }
       case 10 -> {
         if (!observed(state, OperationSnapshot.State.CANCELLED)) return false;
+        inspect(state, true);
         check(
             "terminal cancellation is observed without a rollback claim",
             state.read.snapshot().value().phase() == UiAsyncState.Phase.CANCELLED
@@ -480,6 +561,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       }
       case 13 -> {
         if (!observed(state, OperationSnapshot.State.COMPLETED)) return false;
+        inspect(state, true);
         check(
             "new result identity retires old scope once",
             state.factories == 2 && state.closes == 1 && button(screen, "Use result").active);
@@ -491,6 +573,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       }
       case 14 -> {
         if (PlatformFrameObservations.sequence() - state.frame < 4) return false;
+        inspect(state, false);
         check(
             "READ loss withdraws current and previous private widgets",
             state.read.snapshot() instanceof UiObservation.Unavailable<?>
@@ -513,6 +596,14 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
         check(
             "read restoration retains current result scope",
             state.factories == 2 && button(screen, "Use result").active);
+        boolean refused = false;
+        try {
+          state.lastInspection.metadata();
+        } catch (design.inherent.reform.owner.PolicyRefusal expectedRefusal) {
+          refused = true;
+        }
+        check("READ restoration does not revive the old inspection packet", refused);
+        inspect(state, true);
         capture(state, "restored", 16);
       }
       case 16 -> {
@@ -736,6 +827,7 @@ final class PlatformLoadingChecks implements PlatformFormProbe.Scene {
       facts.addProperty("readingStable", state.readingStable);
       facts.addProperty("readingWithdrawn", state.readingWithdrawn);
       facts.addProperty("step", state.step);
+      facts.add("inspections", state.inspections.deepCopy());
       report.add(state.name, facts);
     }
     report.addProperty("sourceUnchanged", complete);

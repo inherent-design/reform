@@ -60,6 +60,39 @@ final class PlatformRuntimeArtifacts {
       fact.addProperty("witnessSha256", packaged);
       fact.addProperty("resource", resource.toString());
       fact.addProperty("resourceMatchesArchive", true);
+      if (entry.getKey().equals("reform")) {
+        var core = new JsonObject();
+        try (var zip = new ZipFile(archive.toFile())) {
+          for (var name :
+              java.util.List.of(
+                  "UiScope",
+                  "UiOperations",
+                  "UiInspectionSnapshot",
+                  "UiInspectionSnapshot$Metadata")) {
+            var path = "design/inherent/reform/presentation/ui/" + name + ".class";
+            var member = zip.getEntry(path);
+            if (member == null) continue; // An older admitted library may not have this API.
+            String expected;
+            try (var input = zip.getInputStream(member)) {
+              expected = hash(input, 4L * 1024 * 1024);
+            }
+            var loaded = ServerSettings.class.getResource("/" + path);
+            if (loaded == null)
+              throw new IllegalStateException("Missing owned core resource " + path);
+            try (var input = loaded.openStream()) {
+              if (!expected.equals(hash(input, 4L * 1024 * 1024)))
+                throw new IllegalStateException(
+                    "Loader archive and owned core resource differ: " + path);
+            }
+            var row = new JsonObject();
+            row.addProperty("sha256", expected);
+            row.addProperty("resource", loaded.toString());
+            row.addProperty("resourceMatchesArchive", true);
+            core.add(path, row);
+          }
+        }
+        fact.add("inspectionCore", core);
+      }
       result.add(entry.getKey(), fact);
     }
     return result;

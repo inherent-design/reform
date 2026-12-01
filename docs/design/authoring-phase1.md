@@ -1,6 +1,6 @@
 # Phase 1 authoring: the original owner and one coherent gesture
 
-This is the phase-1 authoring contract, with the initial owner-command gesture implemented separately in the [development API](../development/scoped-state.md#owner-backed-editing-gestures). The native lane and consumer migration remain proposed. The selected work is the complete 0.5 phase-1 scope; this document resolves the first owner and gesture boundary within that scope. The 0.4 release source remains separate. Saving this design does not start phase 2 or resume consumer goals; implementation versions and qualification are recorded separately.
+This is the phase-1 authoring contract, with the owner-command gesture and immutable time foundations implemented separately in the [development API](../development/scoped-state.md#owner-backed-editing-gestures). The native lane and consumer migration remain proposed. The selected work is the complete 0.5 phase-1 scope; this document resolves the first owner and gesture boundary within that scope. The 0.4 release source remains separate. Saving this design does not start phase 2 or resume consumer goals; implementation versions and qualification are recorded separately.
 
 ## Source boundary
 
@@ -52,7 +52,7 @@ An explicit accepted exact edit uses the same owner command. Keyboard nudges use
 
 ### Native scalar adapter
 
-The next native adapter adds `ScalarSliderParts.owner` over the same source, complete numeric type, original command, and existing bounded slider tuning. It reuses the original slider widget and its pointer, precision, keyboard, wheel, focus, capture, reflow, and cancellation behavior. It creates no settings field, local accepted-value cell, history service, or persistence callback. The original numeric display mapping and step remain part of the supplied type.
+The development native adapter adds `ScalarSliderParts.owner` over the same source, complete numeric type, original command, and existing bounded slider tuning. It reuses the original slider widget and its pointer, precision, keyboard, wheel, focus, capture, reflow, and cancellation behavior. It creates no settings field, local accepted-value cell, history service, or persistence callback. The original numeric display mapping and step remain part of the supplied type. Its [qualification record](../development/verification.md#native-owner-slider-adapter-05-development-4) retains the open native reflow check.
 
 Command readiness may legitimately depend on the original accepted-value read. Compose that source once with the command's distinct declared dependencies; retain the kernel's distinct-live-read checks for invalid vectors. Capture the finite dependency declaration for the attachment, and use the same vector for the gesture and native presentation. Project readiness from those cached reads under the existing pure guard, including before Begin. Read-only values remain visible while edit readiness is false; READ withdrawal still removes private content. Presentation checks do not replace atomic admission at the original command entry.
 
@@ -70,7 +70,7 @@ Keep the existing 0–360 angle domain when adapting that owner. General unwrapp
 
 ### First immutable curve model
 
-The next library slice compiles at most 4,096 ordered numeric keys into an immutable curve outside painting. Each key supplies a finite authored time, finite value, and outgoing Step, Linear, Smooth, or Log interpolation. The caller explicitly admits the permitted modes; a discrete parameter can admit Step alone. Smooth retains the current cubic ease `t * t * (3 - 2 * t)`. Log requires positive endpoints and an explicitly admitted logarithmic mode. Angles are ordinary unwrapped values here; no automatic modulo, shortest-path rotation, or new consumer domain is introduced.
+`TimeCurve` compiles at most 4,096 ordered numeric keys into an immutable curve outside painting. Each key supplies a finite authored time, finite value, and outgoing Step, Linear, Smooth, or Log interpolation. The caller explicitly admits the permitted modes; a discrete parameter can admit Step alone. Smooth retains the current cubic ease `t * t * (3 - 2 * t)`. Log requires positive endpoints and an explicitly admitted logarithmic mode. Angles are ordinary unwrapped values here; no automatic modulo, shortest-path rotation, or new consumer domain is introduced.
 
 Both the compiled curve and every sample carry the same bounded time-domain identity. Replay ticks, world ticks, seconds, and output frames therefore cannot be passed interchangeably. The curve performs no clock conversion or rounding. The original native integer-key adapter must preserve its actual integer times; the shared finite-number model does not alter the owner codec. Rational output-frame boundaries and acknowledged transport remain separate required work.
 
@@ -78,7 +78,7 @@ Compilation refuses excess keys, nonfinite data, unordered or duplicate times, u
 
 ### Exact coordinate foundation
 
-The next neutral time slice adds immutable rational coordinates without changing `TimeCurve` or native key codecs. A coordinate carries both a declared unit and an axis identity. Replay ticks, seconds, world ticks, output frames, and UI monotonic nanoseconds remain distinct; equal numbers on different axes cannot be compared or added. Seek, cut, editor, and source generations remain original owner identities, rather than time coordinates.
+`ExactTime` adds immutable rational coordinates without changing `TimeCurve` or native key codecs. A coordinate carries both a declared unit and an axis identity. Replay ticks, seconds, world ticks, output frames, and UI monotonic nanoseconds remain distinct; equal numbers on different axes cannot be compared or added. Seek, cut, editor, and source generations remain original owner identities, rather than time coordinates.
 
 Rational components are bounded to 128 magnitude bits after normalization. Public arbitrary-integer inputs are checked before reduction; arithmetic has fixed intermediate bounds and refuses an oversized exact result instead of rounding, clamping, or wrapping. Whole-unit admission is exact. Explicit output-frame conversion uses a positive rational frame rate and a caller-declared seconds axis with zero origin. Every nonnegative signed-long frame index and positive signed-long rate component fits that representation. Conversion back to an output index refuses fractional, negative, or out-of-long results.
 

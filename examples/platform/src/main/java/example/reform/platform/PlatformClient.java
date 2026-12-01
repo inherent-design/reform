@@ -135,6 +135,8 @@ public final class PlatformClient {
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
       if ("recursive-mapped".equals(isolatedScene))
         PlatformRecursiveMappedChecks.register(registration);
+      if ("structured-fields".equals(isolatedScene))
+        PlatformStructuredChecks.register(registration);
       if ("custom-json".equals(isolatedScene)
           || "custom-json-owner-close".equals(isolatedScene)
           || "custom-json-save".equals(isolatedScene))
@@ -671,6 +673,13 @@ public final class PlatformClient {
             stage = 158;
             return;
           }
+          if ("structured-fields".equals(isolatedScene)) {
+            if (!PlatformStructuredChecks.readyToOpen()) return;
+            pending =
+                PlatformStructuredChecks.run(clientRegistration, reopen).toCompletableFuture();
+            stage = 159;
+            return;
+          }
           if ("typed-editor".equals(isolatedScene) || "typed-section".equals(isolatedScene)) {
             pending =
                 PlatformTypedEditorChecks.run(
@@ -1008,6 +1017,11 @@ public final class PlatformClient {
                 default -> "customJson";
               };
           report.add(key, (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 159 -> {
+          if (!pending.isDone()) return;
+          report.add("structuredFields", (JsonObject) pending.join());
           beginShutdown();
         }
         case 157 -> {

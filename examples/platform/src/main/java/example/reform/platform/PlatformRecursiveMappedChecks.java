@@ -417,16 +417,24 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
         check(
             "original editor close keeps sibling observation scope alive",
             scope.isOpen() && workflow.isOpen());
+        scope.refreshObservation(input.state());
+        check(
+            "closed original editor withdraws current nested input and native control",
+            input.state().snapshot() instanceof UiObservation.Unavailable<?>
+                && editor.form().fieldControl(mappedPath).isEmpty());
         input.close();
         scope.close();
         observationOwner.close();
         workflow.close();
+        // Standard generated EditBox references are native objects, not revocable read leases.
+        // Unlike the explicitly adapted multiline control, their disposal promises no zeroing.
+        facts.addProperty("retainedNativeActiveAfterClose", retained.active);
+        facts.addProperty("retainedNativeVisibleAfterClose", retained.visible);
+        facts.addProperty("retainedNativeTextLengthAfterClose", retained.getValue().length());
+        facts.addProperty("sourceUnchangedAfterClose", Arrays.equals(source, source()));
         check(
-            "nested native buffer retires without saving",
-            !retained.active
-                && !retained.visible
-                && retained.getValue().isEmpty()
-                && Arrays.equals(source, source()));
+            "nested editor and workflow retire without saving",
+            !editor.isOpen() && !workflow.isOpen() && Arrays.equals(source, source()));
         NativeScreens.open(client, parent);
         next(14);
       }

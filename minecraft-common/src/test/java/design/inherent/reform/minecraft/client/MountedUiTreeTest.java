@@ -25,6 +25,90 @@ import org.junit.jupiter.api.Test;
  */
 class MountedUiTreeTest {
   @Test
+  void historicalInspectionSurvivesUnrelatedStateButNotChangedPresentedContent() {
+    assertHistoricalInspection(java.util.function.UnaryOperator.identity());
+  }
+
+  @Test
+  void composedHistoricalInspectionSurvivesUnrelatedStateButNotChangedPresentedContent() {
+    assertHistoricalInspection(
+        content ->
+            Views.section(
+                "section",
+                UiText.of(Component.literal("Section")),
+                List.of(
+                    Views.row(
+                        "row",
+                        new design.inherent.reform.presentation.UiLayout.Row(2, 4),
+                        List.of(content)))));
+  }
+
+  private static void assertHistoricalInspection(
+      java.util.function.UnaryOperator<ViewSpec> compose) {
+    try (var owner = host()) {
+      var shown = new AtomicReference<UiLocal<String>>();
+      var unrelated = new AtomicReference<UiLocal<String>>();
+      ClientUiInspectionSnapshot fresh;
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                shown.set(scope.local(textKey("inspection_shown"), "Before"));
+                unrelated.set(scope.local(textKey("inspection_unrelated"), "Before"));
+                return compose.apply(
+                    Views.text(
+                        "stable",
+                        UiText.from(shown.get(), Component::literal),
+                        UiText.of(Component.empty())));
+              },
+              "fixed")) {
+        var packet =
+            tree.inspect(
+                design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD);
+        var captured = packet.metadata();
+        var offered =
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.TEXT)
+                .findFirst()
+                .orElseThrow();
+        long revision = tree.scope().revision();
+        unrelated.get().replace("After");
+        assertTrue(tree.scope().revision() > revision);
+        assertFalse(tree.refresh(false), "Unchanged composition must not request a host remount");
+        assertSame(
+            offered,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.TEXT)
+                .findFirst()
+                .orElseThrow());
+        assertSame(captured, packet.metadata(), "Unchanged committed content is still inspectable");
+
+        shown.get().replace("Changed presented content");
+        assertTrue(tree.refresh(false));
+        assertNotSame(
+            offered,
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.TEXT)
+                .findFirst()
+                .orElseThrow());
+        assertEquals(
+            "ui.inspection_stale",
+            assertThrows(PolicyRefusal.class, packet::metadata)
+                .report()
+                .issues()
+                .getFirst()
+                .code());
+        fresh =
+            tree.inspect(
+                design.inherent.reform.presentation.ui.UiInspectionSnapshot.Limits.STANDARD);
+        fresh.metadata();
+      }
+      assertThrows(PolicyRefusal.class, fresh::metadata);
+    }
+  }
+
+  @Test
   void additionalDocumentReadAdmissionGuardsEvenStaticMetadataAfterCapture() {
     try (var owner = host();
         var tree =
@@ -727,10 +811,10 @@ class MountedUiTreeTest {
         long revision = tree.scope().revision();
         unrelated.get().replace("after");
         assertTrue(tree.scope().revision() > revision);
-        assertTrue(tree.refresh(false));
+        assertFalse(tree.refresh(false), "An unchanged offer must not request a host remount");
         assertSame(offered, tree.snapshot().getFirst());
         expanded.get().replace(true);
-        tree.refresh(false);
+        assertTrue(tree.refresh(false));
         assertNotSame(offered, tree.snapshot().getFirst());
         assertFalse(tree.snapshot().stream().anyMatch(row -> row == offered));
         assertEquals("Hide Details", tree.snapshot().getFirst().label().getString());

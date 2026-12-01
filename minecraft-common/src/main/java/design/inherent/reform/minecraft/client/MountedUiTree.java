@@ -529,6 +529,7 @@ final class MountedUiTree implements AutoCloseable {
     private long environmentRevision = 1;
     private UiRead<Optional<design.inherent.reform.presentation.UiHostEnvironment>> environmentRead;
     private Row cachedRow;
+    private java.util.EnumMap<Kind, Row> decorationRows;
     private long[] observed;
     private design.inherent.reform.presentation.ui.UiStatusStamp statusStamp;
     private java.util.Set<String> attachedFocusIds = java.util.Set.of();
@@ -1683,14 +1684,7 @@ final class MountedUiTree implements AutoCloseable {
       for (var child : children) {
         if (spec instanceof ViewSpec.Row
             || spec instanceof ViewSpec.Browser
-            || spec instanceof ViewSpec.Grid)
-          into.add(
-              new Row(
-                  child,
-                  Kind.LAYOUT_CELL,
-                  Component.empty(),
-                  Component.empty(),
-                  UiAvailability.READY));
+            || spec instanceof ViewSpec.Grid) into.add(child.decoration(Kind.LAYOUT_CELL));
         child.rows(
             into,
             childrenAvailability,
@@ -1698,14 +1692,7 @@ final class MountedUiTree implements AutoCloseable {
             admission);
         if (spec instanceof ViewSpec.Row
             || spec instanceof ViewSpec.Browser
-            || spec instanceof ViewSpec.Grid)
-          into.add(
-              new Row(
-                  child,
-                  Kind.LAYOUT_END,
-                  Component.empty(),
-                  Component.empty(),
-                  UiAvailability.READY));
+            || spec instanceof ViewSpec.Grid) into.add(child.decoration(Kind.LAYOUT_END));
       }
       if (spec instanceof ViewSpec.Disclosure) {
         if (expanded) {
@@ -1758,13 +1745,18 @@ final class MountedUiTree implements AutoCloseable {
           || spec instanceof ViewSpec.Padding
           || spec instanceof ViewSpec.Background
           || spec instanceof ViewSpec.Clip
-          || spec instanceof ViewSpec.HeightFrame)
-        into.add(
-            new Row(
-                this, Kind.LAYOUT_END, Component.empty(), Component.empty(), UiAvailability.READY));
-      if (spec instanceof ViewSpec.Section)
-        into.add(
-            new Row(this, Kind.CLOSE, Component.empty(), Component.empty(), UiAvailability.READY));
+          || spec instanceof ViewSpec.HeightFrame) into.add(decoration(Kind.LAYOUT_END));
+      if (spec instanceof ViewSpec.Section) into.add(decoration(Kind.CLOSE));
+    }
+
+    private Row decoration(Kind kind) {
+      // These boundaries describe this immutable node, not a newly evaluated read projection.
+      // Retain their identity just as projectedRow retains unchanged declared content.
+      if (decorationRows == null) decorationRows = new java.util.EnumMap<>(Kind.class);
+      return decorationRows.computeIfAbsent(
+          kind,
+          value ->
+              new Row(this, value, Component.empty(), Component.empty(), UiAvailability.READY));
     }
 
     private ReadUnavailable missingRead() {
@@ -2201,6 +2193,7 @@ final class MountedUiTree implements AutoCloseable {
     target.addAll(inputs);
   }
 
+  /** Returns whether the committed presentation needs to be mounted again. */
   boolean refresh(boolean force) {
     return refresh(force, true);
   }
@@ -2212,6 +2205,14 @@ final class MountedUiTree implements AutoCloseable {
   private boolean refresh(boolean force, boolean observe) {
     root.requireCurrent();
     projectedFailure = null;
+    var previousRows = rows;
+    var previousReading = reading;
+    var previousFailure = failure;
+    var previousAttachment = attachment;
+    var previousPanel = nativeAttachmentPanel;
+    boolean previouslyAttached = attached;
+    long previousSequence = sequence;
+    long previousInspectionAttachment = inspectionAttachment;
     try {
       requireHealthyRetirement();
       if (observe) {
@@ -2305,6 +2306,7 @@ final class MountedUiTree implements AutoCloseable {
         tree.clearProjectedRows();
         updateReadingContent();
         revision = root.revision();
+        attachment = null;
         return true;
       }
       var blocked =
@@ -2334,6 +2336,23 @@ final class MountedUiTree implements AutoCloseable {
     }
     updateReadingContent();
     revision = root.revision();
+    if (!force
+        && previousFailure == null
+        && failure == null
+        && retirementFailure == null
+        && sequence == previousSequence
+        && rows.equals(previousRows)
+        && reading.equals(previousReading)
+        && nativeAttachmentPanel == previousPanel
+        && attached == previouslyAttached
+        && inspectionAttachment == previousInspectionAttachment) {
+      // A sibling can advance the shared kernel without changing this committed presentation.
+      // Keep its actual attachment and row identity; no host rebuild or stale packet is needed.
+      rows = previousRows;
+      attachment = previousAttachment;
+      return false;
+    }
+    attachment = null;
     return true;
   }
 

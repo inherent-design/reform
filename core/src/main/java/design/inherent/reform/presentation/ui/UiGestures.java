@@ -27,13 +27,23 @@ public final class UiGestures {
     }
   }
 
-  record Basis(Optional<DraftRevision> field, Optional<InputStamp> input, long local) {
+  record Basis(
+      Optional<DraftRevision> field,
+      Optional<InputStamp> input,
+      long local,
+      Optional<UiSnapshot<?>> owner) {
     static Basis field(FieldState<?> state) {
-      return new Basis(Optional.of(state.revision()), state.input().map(InputStamp::of), 0);
+      return new Basis(
+          Optional.of(state.revision()), state.input().map(InputStamp::of), 0, Optional.empty());
     }
 
     static Basis local(long revision) {
-      return new Basis(Optional.empty(), Optional.empty(), revision);
+      return new Basis(Optional.empty(), Optional.empty(), revision, Optional.empty());
+    }
+
+    static Basis owner(UiObservation.Available<?> value) {
+      return new Basis(
+          Optional.empty(), Optional.empty(), value.revision(), Optional.of(value.data()));
     }
   }
 
@@ -63,6 +73,10 @@ public final class UiGestures {
     UiActionResult commit(Basis basis, V value);
 
     default void requireEditing() {}
+
+    default UiDisclosure captureEditing(UiScope scope, List<UiRead<?>> reads) {
+      return scope.captureDisclosure(this::requireEditing);
+    }
 
     default AutoCloseable onRetire(Runnable action) {
       return () -> {};
@@ -160,6 +174,78 @@ public final class UiGestures {
           public UiActionResult commit(Basis basis, V value) {
             if (!basis.equals(current())) throw stale();
             return UiBindings.local(local).changes().invoke(value);
+          }
+        });
+  }
+
+  /**
+   * Borrows one scoped cached owner observation and its actual guarded edit command. The source
+   * belongs to the same presentation root, normally through {@link UiScope#observe(UiReadKey,
+   * UiRead)}. Its capture key freezes and bounds the complete stamp/value. No document, accepted
+   * draft, history, persistence callback or observation refresh is created here.
+   *
+   * <p>The command is bound to that original target and must atomically recheck the captured stamp
+   * and authority under its owner's thread/locking rules. A matching presentation revision cannot
+   * replace that final check. Its dependencies and availability are cached presentation inputs.
+   */
+  public static <S, V> UiValueGesture<V> owner(
+      UiScope attachment,
+      UiRead<UiValueGesture.OwnedValue<S, V>> source,
+      ValueType<V> type,
+      UiCommand<UiValueGesture.OwnerEdit<S, V>> command) {
+    Objects.requireNonNull(source);
+    Objects.requireNonNull(command);
+    return new Controller<>(
+        attachment,
+        type,
+        new Target<>() {
+          public UiRead<?> source() {
+            return source;
+          }
+
+          public List<UiRead<?>> sources(UiScope scope) {
+            var dependencies = command.dependencies();
+            if (dependencies.size() >= scope.limits().maximumDependencies())
+              throw new PolicyRefusal(
+                  "gesture.dependency_budget",
+                  "This control exceeds its declared presentation dependency allowance.");
+            return java.util.stream.Stream.concat(
+                    java.util.stream.Stream.<UiRead<?>>of(source), dependencies.stream())
+                .toList();
+          }
+
+          public Basis current() {
+            var observed = source.snapshot();
+            observed.value(); // Unavailable never becomes an invented target or default value.
+            return Basis.owner((UiObservation.Available<?>) observed);
+          }
+
+          public Basis observed() {
+            return current();
+          }
+
+          public JsonElement encode(ValueType<V> declared, V value) {
+            var encoded = declared.codec().encodeStart(JsonOps.INSTANCE, declared.freeze(value));
+            if (encoded.error().isPresent() || encoded.result().isEmpty())
+              throw new PolicyRefusal(
+                  "gesture.value_invalid", "Use a value accepted by the complete owner type.");
+            return encoded.result().orElseThrow();
+          }
+
+          public void requireEditing() {
+            var ready = command.availability();
+            if (!ready.available()) throw new PolicyRefusal(ready.report());
+          }
+
+          public UiDisclosure captureEditing(UiScope scope, List<UiRead<?>> reads) {
+            return scope.captureDisclosure(reads, this::requireEditing);
+          }
+
+          public UiActionResult commit(Basis basis, V value) {
+            // Only this target creates these bases, from the original typed owned snapshot.
+            @SuppressWarnings("unchecked")
+            var captured = (UiValueGesture.OwnedValue<S, V>) basis.owner().orElseThrow().value();
+            return command.invoke(new UiValueGesture.OwnerEdit<>(captured.stamp(), value));
           }
         });
   }
@@ -354,6 +440,15 @@ public final class UiGestures {
                     .length;
       if (value.basis().isPresent()) {
         var basis = value.basis().orElseThrow();
+        if (basis.owner().isPresent()) {
+          long retained = basis.owner().orElseThrow().retainedBytes();
+          long limit = Math.min(MAXIMUM_BYTES, scope.limits().maximumStateBytes());
+          if (retained < 0 || retained > limit - size)
+            throw new PolicyRefusal(
+                "gesture.proposal_budget",
+                "This control cannot retain that owner target within its state budget.");
+          size += retained;
+        }
         size +=
             basis
                 .field()
@@ -444,7 +539,7 @@ public final class UiGestures {
               "Check the requested commit before starting another gesture.");
         var basis = target.current();
         var read = scope.captureDisclosure(sources);
-        var edit = scope.captureDisclosure(target::requireEditing);
+        var edit = target.captureEditing(scope, sources);
         read.refusal()
             .ifPresent(
                 refusal -> {

@@ -672,6 +672,25 @@ public final class UiScope implements AutoCloseable {
                 }));
   }
 
+  /** Internal gesture guard over an explicit finite vector of this root's cached reads. */
+  UiDisclosure captureDisclosure(List<? extends UiRead<?>> inputs, Runnable requireAdmission) {
+    Objects.requireNonNull(requireAdmission);
+    var reads = captureDisclosure(inputs); // Validates root, lifetime and dependency allowance.
+    Set<UiRead<?>> admitted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    admitted.addAll(inputs);
+    var check =
+        UiDisclosure.capture(
+            () ->
+                kernel.pure(
+                    admitted,
+                    () -> {
+                      requireCurrent();
+                      requireAdmission.run();
+                      return null;
+                    }));
+    return UiDisclosure.all(List.of(reads, check), disclosureLimit());
+  }
+
   /**
    * Projects an admitted native description from explicit cached reads. It adds no retained graph
    * edges and cannot mutate this kernel. Native rendering consumes the returned cached description.

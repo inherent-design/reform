@@ -42,9 +42,32 @@ public interface UiValueGesture<V> extends AutoCloseable {
   }
 
   /**
-   * SUBMITTED identifies a real operation request, not its success or rollback. COMMITTED is a
-   * confirmed local-cell replacement only. SUBMITTING can remain unresolved after an exception;
-   * inspect the actual value/outcome rather than automatically retrying.
+   * An original owner's cached target stamp and accepted value. The observation's capture key must
+   * freeze and bound both parts. The stamp carries data, not read or edit authority.
+   */
+  record OwnedValue<S, V>(S stamp, V value) {
+    public OwnedValue {
+      Objects.requireNonNull(stamp);
+      Objects.requireNonNull(value);
+    }
+  }
+
+  /**
+   * One proposed edit against the exact original owner stamp captured at Begin. The actual command
+   * must recheck this stamp, authority and complete domain validation before entering its edit.
+   */
+  record OwnerEdit<S, V>(S stamp, V value) {
+    public OwnerEdit {
+      Objects.requireNonNull(stamp);
+      Objects.requireNonNull(value);
+    }
+  }
+
+  /**
+   * SUBMITTED identifies a real operation request, not its success or rollback. COMMITTED confirms
+   * that the bound command returned Applied; it does not establish saving or runtime application.
+   * SUBMITTING can remain unresolved after an exception; inspect the actual value/outcome rather
+   * than automatically retrying.
    */
   record State<V>(
       Phase phase,

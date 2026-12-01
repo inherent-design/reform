@@ -166,6 +166,7 @@ public final class ReviewProfile {
     TaggedEditing.verify();
     CompositionEditing.verify();
     ScopedPresentation.verify();
+    OwnerGesture.verify();
     UnitsEditing.verify();
     NumericDomains.verify();
     RangeEditing.verify();

@@ -1,6 +1,6 @@
 # Phase 1 authoring: the original owner and one coherent gesture
 
-This is a proposed contract, not an implemented API or a consumer migration. The selected work is the complete 0.5 phase-1 scope; this document resolves the first owner and gesture boundary within that scope. The 0.4 release source remains separate. Phase 2, consumer activation, and a new library coordinate are not selected by saving this design.
+This is the phase-1 authoring contract, with the initial owner-command gesture implemented separately in the [development API](../development/scoped-state.md#owner-backed-editing-gestures). The native lane and consumer migration remain proposed. The selected work is the complete 0.5 phase-1 scope; this document resolves the first owner and gesture boundary within that scope. The 0.4 release source remains separate. Saving this design does not start phase 2 or resume consumer goals; implementation versions and qualification are recorded separately.
 
 ## Source boundary
 

@@ -51,13 +51,13 @@ public final class ClientUiInspector {
     return component(Options.STANDARD);
   }
 
-  private record Display(List<String> pages, int page, long retainedBytes) {
+  private record Display(List<String> pages, int page, long retainedBytes, boolean captured) {
     Display {
       pages = List.copyOf(pages);
     }
 
     static Display empty() {
-      return new Display(List.of("No inspection captured."), 0, 128);
+      return new Display(List.of("No inspection captured."), 0, 128, false);
     }
   }
 
@@ -142,11 +142,13 @@ public final class ClientUiInspector {
                   UiText.from(
                       read,
                       value ->
-                          Component.translatableWithFallback(
-                              "reform.inspection.page",
-                              "Page %s of %s",
-                              value.page() + 1,
-                              value.pages().size()))),
+                          value.captured()
+                              ? Component.translatableWithFallback(
+                                  "reform.inspection.page",
+                                  "Page %s of %s",
+                                  value.page() + 1,
+                                  value.pages().size())
+                              : Component.empty())),
               Views.text(
                   "details",
                   UiText.of(Component.empty()),
@@ -172,11 +174,18 @@ public final class ClientUiInspector {
                   var observed = read.snapshot();
                   if (observed instanceof UiObservation.Unavailable<Display> denied)
                     return new UiAvailability(false, denied.report());
-                  if (operation == Action.PREVIOUS
-                      ? display.page() == 0
-                      : display.page() + 1 == display.pages().size())
+                  var current = observed.value();
+                  if (!current.captured())
                     return UiAvailability.blocked(
-                        "ui.inspection_page_boundary", "There are no more pages in this capture.");
+                        "ui.inspection_no_capture", "Capture an inspection before changing pages.");
+                  if (operation == Action.PREVIOUS
+                      ? current.page() == 0
+                      : current.page() + 1 == current.pages().size())
+                    return UiAvailability.blocked(
+                        "ui.inspection_page_boundary",
+                        operation == Action.PREVIOUS
+                            ? "This is the first page of this capture."
+                            : "This is the last page of this capture.");
                 }
                 return UiAvailability.READY;
               } catch (PolicyRefusal closed) {
@@ -260,7 +269,8 @@ public final class ClientUiInspector {
             new Display(
                 display.pages(),
                 display.page() + (operation == Action.PREVIOUS ? -1 : 1),
-                display.retainedBytes());
+                display.retainedBytes(),
+                true);
         revision++;
       }
     }
@@ -413,7 +423,7 @@ public final class ClientUiInspector {
 
     Display finish() {
       if (!page.isEmpty()) pages.add(page.toString());
-      return new Display(pages, 0, retained);
+      return new Display(pages, 0, retained, true);
     }
   }
 

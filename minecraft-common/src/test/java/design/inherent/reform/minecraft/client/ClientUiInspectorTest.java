@@ -272,6 +272,45 @@ class ClientUiInspectorTest {
   }
 
   @Test
+  void emptyAndDirectionalPageFeedbackAgreeWithTheActualCapture() {
+    try (var owner = host();
+        var original = target(owner, 60, new AtomicInteger());
+        var panel =
+            inspector(
+                owner,
+                limits -> Optional.of(original.inspect(limits)),
+                ClientUiInspector.Options.STANDARD)) {
+      var previous = command(panel, "previous");
+      var next = command(panel, "next");
+      assertFalse(reading(panel).contains("Page 1 of"));
+      assertEquals(
+          "ui.inspection_no_capture", previous.availability().report().issues().getFirst().code());
+      assertEquals(
+          "ui.inspection_no_capture", next.availability().report().issues().getFirst().code());
+      assertInstanceOf(UiActionResult.Applied.class, command(panel, "capture").invoke(null));
+      panel.refresh(false);
+      assertEquals(
+          "This is the first page of this capture.",
+          previous.availability().report().issues().getFirst().fallback());
+      assertTrue(next.availability().available());
+      for (int i = 0; i < 64 && next.availability().available(); i++) {
+        assertInstanceOf(UiActionResult.Applied.class, next.invoke(null));
+        panel.refresh(false);
+      }
+      assertFalse(next.availability().available());
+      assertEquals(
+          "This is the last page of this capture.",
+          next.availability().report().issues().getFirst().fallback());
+      assertTrue(previous.availability().available());
+      assertInstanceOf(UiActionResult.Applied.class, command(panel, "clear").invoke(null));
+      panel.refresh(false);
+      assertFalse(reading(panel).contains("Page 1 of"));
+      assertEquals(
+          "ui.inspection_no_capture", next.availability().report().issues().getFirst().code());
+    }
+  }
+
+  @Test
   void failedReplacementWithdrawsPriorDetailsWithoutExposingThePrivateCause() {
     var fail = new AtomicBoolean();
     var failure = new IllegalStateException("private target cause");

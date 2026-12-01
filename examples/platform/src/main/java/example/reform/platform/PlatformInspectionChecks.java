@@ -185,6 +185,9 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
         check(
             "uncaptured panel offers explicit safe help",
             reading().contains("No inspection captured"));
+        check(
+            "uncaptured inspection exposes no fictitious page count",
+            !reading().contains("Page 1 of"));
         retiredCapture = button(screen, "Capture");
         click(screen, retiredCapture);
         facts.addProperty("pointerCapture", true);
@@ -193,6 +196,10 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
       case 2 -> {
         if (!settled() || !reading().contains("Historical metadata")) return false;
         check("root pointer Capture enters the target exactly once", captureCalls == 1);
+        check(
+            "first-page feedback identifies the unavailable previous direction",
+            reading().contains("This is the first page of this capture.")
+                && !reading().contains("There are no more pages in this capture."));
         check(
             "inspection includes actual attached native control geometry",
             previousPacket.metadata().locallyAttached()
@@ -217,6 +224,10 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
       case 4 -> {
         if (!settled() || !reading().contains("Page 2 of")) return false;
         check("native Tab and Space page the same original capture", captureCalls == 1);
+        check(
+            "last-page feedback identifies the unavailable next direction",
+            !button(screen, "Next page").active
+                && reading().contains("This is the last page of this capture."));
         facts.addProperty("keyboardPage", true);
         screen.narrow(true);
         next(5);

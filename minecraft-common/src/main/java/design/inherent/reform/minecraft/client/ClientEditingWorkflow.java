@@ -1649,14 +1649,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     } catch (RuntimeException | Error failed) {
       failure = failed;
     }
-    try {
-      var developer = overview.developerInspection;
-      overview.developerInspection = null;
-      if (developer != null) developer.close();
-    } catch (RuntimeException | Error failed) {
-      if (failure == null) failure = failed;
-      else if (failure != failed) failure.addSuppressed(failed);
-    }
+    // Its borrowed scope retires through the same lifetime's close hook. The owner is already
+    // closed here, so invoking the mount's public close would incorrectly require a live owner.
+    overview.developerInspection = null;
     overview.cancelDeferredNavigation();
     overview.actionFocus.clear();
     supersedeNavigation();

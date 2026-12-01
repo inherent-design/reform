@@ -296,7 +296,7 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
       case 14 -> {
         screen.inspector.close();
         int before = captureCalls;
-        retiredCapture.onPress();
+        NativeClientProbe.press(retiredCapture);
         check(
             "retired native Capture callback cannot enter a replacement target",
             captureCalls == before);

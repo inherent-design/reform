@@ -131,6 +131,39 @@ class WorkflowInspectionTests(unittest.TestCase):
         self.assertFalse(platform.workflow_inspection_match(value))
 
 
+class ColorBoundaryTests(unittest.TestCase):
+    def packet(self):
+        boundary = {key: True for key in (
+            "draftRevisionRevokedProposal", "freshProposalAfterExplicitReopen",
+            "originalOwnerClosureRevoked", "closedOwnerCallbackInert",
+            "closedOwnerReturnPreservedWorkflow")}
+        boundary["acceptedExtremes"] = [dict(zip(("red", "green", "blue", "alpha"), values))
+                                        for values in ((4, -2, -2, 1), (-2, 4, -2, 0))]
+        boundary["callbackCosts"] = dict(
+            scope="Synchronous fixture-dispatched native callbacks in this JVM; excludes async work, rendering and physical input",
+            textEvents=10, textMeanMillis=0.1, textMaximumMillis=0.3,
+            pointerEvents=4, pointerMeanMillis=0.2, pointerMaximumMillis=0.4)
+        return dict(status="PASS", stage=29, facts=dict(boundaries=boundary))
+
+    def test_requires_exact_owner_lifetime_extremes_and_bounded_cost_observations(self):
+        value = self.packet()
+        self.assertTrue(platform.color_boundaries_match(value))
+        self.assertFalse(platform.color_boundaries_match(dict(status="PASS", stage=29)))
+        for key in value["facts"]["boundaries"]:
+            broken = self.packet()
+            del broken["facts"]["boundaries"][key]
+            self.assertFalse(platform.color_boundaries_match(broken), key)
+        for key, wrong in (("red", -2), ("alpha", True), ("blue", float("nan"))):
+            broken = self.packet()
+            broken["facts"]["boundaries"]["acceptedExtremes"][0][key] = wrong
+            self.assertFalse(platform.color_boundaries_match(broken))
+        for key, wrong in (("textEvents", True), ("textMeanMillis", -1),
+                           ("pointerMaximumMillis", float("inf")), ("scope", "physical latency")):
+            broken = self.packet()
+            broken["facts"]["boundaries"]["callbackCosts"][key] = wrong
+            self.assertFalse(platform.color_boundaries_match(broken))
+
+
 class ColorPersistenceTests(unittest.TestCase):
     def packet(self, reopened=False):
         original = (0.1, 0x123456, "0x8012ab34")

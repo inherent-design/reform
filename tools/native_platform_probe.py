@@ -1222,6 +1222,42 @@ def scoped_themes_match(facts):
     return sorted(hosts, key=str) == ["caller", "framework"]
 
 
+def color_boundaries_match(value):
+    if (not isinstance(value, dict) or value.get("status") != "PASS"
+            or type(value.get("stage")) is not int or value["stage"] != 29):
+        return False
+    facts = value.get("facts")
+    boundary = facts.get("boundaries") if isinstance(facts, dict) else None
+    if not isinstance(boundary, dict) or any(boundary.get(key) is not True for key in (
+            "draftRevisionRevokedProposal", "freshProposalAfterExplicitReopen",
+            "originalOwnerClosureRevoked", "closedOwnerCallbackInert",
+            "closedOwnerReturnPreservedWorkflow")):
+        return False
+    expected = ((4, -2, -2, 1), (-2, 4, -2, 0))
+    samples = boundary.get("acceptedExtremes")
+    if not isinstance(samples, list) or len(samples) != len(expected):
+        return False
+    for sample, values in zip(samples, expected):
+        if not isinstance(sample, dict) or set(sample) != {"red", "green", "blue", "alpha"}:
+            return False
+        for channel, expected_value in zip(("red", "green", "blue", "alpha"), values):
+            actual = sample[channel]
+            if type(actual) not in (int, float) or actual != expected_value:
+                return False
+    costs = boundary.get("callbackCosts")
+    if not isinstance(costs, dict) or costs.get("scope") != (
+            "Synchronous fixture-dispatched native callbacks in this JVM; excludes async work, rendering and physical input"):
+        return False
+    for kind in ("text", "pointer"):
+        if type(costs.get(kind + "Events")) is not int or costs[kind + "Events"] <= 0:
+            return False
+        mean, maximum = costs.get(kind + "MeanMillis"), costs.get(kind + "MaximumMillis")
+        if (type(mean) not in (int, float) or type(maximum) not in (int, float)
+                or not 0 <= mean <= maximum < float("inf")):
+            return False
+    return True
+
+
 def color_persistence_match(value):
     if not isinstance(value, dict) or value.get("status") != "PASS" or value.get("stage") != 14:
         return False
@@ -1327,6 +1363,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and native.get("status") == "PASS" and native.get("shutdownClosed") is True
             and all(isinstance(native.get(name), dict) and native[name].get("status") == "PASS"
                     for name in required_scenarios)
+            and ("colors" not in required_scenarios or color_boundaries_match(native["colors"]))
             and ("colorPersistence" not in required_scenarios or color_persistence_match(native["colorPersistence"]))
             and ("nativeRecipes" not in required_scenarios or all(
                 native["nativeRecipes"].get(key) is True for key in (

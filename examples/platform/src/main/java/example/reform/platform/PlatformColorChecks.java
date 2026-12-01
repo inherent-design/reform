@@ -16,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -37,6 +38,11 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
   private ClientEditor<PlatformColorExample.Palette> editor;
   private CompletableFuture<NavigationAttempt.Result> navigation;
   private OperationHandle<?> undo, prefill;
+  private OperationHandle<?> concurrentEdit;
+  private Button boundaryStage;
+  private long boundaryVersion;
+  private final JsonObject boundaries = new JsonObject();
+  private final JsonArray extremes = new JsonArray();
   private Screen auxiliary;
   private EditBox retained;
   private AbstractSliderButton slider;
@@ -495,6 +501,229 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
             "one Undo restores exact string spelling and full original palette",
             value().equals(PlatformColorExample.DEFINITION.defaults()));
         unchanged();
+        reveal("color");
+        next(300);
+      }
+      case 300 -> {
+        if (!painted()) return false;
+        boundaryVersion = editor.view().snapshot().orElseThrow().version();
+        open("color");
+        next(301);
+      }
+      case 301 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        // Keep every intermediate complete candidate valid under the original coupled rule.
+        replace(current(), input("Green"), "-2");
+        replace(current(), input("Blue"), "-2");
+        replace(current(), input("Red"), "4");
+        replace(current(), input("Alpha"), "1");
+        next(302);
+      }
+      case 302 -> {
+        if (!painted()) return false;
+        check(
+            "extreme local proposal leaves original owner unchanged",
+            editor.view().snapshot().orElseThrow().version() == boundaryVersion);
+        check(
+            "native swatch identifies display clipping without changing accepted domain",
+            widgets(current()).stream()
+                .anyMatch(
+                    widget ->
+                        widget
+                            .getMessage()
+                            .getString()
+                            .equals(
+                                "Display swatch: clipped to the display range; stored values unchanged")));
+        check(
+            "valid coupled maximum/minimum proposal can Stage",
+            button(current(), "Stage color").active);
+        click(current(), button(current(), "Stage color"));
+        next(303);
+      }
+      case 303 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        var color = value().color();
+        check(
+            "one Stage accepts exact declared extremes and unchanged metadata",
+            color.red() == 4
+                && color.green() == -2
+                && color.blue() == -2
+                && color.alpha() == 1
+                && color.note().equals("retain this metadata")
+                && editor.view().snapshot().orElseThrow().version() == boundaryVersion + 1);
+        recordExtreme(color);
+        unchanged();
+        undo = editor.actions().undo(EntryPoint.GUI);
+        next(304);
+      }
+      case 304 -> {
+        if (!undo.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check(
+            "one Undo restores full palette after maximum-domain color",
+            value().equals(PlatformColorExample.DEFINITION.defaults()));
+        boundaryVersion = editor.view().snapshot().orElseThrow().version();
+        reveal("color");
+        next(305);
+      }
+      case 305 -> {
+        if (!painted()) return false;
+        open("color");
+        next(306);
+      }
+      case 306 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        replace(current(), input("Red"), "-2");
+        replace(current(), input("Blue"), "-2");
+        replace(current(), input("Green"), "4");
+        replace(current(), input("Alpha"), "0");
+        next(307);
+      }
+      case 307 -> {
+        if (!painted()) return false;
+        check(
+            "transparent extreme proposal leaves original owner unchanged",
+            editor.view().snapshot().orElseThrow().version() == boundaryVersion);
+        click(current(), button(current(), "Stage color"));
+        next(308);
+      }
+      case 308 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        var color = value().color();
+        check(
+            "one Stage accepts transparent exact extremes without alpha invention",
+            color.red() == -2
+                && color.green() == 4
+                && color.blue() == -2
+                && color.alpha() == 0
+                && color.note().equals("retain this metadata")
+                && editor.view().snapshot().orElseThrow().version() == boundaryVersion + 1);
+        recordExtreme(color);
+        unchanged();
+        undo = editor.actions().undo(EntryPoint.GUI);
+        next(309);
+      }
+      case 309 -> {
+        if (!undo.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check(
+            "one Undo restores full palette after transparent-domain color",
+            value().equals(PlatformColorExample.DEFINITION.defaults()));
+        boundaries.add("acceptedExtremes", extremes.deepCopy());
+        reveal("color");
+        next(310);
+      }
+      case 310 -> {
+        if (!painted()) return false;
+        open("color");
+        next(311);
+      }
+      case 311 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        auxiliary = current();
+        replace(current(), input("Red"), "0.15");
+        boundaryStage = button(current(), "Stage color");
+        var note = FieldPath.ROOT.field("color").field("note");
+        concurrentEdit =
+            editor
+                .actions()
+                .edit(
+                    EntryPoint.COMMAND,
+                    new design.inherent.reform.edit.DraftEdit(
+                        editor.view().snapshot().orElseThrow().target(note),
+                        new design.inherent.reform.edit.DraftEdit.SetRaw("concurrent owner edit")));
+        next(312);
+      }
+      case 312 -> {
+        if (!concurrentEdit.completion().toCompletableFuture().isDone() || editor.busy())
+          return false;
+        check(
+            "original owner admits independent current draft change",
+            concurrentEdit.snapshot().state()
+                == design.inherent.reform.operation.OperationSnapshot.State.COMPLETED);
+        boundaryVersion = editor.view().snapshot().orElseThrow().version();
+        next(313);
+      }
+      case 313 -> {
+        if (!painted()) return false;
+        check(
+            "changed original draft cancels stale proposal and offers explicit recovery",
+            current() == auxiliary
+                && !button(current(), "Stage color").active
+                && current()
+                    .getNarrationMessage()
+                    .getString()
+                    .contains("Cancel and reopen this editor"));
+        NativeClientProbe.pressRetired(boundaryStage);
+        NativeClientProbe.press(button(current(), "Stage color"));
+        check(
+            "retained Stage callback cannot commit over newer owner draft",
+            editor.view().snapshot().orElseThrow().version() == boundaryVersion
+                && value().color().red() == .1
+                && value().color().note().equals("concurrent owner edit"));
+        boundaries.addProperty("draftRevisionRevokedProposal", true);
+        click(current(), button(current(), "Return to form"));
+        next(314);
+      }
+      case 314 -> {
+        if (current() != workflow.screen() || editor.busy()) return false;
+        undo = editor.actions().undo(EntryPoint.GUI);
+        next(315);
+      }
+      case 315 -> {
+        if (!undo.completion().toCompletableFuture().isDone() || editor.busy()) return false;
+        check(
+            "independent owner edit Undo restores full original palette",
+            value().equals(PlatformColorExample.DEFINITION.defaults()));
+        unchanged();
+        reveal("color");
+        next(316);
+      }
+      case 316 -> {
+        if (!painted()) return false;
+        open("color");
+        next(317);
+      }
+      case 317 -> {
+        if (!painted() || current() == workflow.screen()) return false;
+        boundaries.addProperty(
+            "freshProposalAfterExplicitReopen", button(current(), "Stage color").active);
+        check("explicit reopen admits fresh proposal", button(current(), "Stage color").active);
+        auxiliary = current();
+        boundaryStage = button(current(), "Stage color");
+        editor.close();
+        next(318);
+      }
+      case 318 -> {
+        if (!painted()) return false;
+        check(
+            "original owner closure withdraws private color narration",
+            !editor.isOpen()
+                && workflow.isOpen()
+                && current() == auxiliary
+                && current()
+                    .getNarrationMessage()
+                    .getString()
+                    .equals("Color input is unavailable."));
+        NativeClientProbe.pressRetired(boundaryStage);
+        NativeClientProbe.press(button(current(), "Stage color"));
+        check(
+            "closed-owner Stage callback neither opens an owner nor navigates",
+            !editor.isOpen() && current() == auxiliary);
+        boundaries.addProperty("originalOwnerClosureRevoked", true);
+        boundaries.addProperty("closedOwnerCallbackInert", true);
+        unchanged();
+        NativeClientProbe.key(current(), "key.keyboard.escape", true);
+        NativeClientProbe.key(current(), "key.keyboard.escape", false);
+        next(319);
+      }
+      case 319 -> {
+        if (!painted()) return false;
+        check(
+            "closed color owner returns safely to its original workspace",
+            current() == workflow.screen() && !editor.isOpen());
+        boundaries.addProperty("closedOwnerReturnPreservedWorkflow", true);
+        boundaries.add("callbackCosts", inputCosts());
+        facts.add("boundaries", boundaries.deepCopy());
+        unchanged();
         workflow.close();
         NativeScreens.open(client, parent);
         next(29);
@@ -503,6 +732,15 @@ final class PlatformColorChecks implements PlatformFormProbe.Scene {
       default -> {}
     }
     return false;
+  }
+
+  private void recordExtreme(PlatformColorExample.Color color) {
+    var entry = new JsonObject();
+    entry.addProperty("red", color.red());
+    entry.addProperty("green", color.green());
+    entry.addProperty("blue", color.blue());
+    entry.addProperty("alpha", color.alpha());
+    extremes.add(entry);
   }
 
   public JsonObject report() {

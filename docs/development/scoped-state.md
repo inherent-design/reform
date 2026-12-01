@@ -177,6 +177,16 @@ The 0.5 development API also provides `TimeCurve` in `design.inherent.reform.aut
 
 Every sample must match the curve's domain identity, so equal-looking replay ticks, world ticks, seconds, and output-frame indices are not interchangeable. The library performs no conversion, seek, clock advancement, or sample-order mutation. The original owner remains responsible for integer key admission, exact rational frame conversions, source generations, transport completion, and preview/export policy. Domain identity is data, not authority. A program containing private owner data must remain behind that owner's original READ/context disclosure. The packaged [headless example](../../examples/headless/README.md) demonstrates the public evaluation API; native curves and actual consumer adoption remain separately qualified.
 
+## Exact time coordinates
+
+`ExactTime` adds immutable rational coordinates without changing `TimeCurve`'s existing double-sample API. Each `Domain` combines an explicit `Unit` with a bounded `TimeCurve.Domain` axis identity. Equal replay ticks, world ticks, seconds, output-frame coordinates, and UI monotonic nanoseconds remain distinct. Comparisons, addition, and subtraction require the same unit and axis. Scaling takes an explicit dimensionless rational factor and preserves that domain. No operation reads a clock or source, seeks, changes history, or performs IO.
+
+`of(domain, numerator, denominator)` normalizes signs and reduces the fraction. Arbitrary-integer inputs must each fit 128 magnitude bits before reduction, including a reducible fraction. Arithmetic uses fixed intermediate bounds and refuses a normalized result exceeding that budget. It does not round, clamp, wrap, or alter the earlier coordinate. `wholeUnitsExact()` refuses fractional and out-of-long values; the original owner still decides whether an integer time is admitted by its native key format.
+
+For output frames, declare a positive `FrameRate(numerator, denominator)` in frames per second, such as `30000/1001`. `frameBoundary(secondsDomain, index, rate)` returns exact seconds on that explicit zero-origin seconds axis. It supports every nonnegative signed-long index and every positive signed-long rate component. `frameIndexExact(rate)` requires a seconds coordinate and refuses a fractional, negative, or out-of-long result. No nearest-frame rounding or clock-epoch mapping is inferred.
+
+These exact coordinates supply no implicit conversion to `TimeCurve.Sample`, native keyframes, transport completion, or an evaluator. Original source/epoch/seek generations and READ/context admission remain with the owner. The packaged headless example exercises exact frame boundaries separately from finite-double curve sampling; it does not demonstrate native seek or preview/export agreement.
+
 ## Limits and retirement
 
 `UiLimits` bounds aggregate live scopes/depth, cells, derivations, dependency edges, close hooks, and encoded cached-state bytes for one root. Each `ViewStateKey` also retains its existing data/codec envelope. `usage()` reports these counts, with a final aggregate snapshot available after retirement. These are presentation-data accounting limits, not native/GPU allocations, arbitrary callback heap bounds, or a restriction on the legal document/catalogue domain.

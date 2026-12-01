@@ -76,6 +76,14 @@ Both the compiled curve and every sample carry the same bounded time-domain iden
 
 Compilation refuses excess keys, nonfinite data, unordered or duplicate times, unsupported modes, and invalid logarithmic endpoints. It neither sorts away conflicts nor merges or deletes keys. Before the first key, evaluation is unavailable; an exact key returns its exact value, and after the last key its value holds. A binary search bounds each explicit sample without a mutable playhead, history edit, owner callback, seek, or IO. Repeated, backward, fractional, and frozen samples use the same immutable input. This model alone does not qualify native evaluation, a parameter binding, preview/export arbitration, retiming, or the complete authoring lane.
 
+### Exact coordinate foundation
+
+The next neutral time slice adds immutable rational coordinates without changing `TimeCurve` or native key codecs. A coordinate carries both a declared unit and an axis identity. Replay ticks, seconds, world ticks, output frames, and UI monotonic nanoseconds remain distinct; equal numbers on different axes cannot be compared or added. Seek, cut, editor, and source generations remain original owner identities, rather than time coordinates.
+
+Rational components are bounded to 128 magnitude bits after normalization. Public arbitrary-integer inputs are checked before reduction; arithmetic has fixed intermediate bounds and refuses an oversized exact result instead of rounding, clamping, or wrapping. Whole-unit admission is exact. Explicit output-frame conversion uses a positive rational frame rate and a caller-declared seconds axis with zero origin. Every nonnegative signed-long frame index and positive signed-long rate component fits that representation. Conversion back to an output index refuses fractional, negative, or out-of-long results.
+
+This is exact coordinate arithmetic, not a clock, transport, seek acknowledgement, clock-epoch conversion, or replacement curve evaluator. It supplies no implicit conversion to double samples or native integer keys. The original owner must choose and qualify any representation conversion and actual source/epoch binding. Rational arithmetic alone does not demonstrate preview/export agreement or consumer adoption.
+
 ## Finite input and presentation
 
 The first lane needs explicit selection, key reveal, direct value/time entry, point dragging, precision adjustment, snapping override, keyboard traversal and nudging, ruler scrubbing, pan, and cursor-anchored zoom. Each action has a semantic identity and current availability. Native text editing and key capture take precedence over lane shortcuts. Child-first consumption prevents one wheel event from moving both the lane and its parent.

@@ -169,6 +169,16 @@ Commit invokes the supplied command once with `UiValueGesture.OwnerEdit<S, V>` c
 
 Core tests exercise an independent non-settings history owner, including one history entry for many samples, structured time/value proposals, exact stamp forwarding, stale equal-valued publications, final owner refusal before cache refresh, read/edit withdrawal, pure/dependency checks, cancellation, close, uncertain entered results, and retained-payload refusal. These model tests do not establish a Replay binding, native input, persistence, playback/seek/export agreement, or complete phase-1 acceptance. The proposed [authoring contract](../design/authoring-phase1.md) retains those remaining duties.
 
+## Shared typed parameters
+
+`Parameter<T>` in `design.inherent.reform.authoring` declares one logical parameter independently of a settings document or serialized field. Supply its exact owner-declared ID, original `ValueType<T>`, default value, and admitted `TimeCurve.Interpolation` modes. IDs retain case and accept at most 255 ASCII letters, digits, or `_.:/-`, beginning with a letter or digit. Native parameter keys and versioned serialized keyframe IDs retain their distinct meanings; do not normalize one into the other.
+
+Construction freezes the default and requires a complete encode/decode roundtrip through the original type, including its overridden decoding and semantic equality. Partial or lossy defaults refuse. `defaultValue()` returns an owned snapshot each time. The same type retains the original domain, codec, units, display mapping, precision, and complete validation; interval metadata cannot replace a discrete type's holes or integral-only rule. Construct declarations outside painting, and keep complete owner validation at command entry.
+
+`interpolation()` is an immutable, explicitly supplied capability set. An empty set admits no automation. These modes do not provide an evaluator for arbitrary `T`, convert native values, or change the original key codec. The packaged [headless example](../../examples/headless/README.md) passes the declaration's admitted modes to the existing numeric curve compiler while retaining the original numeric type and default.
+
+Share the declaration object across the inspector, control, lane, and observation bindings. Equal ID strings do not establish declaration equality, type compatibility, owner lifetime, READ disclosure, or edit authority. Authored values, local proposals, evaluated automation, and effective observations remain separate original-owner data. The declaration provides no accepted-value cell, source lookup, history, persistence, or observer publication; those bindings and their actual consumer qualification remain separate.
+
 ## Immutable time curves
 
 The 0.5 development API also provides `TimeCurve` in `design.inherent.reform.authoring`. Compile finite ordered `Key(time, value, interpolation)` data with an explicit `Domain` and set of admitted interpolation modes. Do this outside painting, after the original parameter's complete validation. Compilation copies at most 4,096 immutable keys; it refuses unordered or duplicate times, unsupported modes, nonfinite data, and nonpositive Log endpoints. It does not change authored data or supply a parameter, document, history, or persistence owner.

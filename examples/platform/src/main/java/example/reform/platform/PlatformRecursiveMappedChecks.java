@@ -378,14 +378,31 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
       case 11 -> {
         NativeClientProbe.resize(client, width[0], height[0]);
         NativeClientProbe.reflow(client);
+        facts.addProperty("mappedUndoBaselineRaw", mappedBaseline);
+        facts.addProperty("mappedUndoBeforeRaw", state().raw());
+        facts.addProperty("mappedUndoBeforeDraftRaw", ((DraftNode.Scalar) at(mappedPath)).raw());
+        facts.addProperty(
+            "mappedUndoBeforeVersion", editor.view().snapshot().orElseThrow().version());
         history = editor.actions().undo(EntryPoint.GUI);
         next(12);
       }
       case 12 -> {
         if (!history.snapshot().terminal() || !settled()) return false;
+        var afterUndo = state();
+        var snapshot = editor.view().snapshot().orElseThrow();
+        var inspected = snapshot.inspect();
+        facts.addProperty("mappedUndoOperationState", history.snapshot().state().toString());
+        facts.addProperty("mappedUndoOperationReport", history.snapshot().report().toString());
+        facts.addProperty("mappedUndoAfterRaw", afterUndo.raw());
+        facts.addProperty("mappedUndoAfterDraftRaw", ((DraftNode.Scalar) at(mappedPath)).raw());
+        facts.addProperty("mappedUndoAfterVersion", snapshot.version());
+        facts.addProperty("mappedUndoHasCandidate", inspected.candidate().isPresent());
+        facts.addProperty(
+            "mappedUndoCandidate",
+            inspected.candidate().map(value -> value.value().toString()).orElse("UNAVAILABLE"));
         check(
             "one original Undo restores mapped group without undoing recursive edit",
-            state().raw().equals(mappedBaseline)
+            afterUndo.raw().equals(mappedBaseline)
                 && candidate().table().equals(INITIAL.table())
                 && candidate().tree().children().getFirst().name().equals("changed"));
         history = editor.actions().redo(EntryPoint.GUI);

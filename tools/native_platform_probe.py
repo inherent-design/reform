@@ -1275,6 +1275,32 @@ def inspection_panel_match(value):
             and isinstance(value.get("captures"), list) and len(value["captures"]) == 5)
 
 
+def multiline_insertion_match(value):
+    """Native insertion must retain the original owner and whole UTF-16 code points."""
+    if (not isinstance(value, dict) or value.get("status") != "PASS"
+            or type(value.get("stage")) is not int or value["stage"] != 11):
+        return False
+    facts = value.get("facts")
+    if not isinstance(facts, dict):
+        return False
+    cases = facts.get("nativeInsertionBoundaries")
+    expected = (("selected_over_limit", "B" * 58 + "123456", 64, 64),
+                ("astral_prefix_no_room", "Q" * 63, 63, 63),
+                ("selected_astral_no_room", "R" * 63 + "S", 64, 63))
+    if not isinstance(cases, list) or len(cases) != len(expected):
+        return False
+    for case, (name, raw, caret, anchor) in zip(cases, expected):
+        if (not isinstance(case, dict) or case.get("name") != name
+                or case.get("route") != "native_buffer_insertText"
+                or case.get("candidatePresent") is not True or case.get("sourceUnchanged") is not True
+                or any(case.get(key) != list(map(ord, raw))
+                       for key in ("widgetUnits", "ownerUnits", "candidateUnits"))
+                or type(case.get("caret")) is not int or case["caret"] != caret
+                or type(case.get("anchor")) is not int or case["anchor"] != anchor):
+            return False
+    return True
+
+
 def workflow_inspection_match(value):
     """A sibling inspector must preserve the existing actual editor and host lifecycle."""
     if not isinstance(value, dict) or value.get("status") != "PASS":
@@ -1344,6 +1370,7 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
                 and len(native["semanticPreviewGrid"]["captures"]) == 4))
             and ("semanticInspection" not in required_scenarios or inspection_panel_match(native["semanticInspection"]))
             and ("workflowInspection" not in required_scenarios or workflow_inspection_match(native["workflowInspection"]))
+            and ("multiline" not in required_scenarios or multiline_insertion_match(native["multiline"]))
             and ("semanticLoading" not in required_scenarios or (
                 native["semanticLoading"].get("sourceUnchanged") is True
                 and all(isinstance(native["semanticLoading"].get(host), dict)

@@ -139,6 +139,16 @@ final class NativeClientProbe {
         net.minecraft.network.chat.Component.literal("Unbound native input"));
   }
 
+  // Verification-only native multi-character insertion, not the OS clipboard or physical paste.
+  static void insertMultiline(
+      net.minecraft.client.gui.components.MultiLineEditBox widget, String text) {
+    if (!widget.active || !widget.visible || !widget.isFocused())
+      throw new IllegalStateException("Native insertion requires the current focused input");
+    ((design.inherent.reform.minecraft.client.NativeMultilineAccess) widget)
+        .reform$buffer()
+        .insertText(text);
+  }
+
   static int scrollbarX(net.minecraft.client.gui.components.MultiLineEditBox widget) {
     // This fixture's built-in adapter includes the pinned native eight-unit gutter.
     return widget.getX() + widget.getWidth() - widget.scrollbarWidth();

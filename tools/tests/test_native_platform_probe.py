@@ -15,6 +15,35 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class MultilineInsertionTests(unittest.TestCase):
+    def packet(self):
+        cases = []
+        for name, raw, caret, anchor in (("selected_over_limit", "B" * 58 + "123456", 64, 64),
+                                         ("astral_prefix_no_room", "Q" * 63, 63, 63),
+                                         ("selected_astral_no_room", "R" * 63 + "S", 64, 63)):
+            cases.append(dict(name=name, route="native_buffer_insertText", candidatePresent=True,
+                              sourceUnchanged=True, widgetUnits=list(map(ord, raw)),
+                              ownerUnits=list(map(ord, raw)), candidateUnits=list(map(ord, raw)),
+                              caret=caret, anchor=anchor))
+        return dict(status="PASS", stage=11, facts=dict(nativeInsertionBoundaries=cases))
+
+    def test_requires_all_three_exact_native_owner_and_candidate_boundaries(self):
+        self.assertTrue(platform.multiline_insertion_match(self.packet()))
+        self.assertFalse(platform.multiline_insertion_match(dict(status="PASS", stage=11)))
+        self.assertFalse(platform.multiline_insertion_match(None))
+        self.assertFalse(platform.multiline_insertion_match(dict(status="PASS", stage=11, facts=None)))
+        self.assertFalse(platform.multiline_insertion_match({**self.packet(), "stage": 11.0}))
+        for index in range(3):
+            for key, wrong in (("sourceUnchanged", False), ("candidatePresent", False),
+                               ("widgetUnits", []), ("ownerUnits", [55357]),
+                               ("candidateUnits", []), ("caret", True), ("anchor", -1),
+                               ("route", "public_replacement"), ("name", "another_case")):
+                packet = self.packet()
+                packet["facts"]["nativeInsertionBoundaries"][index][key] = wrong
+                with self.subTest(index=index, key=key):
+                    self.assertFalse(platform.multiline_insertion_match(packet))
+
+
 class InspectionPanelTests(unittest.TestCase):
     def packet(self):
         facts = {key: True for key in ("pointerCapture", "keyboardPage", "narrowRetention",

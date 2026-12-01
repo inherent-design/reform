@@ -23,6 +23,39 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private static final String RAW = "line1\r\nline2\nλ😀";
   private static final String OVERFLOW = "W\n".repeat(24) + "end";
 
+  private record InsertionCase(
+      String name,
+      String before,
+      int caret,
+      int anchor,
+      String inserted,
+      String expected,
+      int expectedCaret,
+      int expectedAnchor) {}
+
+  private static final List<InsertionCase> INSERTIONS =
+      List.of(
+          new InsertionCase(
+              "selected_over_limit",
+              "B".repeat(60),
+              60,
+              58,
+              "1234567890",
+              "B".repeat(58) + "123456",
+              64,
+              64),
+          new InsertionCase(
+              "astral_prefix_no_room", "Q".repeat(63), 63, 63, "😀Z", "Q".repeat(63), 63, 63),
+          new InsertionCase(
+              "selected_astral_no_room",
+              "R".repeat(63) + "S",
+              64,
+              63,
+              "😀",
+              "R".repeat(63) + "S",
+              64,
+              63));
+
   static CompletionStage<JsonObject> run(ClientRegistration registration, boolean reopened) {
     return PlatformFormProbe.run(
         registration, "MULTILINE", driver -> new PlatformMultilineChecks(driver, reopened));
@@ -33,6 +66,8 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
   private final PlatformFormProbe.Driver driver;
   private final JsonArray checks = new JsonArray();
   private final JsonObject facts = new JsonObject();
+  private final JsonArray insertionBoundaries = new JsonArray();
+  private int insertionIndex;
   private ClientEditingWorkflow workflow;
   private ClientEditor<PlatformData.Values> editor;
   private CompletableFuture<NavigationAttempt.Result> navigation;
@@ -95,6 +130,21 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         .invoke(
             new ClientTextInput.Replacement(
                 current.stamp(), 0, current.raw().length(), raw, caret, anchor));
+  }
+
+  private void beginInsertionBoundary() {
+    var sample = INSERTIONS.get(insertionIndex);
+    check(
+        "native insertion fixture admitted: " + sample.name(),
+        !(replace(sample.before(), sample.caret(), sample.anchor())
+            instanceof UiActionResult.Refused));
+    next(208);
+  }
+
+  private static JsonArray units(String value) {
+    var out = new JsonArray();
+    value.chars().forEach(out::add);
+    return out;
   }
 
   private boolean painted() {
@@ -289,6 +339,51 @@ final class PlatformMultilineChecks implements PlatformFormProbe.Scene {
         check(
             "native Right moves across the complete astral character",
             state().caret() == 3 && state().anchor() == 3 && state().raw().equals("X😀"));
+        facts.add("nativeInsertionBoundaries", insertionBoundaries);
+        beginInsertionBoundary();
+      }
+      case 208 -> {
+        if (editor.busy() || !painted()) return false;
+        var sample = INSERTIONS.get(insertionIndex);
+        var current = state();
+        check(
+            "native insertion starts with original acknowledged input: " + sample.name(),
+            current.raw().equals(sample.before())
+                && current.caret() == sample.caret()
+                && current.anchor() == sample.anchor()
+                && widget().isFocused());
+        NativeClientProbe.insertMultiline(widget(), sample.inserted());
+        next(209);
+      }
+      case 209 -> {
+        if (editor.busy() || !painted()) return false;
+        var sample = INSERTIONS.get(insertionIndex);
+        var current = state();
+        var candidate = editor.view().snapshot().orElseThrow().inspect().candidate();
+        var observed = new JsonObject();
+        observed.addProperty("name", sample.name());
+        observed.addProperty("route", "native_buffer_insertText");
+        observed.add("widgetUnits", units(widget().getValue()));
+        observed.add("ownerUnits", units(current.raw()));
+        observed.addProperty("candidatePresent", candidate.isPresent());
+        candidate.ifPresent(value -> observed.add("candidateUnits", units(value.value().label())));
+        observed.addProperty("caret", current.caret());
+        observed.addProperty("anchor", current.anchor());
+        observed.addProperty("sourceUnchanged", Arrays.equals(source, source()));
+        insertionBoundaries.add(observed);
+        check(
+            "native insertion respects selection and complete code points: " + sample.name(),
+            widget().getValue().equals(sample.expected())
+                && current.raw().equals(sample.expected())
+                && current.caret() == sample.expectedCaret()
+                && current.anchor() == sample.expectedAnchor()
+                && candidate.isPresent()
+                && candidate.orElseThrow().value().label().equals(sample.expected())
+                && observed.get("sourceUnchanged").getAsBoolean());
+        if (++insertionIndex < INSERTIONS.size()) {
+          beginInsertionBoundary();
+          break;
+        }
         check(
             "public raw replacement admitted",
             !(replace(RAW, 3, 1) instanceof UiActionResult.Refused));

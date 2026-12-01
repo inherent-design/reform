@@ -1,7 +1,9 @@
 package example;
 
 import design.inherent.reform.authoring.ExactTime;
+import design.inherent.reform.authoring.Parameter;
 import design.inherent.reform.authoring.TimeCurve;
+import design.inherent.reform.value.ValueTypes;
 import java.util.List;
 import java.util.Set;
 
@@ -9,13 +11,22 @@ import java.util.Set;
 final class TimeCurves {
   static void verify() {
     var ticks = new TimeCurve.Domain("example:replay_ticks");
+    var type = ValueTypes.decimal(0, 100);
+    var parameter =
+        new Parameter<>(
+            "example:amount",
+            type,
+            0.0,
+            Set.of(TimeCurve.Interpolation.LINEAR, TimeCurve.Interpolation.STEP));
+    if (parameter.type() != type || parameter.defaultValue() != 0.0)
+      throw new AssertionError("The shared declaration replaced its original type or default");
     var curve =
         TimeCurve.compile(
             ticks,
             List.of(
                 new TimeCurve.Key(10, 0, TimeCurve.Interpolation.LINEAR),
                 new TimeCurve.Key(20, 100, TimeCurve.Interpolation.STEP)),
-            Set.of(TimeCurve.Interpolation.LINEAR, TimeCurve.Interpolation.STEP));
+            parameter.interpolation());
     if (curve.sample(new TimeCurve.Sample(ticks, 9)).isPresent())
       throw new AssertionError("Before-first evaluation invented an authored value");
     for (double time : new double[] {15, 19, 12.5, 15, 15}) {

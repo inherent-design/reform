@@ -76,7 +76,7 @@ The inspector, control, lane, and observations share the declaration object. Its
 
 Integer native authored ticks remain integers. Fractional replay samples remain fractional samples. Seconds, output frame index and rate, UI monotonic time, seek generations, and world clocks are distinct domains. A rational frame representation can preserve exact boundaries in shared calculations, but its adapter must declare conversion to the existing native representation. It cannot change stored key times or round an output frame silently.
 
-Keep the existing 0–360 angle domain when adapting that owner. General unwrapped-angle support remains a phase-1 obligation for the shared model; extending a consumer's accepted domain requires an explicit compatible owner contract. Positive-scale interpolation likewise uses the owner's declared mapping, rather than applying logarithms to arbitrary numeric fields.
+Keep the existing 0–360 angle domain when adapting that owner. The shared `TimeCurve` model already admits finite unwrapped values and tests a linear segment from −720 to 1080 without modulo normalization. That model scope does not change the consumer's accepted domain or establish native lane editing; an extension still requires an explicit compatible owner contract. Positive-scale interpolation likewise uses the owner's declared mapping, rather than applying logarithms to arbitrary numeric fields.
 
 ### First immutable curve model
 

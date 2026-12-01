@@ -1,0 +1,92 @@
+# Phase 1 authoring: the original owner and one coherent gesture
+
+This is a proposed contract, not an implemented API or a consumer migration. The selected work is the complete 0.5 phase-1 scope; this document resolves the first owner and gesture boundary within that scope. The 0.4 release source remains separate. Phase 2, consumer activation, and a new library coordinate are not selected by saving this design.
+
+## Source boundary
+
+The source review uses re:form `ccedda94ca00b06a7301c7e85e470e158c250aa3` and the existing Compat shader/replay worktree at `363e2457e0d76154968ec9022cd2c0e8c5ce7b68`. The seven inspected consumer production files match that commit; unrelated probe work is retained. This is source evidence, not fresh native qualification. Consumer goals remain paused under their own user instructions.
+
+`ShaderParameter` already names 22 native shader parameters. `NativeShaderTracks` registers their actual Flashback keyframe types. `ShaderControlsWindow` borrows `EditorStateManager`'s current editor and scene, invokes actual scene history entries and `setKeyframe`, marks the editor dirty, and requests an interactive frame separately. `ShaderKeyframe` routes accepted value and interpolation changes through Flashback's supplied history callback. The original scene and history owner therefore exists. A second cue document or a settings-backed copy would change the required ownership.
+
+`ShaderKey` stores the actual parameter, value, and outgoing curve. Native authored key times are integer replay ticks; sampling accepts an explicit fractional tick. The owner accepts Step, Linear, Smooth, and, for declared positive-scale parameters, Log. Smooth currently means `t * t * (3 - 2 * t)`, rather than a tangent spline. Before the first key there is no sampled value; after the last key the last value holds. Style is discrete and Step-only. Those meanings and the existing key limit belong to the consumer.
+
+`ReplaySample` already distinguishes editor incarnation, revision, and scene; requested and processed seek generations; acknowledged and settled seeks; freeze generations; replay, client, world, and celestial clocks; output samples; and render pass identity. A shared authoring control must preserve these distinctions. It cannot treat a playhead request as completed evaluation.
+
+## Keep, evolve, and replace
+
+| Boundary                           | Disposition                                                                                                                                               |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document, history, and persistence | Keep the actual Flashback editor, scene, history, codecs, dirty tracking, and save services.                                                              |
+| Shader parameter and evaluation    | Keep the original parameter keys, domains, outgoing curves, driver selection, and explicit sample/effect services.                                        |
+| Shared local proposals             | Evolve the existing `UiValueGesture` foundation to submit a captured owner target and revision through the owner's actual guarded command.                |
+| Native input and geometry          | Reuse scoped mounting, measured parts, clipping, focus, capture, and native text controls. Add the finite lane semantics through those boundaries.        |
+| Existing consumer UI               | Preserve it as the supported path. An owner-bound replacement is eligible only after the consumer owner qualifies it. No replacement is implemented here. |
+| Legacy cue files and commands      | Keep their separate owner and meanings. Native scene adoption does not reinterpret them.                                                                  |
+
+The existing `UiBinding` provides a cached read and a service-bound change command. The existing `UiValueGesture` distinguishes a local proposal, requested submission, confirmed local replacement, cancellation, and unknown entered outcome. Its current factories bind a retained settings field or a view-local cell. Neither factory alone supplies a transaction against a native scene key.
+
+## Proposed owner-command boundary
+
+The first extension needs one cached typed observation and one guarded commit service. It does not need another document service, event loop, or save callback. The names below describe required data relationships, rather than committed public class names.
+
+An observation contains the original logical target, an opaque owner stamp, the typed accepted value, and current read/edit availability. The stamp identifies enough of the actual editor, scene, track, key, and revision to reject replacement. A track index, displayed caption, equal value, or presentation revision alone is insufficient. The owner supplies and validates this identity; the neutral library does not import Flashback classes or infer identity by reflection.
+
+The commit request carries the exact stamp captured at Begin and the final typed proposal. The owner rechecks that stamp and authority at its actual command-entry boundary, under its own locking and thread rules. It then uses its existing history command once. A presentation-side check before invoking the command is useful feedback, but cannot replace this owner check.
+
+The cached observation must be a bounded owned snapshot with explicit equality and retention accounting. An opaque stamp is data, not transferable authority. The library retains the original read disclosure with projected content and withdraws private values when that disclosure fails. Permission restoration alone does not revive a retired capture. Observations and proposal updates perform no source lookup, scene mutation, seek, or IO.
+
+### Gesture transitions
+
+| Event                                                                         | Required behavior                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Begin                                                                         | Capture the original target, stamp, accepted value, read disclosure, and attachment generation. Start a local proposal without entering a history command.                                                            |
+| Update                                                                        | Freeze and validate the typed proposal within the declared budget. Retain invalid exact text in its native input rather than replacing it with a valid number. Do not append history or change saved/effective state. |
+| Reflow or pointer outside bounds                                              | Keep the same admitted capture and logical target while recomputing measured coordinates. A new target under the pointer does not inherit the gesture.                                                                |
+| Commit                                                                        | Recheck current admission, then submit the original stamp and final proposal to the actual owner once. The owner performs complete domain validation and its history transaction.                                     |
+| Pending result                                                                | Report the actual operation or receipt. Keep newer demand distinct; do not publish the proposal as accepted merely because submission began.                                                                          |
+| Cancellation before command entry                                             | Discard only the local proposal and restore the accepted observation. Create no history entry.                                                                                                                        |
+| Cancellation or failure after entry                                           | Preserve the real result, including an unknown or partial result. Do not invoke Undo, retry, or claim rollback automatically.                                                                                         |
+| Escape, focus/capture loss, suspension, authority loss, replacement, or close | Retire the local capture according to the native host event. Old callbacks refuse and cannot revive after reopening.                                                                                                  |
+
+An explicit accepted exact edit uses the same owner command. Keyboard nudges use that command with the same target and validation; they do not acquire a private writer. Many samples in one admitted drag produce one meaningful history entry. Separate accepted gestures remain separate entries. A no-op proposal preserves the owner's no-op policy and unrelated keys.
+
+## Parameter and time relationships
+
+AMOUNT is a concrete first-lane candidate: its native value is percent in the accepted interval 0–100, and the current effective snapshot converts its normalized amount to percent. This is a source-backed candidate, not a selected consumer migration. The owner must bind the same identity in the inspector, control, lane, command, and observation.
+
+The shared declaration must retain the actual type, unit, domain, display mapping, precision, default, and admitted interpolation. Authored key values, a transient local proposal, evaluated automation, manual driver state, and observed effective output remain separately labelled. A displayed effective value never silently becomes a saved key or base value.
+
+Integer native authored ticks remain integers. Fractional replay samples remain fractional samples. Seconds, output frame index and rate, UI monotonic time, seek generations, and world clocks are distinct domains. A rational frame representation can preserve exact boundaries in shared calculations, but its adapter must declare conversion to the existing native representation. It cannot change stored key times or round an output frame silently.
+
+Keep the existing 0–360 angle domain when adapting that owner. General unwrapped-angle support remains a phase-1 obligation for the shared model; extending a consumer's accepted domain requires an explicit compatible owner contract. Positive-scale interpolation likewise uses the owner's declared mapping, rather than applying logarithms to arbitrary numeric fields.
+
+## Finite input and presentation
+
+The first lane needs explicit selection, key reveal, direct value/time entry, point dragging, precision adjustment, snapping override, keyboard traversal and nudging, ruler scrubbing, pan, and cursor-anchored zoom. Each action has a semantic identity and current availability. Native text editing and key capture take precedence over lane shortcuts. Child-first consumption prevents one wheel event from moving both the lane and its parent.
+
+Selection and inspection remain distinct. Hover can show cached parameter, unit, and gesture help; it does not select another key or seize focus. A dense overlap reports its count and offers bounded traversal or a picker over the same actual keys. Offscreen selection has an explicit reveal action. Geometry, drawing, clipping, and hit testing use one measured transform, including during capture and resize.
+
+The native key map permits one key per tick on one track. A move into an occupied tick must preserve the existing refusal unless an explicitly selected owner transaction declares another outcome. Duplicate-time or overlap support in the shared model must not invent duplicate native keys or delete an existing key implicitly.
+
+Rendering reads prepared presentation and curve geometry. It performs no history edit, source resolution, compilation, seek, persistence, or evaluator advancement. Curve tessellation, hit testing, visible keys, cached samples, and retained proposals each have declared workload bounds. Measure accepted owner extremes and combinations before narrowing an existing valid domain.
+
+## Interaction comparisons
+
+[Bitwig's automation guide](https://www.bitwig.com/userguide/latest/automation/) distinguishes the displayed lane parameter, point editing, and temporary automation override. Its [keyboard editing guide](https://www.bitwig.com/userguide/latest/precise_editing_automation/) separates object selection, time selection, coarse movement, and fine movement. These references support explicit selection modes and shared exact commands; they do not establish Minecraft shortcuts, a recording mode, or native qualification.
+
+Two bounded native comparisons are useful once the real owner binding is available:
+
+- **Exact entry placement:** selected-key value/time entries beside the lane versus the same entries in an explicit inspector. Keep selection, commands, accepted domain, and source identical. Compare keyboard return, offscreen reveal, overlap handling, and persistent invalid drafts.
+- **Precision and snapping:** current-step movement versus explicitly displayed fine movement and temporary snap override. Use review-local sensitivity in pixels per declared value unit and a fine-step ratio, with bounded inputs, units, defaults, Reset, and a report of the selected variant and values. Resolve actual platform modifier ownership before choosing shortcuts.
+
+These are proposed comparisons, not new mandatory human approval or persisted shader preferences. Native eligibility, service completion, scheduled presentation, and actual displayed frames must be recorded separately. A browser mock or successful callback does not replace native owner/history/save/reopen/seek/export proof.
+
+## Observable completion checks
+
+The first command adapter must demonstrate many local samples with no owner edits, one admitted commit with one real history entry, one Undo restoring the original value, and unrelated-key preservation. Negatives include a changed scene/revision with an equal value, replaced or removed key, changed authority, stale attachment, invalid value, failed or uncertain entered commit, late completion, and close. Retained state and callbacks must not regain authority after reopening.
+
+The native lane must then prove actual pointer capture outside bounds, reflow, focus and cancellation; keyboard alternatives; text and key-capture precedence; dense overlap and reveal; and bounded retained work. Its exact original and remapped artifacts must be identified. Compilation alone is insufficient.
+
+Owner-bound save/reopen and immutable evaluation must agree with playback, fractional/backward/repeated/frozen samples, completed seeks, and required export frames. Interactive requests may supersede obsolete work; required output samples cannot disappear. Coherent camera/environment/provider arbitration, generation checks, cancellation/drain, and exception-safe native restoration remain prerequisites.
+
+S05-01's remaining recursive/custom/mapped editors and every applicable I/P/T/C phase-1 duty remain open beyond this first boundary. This design neither completes them nor starts phase 2. The complete inherited scope and the 0.4 public release gates remain in the canonical two intents and the selected goal.

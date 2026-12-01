@@ -1,0 +1,353 @@
+package example.reform.platform;
+
+import static example.reform.platform.PlatformWidgets.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import design.inherent.reform.definition.*;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
+import design.inherent.reform.owner.OwnerContext;
+import design.inherent.reform.presentation.FormPresentation;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.value.*;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/** Explicit custom JSON control over one actual file owner; no production consumer dependency. */
+final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
+  record Payload(String label, int count) {}
+
+  record Document(Payload payload, int other) {}
+
+  private static final FieldPath PATH = FieldPath.ROOT.field("payload");
+  private static final String RAW = "{\r\n\"label\":\"edited😀\",\"count\":3\r\n}";
+  private static final Document INITIAL = new Document(new Payload("original", 1), 2);
+  private static final Document EDITED = new Document(new Payload("edited😀", 3), 2);
+  private static final DocumentDefinition<Document> DEFINITION = definition();
+  private static ClientFileSettings<Document> settings;
+
+  private static DocumentDefinition<Document> definition() {
+    var label = FieldKey.of("label", ValueTypes.text(64));
+    var count = FieldKey.of("count", ValueTypes.integer(0, 8));
+    var record =
+        RecordType.<Payload>builder(v -> new Payload(v.get(label), v.get(count)))
+            .field(label, Payload::label)
+            .field(count, Payload::count)
+            .build();
+    var custom =
+        ValueType.of(
+            record.codec(), new ValueShape.Custom("example:payload_json"), record.snapshotPolicy());
+    var payload = FieldKey.of("payload", custom);
+    var other = FieldKey.of("other", ValueTypes.integer(0, 8));
+    var type =
+        RecordType.<Document>builder(v -> new Document(v.get(payload), v.get(other)))
+            .field(payload, Document::payload)
+            .field(other, Document::other)
+            .build();
+    return new DocumentDefinition<>(
+        DocumentId.parse("reform_platform_example:custom_json"), 1, type, () -> INITIAL);
+  }
+
+  static void register(ClientRegistration registration) {
+    settings = ClientFileSettings.clientJson(registration, DEFINITION);
+  }
+
+  static CompletionStage<JsonObject> run(ClientRegistration registration) {
+    return PlatformFormProbe.run(registration, "CUSTOM_JSON", PlatformCustomJsonChecks::new);
+  }
+
+  private final Minecraft client = Minecraft.getInstance();
+  private final Screen parent = NativeScreens.current(client);
+  private final PlatformFormProbe.Driver driver;
+  private final JsonArray checks = new JsonArray();
+  private final JsonObject facts = new JsonObject();
+  private final int[] width = new int[1], height = new int[1];
+  private ClientEditingWorkflow workflow;
+  private ClientEditor<Document> editor;
+  private CompletableFuture<NavigationAttempt.Result> navigation;
+  private OwnerContext observationOwner;
+  private UiScope scope;
+  private ClientTextInput input;
+  private MultiLineEditBox retained;
+  private design.inherent.reform.operation.OperationHandle<?> history;
+  private ClientTextInput.State before;
+  private byte[] source;
+  private String baseline;
+  private int stage, priorWidth;
+  private long frame, version;
+
+  private PlatformCustomJsonChecks(PlatformFormProbe.Driver driver) {
+    this.driver = driver;
+  }
+
+  private void check(String name, boolean accepted) {
+    if (!accepted) throw new AssertionError(name);
+    checks.add(name);
+  }
+
+  private byte[] source() throws Exception {
+    var path =
+        client.gameDirectory.toPath().resolve("config/reform_platform_example/custom_json.json");
+    return Files.exists(path) ? Files.readAllBytes(path) : null;
+  }
+
+  private ClientTextInput.State state() {
+    scope.refreshObservation(input.state());
+    return input.state().snapshot().value();
+  }
+
+  private UiActionResult replace(String raw, int caret, int anchor) {
+    var current = state();
+    return input
+        .replacements()
+        .invoke(
+            new ClientTextInput.Replacement(
+                current.stamp(), 0, current.raw().length(), raw, caret, anchor));
+  }
+
+  private boolean settled() {
+    return !editor.busy() && PlatformFrameObservations.sequence() - frame >= 4;
+  }
+
+  private void next(int value) {
+    stage = value;
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  public boolean tick() throws Exception {
+    switch (stage) {
+      case 0 -> {
+        NativeClientProbe.size(client, width, height);
+        var options =
+            new ClientFormOptions<Document>(FormPresentation.EMPTY, Map.of())
+                .withControl(PATH, ClientControlAdapter.customJson(4));
+        workflow =
+            ClientEditingWorkflow.open(
+                parent,
+                Component.literal("Custom JSON draft"),
+                List.of(settings.form(Component.literal("Custom JSON field"), options)));
+        NativeScreens.open(client, workflow.screen());
+        navigation =
+            workflow
+                .navigation()
+                .open(new ClientDestination.Document(DEFINITION.id()))
+                .completion()
+                .toCompletableFuture();
+        next(1);
+      }
+      case 1 -> {
+        if (!navigation.isDone()) return false;
+        editor = workflow.editor(DEFINITION);
+        if (editor.busy() || editor.form().fieldControl(PATH).isEmpty()) return false;
+        retained = (MultiLineEditBox) editor.form().fieldControl(PATH).orElseThrow();
+        check("explicit custom adapter mounts the native multiline widget", retained != null);
+        check(
+            "actual original file owner loads defaults",
+            editor
+                .view()
+                .snapshot()
+                .orElseThrow()
+                .inspect()
+                .candidate()
+                .orElseThrow()
+                .value()
+                .equals(INITIAL));
+        source = source();
+        facts.addProperty("sourceInitiallyPresent", source != null);
+        observationOwner =
+            new OwnerContext(
+                client::execute,
+                NativeClientProbe.ioPool(),
+                () -> {
+                  if (!client.isSameThread())
+                    throw new IllegalStateException("Native thread required");
+                },
+                OwnerContext.Limits.STANDARD);
+        scope = UiScope.borrow(observationOwner, UiLimits.STANDARD);
+        input = ClientTextInput.bind(scope, editor, PATH);
+        check("custom JSON input accepts native focus", focus(workflow.screen(), retained));
+        next(2);
+      }
+      case 2 -> {
+        if (!settled()) return false;
+        before = state();
+        baseline = before.raw();
+        check(
+            "custom input retains focused JSON from original draft",
+            before.focused() && before.editable() && before.maximumCharacters() >= 32768);
+        check(
+            "invalid JSON enters original command",
+            !(replace("{", 1, 1) instanceof UiActionResult.Refused));
+        next(3);
+      }
+      case 3 -> {
+        if (!settled()) return false;
+        check(
+            "invalid custom raw remains exact and unaccepted",
+            state().raw().equals("{")
+                && editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty());
+        check(
+            "old actual input stamp refuses",
+            input
+                    .replacements()
+                    .invoke(
+                        new ClientTextInput.Replacement(
+                            before.stamp(), 0, before.raw().length(), "null", 0, 0))
+                instanceof UiActionResult.Refused);
+        check(
+            "native character routes into custom multiline",
+            NativeClientProbe.character(workflow.screen(), '"'));
+        next(4);
+      }
+      case 4 -> {
+        if (!settled()) return false;
+        check(
+            "native character keeps exact invalid custom JSON",
+            state().raw().equals("{\"")
+                && editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty());
+        check(
+            "valid CRLF JSON enters original command",
+            !(replace(RAW, 4, 2) instanceof UiActionResult.Refused));
+        next(5);
+      }
+      case 5 -> {
+        if (!settled()) return false;
+        var current = state();
+        check(
+            "original complete codec accepts custom value and preserves sibling",
+            editor
+                .view()
+                .snapshot()
+                .orElseThrow()
+                .inspect()
+                .candidate()
+                .orElseThrow()
+                .value()
+                .equals(EDITED));
+        check(
+            "native buffer retains CRLF Unicode and directed selection",
+            current.raw().equals(RAW)
+                && retained.getValue().equals(RAW)
+                && current.caret() == 4
+                && current.anchor() == 2);
+        check("editing never saves original source", Arrays.equals(source, source()));
+        version = editor.view().snapshot().orElseThrow().version();
+        priorWidth = retained.getWidth();
+        next(90);
+        driver.capture("custom-json-wide.png", () -> next(6));
+      }
+      case 6 -> {
+        NativeClientProbe.resize(client, 480, 360);
+        NativeClientProbe.reflow(client);
+        next(7);
+      }
+      case 7 -> {
+        if (!settled()) return false;
+        check(
+            "custom reflow retains same native widget",
+            editor.form().fieldControl(PATH).orElseThrow() == retained
+                && retained.getWidth() != priorWidth);
+        var current = state();
+        check(
+            "custom reflow retains exact draft selection and owner version",
+            current.raw().equals(RAW)
+                && current.caret() == 4
+                && current.anchor() == 2
+                && editor.view().snapshot().orElseThrow().version() == version);
+        check("reflow does not save original source", Arrays.equals(source, source()));
+        next(90);
+        driver.capture("custom-json-reflow.png", () -> next(8));
+      }
+      case 8 -> {
+        NativeClientProbe.resize(client, width[0], height[0]);
+        NativeClientProbe.reflow(client);
+        history = editor.actions().undo(EntryPoint.GUI);
+        next(9);
+      }
+      case 9 -> {
+        if (!history.snapshot().terminal() || !settled()) return false;
+        check(
+            "one original Undo restores the complete initial JSON draft",
+            state().raw().equals(baseline)
+                && !editor.dirty()
+                && editor
+                    .view()
+                    .snapshot()
+                    .orElseThrow()
+                    .inspect()
+                    .candidate()
+                    .orElseThrow()
+                    .value()
+                    .equals(INITIAL));
+        history = editor.actions().redo(EntryPoint.GUI);
+        next(10);
+      }
+      case 10 -> {
+        if (!history.snapshot().terminal() || !settled()) return false;
+        check(
+            "original Redo restores exact custom raw and candidate",
+            state().raw().equals(RAW)
+                && editor
+                    .view()
+                    .snapshot()
+                    .orElseThrow()
+                    .inspect()
+                    .candidate()
+                    .orElseThrow()
+                    .value()
+                    .equals(EDITED));
+        check("Undo and Redo do not save", Arrays.equals(source, source()));
+        facts.addProperty("nativeRaw", state().raw());
+        facts.addProperty("ownerVersion", editor.view().snapshot().orElseThrow().version());
+        input.close();
+        scope.close();
+        observationOwner.close();
+        workflow.close();
+        check(
+            "custom native buffer retires and withdraws text",
+            !retained.active && !retained.visible && retained.getValue().isEmpty());
+        check("closing does not save", Arrays.equals(source, source()));
+        NativeScreens.open(client, parent);
+        next(11);
+      }
+      case 11 -> {
+        return true;
+      }
+      case 90 -> {
+        return false;
+      }
+      default -> throw new AssertionError("Unknown custom JSON stage " + stage);
+    }
+    return false;
+  }
+
+  public JsonObject report() {
+    var value = new JsonObject();
+    value.addProperty("status", stage == 11 ? "PASS" : "INCOMPLETE");
+    value.addProperty("stage", stage);
+    value.add("checks", checks.deepCopy());
+    value.add("facts", facts.deepCopy());
+    return value;
+  }
+
+  public String diagnostic() {
+    return "custom JSON stage=" + stage;
+  }
+
+  public void close() {
+    if (input != null) input.close();
+    if (scope != null) scope.close();
+    if (observationOwner != null) observationOwner.close();
+    if (workflow != null && workflow.isOpen()) workflow.close();
+    NativeScreens.open(client, parent);
+  }
+}

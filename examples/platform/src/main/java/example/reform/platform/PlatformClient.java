@@ -133,6 +133,7 @@ public final class PlatformClient {
         check("pre-client runtime callback gives a deliberate lifecycle refusal", refused);
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
+      if ("custom-json".equals(isolatedScene)) PlatformCustomJsonChecks.register(registration);
       if ("gestures".equals(isolatedScene) || "gestures-field".equals(isolatedScene))
         PlatformGestureExample.register(registration);
       if ("colors".equals(isolatedScene) || "colors-save".equals(isolatedScene))
@@ -645,6 +646,11 @@ public final class PlatformClient {
             stage = 153;
             return;
           }
+          if ("custom-json".equals(isolatedScene)) {
+            pending = PlatformCustomJsonChecks.run(clientRegistration).toCompletableFuture();
+            stage = 158;
+            return;
+          }
           if ("typed-editor".equals(isolatedScene) || "typed-section".equals(isolatedScene)) {
             pending =
                 PlatformTypedEditorChecks.run(
@@ -970,6 +976,11 @@ public final class PlatformClient {
         case 153 -> {
           if (!pending.isDone()) return;
           report.add("multiline", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 158 -> {
+          if (!pending.isDone()) return;
+          report.add("customJson", (JsonObject) pending.join());
           beginShutdown();
         }
         case 157 -> {

@@ -69,13 +69,21 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
     return PlatformFormProbe.run(
         registration,
         ownerClose ? "CUSTOM_JSON_OWNER_CLOSE" : "CUSTOM_JSON",
-        driver -> new PlatformCustomJsonChecks(driver, ownerClose));
+        driver -> new PlatformCustomJsonChecks(driver, ownerClose, false, false));
+  }
+
+  static CompletionStage<JsonObject> runSaved(ClientRegistration registration, boolean reopened) {
+    return PlatformFormProbe.run(
+        registration,
+        "CUSTOM_JSON_SAVE",
+        driver -> new PlatformCustomJsonChecks(driver, false, true, reopened));
   }
 
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
   private final boolean ownerClose;
+  private final boolean saveChanges, reopened;
   private final JsonArray checks = new JsonArray();
   private final JsonObject facts = new JsonObject();
   private final int[] width = new int[1], height = new int[1];
@@ -87,15 +95,21 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
   private ClientTextInput input;
   private MultiLineEditBox retained;
   private design.inherent.reform.operation.OperationHandle<?> history;
+  private design.inherent.reform.operation.OperationHandle<
+          design.inherent.reform.owner.EditorActor.Commit<Document>>
+      save;
   private ClientTextInput.State before;
   private byte[] source;
   private String baseline;
   private int stage, priorWidth;
   private long frame, version;
 
-  private PlatformCustomJsonChecks(PlatformFormProbe.Driver driver, boolean ownerClose) {
+  private PlatformCustomJsonChecks(
+      PlatformFormProbe.Driver driver, boolean ownerClose, boolean saveChanges, boolean reopened) {
     this.driver = driver;
     this.ownerClose = ownerClose;
+    this.saveChanges = saveChanges;
+    this.reopened = reopened;
   }
 
   private void check(String name, boolean accepted) {
@@ -107,6 +121,26 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
     var path =
         client.gameDirectory.toPath().resolve("config/reform_platform_example/custom_json.json");
     return Files.exists(path) ? Files.readAllBytes(path) : null;
+  }
+
+  private static String digest(byte[] bytes) throws Exception {
+    return bytes == null
+        ? "MISSING"
+        : java.util.HexFormat.of()
+            .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+  }
+
+  private void finish() throws Exception {
+    input.close();
+    scope.close();
+    observationOwner.close();
+    workflow.close();
+    check(
+        "custom native buffer retires and withdraws text",
+        !retained.active && !retained.visible && retained.getValue().isEmpty());
+    check("closing does not save", Arrays.equals(source, source()));
+    NativeScreens.open(client, parent);
+    next(11);
   }
 
   private ClientTextInput.State state() {
@@ -181,9 +215,13 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
                 .candidate()
                 .orElseThrow()
                 .value()
-                .equals(INITIAL));
+                .equals(saveChanges && reopened ? EDITED : INITIAL));
         source = source();
         facts.addProperty("sourceInitiallyPresent", source != null);
+        if (saveChanges) {
+          facts.addProperty("sourceAtOpenSHA256", digest(source));
+          facts.addProperty("reopenedSavedSource", reopened);
+        }
         observationOwner =
             new OwnerContext(
                 client::execute,
@@ -196,6 +234,22 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
         scope = UiScope.borrow(observationOwner, UiLimits.STANDARD);
         input = ClientTextInput.bind(scope, editor, PATH);
         check("custom JSON input accepts native focus", focus(workflow.screen(), retained));
+        if (saveChanges && reopened) {
+          check(
+              "fresh JVM reads actual saved custom payload and sibling",
+              editor
+                  .view()
+                  .snapshot()
+                  .orElseThrow()
+                  .inspect()
+                  .candidate()
+                  .orElseThrow()
+                  .value()
+                  .equals(EDITED));
+          next(90);
+          driver.capture("custom-json-saved-reopen.png", () -> next(13));
+          return false;
+        }
         next(2);
       }
       case 2 -> {
@@ -344,6 +398,12 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
         check("Undo and Redo do not save", Arrays.equals(source, source()));
         facts.addProperty("nativeRaw", state().raw());
         facts.addProperty("ownerVersion", editor.view().snapshot().orElseThrow().version());
+        if (saveChanges) {
+          check("explicit original owner Save is available", editor.canSubmit());
+          save = editor.actions().save(EntryPoint.GUI);
+          next(12);
+          return false;
+        }
         if (ownerClose) {
           var captured = input.state().snapshot();
           var disclosure = input.state().disclosure();
@@ -381,19 +441,64 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
           facts.addProperty("siblingObservationScopeRemainedOpen", scope.isOpen());
           facts.addProperty("workspaceRemainedOpen", workflow.isOpen());
         }
-        input.close();
-        scope.close();
-        observationOwner.close();
-        workflow.close();
-        check(
-            "custom native buffer retires and withdraws text",
-            !retained.active && !retained.visible && retained.getValue().isEmpty());
-        check("closing does not save", Arrays.equals(source, source()));
-        NativeScreens.open(client, parent);
-        next(11);
+        finish();
       }
       case 11 -> {
         return true;
+      }
+      case 12 -> {
+        if (!save.snapshot().terminal() || !settled()) return false;
+        facts.addProperty("saveOperationState", save.snapshot().state().toString());
+        check(
+            "explicit owner Save returns an actual receipt",
+            save.snapshot().result().isPresent()
+                && save.snapshot().result().orElseThrow().receipt().isPresent());
+        var receipt = save.snapshot().result().orElseThrow().receipt().orElseThrow();
+        check(
+            "original owner confirms explicit Save without replacing sibling",
+            receipt.persistence() == design.inherent.reform.owner.CommitReceipt.Persistence.SAVED
+                && !editor.dirty()
+                && editor
+                    .view()
+                    .snapshot()
+                    .orElseThrow()
+                    .inspect()
+                    .candidate()
+                    .orElseThrow()
+                    .value()
+                    .equals(EDITED));
+        var persisted = source();
+        check(
+            "only explicit Save changes source bytes",
+            persisted != null && !Arrays.equals(source, persisted));
+        var envelope =
+            com.google.gson.JsonParser.parseString(
+                    new String(persisted, java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        check(
+            "original versioned JSON envelope is retained",
+            envelope.keySet().equals(java.util.Set.of("schemaVersion", "values"))
+                && envelope.get("schemaVersion").getAsInt() == 1);
+        var values = envelope.getAsJsonObject("values");
+        var payload = values.getAsJsonObject("payload");
+        check(
+            "actual stored codec data preserves custom payload and sibling",
+            values.keySet().equals(java.util.Set.of("payload", "other"))
+                && payload.get("label").getAsString().equals(EDITED.payload().label())
+                && payload.get("count").getAsInt() == 3
+                && values.get("other").getAsInt() == 2);
+        facts.addProperty("persistence", receipt.persistence().toString());
+        facts.addProperty("application", receipt.application().toString());
+        facts.addProperty("savedSourceSHA256", digest(persisted));
+        source = persisted;
+        next(90);
+        driver.capture("custom-json-saved.png", () -> next(13));
+      }
+      case 13 -> {
+        if (!settled()) return false;
+        check("saved source remains stable before close", Arrays.equals(source, source()));
+        facts.addProperty("sourceAtCloseSHA256", digest(source()));
+        finish();
       }
       case 90 -> {
         return false;

@@ -34,7 +34,7 @@ class UiOwnerGestureTest {
     boolean readable = true, editable = true, failAfterEntry;
     UiObservation<UiValueGesture.OwnedValue<Stamp, Integer>> publication;
     UiObservation<Boolean> editPublication;
-    long editRevision;
+    long editRevision, publicationRevision;
     UiDisclosure disclosure = admission();
     UiValueGesture.OwnerEdit<Stamp, Integer> received;
 
@@ -87,7 +87,7 @@ class UiOwnerGestureTest {
     void publish() {
       publication =
           new UiObservation.Available<>(
-              key.capture(new UiValueGesture.OwnedValue<>(stamp(), value)), revision);
+              key.capture(new UiValueGesture.OwnedValue<>(stamp(), value)), ++publicationRevision);
       editPublication = new UiObservation.Available<>(editKey.capture(editable), ++editRevision);
     }
 
@@ -192,6 +192,29 @@ class UiOwnerGestureTest {
       assertEquals("gesture.stale", code(gesture.commit(capture)));
       assertEquals(0, owner.calls);
       assertEquals(7, owner.value);
+    }
+  }
+
+  @Test
+  void unchangedOwnerPublicationPreservesTheOriginalCaptureAndStamp() {
+    try (var owner = new Owner();
+        var gesture = owner.gesture()) {
+      var original = owner.stamp();
+      var capture = begin(gesture);
+      gesture.update(capture, 18);
+      // A refreshed cached publication is not a new owner edit, target or authority grant.
+      owner.publish();
+      owner.scope.refreshObservations();
+      assertEquals(UiValueGesture.Phase.ACTIVE, gesture.state().snapshot().value().phase());
+      assertInstanceOf(UiActionResult.Applied.class, gesture.update(capture, 24));
+      assertInstanceOf(UiActionResult.Applied.class, gesture.commit(capture));
+      assertEquals(new UiValueGesture.OwnerEdit<>(original, 24), owner.received);
+      assertEquals(1, owner.undo.size());
+      assertEquals(1, owner.calls);
+      assertEquals(
+          7, owner.read.snapshot().value().value(), "No implicit accepted-value publication");
+      owner.refresh();
+      assertEquals(24, owner.read.snapshot().value().value());
     }
   }
 

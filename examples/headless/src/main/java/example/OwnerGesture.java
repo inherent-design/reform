@@ -36,7 +36,7 @@ final class OwnerGesture {
             512,
             ignored -> 128);
     final ArrayDeque<Integer> history = new ArrayDeque<>();
-    long revision = 1;
+    long revision = 1, publicationRevision;
     int amount = 7, calls;
     UiObservation<UiValueGesture.OwnedValue<Stamp, Integer>> publication;
 
@@ -48,7 +48,7 @@ final class OwnerGesture {
       publication =
           new UiObservation.Available<>(
               key.capture(new UiValueGesture.OwnedValue<>(new Stamp(target, revision), amount)),
-              revision);
+              ++publicationRevision);
     }
 
     public UiObservation<UiValueGesture.OwnedValue<Stamp, Integer>> snapshot() {
@@ -94,6 +94,11 @@ final class OwnerGesture {
               gesture.update(capture, value) instanceof UiActionResult.Applied,
               "A valid proposal was refused");
         require(owner.amount == 7 && owner.calls == 0, "Local samples entered the owner");
+        owner.publish();
+        scope.refreshObservations();
+        require(
+            gesture.update(capture, 32) instanceof UiActionResult.Applied,
+            "An unchanged owner publication cancelled the original capture");
         require(
             gesture.commit(capture) instanceof UiActionResult.Applied,
             "The original owner refused its current stamp");

@@ -691,6 +691,12 @@ public final class UiScope implements AutoCloseable {
     return UiDisclosure.all(List.of(reads, check), disclosureLimit());
   }
 
+  /** Compare owned capture data without granting reads, writes, or another source observation. */
+  boolean sameData(UiSnapshot<?> first, UiSnapshot<?> second) {
+    requireCurrent();
+    return kernel.pure(Set.of(), () -> first.sameData(second));
+  }
+
   /**
    * Projects an admitted native description from explicit cached reads. It adds no retained graph
    * edges and cannot mutate this kernel. Native rendering consumes the returned cached description.

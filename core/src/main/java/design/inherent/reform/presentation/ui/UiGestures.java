@@ -70,6 +70,10 @@ public final class UiGestures {
 
     Basis observed();
 
+    default boolean sameBasis(UiScope scope, Basis expected, Basis current) {
+      return expected.equals(current);
+    }
+
     UiActionResult commit(Basis basis, V value);
 
     default void requireEditing() {}
@@ -237,6 +241,10 @@ public final class UiGestures {
             if (!ready.available()) throw new PolicyRefusal(ready.report());
           }
 
+          public boolean sameBasis(UiScope scope, Basis expected, Basis current) {
+            return scope.sameData(expected.owner().orElseThrow(), current.owner().orElseThrow());
+          }
+
           public UiDisclosure captureEditing(UiScope scope, List<UiRead<?>> reads) {
             return scope.captureDisclosure(reads, this::requireEditing);
           }
@@ -381,7 +389,8 @@ public final class UiGestures {
                   if (value.phase() == Phase.ACTIVE) {
                     try {
                       requireAdmission();
-                      if (!value.basis().orElseThrow().equals(target.observed())) throw stale();
+                      if (!target.sameBasis(scope, value.basis().orElseThrow(), target.observed()))
+                        throw stale();
                     } catch (PolicyRefusal refused) {
                       return new State<>(
                           Phase.REFUSED,
@@ -591,7 +600,8 @@ public final class UiGestures {
               "gesture.not_active", "Start a current gesture before changing its proposal.");
         try {
           requireAdmission();
-          if (!prior.basis().orElseThrow().equals(target.current())) throw stale();
+          if (!target.sameBasis(scope, prior.basis().orElseThrow(), target.current()))
+            throw stale();
         } catch (PolicyRefusal changed) {
           return refused(changed, true);
         }
@@ -623,7 +633,7 @@ public final class UiGestures {
               new PolicyRefusal("gesture.not_active", "Start a current gesture before committing."),
               false);
         requireAdmission();
-        if (!prior.basis().orElseThrow().equals(target.current())) throw stale();
+        if (!target.sameBasis(scope, prior.basis().orElseThrow(), target.current())) throw stale();
         frame.replace(empty(Phase.SUBMITTING, prior.capture(), ValidationReport.VALID));
       } catch (PolicyRefusal blocked) {
         return refused(blocked, true);

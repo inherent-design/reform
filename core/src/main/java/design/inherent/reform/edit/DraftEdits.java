@@ -28,6 +28,8 @@ public final class DraftEdits {
     if (action instanceof DraftEdit.SetRaw raw
         && (shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
       return new DraftNode.Scalar(raw.text());
+    if (action instanceof DraftEdit.SetCustomJson raw && shape instanceof ValueShape.Custom)
+      return new DraftNode.Opaque(raw.text());
     if (action instanceof DraftEdit.SelectScalar choice
         && (shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
       return new DraftNode.Scalar(choice.text());

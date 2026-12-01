@@ -94,6 +94,12 @@ Rational components are bounded to 128 magnitude bits after normalization. Publi
 
 This is exact coordinate arithmetic, not a clock, transport, seek acknowledgement, clock-epoch conversion, or replacement curve evaluator. It supplies no implicit conversion to double samples or native integer keys. The original owner must choose and qualify any representation conversion and actual source/epoch binding. Rational arithmetic alone does not demonstrate preview/export agreement or consumer adoption.
 
+## Custom and recursive field boundary
+
+The development custom-JSON extension keeps the original declared `ValueType`, codec, snapshot policy, draft, owner, history, and validation. An explicitly registered control can edit exact opaque JSON through `DraftEdit.SetCustomJson`; invalid raw input remains in that same draft. It does not infer editable child paths from arbitrary codec internals or convert a typed replacement into a whole-value write. Native multiline registration is explicit, and default unsupported custom values remain unsupported until an adapter is declared. The implemented API and budgets belong in [scoped state](../development/scoped-state.md#custom-json-input).
+
+Recursive and mapped draft combinations retain their original row identities, complete validation, invalid input, and Undo/Redo. Model checks and the custom command extension do not establish native editing of every recursive/mapped combination, registry codec support, real Replay adoption, or completion of S05-01. Native input, reflow, authority withdrawal, source preservation, and owner integration remain affected acceptance boundaries.
+
 ## Finite input and presentation
 
 The first lane needs explicit selection, key reveal, direct value/time entry, point dragging, precision adjustment, snapping override, keyboard traversal and nudging, ruler scrubbing, pan, and cursor-anchored zoom. Each action has a semantic identity and current availability. Native text editing and key capture take precedence over lane shortcuts. Child-first consumption prevents one wheel event from moving both the lane and its parent.

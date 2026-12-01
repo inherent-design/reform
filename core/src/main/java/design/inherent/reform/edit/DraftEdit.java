@@ -12,12 +12,16 @@ public record DraftEdit(DraftTarget target, Action action) {
   public DraftEdit {
     Objects.requireNonNull(target);
     Objects.requireNonNull(action);
-    if (target.version().isEmpty() && !(action instanceof SetRaw || action instanceof SetUnitRaw))
+    if (target.version().isEmpty()
+        && !(action instanceof SetRaw
+            || action instanceof SetUnitRaw
+            || action instanceof SetCustomJson))
       throw new IllegalArgumentException("Structural edits require an exact draft version");
   }
 
   public sealed interface Action
       permits SetRaw,
+          SetCustomJson,
           SetUnitRaw,
           SelectUnitScalar,
           SetRecordScalars,
@@ -39,6 +43,16 @@ public record DraftEdit(DraftTarget target, Action action) {
 
   public record SetRaw(String text) implements Action {
     public SetRaw {
+      Objects.requireNonNull(text);
+    }
+  }
+
+  /** Exact JSON draft for a declared custom value, including invalid input; never a save. */
+  public record SetCustomJson(String text) implements Action {
+    /** Shared command/native-input allowance; local drafts retain their own declared budgets. */
+    public static final int MAXIMUM_CHARACTERS = 32768;
+
+    public SetCustomJson {
       Objects.requireNonNull(text);
     }
   }

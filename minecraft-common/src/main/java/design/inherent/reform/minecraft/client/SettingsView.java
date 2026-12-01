@@ -1011,9 +1011,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     for (var path : declared.keySet()) {
       var shape =
           design.inherent.reform.edit.DraftTypes.declaredAt(definition.type(), path).shape();
-      if (!(shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
+      if (!(shape instanceof ValueShape.Scalar
+          || shape instanceof ValueShape.Reference<?>
+          || shape instanceof ValueShape.Custom))
         throw new IllegalArgumentException(
-            "Inline controls require an actual declared scalar path");
+            "Inline controls require an actual declared scalar or custom value path");
     }
     if ((declared.keySet().stream().anyMatch(fieldComponents::containsKey)
         || declared.keySet().stream().anyMatch(this::sectionOwns)))
@@ -1039,9 +1041,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       if (fieldEditors.at(path, type).isPresent())
         throw new IllegalArgumentException(
             "A dedicated field editor cannot also declare inline parts");
-      if (!(shape instanceof ValueShape.Scalar))
+      if (!(shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Custom))
         throw new IllegalArgumentException(
-            "Field components require an actual declared scalar path");
+            "Field components require an actual declared scalar or custom value path");
     }
     fieldComponents = declared;
   }
@@ -1108,9 +1110,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                 ? optional.element().shape()
                 : ((ValueShape.Defaulted<?>) shape).element().shape();
       }
-      if (!(shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
+      if (!(shape instanceof ValueShape.Scalar
+          || shape instanceof ValueShape.Reference<?>
+          || shape instanceof ValueShape.Custom))
         throw new IllegalArgumentException(
-            "Field slots require an actual scalar or reference path");
+            "Field slots require an actual scalar, reference, or custom value path");
     }
   }
 
@@ -2734,6 +2738,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       children(field);
       return;
     }
+    if (shape instanceof ValueShape.Custom
+        && (controlAdapters.containsKey(path) || fieldComponents.containsKey(path))) {
+      scalarContents(field, label);
+      return;
+    }
     if (!(shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>)) {
       panel.row(
           key(path) + ":repair",
@@ -3971,6 +3980,36 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                 .value(design.inherent.reform.presentation.ThemeValues.Role.CONTROL_HEIGHT),
             label);
     unavailable.setMaxLength(Math.max(128, raw.length()));
+    if (shape instanceof ValueShape.Custom
+        && (controlAdapters.containsKey(path) || fieldComponents.containsKey(path))) {
+      int limit = DraftEdit.SetCustomJson.MAXIMUM_CHARACTERS;
+      unavailable.setMaxLength(Math.max(limit, raw.length()));
+      unavailable.setValue(raw);
+      var position = inputPositions.get(path);
+      if (position != null) {
+        unavailable.setCursorPosition(Math.min(position.cursor(), raw.length()));
+        unavailable.setHighlightPos(Math.min(position.selection(), raw.length()));
+      }
+      unavailable.setResponder(value -> edit(path, token, value));
+      unavailable.setTooltip(
+          Tooltip.create(
+              text(
+                  "custom_json_input_help",
+                  "Edit JSON for this custom value. Save stays explicit.")));
+      return new Control(
+          unavailable,
+          value -> {
+            unavailable.setMaxLength(
+                Math.max(limit, Math.max(unavailable.getValue().length(), value.length())));
+            unavailable.setValue(value);
+          },
+          true,
+          declared,
+          false,
+          target,
+          token,
+          null);
+    }
     unavailable.setValue(
         raw.isEmpty() ? text("unsupported", "Editor unavailable").getString() : raw);
     unavailable.setEditable(false);
@@ -4245,7 +4284,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     var target = control.target();
     DraftEdit.Action input =
         control.quantity() == null
-            ? new DraftEdit.SetRaw(value)
+            ? control.shape() instanceof ValueShape.Custom
+                ? new DraftEdit.SetCustomJson(value)
+                : new DraftEdit.SetRaw(value)
             : control.quantity().input.action().orElseThrow();
     pendingEdits++;
     notice = null;

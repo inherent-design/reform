@@ -169,6 +169,16 @@ Commit invokes the supplied command once with `UiValueGesture.OwnerEdit<S, V>` c
 
 Core tests exercise an independent non-settings history owner, including one history entry for many samples, structured time/value proposals, exact stamp forwarding, stale equal-valued publications, final owner refusal before cache refresh, read/edit withdrawal, pure/dependency checks, cancellation, close, uncertain entered results, and retained-payload refusal. These model tests do not establish a Replay binding, native input, persistence, playback/seek/export agreement, or complete phase-1 acceptance. The proposed [authoring contract](../design/authoring-phase1.md) retains those remaining duties.
 
+## Custom JSON input
+
+The 0.5 development API adds `DraftEdit.SetCustomJson(text)` for an explicitly declared `ValueShape.Custom`. It replaces that value's opaque draft with exact JSON text, including invalid input. The original `ValueType` codec, snapshot policy, complete document validation, target/currentness checks, and editor history remain authoritative. The action cannot replace a declared scalar or record. Existing `SetRaw` keeps its scalar/reference meaning and existing command tags retain their order; the new wire tag is `custom_json`.
+
+`FieldBinding.edits().invoke(new FieldEdit.Raw<>(text))` selects this action only for the binding's actual custom shape. It enters the original editor's guarded command and typing group; invalid text remains editable without becoming an accepted value. READ and edit permission remain separate, and editing never saves or applies. Typed replacement of an opaque custom value is not inferred from a codec because it could discard data retained only in the raw draft.
+
+Native forms keep custom values unsupported unless the caller explicitly registers an inline control or field component. For multiline JSON, use `ClientFormOptions.withControl(path, ClientControlAdapter.customJson(visibleLines))` with 2–16 visible lines. The adapter reuses the existing native multiline buffer, caret, selection, scrolling, layout, admission, and retirement paths. `ClientControlAdapter.multiline(lines)` continues to require an actual text scalar. A custom field remains a leaf for catalog search; declaring it does not expose codec internals as editable child paths or catalog sections.
+
+The shared command codec and native input allow 32,768 UTF-16 code units. Local draft and JSON limits remain separately declared and can refuse smaller inputs. Direct Java action construction does not enforce the wire allowance; it preserves exact input for the existing local draft admission. Oversized or invalid input is not silently truncated into a valid replacement. The packaged `CustomJsonEditing` example uses only the neutral public draft API; native and real consumer qualification have separate scope.
+
 ## Shared typed parameters
 
 `Parameter<T>` in `design.inherent.reform.authoring` declares one logical parameter independently of a settings document or serialized field. Supply its exact owner-declared ID, original `ValueType<T>`, default value, and admitted `TimeCurve.Interpolation` modes. IDs retain case and accept at most 255 ASCII letters, digits, or `_.:/-`, beginning with a letter or digit. Native parameter keys and versioned serialized keyframe IDs retain their distinct meanings; do not normalize one into the other.

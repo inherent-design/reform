@@ -14,4 +14,6 @@ Launch Gradle with JDK 25 and run `./gradlew --no-daemon check build` from the r
 
 `TimeCurves` compiles finite ordered numeric keys once and samples an explicit replay-tick domain in fractional, backward, and repeated order. It rejects an output-frame index with a different domain and leaves before-first evaluation unavailable. The immutable program owns no clock, document, history, seek, or save service. A real consumer supplies its original parameter validation, admitted interpolation modes, and time conversion.
 
+`CustomJsonEditing` explicitly declares a custom value using its original record codec and snapshot policy. Exact invalid JSON stays in the original opaque draft. A valid replacement uses that codec, preserves CRLF input, and shares one original Undo/Redo boundary with the preceding invalid input. It creates no file, widget, alternative codec, or save service.
+
 These are packaged headless/API and real-file controls. They do not qualify recursive native forms, actual registry codecs, integrated/server recipients, either real consumer migration or full Phase 1. [Native examples](../native/README.md) and [verification](../../docs/development/verification.md) retain their separate artifacts and scope.

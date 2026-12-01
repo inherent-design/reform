@@ -23,9 +23,20 @@ final class MultilineFieldControl implements ClientControlAdapter.TextInput {
   private boolean synchronizing, closed;
 
   MultilineFieldControl(ClientControlAdapter.Binding binding, int lines) {
-    if (!(binding.shape() instanceof ValueShape.Scalar scalar)
-        || scalar.kind() != ValueShape.ScalarKind.TEXT)
-      throw new IllegalArgumentException("Multiline input requires an actual text scalar");
+    this(binding, lines, false);
+  }
+
+  MultilineFieldControl(ClientControlAdapter.Binding binding, int lines, boolean customJson) {
+    boolean supported =
+        customJson
+            ? binding.shape() instanceof ValueShape.Custom
+            : binding.shape() instanceof ValueShape.Scalar scalar
+                && scalar.kind() == ValueShape.ScalarKind.TEXT;
+    if (!supported)
+      throw new IllegalArgumentException(
+          customJson
+              ? "Custom JSON input requires an actual custom value"
+              : "Multiline input requires an actual text scalar");
     this.binding = binding;
     font = Minecraft.getInstance().font;
     height = lines * font.lineHeight + 8;
@@ -40,8 +51,10 @@ final class MultilineFieldControl implements ClientControlAdapter.TextInput {
     widget.setTooltip(
         Tooltip.create(
             Component.translatableWithFallback(
-                "reform.ui.multiline_help",
-                "Enter adds a line. Tab moves focus. Save stays explicit.")));
+                customJson ? "reform.ui.custom_json_help" : "reform.ui.multiline_help",
+                customJson
+                    ? "Edit JSON for this custom value. Enter adds a line. Tab moves focus. Save stays explicit."
+                    : "Enter adds a line. Tab moves focus. Save stays explicit.")));
     synchronize(binding.state());
   }
 

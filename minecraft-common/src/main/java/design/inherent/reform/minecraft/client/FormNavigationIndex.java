@@ -225,8 +225,9 @@ final class FormNavigationIndex {
       if (node.role() != FormModel.Role.FIELD || projection.entry(node.path()).isPresent())
         continue;
       var shape = node.type().orElseThrow().shape();
-      if (!(shape instanceof ValueShape.Scalar || shape instanceof ValueShape.Reference<?>))
-        continue;
+      if (!(shape instanceof ValueShape.Scalar
+          || shape instanceof ValueShape.Reference<?>
+          || shape instanceof ValueShape.Custom)) continue;
       String label =
           FieldLabels.input(document, node.path(), Component.literal(node.name()), presentation)
               .getString();

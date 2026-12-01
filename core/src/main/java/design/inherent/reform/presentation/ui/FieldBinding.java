@@ -504,7 +504,10 @@ public final class FieldBinding<T, V> implements AutoCloseable {
                 actions.requireEditing();
                 DraftEdit.Action action;
                 if (request instanceof FieldEdit.Raw<V> raw)
-                  action = new DraftEdit.SetRaw(raw.text());
+                  action =
+                      identity.type().shape() instanceof ValueShape.Custom
+                          ? new DraftEdit.SetCustomJson(raw.text())
+                          : new DraftEdit.SetRaw(raw.text());
                 else if (request instanceof FieldEdit.Structure<V> structure)
                   action = structure.action();
                 else {

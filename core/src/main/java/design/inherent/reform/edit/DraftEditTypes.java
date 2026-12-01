@@ -173,6 +173,15 @@ final class DraftEditTypes {
               RecordTypes.record(DraftEdit.SelectScalar.class)
                   .field("text", FieldKey.of("text", ValueTypes.text(32768)))
                   .build())
+          .variant(
+              "custom_json",
+              DraftEdit.SetCustomJson.class,
+              RecordTypes.record(DraftEdit.SetCustomJson.class)
+                  .field(
+                      "text",
+                      FieldKey.of(
+                          "text", ValueTypes.text(DraftEdit.SetCustomJson.MAXIMUM_CHARACTERS)))
+                  .build())
           .build();
 
   static final ValueType<DraftEdit> TYPE =

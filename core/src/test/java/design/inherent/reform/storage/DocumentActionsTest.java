@@ -76,6 +76,112 @@ class DocumentActionsTest {
   }
 
   @Test
+  void customRawFieldUsesOriginalDraftHistoryAndAuthorityWithoutSaving() throws Exception {
+    var custom =
+        ValueType.of(
+            TYPE.codec(),
+            new design.inherent.reform.value.ValueShape.Custom("fixture:profile_json"),
+            TYPE.snapshotPolicy());
+    try (var h = new Harness(custom)) {
+      h.run(() -> h.actions.ensureLoaded(EntryPoint.GUI));
+      var scope =
+          h.nativeCall(
+              () ->
+                  design.inherent.reform.presentation.ui.UiScope.borrow(
+                      h.context, design.inherent.reform.presentation.ui.UiLimits.STANDARD));
+      var field =
+          h.nativeCall(
+              () ->
+                  design.inherent.reform.presentation.ui.FieldBinding.bind(
+                      scope, h.actions, FieldPath.ROOT, custom));
+      try {
+        var source = Files.readAllBytes(h.path);
+        int writes = h.writes.get();
+        var invalid =
+            assertInstanceOf(
+                design.inherent.reform.presentation.ui.UiActionResult.Pending.class,
+                h.nativeCall(
+                    () ->
+                        field
+                            .edits()
+                            .invoke(
+                                new design.inherent.reform.presentation.ui.FieldEdit.Raw<>("{"))));
+        var invalidResult = await(invalid.operation().completion());
+        assertEquals(
+            OperationSnapshot.State.COMPLETED,
+            invalidResult.state(),
+            invalidResult.report().toString());
+        h.nativeCall(
+            () -> {
+              scope.refreshObservations();
+              return null;
+            });
+        assertEquals(
+            "{",
+            h.nativeCall(
+                () -> ((DraftNode.Opaque) field.state().snapshot().value().draft()).json()));
+        assertTrue(h.nativeCall(() -> field.state().snapshot().value().value().isEmpty()));
+        var valid =
+            assertInstanceOf(
+                design.inherent.reform.presentation.ui.UiActionResult.Pending.class,
+                h.nativeCall(
+                    () ->
+                        field
+                            .edits()
+                            .invoke(
+                                new design.inherent.reform.presentation.ui.FieldEdit.Raw<>(
+                                    "{\"count\":1,\"scale\":1.0,\"label\":\"edited\"}"))));
+        assertEquals(
+            OperationSnapshot.State.COMPLETED, await(valid.operation().completion()).state());
+        h.nativeCall(
+            () -> {
+              scope.refreshObservations();
+              return null;
+            });
+        assertEquals(
+            new Profile(1, 1.0, "edited"),
+            h.nativeCall(() -> field.state().snapshot().value().value().orElseThrow()));
+        h.run(() -> h.actions.undo(EntryPoint.GUI));
+        h.nativeCall(
+            () -> {
+              scope.refreshObservations();
+              return null;
+            });
+        assertEquals(
+            new Profile(1, 1.0, "original"),
+            h.nativeCall(() -> field.state().snapshot().value().value().orElseThrow()));
+        h.run(() -> h.actions.redo(EntryPoint.GUI));
+        h.nativeCall(
+            () -> {
+              scope.refreshObservations();
+              return null;
+            });
+        assertEquals(
+            new Profile(1, 1.0, "edited"),
+            h.nativeCall(() -> field.state().snapshot().value().value().orElseThrow()));
+        h.write.set(false);
+        assertInstanceOf(
+            design.inherent.reform.presentation.ui.UiActionResult.Refused.class,
+            h.nativeCall(
+                () ->
+                    field
+                        .edits()
+                        .invoke(
+                            new design.inherent.reform.presentation.ui.FieldEdit.Raw<>("null"))));
+        assertArrayEquals(source, Files.readAllBytes(h.path));
+        assertEquals(writes, h.writes.get());
+      } finally {
+        h.nativeCall(
+            () -> {
+              field.close();
+              scope.close();
+              return null;
+            });
+      }
+    }
+  }
+
+  @Test
   void fieldReadAdmissionSurvivesOrdinaryEditsWhileEffectRevisionRemainsExact() throws Exception {
     try (var h = new Harness()) {
       h.run(() -> h.actions.ensureLoaded(EntryPoint.GUI));

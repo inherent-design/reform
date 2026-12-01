@@ -93,6 +93,52 @@ class FieldTextIndexTest {
   }
 
   @Test
+  void customLeafKeepsItsActualFieldIdentityHelpAndSearchTarget() {
+    var scalar = ValueTypes.text(128);
+    var custom =
+        design.inherent.reform.value.ValueType.of(
+            scalar.codec(),
+            new design.inherent.reform.value.ValueShape.Custom("fixture:custom_json"),
+            scalar.snapshotPolicy());
+    var key = FieldKey.of("payload", custom);
+    var type =
+        RecordType.<Map<String, String>>builder(v -> Map.of("payload", v.get(key)))
+            .field(key, value -> value.get("payload"))
+            .build();
+    var path = FieldPath.ROOT.field("payload");
+    var presentation =
+        FormPresentation.EMPTY.withFieldText(
+            List.of(
+                new FormPresentation.FieldText(
+                    path,
+                    "fixture.custom.title",
+                    "Custom payload",
+                    "fixture.custom.help",
+                    "Edit JSON for the original value")));
+    var draft = DraftTree.from(type, Map.of("payload", "original"), DraftLimits.CONFIGURATION);
+    var index = new FormNavigationIndex(presentation, ID);
+    try {
+      index.project(new FormModel(type, draft), UUID.randomUUID(), 1);
+      assertTrue(index.searchProblem().isEmpty());
+      var target =
+          index.targets().stream()
+              .filter(t -> t.id().equals(new FormTarget.Field(path)))
+              .findFirst()
+              .orElseThrow();
+      assertEquals("Custom payload", target.title().getString());
+      assertEquals("Edit JSON for the original value", target.help().getString());
+      assertTrue(target.search().toLowerCase(Locale.ROOT).contains("json"));
+      assertFalse(index.select(path));
+      assertEquals(FieldPath.ROOT, index.selectedPath().orElseThrow());
+    } finally {
+      index.close();
+    }
+    assertNotNull(ClientControlAdapter.customJson(4));
+    assertThrows(IllegalArgumentException.class, () -> ClientControlAdapter.customJson(1));
+    assertThrows(IllegalArgumentException.class, () -> ClientControlAdapter.customJson(17));
+  }
+
+  @Test
   void all133DefaultedFieldsShareLocalizedCaptionHelpAndCachedSearch() {
     var original = Language.getInstance();
     var reads = new AtomicInteger();

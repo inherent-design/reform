@@ -21,6 +21,13 @@ public interface ClientControlAdapter {
     return binding -> new MultilineFieldControl(binding, visibleLines).contribution();
   }
 
+  /** Explicit raw JSON editor for an actual custom value, using its existing draft and commands. */
+  static ClientControlAdapter customJson(int visibleLines) {
+    if (visibleLines < 2 || visibleLines > 16)
+      throw new IllegalArgumentException("Use 2–16 visible lines for a custom JSON field");
+    return binding -> new MultilineFieldControl(binding, visibleLines, true).contribution();
+  }
+
   /**
    * Construct without editing or changing screens. The host owns mounting and disposal. A wrapper
    * may keep {@link Binding#nativeControl()}; a replacement dispatches through {@link

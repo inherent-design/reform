@@ -764,7 +764,8 @@ public final class EditorActor<T> implements AutoCloseable {
         selected -> {
           try {
             if (edit.action() instanceof DraftEdit.SetRaw
-                || edit.action() instanceof DraftEdit.SetUnitRaw) {
+                || edit.action() instanceof DraftEdit.SetUnitRaw
+                || edit.action() instanceof DraftEdit.SetCustomJson) {
               var path = edit.target().path();
               String unit =
                   edit.action() instanceof DraftEdit.SetUnitRaw mapped ? mapped.unit() : "";

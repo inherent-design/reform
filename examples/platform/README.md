@@ -78,6 +78,8 @@ The world flow also stops actual integrated servers during held preparation and 
 
 ## Opt-in developer inspection
 
+Development 107 adds `--client --isolated-scene workflow-inspection` for the framework-owned sibling panel. It extends the existing typed-section editor journey over the same real file owner, draft, presets/Undo, invalid raw input, reflow, and document-associated custom view. New checks distinguish show from Capture, replace and hide roots, refuse an absent target, withdraw captured details after original editor closure, and retire the sibling with its actual workflow. It creates no dummy document or second writer. The packaged run and its exact limits must be qualified separately; the development-106 caller-owned scene does not establish this route.
+
 Development 105 adds `--client --isolated-scene inspection` for the [guarded inspection panel](../../docs/development/scoped-state.md#opt-in-native-inspection-panel). The source fixture mounts it beside an original caller-owned tool using two normal `ClientUiMount` roots. It creates no settings document or writer. It checks explicit pointer Capture, native Tab/Space paging, inspector-only narrow reflow, READ withdrawal and fresh recovery, target retirement while inspection stays open, stale callbacks, unchanged fixture files, zero extra source/factory/action/projection work during capture, and final scoped retirement. Its five original images and structured receipts are retained per boot. This describes the fixture contract; compilation and source-model checks do not establish native execution or release readiness. The owning [verification record](../../docs/development/verification.md) states actual target qualification.
 
 ## Clipped ID completion

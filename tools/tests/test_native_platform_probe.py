@@ -62,6 +62,46 @@ class InspectionPanelTests(unittest.TestCase):
                 self.assertFalse(platform.inspection_panel_match({**original, key: wrong}))
 
 
+class WorkflowInspectionTests(unittest.TestCase):
+    def packet(self):
+        facts = {key: True for key in (
+            "noTargetOnShow", "sectionCaptured", "hideRetiredRoot", "absentTargetRefused",
+            "showReplacedRoot", "customCaptured", "ownerCloseRevoked", "closedTargetRefused",
+            "workflowCloseRetired", "sourceUnchanged")}
+        facts.update(targetCalls=5, finalScopes=0, finalPayloadBytes=0)
+        return dict(status="PASS", workflowInspector=facts,
+                    inspection=dict(sectionMode=True, scopes=10, nodes=1, controls=3,
+                                    parts=6, attachment=1),
+                    checks=["native original owner check"] * 35,
+                    captures=["section", "invalid", "custom"])
+
+    def test_actual_sibling_inspector_lifecycle_receipt_is_admitted(self):
+        self.assertTrue(platform.workflow_inspection_match(self.packet()))
+
+    def test_status_only_missing_or_changed_owner_capture_and_retirement_facts_refuse(self):
+        original = self.packet()
+        for key in original:
+            value = json.loads(json.dumps(original))
+            del value[key]
+            with self.subTest(missing=key):
+                self.assertFalse(platform.workflow_inspection_match(value))
+        for key in original["workflowInspector"]:
+            value = json.loads(json.dumps(original))
+            del value["workflowInspector"][key]
+            with self.subTest(missing_fact=key):
+                self.assertFalse(platform.workflow_inspection_match(value))
+            value = json.loads(json.dumps(original))
+            value["workflowInspector"][key] = False if isinstance(original["workflowInspector"][key], bool) else 1
+            with self.subTest(changed_fact=key):
+                self.assertFalse(platform.workflow_inspection_match(value))
+        for key, wrong in (("status", "INCOMPLETE"), ("checks", []), ("captures", [])):
+            with self.subTest(key=key):
+                self.assertFalse(platform.workflow_inspection_match({**original, key: wrong}))
+        value = self.packet()
+        value["inspection"]["sectionMode"] = False
+        self.assertFalse(platform.workflow_inspection_match(value))
+
+
 class ColorPersistenceTests(unittest.TestCase):
     def packet(self, reopened=False):
         original = (0.1, 0x123456, "0x8012ab34")

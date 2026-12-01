@@ -1245,6 +1245,82 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     overview.selectHome();
   }
 
+  /**
+   * Explicitly show the read-only developer inspector beside this workflow's existing body. Showing
+   * it never calls the target, opens an editor, or captures metadata. A repeated call replaces the
+   * prior inspector; the original documents and their owners remain unchanged.
+   */
+  public void showDeveloperInspection(ClientUiInspector.Target target) {
+    showDeveloperInspection(target, ClientUiInspector.Options.STANDARD);
+  }
+
+  public void showDeveloperInspection(
+      ClientUiInspector.Target target, ClientUiInspector.Options options) {
+    Objects.requireNonNull(target);
+    Objects.requireNonNull(options);
+    requireOverview();
+    overview.developerInspectionFocusRequested =
+        overview.developerInspection != null
+            && overview.getFocused() == overview.developerInspection;
+    overview.beforeRebuild();
+    Throwable primary = null;
+    try {
+      var previous = overview.developerInspection;
+      overview.developerInspection = null;
+      if (previous != null) previous.close();
+      var offer =
+          new FormGeometry.Placement(
+              0, 0, Math.max(1, overview.width), Math.max(1, overview.height));
+      overview.developerInspection =
+          ClientUiMount.mount(
+              new ClientViewContext(lifetime),
+              design.inherent.reform.presentation.ui.UiLimits.STANDARD,
+              ClientUiInspector.component(options),
+              target,
+              offer,
+              overview.theme());
+      overview.developerInspection.statusAnnouncements(overview);
+    } catch (RuntimeException | Error failed) {
+      primary = failed;
+      throw failed;
+    } finally {
+      rebuildAfterDeveloperInspection(primary);
+    }
+  }
+
+  /** Release the inspector and its capture, restoring the original body's measured space. */
+  public void hideDeveloperInspection() {
+    requireOpen();
+    var previous = overview.developerInspection;
+    if (previous == null) return;
+    overview.developerInspectionFocusRequested = false;
+    boolean current = NativeScreens.current(Minecraft.getInstance()) == overview;
+    if (current) {
+      if (overview.getFocused() == previous && overview.panel != null)
+        overview.setFocused(overview.panel);
+      overview.beforeRebuild();
+    }
+    overview.developerInspection = null;
+    Throwable primary = null;
+    try {
+      previous.close();
+    } catch (RuntimeException | Error failed) {
+      primary = failed;
+      throw failed;
+    } finally {
+      if (current) rebuildAfterDeveloperInspection(primary);
+    }
+  }
+
+  private void rebuildAfterDeveloperInspection(Throwable primary) {
+    try {
+      overview.rebuildWidgets();
+    } catch (RuntimeException | Error failed) {
+      if (primary == null) throw failed;
+      if (primary != failed) primary.addSuppressed(failed);
+    }
+  }
+
   private void admitLayout(ClientWorkflowLayout layout) {
     for (var group : layout.groups()) {
       for (var view : group.placements()) {
@@ -1572,6 +1648,14 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       overview.retireInspection();
     } catch (RuntimeException | Error failed) {
       failure = failed;
+    }
+    try {
+      var developer = overview.developerInspection;
+      overview.developerInspection = null;
+      if (developer != null) developer.close();
+    } catch (RuntimeException | Error failed) {
+      if (failure == null) failure = failed;
+      else if (failure != failed) failure.addSuppressed(failed);
     }
     overview.cancelDeferredNavigation();
     overview.actionFocus.clear();
@@ -1921,6 +2005,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
   }
 
   private final class Overview extends FormHostScreen {
+    private ClientUiMount developerInspection;
+    private boolean developerInspectionFocused;
+    private boolean developerInspectionFocusRequested;
     private ReviewView<?> inspection;
     private DocumentId inspectionRoute;
     private final Map<DocumentId, ReviewView<?>> inspections = new LinkedHashMap<>();
@@ -2803,6 +2890,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     @Override
     protected void init() {
       if (!isOpen()) return;
+      boolean inspectionOpen = developerInspection != null && developerInspection.isOpen();
       actionFocus.begin();
       clearSettledCloseNotice();
       navigation.visit(
@@ -2847,6 +2935,18 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       var done = button(token, text("done", "Done"), title, this::closeWorkflow);
       actions.add(done);
       actionFocus.register(actionFocusKey(Optional.empty(), "root:done"), done);
+      if (inspectionOpen) {
+        var closeInspector =
+            button(
+                token,
+                text("close_developer_inspection", "Close developer inspection"),
+                text(
+                    "close_developer_inspection_help",
+                    "Release the capture and restore the original form space."),
+                ClientEditingWorkflow.this::hideDeveloperInspection);
+        actions.add(closeInspector);
+        actionFocus.register(actionFocusKey(Optional.empty(), "developer:close"), closeInspector);
+      }
       if (actionRoute == null || !selected.containsKey(actionRoute))
         actionRoute = selected.keySet().stream().findFirst().orElse(null);
       var actionEntry = actionRoute == null ? null : entry(actionRoute);
@@ -2894,7 +2994,19 @@ public final class ClientEditingWorkflow implements AutoCloseable {
                   .value(design.inherent.reform.presentation.ThemeValues.Role.SPACE_CONTENT);
       var preliminary =
           FormGeometry.workspace(
-              available,
+              !inspectionOpen
+                  ? available
+                  : WorkflowInspectionLayout.offer(
+                          new FormGeometry.Placement(
+                              0, bodyTop, available, Math.max(1, height - padding - bodyTop)),
+                          metrics,
+                          theme()
+                              .values()
+                              .value(
+                                  design.inherent.reform.presentation.ThemeValues.Role
+                                      .CONTROL_HEIGHT))
+                      .body()
+                      .width(),
               bodyTop,
               Math.max(bodyTop + 1, height - padding),
               metrics,
@@ -2993,17 +3105,36 @@ public final class ClientEditingWorkflow implements AutoCloseable {
                 headerHistory,
                 () -> current(token),
                 this::locationMenu)) addRenderableWidget(widget);
+      var developerRegions =
+          !inspectionOpen
+              ? null
+              : WorkflowInspectionLayout.offer(
+                  new FormGeometry.Placement(
+                      0, bodyTop, available, Math.max(1, editorBottom - bodyTop)),
+                  metrics,
+                  theme()
+                      .values()
+                      .value(design.inherent.reform.presentation.ThemeValues.Role.CONTROL_HEIGHT));
+      var bodyOffer =
+          developerRegions == null
+              ? new FormGeometry.Placement(
+                  0, bodyTop, available, Math.max(1, editorBottom - bodyTop))
+              : developerRegions.body();
       var geometry =
           isHome() && !drawerOpen
               ? new FormGeometry.Workspace(
                   Optional.empty(),
-                  new FormGeometry.Placement(
-                      0, bodyTop, available, Math.max(1, editorBottom - bodyTop)),
+                  bodyOffer,
                   Optional.empty(),
                   preliminary.compactNavigation(),
                   false)
               : FormGeometry.workspace(
-                  available, bodyTop, editorBottom, metrics, drawerOpen, information.open());
+                  bodyOffer.width(),
+                  bodyOffer.y(),
+                  Math.addExact(bodyOffer.y(), bodyOffer.height()),
+                  metrics,
+                  drawerOpen,
+                  information.open());
       var bounds = geometry.editor();
       if (isHome() && !drawerOpen)
         bounds =
@@ -3223,6 +3354,12 @@ public final class ClientEditingWorkflow implements AutoCloseable {
             && customBody == null
             && metadata == null)
           panel.row(text("no_matches", "No matching settings or operations."), Component.empty());
+        if (developerRegions != null && developerRegions.inspector().isEmpty())
+          panel.row(
+              text("developer_inspection_space_title", "Developer inspection needs more space"),
+              text(
+                  "developer_inspection_space_help",
+                  "Enlarge this window or close the inspection panel. The original form remains available."));
         if (actionView != null) {
           var ownerActions = actionView.ownerActions();
           actions.addAll(ownerActions);
@@ -3268,6 +3405,18 @@ public final class ClientEditingWorkflow implements AutoCloseable {
         information.focus(informationTarget, () -> setFocused(informationTarget));
       }
       resetList = false;
+      if (developerInspection != null && developerInspection.isOpen()) {
+        var at = developerRegions.inspector();
+        developerInspection.visible(at.isPresent());
+        if (at.isPresent()) {
+          var offered = at.orElseThrow();
+          developerInspection.reflow(
+              new FormGeometry.Placement(
+                  padding + offered.x(), offered.y(), offered.width(), offered.height()),
+              theme());
+          addRenderableWidget(developerInspection);
+        }
+      }
       var footerGeometry =
           FormGeometry.controls(
               actions.stream()
@@ -3372,6 +3521,11 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       displayedOperations = contributionStates();
       displayedKey = selectedKey;
       actionFocus.restore(widget -> children().contains(widget)).ifPresent(this::setFocused);
+      if (developerInspectionFocused
+          && developerInspection != null
+          && developerInspection.isOpen()
+          && children().contains(developerInspection)) setFocused(developerInspection);
+      developerInspectionFocusRequested = false;
     }
 
     private ActionFocusKey actionFocusKey(Optional<DocumentId> owner, String action) {
@@ -3860,6 +4014,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
 
     @Override
     protected void beforeRebuild() {
+      developerInspectionFocused =
+          developerInspectionFocusRequested
+              || developerInspection != null && getFocused() == developerInspection;
       actionFocus.preserve(getFocused());
       if (metadata() != null) {
         metadata().preserve();
@@ -4298,6 +4455,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       if (!isOpen()) return;
       super.tick();
       if (!isOpen() || NativeScreens.current(minecraft) != this) return;
+      if (developerInspection != null && developerInspection.isOpen()) developerInspection.update();
       boolean closeNoticeChanged = clearSettledCloseNotice();
       if (information.tick()) rebuildWidgets();
       var focused = focusedView();
@@ -4328,6 +4486,8 @@ public final class ClientEditingWorkflow implements AutoCloseable {
 
     @Override
     public void removed() {
+      if (developerInspection != null && developerInspection.isOpen())
+        developerInspection.visible(false);
       if (!handingOff()) {
         information.clear();
         close();
@@ -4350,6 +4510,12 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
           && cancelCapturedInteraction()) return true;
       if (completionKeyPressed(key, scan, modifiers)) return true;
+      if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
+          && developerInspection != null
+          && getFocused() == developerInspection) {
+        hideDeveloperInspection();
+        return true;
+      }
       if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
           && navigation.clearFocusedFilter()) return true;
       if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && drawerOpen) {

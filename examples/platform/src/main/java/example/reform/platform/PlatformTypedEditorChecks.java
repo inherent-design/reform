@@ -29,13 +29,28 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
 
   static CompletionStage<JsonObject> run(ClientRegistration registration, boolean section) {
     return PlatformFormProbe.run(
-        registration, "TYPED_EDITOR", driver -> new PlatformTypedEditorChecks(driver, section));
+        registration,
+        "TYPED_EDITOR",
+        driver -> new PlatformTypedEditorChecks(driver, section, false));
+  }
+
+  static CompletionStage<JsonObject> runInspection(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "WORKFLOW_INSPECTION",
+        driver -> new PlatformTypedEditorChecks(driver, true, true));
   }
 
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
   private final boolean sectionMode;
+  private final boolean workflowInspectorMode;
+  private final JsonObject inspectorFacts = new JsonObject();
+  private int inspectorCaptureCalls;
+  private ClientUiMount retiredInspector, liveInspector;
+  private ClientUiInspectionSnapshot developerPacket, staticOwnedPacket;
+  private Button retiredInspectorCapture;
   private ClientUiInspectionSnapshot packet;
   private final DestinationId details =
       new DestinationId(
@@ -53,9 +68,11 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
   private long frame;
   private final int[] width = new int[1], height = new int[1];
 
-  private PlatformTypedEditorChecks(PlatformFormProbe.Driver driver, boolean sectionMode) {
+  private PlatformTypedEditorChecks(
+      PlatformFormProbe.Driver driver, boolean sectionMode, boolean workflowInspectorMode) {
     this.driver = driver;
     this.sectionMode = sectionMode;
+    this.workflowInspectorMode = workflowInspectorMode;
   }
 
   private design.inherent.reform.presentation.FormTarget inspectionTarget() {
@@ -138,6 +155,68 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
         .orElseThrow()
         .value()
         .distance();
+  }
+
+  private void beginPreset() {
+    check(
+        "original file owner and exact native input begin at declared value",
+        distance() == 7 && input().getValue().equals("7"));
+    pressed = button(workflow.screen(), "Set to 16");
+    check("typed preset is active", pressed.active);
+    check("typed preset accepts actual native focus", focus(workflow.screen(), pressed));
+    advance(2);
+  }
+
+  private void advance(int value) {
+    frame = PlatformFrameObservations.sequence();
+    stage = value;
+  }
+
+  private boolean settled() {
+    return PlatformFrameObservations.sequence() - frame >= 4;
+  }
+
+  private ClientUiMount inspectorPanel() {
+    var roots =
+        workflow.screen().children().stream()
+            .filter(ClientUiMount.class::isInstance)
+            .map(ClientUiMount.class::cast)
+            .toList();
+    check("workflow admits exactly one separate inspector root", roots.size() == 1);
+    return roots.getFirst();
+  }
+
+  private String inspectorReading() {
+    return inspectorPanel().readingContent().narrationMessage().getString();
+  }
+
+  private void showInspector(boolean custom) {
+    int before = inspectorCaptureCalls;
+    workflow.showDeveloperInspection(
+        limits -> {
+          inspectorCaptureCalls++;
+          var result =
+              custom
+                  ? workflow.componentInspection(details, limits)
+                  : editor.form().componentInspection(inspectionTarget(), limits);
+          developerPacket = result.orElse(null);
+          return result;
+        });
+    check(
+        "showing the workflow inspector never captures its target",
+        inspectorCaptureCalls == before);
+    inspectorFacts.addProperty("noTargetOnShow", true);
+  }
+
+  private void closeAssociatedOwner() {
+    editor.close();
+    boolean denied = false;
+    try {
+      staticOwnedPacket.metadata();
+    } catch (design.inherent.reform.owner.PolicyRefusal expected) {
+      denied = true;
+    }
+    check("associated owner retirement revokes static custom-view metadata immediately", denied);
   }
 
   public boolean tick() throws Exception {
@@ -224,14 +303,98 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
           return false;
         before = source();
         inspect();
+        if (workflowInspectorMode) {
+          showInspector(false);
+          advance(100);
+        } else beginPreset();
+      }
+      case 100 -> {
+        if (!settled()) return false;
+        retiredInspector = inspectorPanel();
         check(
-            "original file owner and exact native input begin at declared value",
-            distance() == 7 && input().getValue().equals("7"));
-        pressed = button(workflow.screen(), "Set to 16");
-        check("typed preset is active", pressed.active);
-        check("typed preset accepts actual native focus", focus(workflow.screen(), pressed));
-        frame = PlatformFrameObservations.sequence();
-        stage = 2;
+            "show retains the original editor draft and source",
+            inspectorCaptureCalls == 0
+                && distance() == 7
+                && workflow.editor(PlatformTypedEditorExample.DEFINITION) == editor
+                && Arrays.equals(before, source()));
+        retiredInspectorCapture = button(workflow.screen(), "Capture");
+        click(workflow.screen(), retiredInspectorCapture);
+        advance(101);
+      }
+      case 101 -> {
+        if (!settled()) return false;
+        check(
+            "native Capture reads the original mounted generated section",
+            inspectorCaptureCalls == 1
+                && developerPacket != null
+                && developerPacket.metadata().locallyAttached()
+                && inspectorReading().contains("Historical metadata"));
+        inspectorFacts.addProperty("sectionCaptured", true);
+        stage = 90;
+        driver.capture("workflow-inspector-section.png", () -> advance(102));
+      }
+      case 102 -> {
+        retiredInspectorCapture = button(workflow.screen(), "Capture");
+        click(workflow.screen(), button(workflow.screen(), "Close developer inspection"));
+        check(
+            "native close releases the inspector scopes and payload",
+            retiredInspector.scope().usage().scopes() == 0
+                && retiredInspector.scope().usage().stateBytes() == 0);
+        int calls = inspectorCaptureCalls;
+        NativeClientProbe.press(retiredInspectorCapture);
+        check(
+            "retired inspector Capture cannot enter its original target",
+            inspectorCaptureCalls == calls);
+        inspectorFacts.addProperty("hideRetiredRoot", true);
+        workflow.showDeveloperInspection(
+            limits -> {
+              inspectorCaptureCalls++;
+              developerPacket = null;
+              return java.util.Optional.empty();
+            });
+        check("showing an absent target does not enter it", inspectorCaptureCalls == calls);
+        advance(103);
+      }
+      case 103 -> {
+        if (!settled()) return false;
+        click(workflow.screen(), button(workflow.screen(), "Capture"));
+        advance(104);
+      }
+      case 104 -> {
+        if (!settled()) return false;
+        retiredInspector = inspectorPanel();
+        check(
+            "absent workflow target refuses without old details",
+            inspectorCaptureCalls == 2
+                && retiredInspector.lastAction().orElseThrow()
+                    instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused
+                && !inspectorReading().contains("Historical metadata"));
+        inspectorFacts.addProperty("absentTargetRefused", true);
+        showInspector(false);
+        var replaced = inspectorPanel();
+        showInspector(false);
+        check(
+            "repeated show retires both prior roots instead of duplicating them",
+            inspectorCaptureCalls == 2
+                && retiredInspector.scope().usage().scopes() == 0
+                && replaced.scope().usage().scopes() == 0);
+        inspectorFacts.addProperty("showReplacedRoot", true);
+        advance(105);
+      }
+      case 105 -> {
+        if (!settled()) return false;
+        liveInspector = inspectorPanel();
+        click(workflow.screen(), button(workflow.screen(), "Capture"));
+        advance(106);
+      }
+      case 106 -> {
+        if (!settled()) return false;
+        check(
+            "replacement inspector captures only after explicit native input",
+            inspectorCaptureCalls == 3
+                && inspectorReading().contains("Historical metadata")
+                && Arrays.equals(before, source()));
+        beginPreset();
       }
       case 2 -> {
         if (PlatformFrameObservations.sequence() - frame < 4) return false;
@@ -350,7 +513,7 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
             "static associated view borrows the original ready document",
             detailsNavigation.join().outcome() == NavigationAttempt.Outcome.REVEALED
                 && workflow.editor(PlatformTypedEditorExample.DEFINITION) == editor);
-        var owned =
+        staticOwnedPacket =
             workflow
                 .componentInspection(
                     details,
@@ -358,17 +521,75 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
                 .orElseThrow();
         check(
             "static document-associated view has admitted metadata",
-            !owned.metadata().parts().isEmpty());
-        editor.close();
+            !staticOwnedPacket.metadata().parts().isEmpty());
+        if (workflowInspectorMode) {
+          showInspector(true);
+          advance(180);
+        } else {
+          closeAssociatedOwner();
+          finishClose();
+        }
+      }
+      case 180 -> {
+        if (!settled()) return false;
+        liveInspector = inspectorPanel();
+        check("changing the inspector target does not capture it", inspectorCaptureCalls == 3);
+        click(workflow.screen(), button(workflow.screen(), "Capture"));
+        advance(181);
+      }
+      case 181 -> {
+        if (!settled()) return false;
+        check(
+            "native Capture reads the original document-associated custom view",
+            inspectorCaptureCalls == 4
+                && developerPacket != null
+                && developerPacket.metadata().locallyAttached()
+                && inspectorReading().contains("Historical metadata"));
+        inspectorFacts.addProperty("customCaptured", true);
+        stage = 90;
+        driver.capture("workflow-inspector-custom.png", () -> advance(182));
+      }
+      case 182 -> {
+        retiredInspectorCapture = button(workflow.screen(), "Capture");
+        closeAssociatedOwner();
+        check("closing the document leaves the workflow alive", workflow.isOpen());
+        advance(183);
+      }
+      case 183 -> {
+        if (!settled()) return false;
         boolean denied = false;
         try {
-          owned.metadata();
+          developerPacket.metadata();
         } catch (design.inherent.reform.owner.PolicyRefusal expected) {
           denied = true;
         }
         check(
-            "associated owner retirement revokes static custom-view metadata immediately", denied);
+            "original owner close revokes the developer capture and withdraws details",
+            denied && !inspectorReading().contains("Historical metadata"));
+        inspectorFacts.addProperty("ownerCloseRevoked", true);
+        click(workflow.screen(), button(workflow.screen(), "Capture"));
+        advance(184);
+      }
+      case 184 -> {
+        if (!settled()) return false;
+        check(
+            "closed original target refuses a fresh developer Capture",
+            inspectorCaptureCalls == 5
+                && liveInspector.lastAction().orElseThrow()
+                    instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused);
+        inspectorFacts.addProperty("closedTargetRefused", true);
+        retiredInspectorCapture = button(workflow.screen(), "Capture");
         finishClose();
+        NativeClientProbe.press(retiredInspectorCapture);
+        check(
+            "workflow close retires its sibling root and stale Capture remains inert",
+            liveInspector.scope().usage().scopes() == 0
+                && liveInspector.scope().usage().stateBytes() == 0
+                && inspectorCaptureCalls == 5);
+        inspectorFacts.addProperty("workflowCloseRetired", true);
+        inspectorFacts.addProperty("finalScopes", liveInspector.scope().usage().scopes());
+        inspectorFacts.addProperty("finalPayloadBytes", liveInspector.scope().usage().stateBytes());
+        inspectorFacts.addProperty("sourceUnchanged", Arrays.equals(before, source()));
       }
       case 9 -> {
         return true;
@@ -403,6 +624,10 @@ final class PlatformTypedEditorChecks implements PlatformFormProbe.Scene {
     report.addProperty("status", stage == 9 ? "PASS" : "INCOMPLETE");
     report.add("checks", checks.deepCopy());
     report.add("inspection", inspectionFacts.deepCopy());
+    if (workflowInspectorMode) {
+      inspectorFacts.addProperty("targetCalls", inspectorCaptureCalls);
+      report.add("workflowInspector", inspectorFacts.deepCopy());
+    }
     return report;
   }
 

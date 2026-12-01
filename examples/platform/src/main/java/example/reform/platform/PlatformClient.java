@@ -576,6 +576,12 @@ public final class PlatformClient {
             stage = 48;
             return;
           }
+          if ("workflow-inspection".equals(isolatedScene)) {
+            pending =
+                PlatformTypedEditorChecks.runInspection(clientRegistration).toCompletableFuture();
+            stage = 89;
+            return;
+          }
           if ("inspection".equals(isolatedScene)) {
             pending = PlatformInspectionChecks.run(clientRegistration).toCompletableFuture();
             stage = 88;
@@ -968,6 +974,11 @@ public final class PlatformClient {
         case 150, 151 -> {
           if (!pending.isDone()) return;
           report.add(stage == 151 ? "gesturesField" : "gestures", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 89 -> {
+          if (!pending.isDone()) return;
+          report.add("workflowInspection", (JsonObject) pending.join());
           beginShutdown();
         }
         case 88 -> {

@@ -4,7 +4,7 @@ This is the phase-1 authoring contract, with the owner-command gesture and immut
 
 ## Source boundary
 
-The source review uses re:form `ccedda94ca00b06a7301c7e85e470e158c250aa3` and the existing Compat shader/replay worktree at `363e2457e0d76154968ec9022cd2c0e8c5ce7b68`. The seven inspected consumer production files match that commit; unrelated probe work is retained. This is source evidence, not fresh native qualification. Consumer goals remain paused under their own user instructions.
+The original source review uses re:form `ccedda94ca00b06a7301c7e85e470e158c250aa3` and the existing Compat shader/replay worktree at `363e2457e0d76154968ec9022cd2c0e8c5ce7b68`. The eight inspected consumer production files, including the registered keyframe-type identity, still match that owner commit; unrelated probe work is retained. Later library development is recorded in verification. This is source evidence, not fresh consumer native qualification. Consumer goals remain paused under their own user instructions.
 
 `ShaderParameter` already names 22 native shader parameters. `NativeShaderTracks` registers their actual Flashback keyframe types. `ShaderControlsWindow` borrows `EditorStateManager`'s current editor and scene, invokes actual scene history entries and `setKeyframe`, marks the editor dirty, and requests an interactive frame separately. `ShaderKeyframe` routes accepted value and interpolation changes through Flashback's supplied history callback. The original scene and history owner therefore exists. A second cue document or a settings-backed copy would change the required ownership.
 
@@ -63,6 +63,14 @@ Qualification must cover one owner history edit for many native proposals, cance
 AMOUNT is a concrete first-lane candidate: its native value is percent in the accepted interval 0–100, and the current effective snapshot converts its normalized amount to percent. This is a source-backed candidate, not a selected consumer migration. The owner must bind the same identity in the inspector, control, lane, command, and observation.
 
 The shared declaration must retain the actual type, unit, domain, display mapping, precision, default, and admitted interpolation. Authored key values, a transient local proposal, evaluated automation, manual driver state, and observed effective output remain separately labelled. A displayed effective value never silently becomes a saved key or base value.
+
+### Proposed shared parameter declaration
+
+The owner already has two distinct identity representations: `ShaderParameter.key()` yields a lowercase parameter key, while `ShaderKeyframeType.id()` yields the versioned serialized identity `SKYWEAVE_SHADER_V1_` followed by the enum name. Neither may be silently normalized, renamed, or substituted for the other. The shared declaration needs an explicit bounded owner-supplied logical identity that can preserve that original representation. It must not require a settings document or form-field owner to identify a native parameter.
+
+Reuse the original `ValueType` for its complete codec, shape, snapshot policy, equality, numeric units, display mapping, and step. Capture and validate the owner's declared default outside painting. Retain the owner-declared interpolation/automation capability instead of inferring it from a caption or a positive-looking bound. In particular, the native STYLE value is stored as a double but accepts only integral 0, 1, 2, 4, or 5, defaults to 5, and admits Step alone. A generic 0–5 interval cannot replace that complete validation.
+
+The inspector, control, lane, and observations share one typed declaration. Its logical identity remains separate from the actual editor/scene/track/key stamp captured by the original command. A declaration or matching ID grants no READ or edit authority, resolves no source, creates no accepted-value cell, and supplies no history or save service. Authored, automated, and effective observations remain distinct and retain their original context/disclosure. A new observer value cannot become an authored edit merely by being displayed. This declaration remains proposed until its own implementation and qualification; it does not select a consumer migration or resume a paused owner.
 
 Integer native authored ticks remain integers. Fractional replay samples remain fractional samples. Seconds, output frame index and rate, UI monotonic time, seek generations, and world clocks are distinct domains. A rational frame representation can preserve exact boundaries in shared calculations, but its adapter must declare conversion to the existing native representation. It cannot change stored key times or round an output frame silently.
 

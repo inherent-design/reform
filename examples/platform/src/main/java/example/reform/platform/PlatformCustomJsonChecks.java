@@ -62,12 +62,20 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
   }
 
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
-    return PlatformFormProbe.run(registration, "CUSTOM_JSON", PlatformCustomJsonChecks::new);
+    return run(registration, false);
+  }
+
+  static CompletionStage<JsonObject> run(ClientRegistration registration, boolean ownerClose) {
+    return PlatformFormProbe.run(
+        registration,
+        ownerClose ? "CUSTOM_JSON_OWNER_CLOSE" : "CUSTOM_JSON",
+        driver -> new PlatformCustomJsonChecks(driver, ownerClose));
   }
 
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
+  private final boolean ownerClose;
   private final JsonArray checks = new JsonArray();
   private final JsonObject facts = new JsonObject();
   private final int[] width = new int[1], height = new int[1];
@@ -85,8 +93,9 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
   private int stage, priorWidth;
   private long frame, version;
 
-  private PlatformCustomJsonChecks(PlatformFormProbe.Driver driver) {
+  private PlatformCustomJsonChecks(PlatformFormProbe.Driver driver, boolean ownerClose) {
     this.driver = driver;
+    this.ownerClose = ownerClose;
   }
 
   private void check(String name, boolean accepted) {
@@ -335,6 +344,39 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
         check("Undo and Redo do not save", Arrays.equals(source, source()));
         facts.addProperty("nativeRaw", state().raw());
         facts.addProperty("ownerVersion", editor.view().snapshot().orElseThrow().version());
+        if (ownerClose) {
+          var captured = input.state().snapshot();
+          var last = captured.value();
+          check("raw observation is admitted before actual editor close", last.raw().equals(RAW));
+          editor.close();
+          check("actual editor close keeps sibling observation scope open", scope.isOpen());
+          check("actual editor close keeps owning workspace open", workflow.isOpen());
+          boolean denied = false;
+          try {
+            captured.value();
+          } catch (design.inherent.reform.owner.PolicyRefusal expected) {
+            denied = true;
+          }
+          check("actual editor close revokes previously captured raw access", denied);
+          var refused =
+              input
+                  .replacements()
+                  .invoke(
+                      new ClientTextInput.Replacement(
+                          last.stamp(), 0, last.raw().length(), "null", 0, 0));
+          check(
+              "closed original editor refuses stale input command",
+              refused instanceof UiActionResult.Refused);
+          scope.refreshObservation(input.state());
+          check(
+              "closed source observation stays unavailable in surviving scope",
+              input.state().snapshot() instanceof UiObservation.Unavailable<?>);
+          facts.addProperty("ownerCloseRawDenied", denied);
+          facts.addProperty(
+              "ownerCloseReplacementRefused", refused instanceof UiActionResult.Refused);
+          facts.addProperty("siblingObservationScopeRemainedOpen", scope.isOpen());
+          facts.addProperty("workspaceRemainedOpen", workflow.isOpen());
+        }
         input.close();
         scope.close();
         observationOwner.close();

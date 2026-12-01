@@ -133,7 +133,8 @@ public final class PlatformClient {
         check("pre-client runtime callback gives a deliberate lifecycle refusal", refused);
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
-      if ("custom-json".equals(isolatedScene)) PlatformCustomJsonChecks.register(registration);
+      if ("custom-json".equals(isolatedScene) || "custom-json-owner-close".equals(isolatedScene))
+        PlatformCustomJsonChecks.register(registration);
       if ("gestures".equals(isolatedScene) || "gestures-field".equals(isolatedScene))
         PlatformGestureExample.register(registration);
       if ("colors".equals(isolatedScene) || "colors-save".equals(isolatedScene))
@@ -646,8 +647,12 @@ public final class PlatformClient {
             stage = 153;
             return;
           }
-          if ("custom-json".equals(isolatedScene)) {
-            pending = PlatformCustomJsonChecks.run(clientRegistration).toCompletableFuture();
+          if ("custom-json".equals(isolatedScene)
+              || "custom-json-owner-close".equals(isolatedScene)) {
+            pending =
+                PlatformCustomJsonChecks.run(
+                        clientRegistration, "custom-json-owner-close".equals(isolatedScene))
+                    .toCompletableFuture();
             stage = 158;
             return;
           }
@@ -980,7 +985,11 @@ public final class PlatformClient {
         }
         case 158 -> {
           if (!pending.isDone()) return;
-          report.add("customJson", (JsonObject) pending.join());
+          report.add(
+              "custom-json-owner-close".equals(isolatedScene)
+                  ? "customJsonOwnerClose"
+                  : "customJson",
+              (JsonObject) pending.join());
           beginShutdown();
         }
         case 157 -> {

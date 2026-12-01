@@ -60,6 +60,14 @@ Integer native authored ticks remain integers. Fractional replay samples remain 
 
 Keep the existing 0–360 angle domain when adapting that owner. General unwrapped-angle support remains a phase-1 obligation for the shared model; extending a consumer's accepted domain requires an explicit compatible owner contract. Positive-scale interpolation likewise uses the owner's declared mapping, rather than applying logarithms to arbitrary numeric fields.
 
+### First immutable curve model
+
+The next library slice compiles at most 4,096 ordered numeric keys into an immutable curve outside painting. Each key supplies a finite authored time, finite value, and outgoing Step, Linear, Smooth, or Log interpolation. The caller explicitly admits the permitted modes; a discrete parameter can admit Step alone. Smooth retains the current cubic ease `t * t * (3 - 2 * t)`. Log requires positive endpoints and an explicitly admitted logarithmic mode. Angles are ordinary unwrapped values here; no automatic modulo, shortest-path rotation, or new consumer domain is introduced.
+
+Both the compiled curve and every sample carry the same bounded time-domain identity. Replay ticks, world ticks, seconds, and output frames therefore cannot be passed interchangeably. The curve performs no clock conversion or rounding. The original native integer-key adapter must preserve its actual integer times; the shared finite-number model does not alter the owner codec. Rational output-frame boundaries and acknowledged transport remain separate required work.
+
+Compilation refuses excess keys, nonfinite data, unordered or duplicate times, unsupported modes, and invalid logarithmic endpoints. It neither sorts away conflicts nor merges or deletes keys. Before the first key, evaluation is unavailable; an exact key returns its exact value, and after the last key its value holds. A binary search bounds each explicit sample without a mutable playhead, history edit, owner callback, seek, or IO. Repeated, backward, fractional, and frozen samples use the same immutable input. This model alone does not qualify native evaluation, a parameter binding, preview/export arbitration, retiming, or the complete authoring lane.
+
 ## Finite input and presentation
 
 The first lane needs explicit selection, key reveal, direct value/time entry, point dragging, precision adjustment, snapping override, keyboard traversal and nudging, ruler scrubbing, pan, and cursor-anchored zoom. Each action has a semantic identity and current availability. Native text editing and key capture take precedence over lane shortcuts. Child-first consumption prevents one wheel event from moving both the lane and its parent.

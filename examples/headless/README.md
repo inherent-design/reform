@@ -12,4 +12,6 @@ Launch Gradle with JDK 25 and run `./gradlew --no-daemon check build` from the r
 
 `OwnerGesture` borrows a standalone non-settings history owner through the 0.5 development gesture API. Many local proposals enter no owner command, and an unchanged republished observation retains the original capture. One commit carries the original target/revision and creates one owner history entry, which the owner's own Undo restores. A changed equal-valued owner revision refuses at actual owner entry even before the presentation cache refreshes. It creates no settings document or persistence lane.
 
+`TimeCurves` compiles finite ordered numeric keys once and samples an explicit replay-tick domain in fractional, backward, and repeated order. It rejects an output-frame index with a different domain and leaves before-first evaluation unavailable. The immutable program owns no clock, document, history, seek, or save service. A real consumer supplies its original parameter validation, admitted interpolation modes, and time conversion.
+
 These are packaged headless/API and real-file controls. They do not qualify recursive native forms, actual registry codecs, integrated/server recipients, either real consumer migration or full Phase 1. [Native examples](../native/README.md) and [verification](../../docs/development/verification.md) retain their separate artifacts and scope.

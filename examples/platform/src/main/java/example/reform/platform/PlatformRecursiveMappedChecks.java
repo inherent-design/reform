@@ -143,6 +143,7 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
   private byte[] source;
   private String mappedBaseline;
   private int stage;
+  private int undoBufferWaitTicks;
   private long frame, version;
 
   private PlatformRecursiveMappedChecks(PlatformFormProbe.Driver driver) {
@@ -400,6 +401,16 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
         facts.addProperty(
             "mappedUndoCandidate",
             inspected.candidate().map(value -> value.value().toString()).orElse("UNAVAILABLE"));
+        // Owner-operation completion publishes the draft; the native form synchronizes on tick.
+        // Wait for that separate acknowledgment, then keep the original semantic Undo assertion.
+        // A wrong acknowledged draft still fails, and a missing acknowledgment hits the same
+        // budget.
+        if (!afterUndo.raw().equals(((DraftNode.Scalar) at(mappedPath)).raw())) {
+          undoBufferWaitTicks++;
+          facts.addProperty("mappedUndoBufferWaitTicks", undoBufferWaitTicks);
+          return false;
+        }
+        facts.addProperty("mappedUndoBufferWaitTicks", undoBufferWaitTicks);
         check(
             "one original Undo restores mapped group without undoing recursive edit",
             afterUndo.raw().equals(mappedBaseline)

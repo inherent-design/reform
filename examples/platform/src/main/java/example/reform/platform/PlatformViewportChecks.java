@@ -204,7 +204,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
       case 1 -> {
         if (!ready()) return false;
         sample("initial");
-        driver.captureAfterPaint("viewport-initial", this::ready, () -> stage++);
+        driver.captureAfterPaint("viewport-initial.png", this::ready, () -> stage++);
       }
       case 2 -> {
         original = view.camera();
@@ -268,7 +268,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         check("navigation does not prepare again", preparations == 1);
         sample("navigated");
         driver.captureAfterPaint(
-            "viewport-navigated", () -> view.camera().equals(drawn), () -> stage++);
+            "viewport-navigated.png", () -> view.camera().equals(drawn), () -> stage++);
       }
       case 3 -> {
         original = view.camera();
@@ -311,7 +311,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         release(InputConstants.MOUSE_BUTTON_RIGHT);
         sample("reflow");
         driver.captureAfterPaint(
-            "viewport-reflow", () -> view.camera().equals(drawn), () -> stage++);
+            "viewport-reflow.png", () -> view.camera().equals(drawn), () -> stage++);
       }
       case 6 -> {
         begin(InputConstants.MOUSE_BUTTON_LEFT);

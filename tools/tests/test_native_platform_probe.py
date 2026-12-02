@@ -48,9 +48,25 @@ class ViewportNavigationAdmissionTests(unittest.TestCase):
         packet = self.packet()
         packet["samples"][2]["label"] = "navigated"
         self.assertFalse(platform.viewport_navigation_match(packet))
+
         packet = self.packet()
         packet["samples"][1]["camera"]["panX"] = float("nan")
         self.assertFalse(platform.viewport_navigation_match(packet))
+
+    def test_viewport_capture_names_retain_exact_png_roles_and_refuse_bare_labels(self):
+        roles = {f"platform-viewport-{phase}.png" for phase in ("initial", "navigated", "reflow")}
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "fixture"
+            reports = Path(directory) / "reports"
+            fixture.mkdir()
+            reports.mkdir()
+            for name in roles:
+                (fixture / name).write_bytes(b"bounded capture receipt")
+            result = retain_captures(fixture, reports, sorted(roles), roles, False)
+            self.assertEqual(len(result), 3)
+            self.assertTrue(all((reports / row["file"]).is_file() for row in result))
+            with self.assertRaisesRegex(ValueError, "Unrecognized native capture"):
+                retain_captures(fixture, reports, ["platform-viewport-initial"], roles, False)
 
 
 class OwnerGestureAdmissionTests(unittest.TestCase):

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+The next 0.4.x release is in consumer qualification. Development artifacts do not establish public availability.
+
+- Add exact-type field editor factories over the original value type, codec, complete owner validation, draft, and save path.
+- Add bounded native multiline editing with retained raw text, line endings, caret, selection, scrolling, and original field-command ownership.
+- Add declared RGB/RGBA color editors and swatches with explicit storage encoding, alpha, color-space meaning, channel domains, and guarded local proposals.
+- Add scoped numeric sliders with declared precision and units. Preserve pointer capture outside bounds and through valid reflow, cancellation, and one meaningful field-history edit. Keep explicit numeric steps and typed choices in separate Undo groups.
+- Extend component composition with measured padding, backgrounds, theme layers, host observations, rectangular clips, loading states, and explicit view recovery.
+- Preserve native input, focus, clipped child scrolling, disclosure, and navigation bookmarks across reactive updates and caller-owned mounts. Retain pending-input and failed-operation feedback under its original read admission.
+- Add opt-in bounded read-only developer inspection for cached components, operations, and admitted resource accounting, with context, authority, attachment, and retirement guards.
+- Expand packaged examples, native qualification, clean-source reproduction, and dependency and release maintenance guidance across the four selected game/loader targets.
+
 ## 0.4.0
 
 - Add a stable composable header, lazy Home, typed destinations, ancestry, history, and retained navigation bookmarks. Navigation follows the authored form order without changing codec field order.

@@ -19,22 +19,34 @@ abstract class NativeChoiceWidget extends AbstractWidget {
 
   protected abstract boolean listKey(int key);
 
+  protected boolean listKey(int key, boolean fine, boolean shortcut) {
+    return listKey(key);
+  }
+
+  protected boolean listClick(double x, double y, int button, boolean fine) {
+    return listClick(x, y, button);
+  }
+
   protected abstract boolean listClick(double x, double y, int button);
 
   protected abstract boolean listDrag(double x, double y, int button);
 
   protected abstract boolean listRelease();
 
+  protected boolean listRelease(int button) {
+    return listRelease();
+  }
+
   protected abstract Component listNarration();
 
   @Override
   public final boolean keyPressed(int key, int nativeCode, int modifiers) {
-    return listKey(key);
+    return listKey(key, (modifiers & 1) != 0, (modifiers & (2 | 4 | 8)) != 0);
   }
 
   @Override
   public final boolean mouseClicked(double x, double y, int button) {
-    return listClick(x, y, button);
+    return listClick(x, y, button, net.minecraft.client.gui.screens.Screen.hasShiftDown());
   }
 
   @Override
@@ -44,7 +56,7 @@ abstract class NativeChoiceWidget extends AbstractWidget {
 
   @Override
   public final boolean mouseReleased(double x, double y, int button) {
-    return listRelease();
+    return listRelease(button);
   }
 
   protected Component listUsage() {

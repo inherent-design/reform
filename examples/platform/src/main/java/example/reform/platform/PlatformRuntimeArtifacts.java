@@ -67,6 +67,8 @@ final class PlatformRuntimeArtifacts {
               java.util.List.of(
                   "UiScope",
                   "UiTimeLane",
+                  "UiTimeLanePoint",
+                  "UiTimeLanePoint$Binding",
                   "UiTimeLane$Frame",
                   "UiOperations",
                   "UiInspectionSnapshot",

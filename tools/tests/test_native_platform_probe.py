@@ -43,6 +43,39 @@ class TimeLaneAdmissionTests(unittest.TestCase):
             self.assertFalse(platform.time_lane_match(value), (key, wrong))
 
 
+class TimeLanePointAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        return dict(status="PASS", stage=14, pointEditCalls=2, documentOwners=0,
+                    facts={**{key: True for key in platform.TIME_LANE_POINT_FACTS},
+                           "finalScopes": 0, "finalStates": 0, "finalStateBytes": 0},
+                    checks=["native guarded point input"] * 25)
+
+    def test_process_success_cannot_replace_original_history_and_retirement(self):
+        self.assertTrue(platform.time_lane_points_match(self.packet()))
+        for key in self.packet():
+            packet = self.packet()
+            del packet[key]
+            self.assertFalse(platform.time_lane_points_match(packet), key)
+        for key in platform.TIME_LANE_POINT_FACTS:
+            for wrong in (False, 1, None):
+                packet = self.packet()
+                packet["facts"][key] = wrong
+                self.assertFalse(platform.time_lane_points_match(packet), (key, wrong))
+
+    def test_extra_commands_owner_or_live_state_are_refused(self):
+        for key, wrong in (("pointEditCalls", 3), ("pointEditCalls", True), ("documentOwners", 1),
+                           ("stage", 13), ("checks", [])):
+            packet = self.packet()
+            packet[key] = wrong
+            self.assertFalse(platform.time_lane_points_match(packet), (key, wrong))
+        for key in ("finalScopes", "finalStates", "finalStateBytes"):
+            for wrong in (1, False, None):
+                packet = self.packet()
+                packet["facts"][key] = wrong
+                self.assertFalse(platform.time_lane_points_match(packet), (key, wrong))
+
+
 class ViewportNavigationAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

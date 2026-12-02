@@ -39,6 +39,21 @@ public record TimeLaneParts<S>(
     }
   }
 
+  /** Explicit increments in the original time/value units; these never round or snap an owner. */
+  public record PointSteps(double time, double value, double fineGain) {
+    public PointSteps {
+      if (!Double.isFinite(time)
+          || time <= 0
+          || !Double.isFinite(value)
+          || value <= 0
+          || !Double.isFinite(fineGain)
+          || fineGain <= 0
+          || fineGain > 1)
+        throw new IllegalArgumentException(
+            "Point steps require positive finite units and a fine gain at most one");
+    }
+  }
+
   public TimeLaneParts {
     Objects.requireNonNull(label);
     Objects.requireNonNull(help);

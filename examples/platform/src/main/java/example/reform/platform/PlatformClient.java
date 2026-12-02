@@ -621,6 +621,11 @@ public final class PlatformClient {
             stage = 152;
             return;
           }
+          if ("time-lane-points".equals(isolatedScene)) {
+            pending = PlatformTimeLanePointChecks.run(clientRegistration).toCompletableFuture();
+            stage = 161;
+            return;
+          }
           if ("time-lane".equals(isolatedScene)) {
             pending = PlatformTimeLaneChecks.run(clientRegistration).toCompletableFuture();
             stage = 160;
@@ -1032,6 +1037,11 @@ public final class PlatformClient {
         case 159 -> {
           if (!pending.isDone()) return;
           report.add("structuredFields", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 161 -> {
+          if (!pending.isDone()) return;
+          report.add("timeLanePoints", (JsonObject) pending.join());
           beginShutdown();
         }
         case 160 -> {

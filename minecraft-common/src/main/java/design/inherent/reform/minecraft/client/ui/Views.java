@@ -14,6 +14,14 @@ public final class Views {
     return new ViewSpec.TimeLane<>(key, parts);
   }
 
+  public static <S, P> ViewSpec editableTimeLane(
+      String key,
+      TimeLaneParts<S> parts,
+      design.inherent.reform.presentation.ui.UiTimeLanePoint.Binding<S, P> point,
+      TimeLaneParts.PointSteps steps) {
+    return new ViewSpec.EditableTimeLane<>(key, parts, point, steps);
+  }
+
   public static <V> ViewSpec scalarSlider(String key, ScalarSliderParts<V> parts) {
     return new ViewSpec.ScalarSlider<>(key, parts);
   }

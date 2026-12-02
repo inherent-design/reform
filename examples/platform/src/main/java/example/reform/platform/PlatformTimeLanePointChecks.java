@@ -1,0 +1,542 @@
+package example.reform.platform;
+
+import static example.reform.platform.PlatformWidgets.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import design.inherent.reform.authoring.*;
+import design.inherent.reform.definition.*;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.owner.*;
+import design.inherent.reform.presentation.FormGeometry;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.value.*;
+import java.lang.invoke.MethodHandles;
+import java.util.*;
+import java.util.concurrent.CompletionStage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+
+/** One independent complete point/history owner; actual native callbacks, not a Replay adapter. */
+final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
+  static CompletionStage<JsonObject> run(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "TIME_LANE_POINTS", PlatformTimeLanePointChecks::new);
+  }
+
+  private static final TimeCurve.Domain TICKS = new TimeCurve.Domain("example:point_ticks");
+
+  private record Stamp(UUID scene, long revision, String keyId) {}
+
+  private record Point(double time, double value, int curve) {}
+
+  private static final Point ORIGINAL = new Point(2, 2, 3);
+  private static final Point UNRELATED = new Point(8, 8, 4);
+  private final Minecraft client = Minecraft.getInstance();
+  private final net.minecraft.client.gui.screens.Screen parent = NativeScreens.current(client);
+  private final PlatformFormProbe.Driver driver;
+  private final JsonArray checks = new JsonArray();
+  private final JsonObject facts = new JsonObject();
+  private OwnedScreen screen;
+  private AbstractWidget widget;
+  private Point committed;
+  private int stage;
+  private long frame;
+  private boolean requestedFocus;
+  private double x, y;
+
+  private PlatformTimeLanePointChecks(PlatformFormProbe.Driver driver) {
+    this.driver = driver;
+  }
+
+  private void check(String name, boolean value) {
+    if (!value) throw new AssertionError(name);
+    checks.add(name);
+  }
+
+  private void fact(String name, boolean value) {
+    check(name, value);
+    facts.addProperty(name, true);
+  }
+
+  private void next(int value) {
+    stage = value;
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  private boolean ready() {
+    if (PlatformFrameObservations.sequence() - frame < 4) return false;
+    if (!client.isWindowActive()) {
+      if (!requestedFocus) {
+        NativeClientProbe.requestWindowFocus(client);
+        requestedFocus = true;
+      }
+      return false;
+    }
+    if (requestedFocus) {
+      requestedFocus = false;
+      frame = PlatformFrameObservations.sequence();
+      return false;
+    }
+    return true;
+  }
+
+  private void focusLane() {
+    widget =
+        widgets(screen).stream()
+            .filter(w -> w.getClass().getSimpleName().equals("TimeLaneWidget"))
+            .findFirst()
+            .orElseThrow();
+    check("original native lane focused through root", focus(screen, widget));
+  }
+
+  private void key(String key) {
+    check("native root key handled: " + key, NativeClientProbe.key(screen, key, true));
+    NativeClientProbe.key(screen, key, false);
+  }
+
+  private void press() {
+    focusLane();
+    x = widget.getX() + 6 + (widget.getWidth() - 12) * screen.point.time() / 10;
+    y =
+        widget.getY()
+            + 6
+            + (widget.getHeight() - client.font.lineHeight - 18) * (1 - screen.point.value() / 10);
+    check("root selected-point down admitted", NativeClientProbe.pointerDown(screen, x, y));
+    check("actual mount owns local point capture", screen.mount.hasCapturedInteraction());
+  }
+
+  private void drag(double dx, double dy) {
+    x += dx;
+    y += dy;
+    check("root point drag handled", NativeClientProbe.drag(screen, x, y, dx, dy));
+  }
+
+  private void button(Button button) {
+    NativeClientProbe.pointerDown(
+        screen, button.getX() + button.getWidth() / 2d, button.getY() + button.getHeight() / 2d);
+    NativeClientProbe.pointerUp(
+        screen, button.getX() + button.getWidth() / 2d, button.getY() + button.getHeight() / 2d);
+  }
+
+  public boolean tick() {
+    if (stage != 0 && stage != 90 && !ready()) return false;
+    switch (stage) {
+      case 0 -> {
+        screen = new OwnedScreen();
+        NativeScreens.open(client, screen);
+        next(1);
+      }
+      case 1 -> {
+        focusLane();
+        fact(
+            "originalPointAndOwner",
+            screen.point.equals(ORIGINAL) && screen.calls == 0 && screen.undo.isEmpty());
+        check(
+            "visible editing help",
+            NativeClientProbe.narration(widget::updateNarration)
+                .contains("F2 starts keyboard editing"));
+        driver.capture("time-lane-point-initial.png", () -> next(2));
+        stage = 90;
+      }
+      case 2 -> {
+        press();
+        drag(12, -6);
+        drag(12, -6);
+        drag(12, -6);
+        fact(
+            "proposalsDoNotEdit",
+            screen.point.equals(ORIGINAL) && screen.calls == 0 && screen.undo.isEmpty());
+        check(
+            "point preview is narrated",
+            NativeClientProbe.narration(widget::updateNarration).contains("Preview time"));
+        driver.capture("time-lane-point-preview.png", () -> next(3));
+        stage = 90;
+      }
+      case 3 -> {
+        NativeClientProbe.pointerUp(screen, x, y);
+        next(4);
+      }
+      case 4 -> {
+        committed = screen.point;
+        fact(
+            "oneCoupledHistoryEdit",
+            screen.calls == 1
+                && screen.undo.size() == 1
+                && committed.time() != 2
+                && committed.value() != 2
+                && committed.curve() == 3);
+        fact("releaseRetiresCapture", !screen.mount.hasCapturedInteraction());
+        button(screen.undoButton);
+        next(5);
+      }
+      case 5 -> {
+        fact(
+            "undoRestoresCompletePoint",
+            screen.point.equals(ORIGINAL) && screen.undo.isEmpty() && screen.redo.size() == 1);
+        button(screen.redoButton);
+        next(6);
+      }
+      case 6 -> {
+        fact(
+            "redoRestoresCompletePoint", screen.point.equals(committed) && screen.undo.size() == 1);
+        button(screen.undoButton);
+        next(7);
+      }
+      case 7 -> {
+        focusLane();
+        key("key.keyboard.f2");
+        key("key.keyboard.right");
+        key("key.keyboard.up");
+        fact(
+            "keyboardProposalOnly",
+            screen.point.equals(ORIGINAL)
+                && screen.calls == 1
+                && screen.mount.hasCapturedInteraction());
+        next(8);
+      }
+      case 8 -> {
+        key("key.keyboard.enter");
+        fact(
+            "keyboardSameOwner",
+            screen.point.equals(new Point(3, 2.5, 3))
+                && screen.calls == 2
+                && screen.undo.size() == 1);
+        button(screen.undoButton);
+        next(9);
+      }
+      case 9 -> {
+        focusLane();
+        key("key.keyboard.f2");
+        key("key.keyboard.right");
+        key("key.keyboard.escape");
+        fact(
+            "escapeCancelsKeyboard",
+            screen.point.equals(ORIGINAL)
+                && screen.calls == 2
+                && screen.undo.isEmpty()
+                && !screen.mount.hasCapturedInteraction());
+        press();
+        double outside = widget.getRight() + 20 - x;
+        drag(outside, 0);
+        fact(
+            "outsideCaptureNoImplicitEdit",
+            screen.mount.hasCapturedInteraction()
+                && screen.point.equals(ORIGINAL)
+                && screen.calls == 2);
+        key("key.keyboard.escape");
+        NativeClientProbe.pointerUp(screen, x, y);
+        fact(
+            "escapeCancelsOutside",
+            screen.point.equals(ORIGINAL)
+                && screen.calls == 2
+                && !screen.mount.hasCapturedInteraction());
+        next(10);
+      }
+      case 10 -> {
+        press();
+        drag(12, -6);
+        screen.editable = false;
+        screen.publish();
+        next(11);
+      }
+      case 11 -> {
+        NativeClientProbe.pointerUp(screen, x, y);
+        fact(
+            "authorityLossNoEdit",
+            screen.point.equals(ORIGINAL)
+                && screen.calls == 2
+                && screen.undo.isEmpty()
+                && !screen.mount.hasCapturedInteraction());
+        screen.editable = true;
+        screen.publish();
+        next(12);
+      }
+      case 12 -> {
+        focusLane();
+        key("key.keyboard.f2");
+        key("key.keyboard.right");
+        screen.revision++;
+        screen.publish();
+        next(13);
+      }
+      case 13 -> {
+        NativeClientProbe.key(screen, "key.keyboard.enter", true);
+        NativeClientProbe.key(screen, "key.keyboard.enter", false);
+        fact(
+            "changedStampNoPointEdit",
+            screen.point.equals(ORIGINAL)
+                && screen.calls == 2
+                && !screen.mount.hasCapturedInteraction());
+        fact(
+            "completeNonAxisAndUnrelatedData",
+            screen.point.curve() == 3 && screen.unrelated.equals(UNRELATED));
+        var retiredScope = screen.mount.scope();
+        screen.mount.close();
+        var usage = retiredScope.usage();
+        facts.addProperty("finalScopes", usage.scopes());
+        facts.addProperty("finalStates", usage.states());
+        facts.addProperty("finalStateBytes", usage.stateBytes());
+        check(
+            "all point presentation state retired",
+            usage.scopes() == 0
+                && usage.states() == 0
+                && usage.stateBytes() == 0
+                && retiredScope.releaseFailure().isEmpty());
+        NativeClientProbe.key(screen, "key.keyboard.f2", true);
+        fact(
+            "retiredNoPointEdit",
+            screen.calls == 2 && !screen.mount.isOpen() && screen.owner.isOpen());
+        next(14);
+        return true;
+      }
+      default -> {}
+    }
+    return false;
+  }
+
+  private final class OwnedScreen extends NativeFormScreen {
+    final OwnerContext owner =
+        new OwnerContext(
+            client::execute,
+            NativeClientProbe.ioPool(),
+            () -> {
+              if (!client.isSameThread())
+                throw new IllegalStateException("Original point owner thread");
+            },
+            OwnerContext.Limits.STANDARD);
+    final UUID scene = UUID.randomUUID();
+    final Parameter<Double> parameter =
+        new Parameter<>(
+            "example:brightness",
+            ValueTypes.decimal(0, 10),
+            1d,
+            Set.of(TimeCurve.Interpolation.STEP));
+    final ValueType<Point> type =
+        RecordTypes.record(MethodHandles.lookup(), Point.class)
+            .field("time", FieldKey.of("time", ValueTypes.decimal(0, 10)))
+            .field("value", FieldKey.of("value", ValueTypes.decimal(0, 10)))
+            .field("curve", FieldKey.of("curve", ValueTypes.integer(0, 5)))
+            .build();
+    final ArrayDeque<Point> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+    final UiReadKey<UiTimeLane.Source<Stamp>> laneKey = key("example:point_lane");
+    final UiReadKey<UiValueGesture.OwnedValue<Stamp, Point>> pointKey =
+        key("example:original_point");
+    final UiReadKey<Boolean> readyKey = key("example:point_ready");
+    final UiReadKey<TimeLaneParts.Window> windowKey = key("example:point_window");
+    UiObservation<UiTimeLane.Source<Stamp>> lanePublication;
+    UiObservation<UiValueGesture.OwnedValue<Stamp, Point>> pointPublication;
+    UiObservation<Boolean> readyPublication;
+    Point point = ORIGINAL;
+    final Point unrelated = UNRELATED;
+    long revision = 1, publication;
+    int calls;
+    boolean editable = true;
+    ClientUiMount mount;
+    Button undoButton, redoButton;
+
+    OwnedScreen() {
+      super(Component.literal("Original point and history owner"));
+      publish();
+    }
+
+    Stamp stamp() {
+      return new Stamp(scene, revision, "key:selected");
+    }
+
+    <T> UiReadKey<T> key(String id) {
+      return new UiReadKey<>(
+          DocumentId.parse(id),
+          SnapshotPolicy.immutable(),
+          SnapshotContext.Limits.CONFIGURATION,
+          32768,
+          ignored -> 2048);
+    }
+
+    void publish() {
+      var lane =
+          TimeLane.prepare(
+              TICKS,
+              List.of(entry("key:selected", point), entry("key:unrelated", unrelated)),
+              Set.of(TimeCurve.Interpolation.STEP));
+      lanePublication =
+          new UiObservation.Available<>(
+              laneKey.capture(
+                  new UiTimeLane.Source<>(parameter, stamp(), lane, Optional.of("key:selected"))),
+              ++publication);
+      pointPublication =
+          new UiObservation.Available<>(
+              pointKey.capture(new UiValueGesture.OwnedValue<>(stamp(), point)), publication);
+      readyPublication = new UiObservation.Available<>(readyKey.capture(editable), publication);
+    }
+
+    void history(boolean forward) {
+      var from = forward ? redo : undo;
+      var to = forward ? undo : redo;
+      if (!editable || from.isEmpty()) return;
+      to.push(point);
+      point = from.pop();
+      revision++;
+      publish();
+    }
+
+    protected void init() {
+      var bounds =
+          new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 42));
+      if (mount == null)
+        mount =
+            ClientUiMount.mount(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, props) -> {
+                  var source = scope.observe(laneKey, () -> lanePublication);
+                  var selectedPoint = scope.observe(pointKey, () -> pointPublication);
+                  var ready = scope.observe(readyKey, () -> readyPublication);
+                  var window =
+                      windowKey.capture(new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 160));
+                  var display =
+                      scope.observe(windowKey, () -> new UiObservation.Available<>(window, 1));
+                  var selection =
+                      new UiCommand<UiTimeLane.Selection<Stamp>>() {
+                        public UiAvailability availability() {
+                          return UiAvailability.READY;
+                        }
+
+                        public UiActionResult invoke(UiTimeLane.Selection<Stamp> request) {
+                          if (!stamp().equals(request.stamp())
+                              || !"key:selected".equals(request.keyId()))
+                            return new UiActionResult.Refused(
+                                new PolicyRefusal(
+                                        "owner.selection_unavailable",
+                                        "This fixture edits its original selected point only.")
+                                    .report(),
+                                Optional.empty());
+                          return new UiActionResult.Applied();
+                        }
+                      };
+                  var edits =
+                      new UiCommand<UiValueGesture.OwnerEdit<Stamp, Point>>() {
+                        public List<UiRead<?>> dependencies() {
+                          return List.of(ready);
+                        }
+
+                        public UiAvailability availability() {
+                          return ready.snapshot().value()
+                              ? UiAvailability.READY
+                              : UiAvailability.blocked(
+                                  "owner.read_only", "The original point is read-only.");
+                        }
+
+                        public UiActionResult invoke(UiValueGesture.OwnerEdit<Stamp, Point> edit) {
+                          calls++;
+                          if (!editable
+                              || !stamp().equals(edit.stamp())
+                              || edit.value().time() >= unrelated.time()
+                              || edit.value().curve() != point.curve())
+                            return new UiActionResult.Refused(
+                                new PolicyRefusal(
+                                        "owner.point_changed",
+                                        "The original point changed or collides with another key.")
+                                    .report(),
+                                Optional.empty());
+                          undo.push(point);
+                          redo.clear();
+                          point = edit.value();
+                          revision++;
+                          publish();
+                          return new UiActionResult.Applied();
+                        }
+                      };
+                  return Views.editableTimeLane(
+                      "original_point",
+                      new TimeLaneParts<>(
+                          UiText.of(Component.literal("Brightness keys")),
+                          UiText.of(
+                              Component.literal(
+                                  "One original point, atomic coupled edit, and native Undo/Redo.")),
+                          parameter,
+                          source,
+                          selection,
+                          display),
+                      new UiTimeLanePoint.Binding<>(
+                          selectedPoint,
+                          type,
+                          edits,
+                          Stamp::keyId,
+                          new UiTimeLanePoint.Projection<Point>() {
+                            public TimeLane.Position coordinates(Point p) {
+                              return new TimeLane.Position(
+                                  new TimeCurve.Sample(TICKS, p.time()), p.value());
+                            }
+
+                            public Point propose(Point p, TimeLane.Position position) {
+                              return new Point(
+                                  position.sample().time(), position.value(), p.curve());
+                            }
+                          }),
+                      new TimeLaneParts.PointSteps(1, .5, .1));
+                },
+                "original_point_owner",
+                bounds,
+                theme());
+      else mount.reflow(bounds, theme());
+      addRenderableWidget(mount);
+      undoButton =
+          addRenderableWidget(
+              Button.builder(Component.literal("Undo"), b -> history(false))
+                  .bounds(8, height - 26, 80, 20)
+                  .build());
+      redoButton =
+          addRenderableWidget(
+              Button.builder(Component.literal("Redo"), b -> history(true))
+                  .bounds(94, height - 26, 80, 20)
+                  .build());
+    }
+
+    public void tick() {
+      if (mount != null && mount.isOpen()) mount.update();
+      undoButton.active = editable && !undo.isEmpty();
+      redoButton.active = editable && !redo.isEmpty();
+    }
+
+    public void removed() {
+      if (mount != null && mount.isOpen()) mount.visible(false);
+    }
+
+    void closeHost() {
+      if (mount != null && mount.isOpen()) mount.close();
+      if (owner.isOpen()) owner.close();
+    }
+  }
+
+  private static TimeLane.Entry entry(String id, Point point) {
+    return new TimeLane.Entry(
+        id, new TimeCurve.Key(point.time(), point.value(), TimeCurve.Interpolation.STEP));
+  }
+
+  public JsonObject report() {
+    var out = new JsonObject();
+    out.addProperty("status", stage == 14 ? "PASS" : "INCOMPLETE");
+    out.addProperty("stage", stage);
+    out.add("facts", facts.deepCopy());
+    out.add("checks", checks.deepCopy());
+    out.addProperty("pointEditCalls", screen == null ? 0 : screen.calls);
+    out.addProperty("documentOwners", 0);
+    out.addProperty(
+        "scope",
+        "Independent complete point and original history owner/native root events. Not Replay, physical input, persistence, seek, or export.");
+    return out;
+  }
+
+  public String diagnostic() {
+    return "time-lane-points stage=" + stage + ", active=" + client.isWindowActive();
+  }
+
+  public void close() {
+    if (screen != null) screen.closeHost();
+    NativeScreens.open(client, parent);
+  }
+}

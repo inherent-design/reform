@@ -4,18 +4,23 @@ import com.mojang.blaze3d.platform.InputConstants;
 import design.inherent.reform.authoring.TimeCurve;
 import design.inherent.reform.authoring.TimeLane;
 import design.inherent.reform.minecraft.client.ui.TimeLaneParts;
+import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.ThemeValues.Role;
 import design.inherent.reform.presentation.ui.UiActionResult;
+import design.inherent.reform.presentation.ui.UiProjectionAttempt;
 import design.inherent.reform.presentation.ui.UiTimeLane;
+import design.inherent.reform.presentation.ui.UiTimeLanePoint;
+import design.inherent.reform.presentation.ui.UiValueGesture;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-/** First native lane leaf: cached drawing, view-only inspection, and explicit owner selection. */
-final class TimeLaneWidget extends NativeChoiceWidget {
+/** Cached native lane: explicit owner selection and optional original-point gesture commands. */
+final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedInput {
   private UiTimeLane<?>.Frame basis, frame;
   private TimeLaneParts.Window window;
   private List<TimeLane.Point> points = List.of();
@@ -27,6 +32,16 @@ final class TimeLaneWidget extends NativeChoiceWidget {
   private Component status = Component.empty();
   private int measuredWidth, measuredHeight, plotWidth, plotHeight;
   private int overlapCount;
+  private UiTimeLanePoint<?, ?> pointControl;
+  private UiTimeLanePoint.Presentation pointValue;
+  private TimeLaneParts.PointSteps pointSteps;
+  private UiValueGesture.Capture capture;
+  private TimeLane.Position proposed, anchorPosition;
+  private TimeLane.Coordinates proposedPixel;
+  private boolean pointer, rebase, pointerBlocked;
+  private double anchorX, anchorY, capturedGain = 1;
+  private int captureX, captureY, captureWidth, captureHeight;
+  private TimeLaneParts.Window captureWindow;
 
   TimeLaneWidget(Component label) {
     super(label);
@@ -42,6 +57,9 @@ final class TimeLaneWidget extends NativeChoiceWidget {
       Component label,
       UiTimeLane<?>.Frame basis,
       TimeLaneParts.Window window,
+      UiTimeLanePoint<?, ?> pointControl,
+      UiTimeLanePoint.Presentation pointValue,
+      TimeLaneParts.PointSteps pointSteps,
       ClientTheme theme,
       BooleanSupplier attached,
       Consumer<Runnable> dispatch,
@@ -51,11 +69,17 @@ final class TimeLaneWidget extends NativeChoiceWidget {
         && (!this.basis.disclosure().allowed()
             || this.basis.source().parameter() != basis.source().parameter()
             || !this.basis.source().stamp().equals(basis.source().stamp()))) {
+      cancelPoint();
       inspected = Optional.empty();
       overlapCount = 0;
     }
     this.basis = basis;
     this.window = window;
+    this.pointControl = pointControl;
+    this.pointValue = pointValue;
+    this.pointSteps = pointSteps;
+    if (capture != null
+        && (pointValue == null || pointValue.phase() != UiValueGesture.Phase.ACTIVE)) cancelPoint();
     this.theme = theme;
     this.attached = attached;
     this.dispatch = dispatch;
@@ -71,11 +95,34 @@ final class TimeLaneWidget extends NativeChoiceWidget {
   /** Bounded geometry preparation on update/input, never a live getter or query from paint. */
   void poll() {
     if (basis == null) return;
+    if (capture != null) {
+      if (!active
+          || !visible
+          || !isFocused()
+          || !attached.getAsBoolean()
+          || !Minecraft.getInstance().isWindowActive()
+          || pointValue == null
+          || !pointValue.editing().available()
+          || !Objects.equals(window, captureWindow)) cancelPoint();
+      else if (captureX != getX()
+          || captureY != getY()
+          || captureWidth != getWidth()
+          || captureHeight != getHeight()) {
+        captureX = getX();
+        captureY = getY();
+        captureWidth = getWidth();
+        captureHeight = getHeight();
+        rebase = true;
+      }
+    }
     if (!attached.getAsBoolean() || !basis.disclosure().allowed()) {
       suspend();
       return;
     }
-    if (frame != null && measuredWidth == getWidth() && measuredHeight == getHeight()) return;
+    if (frame != null && measuredWidth == getWidth() && measuredHeight == getHeight()) {
+      projectProposal();
+      return;
+    }
     measuredWidth = getWidth();
     measuredHeight = getHeight();
     plotWidth = measuredWidth - 12;
@@ -89,9 +136,13 @@ final class TimeLaneWidget extends NativeChoiceWidget {
     points = frame.points().candidates();
     accepted = frame.selected().map(TimeLane.Entry::id);
     prepareStatus();
+    projectProposal();
   }
 
   void suspend() {
+    cancelPoint();
+    pointValue = null;
+    proposedPixel = null;
     basis = null;
     frame = null;
     points = List.of();
@@ -151,9 +202,148 @@ final class TimeLaneWidget extends NativeChoiceWidget {
                     Component.translatableWithFallback(
                         "reform.ui.time_lane_no_selection", "No key selected. "));
     status = acceptedText.copy().append(status);
+    if (capture != null && proposed != null)
+      status =
+          acceptedText
+              .copy()
+              .append(
+                  Component.translatableWithFallback(
+                      "reform.ui.time_lane_point_preview",
+                      "Preview time %s, value %s. %s",
+                      Double.toString(proposed.sample().time()),
+                      Double.toString(proposed.value()),
+                      pointer
+                          ? "Release to edit; Escape cancels."
+                          : "Enter edits; Escape cancels."));
+  }
+
+  static Component pointUsage() {
+    return Component.translatableWithFallback(
+        "reform.ui.time_lane_point_usage",
+        "Select a point, then drag it to preview time and value; release to edit. Hold Shift when pressing to move more slowly. F2 starts keyboard editing; arrows preview declared steps, Shift uses fine steps, Enter edits, and Escape cancels. These actions do not save.");
+  }
+
+  private void projectProposal() {
+    proposedPixel = null;
+    if (capture == null || proposed == null || frame == null) return;
+    try {
+      proposedPixel = window.plane(plotWidth, plotHeight).coordinates(proposed);
+    } catch (IllegalArgumentException unrepresentable) {
+      /* No finite display marker is available. */
+    }
+  }
+
+  private boolean beginPoint(boolean pointer, boolean fine) {
+    if (capture != null
+        || pointControl == null
+        || pointValue == null
+        || !pointValue.editing().available()
+        || !isFocused()
+        || !interact()) return false;
+    try {
+      var started = pointControl.begin();
+      outcome.accept(started.result());
+      if (started.capture().isEmpty()) return false;
+      capture = started.capture().orElseThrow();
+      this.pointer = pointer;
+      this.capturedGain = fine ? pointSteps.fineGain() : 1;
+      proposed = anchorPosition = pointValue.position();
+      captureX = getX();
+      captureY = getY();
+      captureWidth = getWidth();
+      captureHeight = getHeight();
+      captureWindow = window;
+      rebase = false;
+      return true;
+    } catch (PolicyRefusal refused) {
+      outcome.accept(new UiActionResult.Refused(refused.report(), Optional.of(refused)));
+      return false;
+    }
+  }
+
+  private void movePoint(UiValueGesture.Capture expected, TimeLane.Position next) {
+    if (!Objects.equals(capture, expected)) return;
+    var result = pointControl.move(expected, next);
+    outcome.accept(result);
+    // The complete original adapter may explicitly snap; display its admitted proposal, not the
+    // request.
+    var presentation = pointControl.capture();
+    if (presentation instanceof UiProjectionAttempt.Value<?> ready
+        && ready.value() instanceof UiTimeLanePoint.Presentation value) {
+      pointValue = value;
+      proposed = value.position();
+      if (value.phase() != UiValueGesture.Phase.ACTIVE) cancelPoint();
+    } else cancelPoint();
+    projectProposal();
+    if (frame != null) prepareStatus();
+  }
+
+  private boolean cancelPoint() {
+    var old = capture;
+    if (old == null) return false;
+    pointerBlocked |= pointer;
+    capture = null;
+    proposed = null;
+    anchorPosition = null;
+    proposedPixel = null;
+    try {
+      outcome.accept(pointControl.cancel(old));
+    } catch (PolicyRefusal retired) {
+      /* The original scope has already retired the local proposal. */
+    }
+    if (frame != null) prepareStatus();
+    return true;
+  }
+
+  private void invalidPosition() {
+    cancelPoint();
+    var refused =
+        new PolicyRefusal(
+            "lane.point_coordinate",
+            "Point preview cancelled: this movement cannot be represented. Use a smaller movement.");
+    outcome.accept(new UiActionResult.Refused(refused.report(), Optional.of(refused)));
+  }
+
+  private void finishPoint(UiValueGesture.Capture expected) {
+    if (!Objects.equals(capture, expected)) return;
+    if (!interact() || !isFocused()) {
+      cancelPoint();
+      return;
+    }
+    capture = null;
+    proposed = null;
+    anchorPosition = null;
+    proposedPixel = null;
+    // Clear native ownership before entry: an unknown entered outcome cannot be replayed.
+    outcome.accept(pointControl.commit(expected));
+  }
+
+  @Override
+  public boolean hasPointerCapture() {
+    return pointer && capture != null;
+  }
+
+  @Override
+  public boolean cancelCapturedInteraction() {
+    return isFocused() && cancelPoint();
+  }
+
+  @Override
+  public boolean dragCapturedPointer(double x, double y, int button, double dx, double dy) {
+    return listDrag(x, y, button);
+  }
+
+  @Override
+  public boolean releaseCapturedPointer(int button) {
+    return button == InputConstants.MOUSE_BUTTON_LEFT && listRelease();
+  }
+
+  boolean hasCapturedInteraction() {
+    return capture != null;
   }
 
   private void select(String keyId) {
+    if (capture != null) cancelPoint();
     var expected = frame;
     // Dispatch may refresh observations. Always submit the frame that admitted this input.
     dispatch.accept(() -> outcome.accept(expected.select(keyId)));
@@ -161,25 +351,80 @@ final class TimeLaneWidget extends NativeChoiceWidget {
 
   @Override
   protected boolean listClick(double x, double y, int button) {
+    return listClick(x, y, button, false);
+  }
+
+  @Override
+  protected boolean listClick(double x, double y, int button, boolean fine) {
     if (button != InputConstants.MOUSE_BUTTON_LEFT || !isMouseOver(x, y) || !interact())
       return false;
+    pointerBlocked = false;
+    if (capture != null) return true;
     var hits = frame.hit(x - getX() - 6, y - getY() - 6, 5, TimeLane.MAXIMUM_HIT_CANDIDATES);
     overlapCount = hits.total();
     if (hits.total() == 1) {
       String key = hits.candidates().getFirst().entry().id();
       inspected = Optional.of(key);
       prepareStatus();
-      select(key);
-    } else {
-      // Never accept the first retained overlap candidate, including dense sets beyond 64.
-      prepareStatus();
-    }
+      if (pointValue != null && accepted.filter(key::equals).isPresent() && isFocused())
+        dispatch.accept(
+            () -> {
+              if (beginPoint(true, fine)) {
+                anchorX = x;
+                anchorY = y;
+              }
+            });
+      else select(key);
+    } else prepareStatus();
     return true;
   }
 
   @Override
   protected boolean listKey(int key) {
-    if (!isFocused() || !interact()) return false;
+    return listKey(key, false, false);
+  }
+
+  @Override
+  protected boolean listKey(int key, boolean fine, boolean shortcut) {
+    if (!isFocused() || !interact() || shortcut) return false;
+    if (key == InputConstants.KEY_ESCAPE && capture != null) return cancelPoint();
+    if (pointControl != null && key == InputConstants.KEY_F2) {
+      dispatch.accept(() -> beginPoint(false, false));
+      return true;
+    }
+    if (capture != null) {
+      if (pointer) return false;
+      var expected = capture;
+      if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
+        dispatch.accept(() -> finishPoint(expected));
+        return true;
+      }
+      double dt =
+          key == InputConstants.KEY_LEFT
+              ? -pointSteps.time()
+              : key == InputConstants.KEY_RIGHT ? pointSteps.time() : 0;
+      double dv =
+          key == InputConstants.KEY_DOWN
+              ? -pointSteps.value()
+              : key == InputConstants.KEY_UP ? pointSteps.value() : 0;
+      if (dt == 0 && dv == 0) return false;
+      dispatch.accept(
+          () -> {
+            if (!Objects.equals(expected, capture)) return;
+            double gain = fine ? pointSteps.fineGain() : 1;
+            try {
+              movePoint(
+                  expected,
+                  new TimeLane.Position(
+                      new TimeCurve.Sample(
+                          proposed.sample().domain(), proposed.sample().time() + dt * gain),
+                      proposed.value() + dv * gain));
+            } catch (IllegalArgumentException invalid) {
+              invalidPosition();
+            }
+          });
+      return true;
+    }
     if (key == InputConstants.KEY_ESCAPE) {
       if (inspected.isEmpty() && overlapCount == 0) return false;
       inspected = Optional.empty();
@@ -219,12 +464,53 @@ final class TimeLaneWidget extends NativeChoiceWidget {
 
   @Override
   protected boolean listDrag(double x, double y, int button) {
-    return false; // Point-edit gestures are not implemented by selection-only mounting.
+    if (button != InputConstants.MOUSE_BUTTON_LEFT || capture == null || !pointer || pointerBlocked)
+      return false;
+    var expected = capture;
+    dispatch.accept(
+        () -> {
+          if (!Objects.equals(expected, capture)) return;
+          if (!interact() || !isFocused()) {
+            cancelPoint();
+            return;
+          }
+          if (rebase) {
+            anchorX = x;
+            anchorY = y;
+            anchorPosition = proposed;
+            rebase = false;
+            return;
+          }
+          try {
+            var plane = window.plane(plotWidth, plotHeight);
+            var start = plane.coordinates(anchorPosition);
+            movePoint(
+                expected,
+                plane.positionAt(
+                    start.x() + (x - anchorX) * capturedGain,
+                    start.y() + (y - anchorY) * capturedGain));
+          } catch (IllegalArgumentException invalid) {
+            invalidPosition();
+          }
+        });
+    return true;
+  }
+
+  @Override
+  protected boolean listRelease(int button) {
+    return button == InputConstants.MOUSE_BUTTON_LEFT && listRelease();
   }
 
   @Override
   protected boolean listRelease() {
-    return false;
+    if (pointerBlocked) {
+      pointerBlocked = false;
+      return true;
+    }
+    if (capture == null || !pointer) return false;
+    var expected = capture;
+    dispatch.accept(() -> finishPoint(expected));
+    return true;
   }
 
   @Override
@@ -236,7 +522,7 @@ final class TimeLaneWidget extends NativeChoiceWidget {
 
   @Override
   protected Component listUsage() {
-    return usage();
+    return pointControl == null ? usage() : usage().copy().append(" ").append(pointUsage());
   }
 
   @Override
@@ -273,6 +559,16 @@ final class TimeLaneWidget extends NativeChoiceWidget {
         if (accepted.filter(point.entry().id()::equals).isEmpty()) continue;
         int x = left + (int) Math.round(point.x()), y = top + (int) Math.round(point.y());
         canvas.fill(x - 2, y - 2, x + 3, y + 3, values.value(Role.LINE_SELECTED));
+      }
+      if (proposedPixel != null && capture != null) {
+        double px = proposedPixel.x(), py = proposedPixel.y();
+        if (px >= 0 && px <= plotWidth && py >= 0 && py <= plotHeight) {
+          int x = left + (int) Math.round(px), y = top + (int) Math.round(py);
+          canvas.hLine(x - 4, x + 4, y - 4, values.value(Role.FOCUS));
+          canvas.hLine(x - 4, x + 4, y + 4, values.value(Role.FOCUS));
+          canvas.vLine(x - 4, y - 4, y + 4, values.value(Role.FOCUS));
+          canvas.vLine(x + 4, y - 4, y + 4, values.value(Role.FOCUS));
+        }
       }
       theme.draw(
           canvas,

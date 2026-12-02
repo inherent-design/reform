@@ -94,6 +94,56 @@ public final class TimeLane {
         throw new IllegalArgumentException(
             "A lane plane needs increasing values and positive height");
     }
+
+    /** Project an original-unit position without clipping an active captured proposal. */
+    public Coordinates coordinates(Position position) {
+      Objects.requireNonNull(position);
+      sameDomain(viewport.domain(), position.sample().domain());
+      return new Coordinates(
+          fraction(position.sample().time(), viewport.first(), viewport.last()) * viewport.width(),
+          (1 - fraction(position.value(), minimumValue, maximumValue)) * height);
+    }
+
+    /**
+     * Convert measured local coordinates without clamping or converting authored time units.
+     * Captured input may continue outside the plane. The original owner must explicitly admit the
+     * resulting time/value, including integer-key snapping or refusal.
+     */
+    public Position positionAt(double x, double y) {
+      finite(x);
+      finite(y);
+      double time = interpolate(viewport.first(), viewport.last(), x / viewport.width());
+      double value = interpolate(maximumValue, minimumValue, y / height);
+      return new Position(new TimeCurve.Sample(viewport.domain(), time), value);
+    }
+  }
+
+  /** Finite measured coordinates; captured proposals may remain outside the displayed plane. */
+  public record Coordinates(double x, double y) {
+    public Coordinates {
+      finite(x);
+      finite(y);
+    }
+  }
+
+  /** Display/sample coordinates only, never an accepted owner key or a time-domain conversion. */
+  public record Position(TimeCurve.Sample sample, double value) {
+    public Position {
+      Objects.requireNonNull(sample);
+      finite(value);
+    }
+  }
+
+  private static double interpolate(double first, double last, double fraction) {
+    if (fraction == 0) return first;
+    if (fraction == 1) return last;
+    double span = last - first;
+    double value =
+        Double.isFinite(span)
+            ? Math.fma(span, fraction, first)
+            : first * (1 - fraction) + last * fraction;
+    finite(value);
+    return value;
   }
 
   /** A visible original key and its local coordinates, shared by drawing and hit testing. */

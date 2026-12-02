@@ -6,14 +6,18 @@ import design.inherent.reform.authoring.Parameter;
 import design.inherent.reform.authoring.TimeCurve;
 import design.inherent.reform.authoring.TimeLane;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.FieldKey;
+import design.inherent.reform.definition.RecordTypes;
 import design.inherent.reform.minecraft.client.ui.TimeLaneParts;
 import design.inherent.reform.minecraft.client.ui.UiText;
+import design.inherent.reform.minecraft.client.ui.ViewSpec;
 import design.inherent.reform.minecraft.client.ui.Views;
 import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.value.SnapshotContext;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueTypes;
+import java.lang.invoke.MethodHandles;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -164,5 +168,109 @@ class TimeLanePartsTest {
         IllegalArgumentException.class, () -> new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 63));
     assertThrows(
         IllegalArgumentException.class, () -> new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 513));
+  }
+
+  private record Point(double time, double value) {}
+
+  private static ViewSpec editable(
+      UiScope scope, AtomicInteger calls, boolean selected, boolean available) {
+    var base = parts(scope, calls, true);
+    var source =
+        scope.derive(
+            TimeLanePartsTest.<UiTimeLane.Source<Long>>key("test:editable_source"),
+            List.of(base.source()),
+            ignored -> {
+              var old = base.source().snapshot().value();
+              return new UiTimeLane.Source<>(
+                  old.parameter(),
+                  old.stamp(),
+                  old.lane(),
+                  selected ? Optional.of("original:key") : Optional.empty());
+            });
+    var lane =
+        new TimeLaneParts<>(
+            base.label(), base.help(), base.parameter(), source, base.selection(), base.window());
+    var pointKey =
+        TimeLanePartsTest.<UiValueGesture.OwnedValue<Long, Point>>key("test:editable_point");
+    var point = pointKey.capture(new UiValueGesture.OwnedValue<>(17L, new Point(5, 5)));
+    var pointRead = scope.observe(pointKey, () -> new UiObservation.Available<>(point, 1));
+    var type =
+        RecordTypes.record(MethodHandles.lookup(), Point.class)
+            .field("time", FieldKey.of("time", ValueTypes.decimal(0, 10)))
+            .field("value", FieldKey.of("value", ValueTypes.decimal(0, 10)))
+            .build();
+    var command =
+        new UiCommand<UiValueGesture.OwnerEdit<Long, Point>>() {
+          public UiAvailability availability() {
+            return available
+                ? UiAvailability.READY
+                : UiAvailability.blocked(
+                    "test.point_read_only", "The original point is read-only.");
+          }
+
+          public UiActionResult invoke(UiValueGesture.OwnerEdit<Long, Point> value) {
+            calls.incrementAndGet();
+            return new UiActionResult.Applied();
+          }
+        };
+    var binding =
+        new UiTimeLanePoint.Binding<>(
+            pointRead,
+            type,
+            command,
+            stamp -> "original:key",
+            new UiTimeLanePoint.Projection<Point>() {
+              public TimeLane.Position coordinates(Point value) {
+                return new TimeLane.Position(
+                    new TimeCurve.Sample(TICKS, value.time()), value.value());
+              }
+
+              public Point propose(Point old, TimeLane.Position value) {
+                return new Point(value.sample().time(), value.value());
+              }
+            });
+    return Views.editableTimeLane("lane", lane, binding, new TimeLaneParts.PointSteps(1, .5, .1));
+  }
+
+  @Test
+  void editableOriginalLaneKeepsNativeHelpAndInspectionWhenPointSelectionOrEditingIsUnavailable() {
+    for (boolean selected : List.of(true, false))
+      for (boolean available : List.of(true, false)) {
+        var calls = new AtomicInteger();
+        try (var owner = owner()) {
+          try (var tree =
+              MountedUiTree.open(
+                  ClientViewContext.borrow(owner),
+                  UiLimits.STANDARD,
+                  (scope, props) -> editable(scope, calls, selected, available),
+                  "fixed")) {
+            assertTrue(tree.failure().isEmpty(), () -> tree.failure().toString());
+            var row =
+                tree.snapshot().stream()
+                    .filter(value -> value.kind() == MountedUiTree.Kind.TIME_LANE)
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(
+                row.availability().available(),
+                "Point edit admission must not block original lane inspection");
+            assertTrue(row.body().getString().contains("F2 starts keyboard editing"));
+            if (!selected)
+              assertTrue(row.body().getString().contains("Select the current original point"));
+            else if (!available)
+              assertTrue(row.body().getString().contains("original point is read-only"));
+            assertEquals(0, calls.get());
+          }
+          assertTrue(owner.isOpen());
+        }
+      }
+  }
+
+  @Test
+  void pointStepsRejectUndeclaredOrNonfiniteUnits() {
+    assertThrows(IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(0, 1, .1));
+    assertThrows(
+        IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(1, Double.NaN, .1));
+    assertThrows(IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(1, 1, 0));
+    assertThrows(IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(1, 1, 1.1));
   }
 }

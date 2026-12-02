@@ -92,6 +92,15 @@ public final class UiTimeLane<S> implements AutoCloseable {
   }
 
   /**
+   * Edit the original selected typed point through its existing owner gesture and command. This
+   * borrows this lane's scope, declaration, source, and selection identity; no second accepted
+   * point or history service is created. Closing the lane retires the attached point control too.
+   */
+  public <P> UiTimeLanePoint<S, P> editPoints(UiTimeLanePoint.Binding<S, P> binding) {
+    return new UiTimeLanePoint<>(scope, parameter, source, binding);
+  }
+
+  /**
    * Prepare during update, never paint. Work and retained point count use the lane's finite query
    * bounds. The caller retains only its current frame; no frame queue or source refresh is created.
    * A failed projection retains the exact disclosure of its original failure.

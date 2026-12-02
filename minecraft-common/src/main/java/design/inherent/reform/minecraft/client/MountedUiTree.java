@@ -518,6 +518,10 @@ final class MountedUiTree implements AutoCloseable {
     private design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame laneFrame;
     private design.inherent.reform.minecraft.client.ui.TimeLaneParts.Window laneWindow;
     private TimeLaneWidget laneWidget;
+    private design.inherent.reform.presentation.ui.UiTimeLanePoint<?, ?> lanePointControl;
+    private design.inherent.reform.presentation.ui.UiTimeLanePoint.Presentation lanePointValue;
+    private design.inherent.reform.minecraft.client.ui.TimeLaneParts.PointSteps lanePointSteps;
+
     private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Presentation sliderValue;
     private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Tuning sliderTuning;
     private ClientIdCompletion completion;
@@ -635,6 +639,7 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, List.of(parts.window()));
             add(declared, laneControl.dependencies());
           }
+          case ViewSpec.EditableTimeLane<?, ?> lane -> attachPointLane(lane, declared);
           case ViewSpec.Preview preview -> {
             add(declared, List.of(preview.controller().state()));
             previewSlot = preview.controller().attach();
@@ -857,6 +862,52 @@ final class MountedUiTree implements AutoCloseable {
       if (branch != null) branch.environment(next);
       if (loadingStatus != null) loadingStatus.environment(next);
       if (loadingValue != null) loadingValue.environment(next);
+    }
+
+    private <S, P> void attachPointLane(
+        ViewSpec.EditableTimeLane<S, P> lane, List<UiRead<?>> declared) {
+      var parts = lane.parts();
+      var original = parts.attach(scope);
+      laneControl = original;
+      lanePointControl = original.editPoints(lane.point());
+      lanePointSteps = lane.steps();
+      add(declared, parts.label().dependencies());
+      add(declared, parts.help().dependencies());
+      add(declared, List.of(parts.window()));
+      add(declared, laneControl.dependencies());
+      add(declared, lanePointControl.captureDependencies());
+    }
+
+    private Row laneRow(design.inherent.reform.minecraft.client.ui.TimeLaneParts<?> parts) {
+      laneWindow = parts.window().snapshot().value();
+      var attempt =
+          laneControl.capture(
+              laneWindow.plane(1, 1), design.inherent.reform.authoring.TimeCurve.MAXIMUM_KEYS);
+      if (attempt instanceof UiProjectionAttempt.Failed<?> failed) throw failed.cause();
+      if (!(attempt instanceof UiProjectionAttempt.Value<?> value)
+          || !(value.value()
+              instanceof design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame frame))
+        throw new IllegalStateException("Expected a captured lane frame");
+      laneFrame = frame;
+      var body = parts.help().resolve().copy();
+      join(body, TimeLaneWidget.usage());
+      if (!frame.selectionAvailability().available())
+        join(body, report(frame.selectionAvailability().report()));
+      lanePointValue = null;
+      if (lanePointControl != null) {
+        join(body, TimeLaneWidget.pointUsage());
+        var point = lanePointControl.capture();
+        if (point instanceof UiProjectionAttempt.Value<?> ready
+            && ready.value()
+                instanceof design.inherent.reform.presentation.ui.UiTimeLanePoint.Presentation v) {
+          lanePointValue = v;
+          if (!v.editing().available()) join(body, report(v.editing().report()));
+        } else if (point instanceof UiProjectionAttempt.Failed<?> failed
+            && failed.cause() instanceof PolicyRefusal refused)
+          join(body, report(refused.report()));
+        else if (point instanceof UiProjectionAttempt.Failed<?> failed) throw failed.cause();
+      }
+      return new Row(this, Kind.TIME_LANE, parts.label().resolve(), body, UiAvailability.READY);
     }
 
     private <P> Node component(ViewSpec.Component<P> component) {
@@ -1573,6 +1624,7 @@ final class MountedUiTree implements AutoCloseable {
       if (sliderWidget != null) sliderWidget.suspend();
       if (laneWidget != null) laneWidget.suspend();
       laneFrame = null;
+      lanePointValue = null;
       sliderValue = null;
       if (queryWidget != null) {
         queryWidget.setValue("");
@@ -1870,32 +1922,8 @@ final class MountedUiTree implements AutoCloseable {
                           parts.help().resolve(),
                           sliderValue.availability());
                     }
-                    case ViewSpec.TimeLane<?> lane -> {
-                      var parts = lane.parts();
-                      laneWindow = parts.window().snapshot().value();
-                      var attempt =
-                          laneControl.capture(
-                              laneWindow.plane(1, 1),
-                              design.inherent.reform.authoring.TimeCurve.MAXIMUM_KEYS);
-                      if (attempt instanceof UiProjectionAttempt.Failed<?> failed)
-                        throw failed.cause();
-                      if (!(attempt instanceof UiProjectionAttempt.Value<?> value)
-                          || !(value.value()
-                              instanceof
-                              design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame frame))
-                        throw new IllegalStateException("Expected a captured lane frame");
-                      laneFrame = frame;
-                      var body = parts.help().resolve().copy();
-                      join(body, TimeLaneWidget.usage());
-                      if (!frame.selectionAvailability().available())
-                        join(body, report(frame.selectionAvailability().report()));
-                      yield new Row(
-                          this,
-                          Kind.TIME_LANE,
-                          parts.label().resolve(),
-                          body,
-                          UiAvailability.READY);
-                    }
+                    case ViewSpec.TimeLane<?> lane -> laneRow(lane.parts());
+                    case ViewSpec.EditableTimeLane<?, ?> lane -> laneRow(lane.parts());
                     case ViewSpec.Preview preview ->
                         new Row(
                             this,
@@ -2599,8 +2627,10 @@ final class MountedUiTree implements AutoCloseable {
         && rows.stream()
             .anyMatch(
                 row ->
-                    row.node().sliderWidget != null
-                        && row.node().sliderWidget.hasCapturedInteraction());
+                    (row.node().sliderWidget != null
+                            && row.node().sliderWidget.hasCapturedInteraction())
+                        || (row.node().laneWidget != null
+                            && row.node().laneWidget.hasCapturedInteraction()));
   }
 
   UiScope scope() {
@@ -3061,6 +3091,9 @@ final class MountedUiTree implements AutoCloseable {
                     row.label(),
                     node.laneFrame,
                     node.laneWindow,
+                    node.lanePointControl,
+                    node.lanePointValue,
+                    node.lanePointSteps,
                     scopedTheme,
                     () ->
                         root.isOpen()
@@ -3353,7 +3386,8 @@ final class MountedUiTree implements AutoCloseable {
               if (attachment != token
                   && (!(node.spec instanceof ViewSpec.ChoiceList
                           || node.spec instanceof ViewSpec.ScalarSlider<?>
-                          || node.spec instanceof ViewSpec.TimeLane<?>)
+                          || node.spec instanceof ViewSpec.TimeLane<?>
+                          || node.spec instanceof ViewSpec.EditableTimeLane<?, ?>)
                       || !attached
                       || !retained.getAsBoolean())) return;
               if (refresh(false)) {

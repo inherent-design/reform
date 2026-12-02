@@ -22,22 +22,39 @@ abstract class NativeChoiceWidget extends AbstractWidget {
 
   protected abstract boolean listKey(int key);
 
+  protected boolean listKey(int key, boolean fine, boolean shortcut) {
+    return listKey(key);
+  }
+
+  protected boolean listClick(double x, double y, int button, boolean fine) {
+    return listClick(x, y, button);
+  }
+
   protected abstract boolean listClick(double x, double y, int button);
 
   protected abstract boolean listDrag(double x, double y, int button);
 
   protected abstract boolean listRelease();
 
+  protected boolean listRelease(int button) {
+    return listRelease();
+  }
+
   protected abstract Component listNarration();
 
   @Override
   public final boolean keyPressed(KeyEvent event) {
-    return listKey(event.key());
+    return listKey(
+        event.key(),
+        event.hasShiftDown(),
+        event.hasControlDown()
+            || event.hasAltDown()
+            || (event.modifiers() & com.mojang.blaze3d.platform.InputConstants.MOD_SUPER) != 0);
   }
 
   @Override
   public final boolean mouseClicked(MouseButtonEvent event, boolean twice) {
-    return listClick(event.x(), event.y(), event.button());
+    return listClick(event.x(), event.y(), event.button(), event.hasShiftDown());
   }
 
   @Override
@@ -47,7 +64,7 @@ abstract class NativeChoiceWidget extends AbstractWidget {
 
   @Override
   public final boolean mouseReleased(MouseButtonEvent event) {
-    return listRelease();
+    return listRelease(event.button());
   }
 
   protected Component listUsage() {

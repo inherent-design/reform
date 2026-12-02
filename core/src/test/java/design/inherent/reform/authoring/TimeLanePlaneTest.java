@@ -30,6 +30,25 @@ class TimeLanePlaneTest {
   }
 
   @Test
+  void inversePointCoordinatesPreserveUnitsAndCapturedOutsideMotionWithoutClamping() {
+    var plane = new Plane(new Viewport(TICKS, 0, 10, 100), -2, 4, 120);
+    assertEquals(new TimeLane.Position(new TimeCurve.Sample(TICKS, 0), 4), plane.positionAt(0, 0));
+    assertEquals(
+        new TimeLane.Position(new TimeCurve.Sample(TICKS, 10), -2), plane.positionAt(100, 120));
+    assertEquals(
+        new TimeLane.Position(new TimeCurve.Sample(TICKS, 5), 1), plane.positionAt(50, 60));
+    assertEquals(
+        new TimeLane.Position(new TimeCurve.Sample(TICKS, -1), 5), plane.positionAt(-10, -20));
+    var outside = plane.positionAt(110, 140);
+    assertEquals(new TimeCurve.Sample(TICKS, 11), outside.sample());
+    assertEquals(-3, outside.value(), 1e-12, "Measured double geometry retains its rounding error");
+    assertEquals(2.5, plane.positionAt(25, 0).sample().time(), "No integer-key rounding");
+    assertThrows(IllegalArgumentException.class, () -> plane.positionAt(Double.NaN, 0));
+    assertThrows(
+        IllegalArgumentException.class, () -> plane.positionAt(0, Double.POSITIVE_INFINITY));
+  }
+
+  @Test
   void timeAndValueShareMeasuredCoordinatesWithoutChangingOriginalKeys() {
     var low = entry("low", 0, -2);
     var middle = entry("middle", 5, 1);
@@ -155,5 +174,25 @@ class TimeLanePlaneTest {
         IllegalArgumentException.class,
         () -> lane.hitPoints(plane(), 0, Double.POSITIVE_INFINITY, 0, 1));
     assertThrows(IllegalArgumentException.class, () -> lane.hitPoints(plane(), 0, 0, -1, 1));
+  }
+
+  @Test
+  void inverseCoordinatesPreserveVisibleAndCapturedOutsidePositions() {
+    var domain = new TimeCurve.Domain("test:inverse");
+    var plane = new TimeLane.Plane(new TimeLane.Viewport(domain, -10, 30, 200), -20, 60, 80);
+    for (double x : new double[] {-40, 0, 80, 200, 250})
+      for (double y : new double[] {-20, 0, 30, 80, 100}) {
+        var position = plane.positionAt(x, y);
+        var coordinate = plane.coordinates(position);
+        assertEquals(x, coordinate.x(), 1e-10);
+        assertEquals(y, coordinate.y(), 1e-10);
+      }
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            plane.coordinates(
+                new TimeLane.Position(
+                    new TimeCurve.Sample(new TimeCurve.Domain("test:foreign"), 1), 1)));
+    assertThrows(IllegalArgumentException.class, () -> new TimeLane.Coordinates(Double.NaN, 0));
   }
 }

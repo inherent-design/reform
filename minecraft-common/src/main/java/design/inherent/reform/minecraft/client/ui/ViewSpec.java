@@ -221,6 +221,24 @@ public sealed interface ViewSpec {
     }
   }
 
+  /**
+   * Opt-in point edits through the same original lane, key, complete value type, and history
+   * command.
+   */
+  record EditableTimeLane<S, P>(
+      String key,
+      TimeLaneParts<S> parts,
+      design.inherent.reform.presentation.ui.UiTimeLanePoint.Binding<S, P> point,
+      TimeLaneParts.PointSteps steps)
+      implements ViewSpec {
+    public EditableTimeLane {
+      key = identity(key);
+      Objects.requireNonNull(parts);
+      Objects.requireNonNull(point);
+      Objects.requireNonNull(steps);
+    }
+  }
+
   /** Exact host-backed viewport capability, never an arbitrary caller widget or renderer. */
   record Preview(
       String key, design.inherent.reform.minecraft.client.PreviewController<?, ?> controller)

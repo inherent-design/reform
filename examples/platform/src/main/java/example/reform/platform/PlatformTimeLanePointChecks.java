@@ -485,14 +485,22 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                 .filter(w -> w.getClass().getSimpleName().equals("TimeLaneWidget"))
                 .findFirst()
                 .orElseThrow();
-        check(
-            "shared lane presents the text proposal",
-            NativeClientProbe.narration(lane::updateNarration)
-                .contains("Last valid text proposal"));
+        facts.addProperty(
+            "proposalNarrationBeforeUpdate", NativeClientProbe.narration(lane::updateNarration));
         observeText("valid-preview");
         captureEntry("preview", 3);
       }
       case 3 -> {
+        var lane =
+            widgets(screen).stream()
+                .filter(w -> w.getClass().getSimpleName().equals("TimeLaneWidget"))
+                .findFirst()
+                .orElseThrow();
+        var narration = NativeClientProbe.narration(lane::updateNarration);
+        facts.addProperty("proposalNarrationAfterUpdate", narration);
+        check(
+            "shared lane presents the text proposal",
+            narration.contains("Last valid text proposal"));
         replace(screen, timeInput(), "3e");
         key("key.keyboard.enter");
         fact(

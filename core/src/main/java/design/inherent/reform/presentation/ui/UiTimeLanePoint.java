@@ -100,6 +100,7 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
   private final UiCommand<UiValueGesture.OwnerEdit<S, P>> command;
   private final UiValueGesture<P> gesture;
   private final UiRead<Presentation> presented;
+  private final UiRead<UiGestures.Submission> submission;
 
   UiTimeLanePoint(
       UiScope attachment,
@@ -142,6 +143,7 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
     try {
       created = UiGestures.owner(scope, binding.source(), binding.type(), command);
       gesture = created;
+      submission = UiGestures.submission(gesture);
       presented =
           scope.derive(
               new UiReadKey<>(
@@ -151,7 +153,7 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
                   Math.min(16384, scope.limits().maximumStateBytes()),
                   UiTimeLanePoint::weight),
               java.util.stream.Stream.concat(
-                      sources.stream(), java.util.stream.Stream.of(gesture.state()))
+                      sources.stream(), java.util.stream.Stream.of(gesture.state(), submission))
                   .toList(),
               ignored -> presentationValue());
     } catch (RuntimeException | Error failure) {
@@ -194,6 +196,14 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
           UiAvailability.blocked(
               "gesture.commit_requested",
               "Check the current edit outcome before starting another gesture.");
+    if (state.phase() == UiValueGesture.Phase.SUBMITTED) {
+      var actual = submission.snapshot().value();
+      if (!actual.operation().equals(state.operation()) || !actual.terminal())
+        available =
+            UiAvailability.blocked(
+                "gesture.commit_pending",
+                "Check the requested edit outcome before starting another gesture.");
+    }
     return new Presentation(
         binding.keyId().apply(original.stamp()), position, available, state.phase());
   }
@@ -217,7 +227,7 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
   public List<UiRead<?>> dependencies() {
     scope.requireCurrent();
     return java.util.stream.Stream.concat(
-            sources.stream(), java.util.stream.Stream.of(gesture.state(), presented))
+            sources.stream(), java.util.stream.Stream.of(gesture.state(), submission, presented))
         .toList();
   }
 
@@ -225,7 +235,7 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
   public List<UiRead<?>> captureDependencies() {
     scope.requireCurrent();
     return java.util.stream.Stream.concat(
-            sources.stream(), java.util.stream.Stream.of(gesture.state()))
+            sources.stream(), java.util.stream.Stream.of(gesture.state(), submission))
         .toList();
   }
 

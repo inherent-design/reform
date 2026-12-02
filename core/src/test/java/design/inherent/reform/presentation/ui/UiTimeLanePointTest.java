@@ -9,6 +9,8 @@ import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.operation.OperationDescriptor;
+import design.inherent.reform.operation.OperationScope;
 import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.validation.DecodedValue;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
 /** Original typed point admission and one history entry; no native input or Replay claim. */
@@ -73,6 +76,7 @@ class UiTimeLanePointTest {
     long revision = 1, publication;
     boolean readable = true, editable = true, mismatch, missing, failAfterEntry, wrongTextDomain;
     int calls, proposals;
+    UiActionResult requested;
     UiDisclosure grant =
         UiDisclosure.capture(
             () -> {
@@ -188,6 +192,7 @@ class UiTimeLanePointTest {
                         new PolicyRefusal("owner.occupied_tick", "Another key occupies this tick.")
                             .report(),
                         Optional.empty());
+                  if (requested != null) return requested;
                   assertEquals(point.curve(), edit.value().curve());
                   history.addLast(point);
                   point = edit.value();
@@ -713,5 +718,73 @@ class UiTimeLanePointTest {
             new UiTimeLanePoint.TextAttempt(
                 new UiActionResult.Refused(refusal.report(), Optional.empty()),
                 ValidationReport.VALID));
+  }
+
+  private static UiTimeLanePoint.Presentation pointFrame(UiTimeLanePoint<?, ?> edit) {
+    var attempt = edit.capture();
+    if (attempt instanceof UiProjectionAttempt.Value<UiTimeLanePoint.Presentation> value)
+      return value.value();
+    throw new AssertionError("Expected an admitted point presentation: " + attempt);
+  }
+
+  @Test
+  void pendingEditReadinessUsesActualCachedOperationWithoutInventingAnEditReceipt() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var operations =
+            new OperationScope(
+                owner.context,
+                owner.context.access(() -> true, () -> true),
+                OperationScope.Limits.STANDARD)) {
+      var descriptor =
+          new OperationDescriptor<Integer, String>(
+              DocumentId.parse("test:point_edit"),
+              ValueTypes.integer(0, 10),
+              OwnerContext.Right.READ,
+              Set.of(OperationDescriptor.Effect.INSPECT),
+              Set.of(OperationDescriptor.EntryPoint.GUI));
+      var firstWork = new CompletableFuture<String>();
+      var secondWork = new CompletableFuture<String>();
+      operations.register(descriptor, (running, input) -> input == 0 ? firstWork : secondWork);
+      operations.freeze();
+      var actual = operations.submit(descriptor, OperationDescriptor.EntryPoint.GUI, 0);
+      owner.requested = new UiActionResult.Pending(actual);
+      var capture = edit.begin().capture().orElseThrow();
+      assertSame(
+          owner.requested,
+          edit.commitText(capture, integerText(), new UiTimeLanePoint.EntryText("42", "11"))
+              .result());
+      assertFalse(pointFrame(edit).editing().available());
+      owner.refresh();
+      assertFalse(pointFrame(edit).editing().available());
+      assertInstanceOf(UiActionResult.Refused.class, edit.begin().result());
+      firstWork.complete("Owner produced a result; not an edit/save receipt");
+      // Reading the presentation does not poll services or observe completion until host update.
+      assertFalse(pointFrame(edit).editing().available());
+      owner.refresh();
+      assertTrue(pointFrame(edit).editing().available());
+      assertEquals(UiValueGesture.Phase.SUBMITTED, edit.state().snapshot().value().phase());
+      assertEquals(new Point(24, 7, 2), owner.point);
+      assertTrue(owner.history.isEmpty());
+      assertEquals(1, owner.calls);
+      var next = operations.submit(descriptor, OperationDescriptor.EntryPoint.GUI, 1);
+      owner.requested = new UiActionResult.Pending(next);
+      var second = edit.begin().capture().orElseThrow();
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          edit.previewText(second, integerText(), new UiTimeLanePoint.EntryText("43", "12"))
+              .result());
+      assertSame(owner.requested, edit.commit(second));
+      // A cached terminal result for the FIRST request cannot authorize the second request.
+      assertFalse(pointFrame(edit).editing().available());
+      owner.refresh();
+      assertFalse(pointFrame(edit).editing().available());
+      owner.root.close();
+      assertFalse(next.snapshot().cancellationRequested());
+      secondWork.complete("Still owned by the original service");
+      assertTrue(next.snapshot().terminal());
+      assertTrue(owner.context.isOpen());
+      assertEquals(2, owner.calls);
+    }
   }
 }

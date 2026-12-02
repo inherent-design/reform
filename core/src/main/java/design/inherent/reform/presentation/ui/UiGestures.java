@@ -288,6 +288,15 @@ public final class UiGestures {
     return size;
   }
 
+  /** Status of the one original operation, without its result, report, or history. */
+  record Submission(Optional<UUID> operation, boolean terminal) {}
+
+  static UiRead<Submission> submission(UiValueGesture<?> gesture) {
+    if (!(gesture instanceof Controller<?> controller))
+      throw new IllegalArgumentException("An original scoped gesture is required");
+    return controller.submission();
+  }
+
   private static final class Controller<V> implements UiValueGesture<V> {
     private final UiScope scope;
     private final ValueType<V> type;
@@ -296,6 +305,7 @@ public final class UiGestures {
     private final UiLocal<Frame<V>> frame;
     private final UiRead<State<V>> state;
     private OperationHandle<?> submitted;
+    private UiRead<Submission> submission;
     private UiDisclosure readAdmission = UiDisclosure.OPEN, editAdmission = UiDisclosure.OPEN;
 
     Controller(UiScope attachment, ValueType<V> type, Target<V> target) {
@@ -416,6 +426,47 @@ public final class UiGestures {
         }
         throw failed;
       }
+    }
+
+    private UiRead<Submission> submission() {
+      scope.requireCurrent();
+      if (submission == null) {
+        var key =
+            new UiReadKey<Submission>(
+                DocumentId.parse("reform:value_gesture_submission"),
+                SnapshotPolicy.immutable(),
+                SnapshotContext.Limits.CONFIGURATION,
+                Math.min(128, scope.limits().maximumStateBytes()),
+                ignored -> 64L);
+        submission =
+            scope.observe(
+                key,
+                new UiRead<>() {
+                  private long revision;
+
+                  public UiObservation<Submission> snapshot() {
+                    readAdmission
+                        .refusal()
+                        .ifPresent(
+                            refused -> {
+                              throw refused;
+                            });
+                    // Host refresh only reads this existing handle. It introduces no result retention,
+                    // owner write, service request, cancellation, or completion callback.
+                    var actual = submitted == null ? null : submitted.snapshot();
+                    var value =
+                        actual == null
+                            ? new Submission(Optional.empty(), true)
+                            : new Submission(Optional.of(actual.id()), actual.terminal());
+                    return new UiObservation.Available<>(key.capture(value), ++revision);
+                  }
+
+                  public UiDisclosure disclosure() {
+                    return readAdmission;
+                  }
+                });
+      }
+      return submission;
     }
 
     private boolean same(Optional<V> first, Optional<V> second) {

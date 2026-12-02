@@ -1,0 +1,50 @@
+# git-cliff owns future changelog entries and release notes.
+# Published entries through 0.4.1 remain unchanged when using --prepend.
+[changelog]
+header = "# Changelog\n\n<!-- git-cliff: end of header -->\n\n"
+header_marker = "<!-- git-cliff: end of header -->"
+body = """
+{% if version %}\
+    ## {{ version | trim_start_matches(pat="v") }}
+{% else %}\
+    ## Unreleased
+{% endif %}\
+{% for entry in commits | commit_groups(groups=commit_parsers_groups) %}
+    ### {{ entry.group }}
+    {% for commit in entry.commits %}
+        - {% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
+            {% if commit.breaking %}[breaking] {% endif %}\
+            {{ commit.message | upper_first }}\
+    {% endfor %}
+{% endfor %}
+"""
+trim = true
+render_always = false
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+require_conventional = true
+split_commits = false
+protect_breaking_commits = true
+commit_parsers = [
+    { message = '^Merge ', skip = true },
+    { message = '^chore\(release\):', skip = true },
+    { message = '^feat(\([^)]+\))?!?:', group = "Features" },
+    { message = '^fix(\([^)]+\))?!?:', group = "Fixes" },
+    { message = '^perf(\([^)]+\))?!?:', group = "Performance" },
+    { message = '^refactor(\([^)]+\))?!?:', group = "Refactoring" },
+    { message = '^docs?(\([^)]+\))?!?:', group = "Documentation" },
+    { message = '^(build|ci)(\([^)]+\))?!?:', group = "Build and CI" },
+    { message = '^test(\([^)]+\))?!?:', group = "Tests" },
+    { message = '^style(\([^)]+\))?!?:', group = "Formatting" },
+    { message = '^chore(\([^)]+\))?!?:', group = "Maintenance" },
+    { message = '^revert(\([^)]+\))?!?:', group = "Reverts" },
+]
+filter_commits = false
+fail_on_unmatched_commit = true
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+use_branch_tags = true
+topo_order = true
+topo_order_commits = true
+sort_commits = "oldest"

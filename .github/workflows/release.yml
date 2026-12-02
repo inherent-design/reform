@@ -1,0 +1,84 @@
+name: Prepare release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checked-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run-id: ${{ steps.source.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Select successful main checks for this exact commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          run_id=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs" \
+            -f branch=main -f event=push -f status=success -f head_sha="$sha" -F per_page=100 \
+            --jq '.workflow_runs[0].id // empty')
+          if [[ -z "$run_id" ]]; then
+            echo '::error::No successful main push checks for this exact commit. Finish or rerun its main checks, then rerun this workflow.'
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e \
+            --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" \
+            '.head_sha == $sha and .head_branch == "main" and .event == "push" and
+             .status == "completed" and .conclusion == "success" and .head_repository.full_name == $repo'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" | jq -e \
+            '[.artifacts[] | select(.expired == false) | .name] |
+             contains(["build-ubuntu-24.04", "build-windows-2025", "build-macos-15-intel", "security-dependencies"])'
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Promoting tested artifacts from https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id at $sha" >> "$GITHUB_STEP_SUMMARY"
+
+  security:
+    needs: checked-source
+    uses: ./.github/workflows/security-scan.yml
+    with:
+      dependency-artifact: security-dependencies
+      dependency-run-id: ${{ needs.checked-source.outputs.run-id }}
+
+  release:
+    needs: [checked-source, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          install_args: aqua:orhun/git-cliff
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: build-*
+          path: build/ci
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.checked-source.outputs.run-id }}
+      - name: Prepare draft from tested artifacts and git-cliff notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py "$GITHUB_REF_NAME"

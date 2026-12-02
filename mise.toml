@@ -2,10 +2,11 @@
 dprint = "0.51.1"
 actionlint = "1.7.12"
 "aqua:aquasecurity/trivy" = "0.76.2"
+"aqua:orhun/git-cliff" = "2.14.2"
 
 [tasks.check]
 description = "Check formatting, docs, tests and packaged artifacts"
-run = ["dprint check", "actionlint", "./gradlew --no-daemon check build"]
+run = ["dprint check", "actionlint", "mise run check:changelog", "./gradlew --no-daemon check build"]
 
 [tasks.format]
 description = "Format Java and Markdown"
@@ -26,6 +27,13 @@ run = ["dprint check", "python3 tools/check_docs.py"]
 [tasks."check:ci"]
 description = "Validate GitHub Actions syntax and expressions"
 run = "actionlint"
+
+[tasks."check:changelog"]
+description = "Check Conventional Commits and git-cliff release generation"
+run = [
+  "git-cliff --config cliff.toml --offline --no-exec --unreleased --strip all",
+  "python3 -m unittest discover -s tools/integration_tests -v",
+]
 
 [tasks."check:security"]
 description = "Scan resolved library dependencies and source secrets"

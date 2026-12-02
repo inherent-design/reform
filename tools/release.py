@@ -20,7 +20,7 @@ def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True).strip()
 
 
-def stage(tag):
+def validate_source(tag):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise ValueError("Release requires v<major>.<minor>.<patch>, without a snapshot suffix")
     version = tag[1:]
@@ -32,6 +32,26 @@ def stage(tag):
         raise ValueError("Tag must identify the checked-out source commit")
     if git("status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("Release source worktree must be clean")
+    return version
+
+
+def release_notes(tag):
+    validate_source(tag)
+    notes = subprocess.check_output([
+        "git-cliff", "--config", str(ROOT / "cliff.toml"),
+        "--repository", str(ROOT), "--offline", "--no-exec",
+        "--current", "--strip", "all",
+    ], cwd=ROOT, text=True, encoding="utf-8")
+    if not notes.strip():
+        raise ValueError("git-cliff produced no notes for the release tag")
+    path = ROOT / "build/release-notes.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(notes, encoding="utf-8", newline="\n")
+    return path
+
+
+def stage(tag):
+    version = validate_source(tag)
     expected = release_assets(ROOT, version)
     baseline = None
     for runner in RUNNERS:
@@ -63,11 +83,12 @@ def main():
     parser.add_argument("--stage-only", action="store_true")
     args = parser.parse_args()
     try:
+        notes = release_notes(args.tag) if not args.stage_only else None
         directory = stage(args.tag)
         if not args.stage_only:
             subprocess.run(["gh", "release", "create", args.tag, "--repo", "mannie-exe/reform",
                             "--verify-tag", "--draft", "--title", f"re:form {args.tag[1:]}",
-                            "--notes-file", str(ROOT / "CHANGELOG.md"),
+                            "--notes-file", str(notes),
                             *map(str, sorted(directory.iterdir()))], check=True)
         print(f"{'Staged' if args.stage_only else 'Created draft for'} {args.tag}: {directory}")
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

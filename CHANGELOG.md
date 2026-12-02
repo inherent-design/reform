@@ -1,5 +1,7 @@
 # Changelog
 
+<!-- git-cliff: end of header -->
+
 ## 0.4.1
 
 - Add exact-type field editor factories over the original value type, codec, complete owner validation, draft, and save path.

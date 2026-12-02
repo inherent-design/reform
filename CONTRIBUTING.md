@@ -15,4 +15,6 @@ Before a commit:
 
 Never commit game runs, secrets, downloaded dependency binaries or decompiled sources. The checksum-verified Gradle wrapper JAR is intentionally tracked. Use conventional commit subjects with proportional detail.
 
+Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. The supported types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Mark incompatible changes with `!` or a `BREAKING CHANGE:` footer. CI checks new commits after the latest stable tag with pinned git-cliff; historical commits and published changelog sections remain unchanged. Release preparation uses `chore(release): ...`, which git-cliff excludes from user-facing notes. Follow the [publishing procedure](docs/publishing.md#ci-and-release-procedure) to generate entries instead of composing a second changelog by hand.
+
 Reports should identify the tested version, physical side, relevant settings, reproduction and expected/observed behavior. Report sensitive vulnerabilities through [private reporting](SECURITY.md).

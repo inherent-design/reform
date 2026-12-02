@@ -57,6 +57,11 @@ subprojects {
         tasks.withType(Test).configureEach {
             useJUnitPlatform()
             maxParallelForks = 1
+            // Native and filesystem observations must not reuse another host platform's result.
+            inputs.property('testOperatingSystem', System.getProperty('os.name'))
+            inputs.property('testArchitecture', System.getProperty('os.arch'))
+            inputs.property('testJavaRuntime', javaLauncher.map { it.metadata.javaRuntimeVersion })
+            inputs.property('testJavaVendor', javaLauncher.map { it.metadata.vendor })
         }
         tasks.withType(AbstractArchiveTask).configureEach {
             preserveFileTimestamps = false

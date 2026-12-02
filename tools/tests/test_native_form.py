@@ -56,6 +56,22 @@ class NativeFormFixtureGuards(unittest.TestCase):
                                  for size in ("wide", "narrow") for frame in ("", "-entry")}
         self.assertTrue(PROBE.successful_report(report, ["workflow"], "exact-jar"))
 
+    def test_maintenance_requires_closed_lifetimes_and_every_actual_capture(self):
+        result = {"exitCode": 0, "termination": None, "native": {
+            "status": "PASS", "nativeShutdownClosed": True, "mode": "workflow-maintenance",
+            "librarySha256": "exact-jar", "workflow": {"status": "PASS"}}}
+        for name in ("workflowClosed", "independentClosed", "shutdownClosed"):
+            self.assertFalse(PROBE.successful_run(result, "workflow-maintenance", "exact-jar"))
+            result["native"]["workflow"][name] = True
+        report = {"runs": [result], "screenshots": {}}
+        self.assertFalse(PROBE.successful_report(report, ["workflow-maintenance"], "exact-jar"))
+        report["screenshots"] = {f"form-workspace-maintenance-{name}{frame}.png": "digest"
+                                 for name in ("home", "wide", "narrow") for frame in ("", "-entry")}
+        self.assertTrue(PROBE.successful_report(report, ["workflow-maintenance"], "exact-jar"))
+        report["screenshots"].pop("form-workspace-maintenance-narrow.png")
+        self.assertFalse(PROBE.successful_report(report, ["workflow-maintenance"], "exact-jar"))
+        self.assertFalse(PROBE.successful_run(result, "workflow-maintenance", "wrong-jar"))
+
     def test_console_cause_is_bounded_and_never_follows_an_external_link(self):
         log = self.fixture.parent / "runtime.log"
         log.parent.mkdir(parents=True, exist_ok=True)

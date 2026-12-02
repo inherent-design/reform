@@ -60,6 +60,7 @@ final class NativeWorkflowControls {
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final boolean reopen;
+  private final boolean maintenanceOnly;
   private final Consumer<String> progress;
   private final BiConsumer<String, Runnable> capture;
   private final JsonArray checks = new JsonArray();
@@ -79,10 +80,20 @@ final class NativeWorkflowControls {
   private int guiScale;
   private int stage;
   private boolean complete;
+  private design.inherent.reform.edit.DraftRevision maintenanceRevision;
 
   NativeWorkflowControls(
       boolean reopen, Consumer<String> progress, BiConsumer<String, Runnable> capture) {
+    this(reopen, false, progress, capture);
+  }
+
+  NativeWorkflowControls(
+      boolean reopen,
+      boolean maintenanceOnly,
+      Consumer<String> progress,
+      BiConsumer<String, Runnable> capture) {
     this.reopen = reopen;
+    this.maintenanceOnly = maintenanceOnly;
     this.progress = progress;
     this.capture = capture;
   }
@@ -263,6 +274,7 @@ final class NativeWorkflowControls {
   }
 
   public boolean tick() throws Exception {
+    if (maintenanceOnly) return maintenanceTick();
     switch (stage) {
       case 0 -> {
         if (ClientExample.settings().runtime().isEmpty()
@@ -746,6 +758,113 @@ final class NativeWorkflowControls {
         return true;
       }
       default -> throw new AssertionError("Unknown composed workflow stage " + stage);
+    }
+    return false;
+  }
+
+  /** Focused maintenance contract; the full historical workflow scene has separate coverage. */
+  private boolean maintenanceTick() throws Exception {
+    switch (stage) {
+      case 0 -> {
+        if (ClientExample.settings().runtime().isEmpty()
+            || KeyExample.settings().definition().isEmpty()
+            || !sourcesReady()) return false;
+        try (var empty =
+            ClientEditingWorkflow.open(parent, Component.literal("Empty Home"), List.of())) {
+          check("document-free Home opens no hidden owner", empty.documents().isEmpty());
+        }
+        var forms = WorkflowExample.forms();
+        var aliases =
+            java.util.stream.IntStream.range(0, ClientEditingWorkflow.MAXIMUM_DOCUMENTS + 1)
+                .mapToObj(i -> forms.getFirst().atRoute(hierarchyId("over-budget/" + i)))
+                .toList();
+        for (var invalid : List.of(List.of(forms.getFirst(), forms.getFirst()), aliases)) {
+          try {
+            var rejected =
+                ClientEditingWorkflow.open(parent, Component.literal("Rejected"), invalid);
+            rejected.close();
+            throw new AssertionError("Invalid workflow declaration admitted");
+          } catch (IllegalArgumentException | PolicyRefusal expected) {
+            check("duplicate/over-budget declaration refuses before opening an editor", true);
+          }
+        }
+        guiScale = client.options.guiScale().get();
+        GLFW.glfwGetWindowSize(client.getWindow().getWindow(), windowWidth, windowHeight);
+        workflow = WorkflowExample.open(parent);
+        check(
+            "maintenance Home opens no hidden editor",
+            workflow.documents().stream().noneMatch(ClientEditingWorkflow.DocumentState::opened));
+        NativeScreens.open(client, workflow.screen());
+        next("maintenance Home captures the real shared header");
+        capture.accept("form-workspace-maintenance-home.png", () -> show(preferences));
+      }
+      case 1 -> {
+        if (!ready()) return false;
+        json = workflow.editor(preferences);
+        initialJson = jsonBytes();
+        edit("distance", "broken");
+        next("maintenance retains the original invalid draft");
+      }
+      case 2 -> {
+        if (!ready() || form.editorView().validation().valid()) return false;
+        check(
+            "maintenance raw text is actual invalid actor input",
+            raw(json, "distance").equals("broken"));
+        childHandoff();
+        maintenanceRevision =
+            design.inherent.reform.edit.DraftRevision.of(json.view().snapshot().orElseThrow());
+        check("maintenance navigation performs no save", Arrays.equals(initialJson, jsonBytes()));
+        geometry(workflow.screen());
+        next("maintenance wide header and metadata capture");
+        capture.accept(
+            "form-workspace-maintenance-wide.png",
+            () -> {
+              client.options.guiScale().set(3);
+              GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 480, 360);
+              client.resizeDisplay();
+            });
+      }
+      case 3 -> {
+        if (workflow.screen().width > 340) return false;
+        geometry(workflow.screen());
+        check(
+            "maintenance reflow retains exact draft revision",
+            maintenanceRevision.equals(
+                design.inherent.reform.edit.DraftRevision.of(
+                    json.view().snapshot().orElseThrow())));
+        check(
+            "maintenance reflow retains invalid raw text", raw(json, "distance").equals("broken"));
+        next("maintenance narrow metadata capture");
+        capture.accept(
+            "form-workspace-maintenance-narrow.png",
+            () -> {
+              client.options.guiScale().set(guiScale);
+              GLFW.glfwSetWindowSize(
+                  client.getWindow().getWindow(), windowWidth[0], windowHeight[0]);
+              client.resizeDisplay();
+            });
+      }
+      case 4 -> {
+        check(
+            "maintenance leaves original JSON bytes unchanged",
+            Arrays.equals(initialJson, jsonBytes()));
+        workflow.close();
+        var entered = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+          workflow.openChild(
+              original -> {
+                entered.set(true);
+                return original;
+              });
+          throw new AssertionError("Closed parent must refuse child construction");
+        } catch (PolicyRefusal expected) {
+          check("closed parent refuses before child factory", !entered.get());
+        }
+        shutdown = WorkflowExample.open(parent);
+        complete = true;
+        return true;
+      }
+      default -> throw new AssertionError("Unexpected maintenance stage " + stage);
     }
     return false;
   }

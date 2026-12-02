@@ -165,7 +165,25 @@ final class PlatformEntryPresentationChecks implements PlatformFormProbe.Scene {
             ClientEditingWorkflow.open(
                 parent,
                 Component.literal("Entry slot workspace"),
-                List.of(settings.form(Component.literal("Entry preferences"), options)));
+                List.of(
+                    settings
+                        .form(Component.literal("Entry preferences"), options)
+                        .withEntryMetadata(
+                            Map.of(
+                                LABEL_PATH,
+                                new design.inherent.reform.minecraft.client.ClientEntryMetadata(
+                                    List.of(
+                                        new design.inherent.reform.minecraft.client
+                                            .ClientEntryMetadata.Fact(
+                                            design.inherent.reform.minecraft.client
+                                                .ClientEntryMetadata.Kind.APPLICABILITY,
+                                            Component.literal("Client presentation")),
+                                        new design.inherent.reform.minecraft.client
+                                            .ClientEntryMetadata.Fact(
+                                            design.inherent.reform.minecraft.client
+                                                .ClientEntryMetadata.Kind.EDITING_CONTEXT,
+                                            Component.literal(
+                                                "Local preferences; the original source and draft stay unchanged"))))))));
         NativeScreens.open(client, workflow.screen());
         navigation =
             workflow

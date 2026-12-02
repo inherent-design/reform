@@ -156,6 +156,7 @@ public final class NativeFormProbe {
               "registered",
               "registered-reopen",
               "workflow",
+              "workflow-maintenance",
               "workflow-reopen",
               "batch",
               "batch-reopen",
@@ -475,6 +476,7 @@ public final class NativeFormProbe {
           workflow =
               new NativeWorkflowControls(
                   mode.endsWith("-reopen"),
+                  mode.equals("workflow-maintenance"),
                   this::next,
                   (name, action) -> {
                     capture = name;

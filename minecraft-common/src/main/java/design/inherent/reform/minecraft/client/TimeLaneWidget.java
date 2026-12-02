@@ -120,6 +120,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       return;
     }
     if (frame != null && measuredWidth == getWidth() && measuredHeight == getHeight()) {
+      prepareStatus();
       projectProposal();
       return;
     }
@@ -211,6 +212,16 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
                     Component.translatableWithFallback(
                         "reform.ui.time_lane_no_selection", "No key selected. "));
     status = acceptedText.copy().append(status);
+    if (externalProposal())
+      status =
+          acceptedText
+              .copy()
+              .append(
+                  Component.translatableWithFallback(
+                      "reform.ui.time_lane_text_proposal",
+                      "Last valid text proposal: time %s, value %s.",
+                      Double.toString(pointValue.position().sample().time()),
+                      Double.toString(pointValue.position().value())));
     if (capture != null && proposed != null)
       status =
           acceptedText
@@ -232,11 +243,18 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
         "Select a point, then drag it to preview time and value; release to edit. Hold Shift when pressing to move more slowly. Space starts keyboard editing; arrows preview declared steps, Shift uses fine steps, Enter edits, and Escape cancels. These actions do not save.");
   }
 
+  private boolean externalProposal() {
+    return capture == null
+        && pointValue != null
+        && pointValue.phase() == UiValueGesture.Phase.ACTIVE;
+  }
+
   private void projectProposal() {
     proposedPixel = null;
-    if (capture == null || proposed == null || frame == null) return;
+    var position = capture != null ? proposed : externalProposal() ? pointValue.position() : null;
+    if (position == null || frame == null) return;
     try {
-      proposedPixel = window.plane(plotWidth, plotHeight).coordinates(proposed);
+      proposedPixel = window.plane(plotWidth, plotHeight).coordinates(position);
     } catch (IllegalArgumentException unrepresentable) {
       /* No finite display marker is available. */
     }
@@ -569,7 +587,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
         int x = left + (int) Math.round(point.x()), y = top + (int) Math.round(point.y());
         canvas.fill(x - 2, y - 2, x + 3, y + 3, values.value(Role.LINE_SELECTED));
       }
-      if (proposedPixel != null && capture != null) {
+      if (proposedPixel != null) {
         double px = proposedPixel.x(), py = proposedPixel.y();
         if (px >= 0 && px <= plotWidth && py >= 0 && py <= plotHeight) {
           int x = left + (int) Math.round(px), y = top + (int) Math.round(py);

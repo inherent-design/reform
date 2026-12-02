@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one checked target's independent packaged consumer on disposable dedicated servers."""
+"""Run one checked target's independent packaged consumer in disposable native fixtures."""
 
 import argparse
 import math
@@ -42,6 +42,7 @@ WORKSPACE_CAPTURES = {
     'platform-time-lane-initial.png',
     'platform-time-lane-point-initial.png',
     'platform-time-lane-point-preview.png',
+    *{f'platform-time-lane-point-entry-{phase}.png' for phase in ('initial', 'preview', 'invalid', 'reflow')},
     'platform-time-lane-overlap.png',
     'platform-owner-gestures-pending.png',
     'platform-owner-gestures-readonly.png',
@@ -1518,6 +1519,64 @@ def time_lane_points_match(value):
             and all(isinstance(check, str) and check for check in value["checks"]))
 
 
+TIME_LANE_ENTRY_FACTS = (
+    "entryUsesOriginalOwner", "rawPairPreviewOnly", "invalidSubmitKeepsRawAndEntersNoOwner",
+    "oneExactCoupledOriginalEdit", "entryPreservesUnrelatedPointAndCurve", "textEditOriginalUndo",
+    "textEditOriginalRedo", "nativeRawCaretSelectionSurviveReflow", "filteredInsertionRefusedWhole",
+    "oversizedInsertionRefusedWhole", "escapeDiscardsOnlyLocalEntry", "readOnlySelectionDoesNotEdit",
+    "emptyEntryEscapeReturnsToHost", "entryScopesRetired", "retiredTextCannotEnterOwner",
+    "nativeInsertOnlyNotOsClipboard", "nativeSelectionSetterNotPhysicalModifier", "noDisplayCoordinateProposalForText",
+)
+
+
+def time_lane_point_entry_match(value):
+    if (not isinstance(value, dict) or value.get("status") != "PASS"
+            or type(value.get("stage")) is not int or value["stage"] != 14
+            or type(value.get("pointEditCalls")) is not int or value["pointEditCalls"] != 1
+            or type(value.get("documentOwners")) is not int or value["documentOwners"] != 0
+            or not isinstance(value.get("facts"), dict)
+            or any(value["facts"].get(key) is not True for key in TIME_LANE_ENTRY_FACTS)
+            or any(type(value["facts"].get(key)) is not int or value["facts"][key] != 0
+                   for key in ("finalScopes", "finalStates", "finalStateBytes"))
+            or not isinstance(value.get("checks"), list) or len(value["checks"]) < 30
+            or any(not isinstance(check, str) or not check for check in value["checks"])):
+        return False
+    rows = value.get("textObservations")
+    if (not isinstance(rows, list) or len(rows) != 6
+            or any(not isinstance(row, dict) for row in rows)
+            or [row.get("phase") for row in rows] != ["initial", "valid-preview", "invalid", "before-reflow", "reflow", "read-only"]):
+        return False
+    for index, (row, text) in enumerate(zip(rows, ("2.0", "0003.25", "3e", "5e", "5e", "3.25"))):
+        if (row.get("time") != text or row.get("value") != ("2.0" if index == 0 else "4.5")
+                or not isinstance(row.get("timeSelected"), str)
+                or not isinstance(row.get("valueSelected"), str)
+                or any(type(row.get(key)) is not int for key in ("timeCaret", "valueCaret", "timeWidgetIdentity", "timeX", "timeY", "timeWidth", "timeHeight"))
+                or not 0 <= row["timeCaret"] <= len(text) or row["timeWidth"] <= 0 or row["timeHeight"] <= 0
+                or not isinstance(row.get("owner"), dict) or type(row["owner"].get("pointCalls")) is not int
+                or row["owner"]["pointCalls"] != (0 if index < 3 else 1)):
+            return False
+    for key, expected in (("parserNarration", "Enter a finite time and value"),
+                          ("filteredInsertionNarration", "Nothing was inserted"),
+                          ("inputLimitNarration", "complete text exceeds")):
+        if not isinstance(value["facts"].get(key), str) or expected not in value["facts"][key]:
+            return False
+    final = value["facts"].get("finalOwner")
+    if (not isinstance(final, dict) or final.get("captured") is not False
+            or any(type(final.get(key)) is not int or final[key] != expected
+                   for key, expected in (("curve", 3), ("pointCalls", 1), ("undo", 1), ("redo", 0)))
+            or any(type(final.get(key)) not in (int, float) or final[key] != expected
+                   for key, expected in (("time", 3.25), ("value", 4.5)))):
+        return False
+    readonly = rows[5]
+    if (readonly.get("active") is not True or readonly.get("focused") is not True
+            or readonly["timeCaret"] != 0 or readonly["timeSelected"] != "3.25"):
+        return False
+    before, after = rows[3:5]
+    return (before["timeWidgetIdentity"] == after["timeWidgetIdentity"]
+            and all(row["timeCaret"] == 0 and row["timeSelected"] == "5e" for row in (before, after))
+            and any(before[key] != after[key] for key in ("timeX", "timeY", "timeWidth", "timeHeight")))
+
+
 TIME_LANE_REFLOW_FACTS = tuple(name + effect for name in ("width", "height")
                                for effect in ("RetainsCapture", "FirstSampleRebases", "SameCaptureContinues", "EscapePreservesOwner")) + ("changedAxesCancelCapture",)
 
@@ -1586,6 +1645,9 @@ def successful_boot(result, native, library, target, loader_version, client=Fals
             and ("ownerGestures" not in required_scenarios or owner_gestures_match(native.get("ownerGestures")))
             and ("timeLane" not in required_scenarios or time_lane_match(native.get("timeLane")))
             and ("timeLanePoints" not in required_scenarios or time_lane_points_match(native.get("timeLanePoints")))
+            and ("timeLanePointEntry" not in required_scenarios
+                 or (time_lane_point_entry_match(native.get("timeLanePointEntry"))
+                     and native_process_exit_match(result.get("nativeProcessExit"))))
             and ("timeLanePointPaint" not in required_scenarios
                  or (time_lane_point_paint_match(native.get("timeLanePointPaint"))
                      and native_process_exit_match(result.get("nativeProcessExit"))))
@@ -2036,7 +2098,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
         raise ValueError("Select an admitted native target")
     if early_window_off and (not client or target["loader"] != "neoforge"):
         raise ValueError("Early loading window control requires a separate NeoForge client fixture")
-    if isolated_scene is not None and (isolated_scene not in ("time-lane-point-paint", "time-lane-point-reflow", "time-lane-points", "time-lane", "gestures", "gestures-field", "caller-gestures", "owner-gestures", "typed-editor", "typed-section", "custom-json", "custom-json-owner-close", "custom-json-save", "recursive-mapped", "structured-fields", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "workflow-inspection", "inspection", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "viewport-navigation", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
+    if isolated_scene is not None and (isolated_scene not in ("time-lane-point-entry", "time-lane-point-paint", "time-lane-point-reflow", "time-lane-points", "time-lane", "gestures", "gestures-field", "caller-gestures", "owner-gestures", "typed-editor", "typed-section", "custom-json", "custom-json-owner-close", "custom-json-save", "recursive-mapped", "structured-fields", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "workflow-inspection", "inspection", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "viewport-navigation", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section") or not client or any((world_client, recipe_client, authoring_client, chooser_client, connector, command_client, workspace_client, workflow_client, native_recipe_client, recipe_links_client, recipe_viewer, mod_menu, initialization_failure, synced_override))):
         raise ValueError("Select a separate admitted isolated client scene")
     if connector and (client or synced_override or "connectorVersion" not in target):
         raise ValueError("Connector requires a declared dedicated NeoForge target")
@@ -2118,7 +2180,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
     create_fixture(fixture, token, client=client)
     early_window = configure_early_window_fixture(fixture, token) if early_window_off else None
     required_scenarios = tuple(name for name, enabled in
-                               [("timeLanePointPaint",isolated_scene=="time-lane-point-paint"),("timeLanePointReflow",isolated_scene=="time-lane-point-reflow"),("timeLanePoints",isolated_scene=="time-lane-points"),("timeLane",isolated_scene=="time-lane"),("quantities",isolated_scene=="quantities"),("colors",isolated_scene=="colors"),("colorPersistence",isolated_scene=="colors-save"),("customJson",isolated_scene=="custom-json"),("customJsonOwnerClose",isolated_scene=="custom-json-owner-close"),("customJsonSave",isolated_scene=="custom-json-save"),("recursiveMapped",isolated_scene=="recursive-mapped"),("structuredFields",isolated_scene=="structured-fields"),("multiline",isolated_scene=="multiline"),("callerGestures",isolated_scene=="caller-gestures"),("ownerGestures",isolated_scene=="owner-gestures"),("gestures",isolated_scene=="gestures"),("gesturesField",isolated_scene=="gestures-field"),("typedEditor",isolated_scene in ("typed-editor", "typed-section")),("rootBatch",isolated_scene=="root-batch"),("historyFocus",isolated_scene=="history-focus"),("historyHeader",isolated_scene=="history"),("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("viewportNavigation",isolated_scene=="viewport-navigation"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("workflowInspection",isolated_scene=="workflow-inspection"),("semanticInspection",isolated_scene=="inspection"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene in ("preview-basis", "preview-return")),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviewKeyboard",isolated_scene=="preview-keyboard"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
+                               [("timeLanePointEntry",isolated_scene=="time-lane-point-entry"),("timeLanePointPaint",isolated_scene=="time-lane-point-paint"),("timeLanePointReflow",isolated_scene=="time-lane-point-reflow"),("timeLanePoints",isolated_scene=="time-lane-points"),("timeLane",isolated_scene=="time-lane"),("quantities",isolated_scene=="quantities"),("colors",isolated_scene=="colors"),("colorPersistence",isolated_scene=="colors-save"),("customJson",isolated_scene=="custom-json"),("customJsonOwnerClose",isolated_scene=="custom-json-owner-close"),("customJsonSave",isolated_scene=="custom-json-save"),("recursiveMapped",isolated_scene=="recursive-mapped"),("structuredFields",isolated_scene=="structured-fields"),("multiline",isolated_scene=="multiline"),("callerGestures",isolated_scene=="caller-gestures"),("ownerGestures",isolated_scene=="owner-gestures"),("gestures",isolated_scene=="gestures"),("gesturesField",isolated_scene=="gestures-field"),("typedEditor",isolated_scene in ("typed-editor", "typed-section")),("rootBatch",isolated_scene=="root-batch"),("historyFocus",isolated_scene=="history-focus"),("historyHeader",isolated_scene=="history"),("semanticCallerClipPreview",isolated_scene=="clip-previews-caller"),("semanticClipPreview",isolated_scene=="clip-previews"),("semanticClipCompletion",isolated_scene=="clip-completion"),("semanticClipOverlays",isolated_scene=="clip-overlays"),("semanticClipControls",isolated_scene=="clip-controls"),("semanticClipping",isolated_scene=="clipping"),("semanticPreviewClose",isolated_scene=="preview-close"),("semanticChildGeometry",isolated_scene=="child-geometry"),("semanticBackground",isolated_scene=="background"),("semanticPadding",isolated_scene=="padding"),("semanticThemes",isolated_scene=="scoped-themes"),("semanticCallerBrowser",isolated_scene=="caller-browser"),("semanticCallerGraphics",isolated_scene=="caller-graphics"),("viewportNavigation",isolated_scene=="viewport-navigation"),("semanticProfileBrowser",isolated_scene=="profile-browser"),("semanticUnavailable",isolated_scene=="unavailable"),("semanticQueuedStatus",isolated_scene=="queued-status"),("semanticFlows",isolated_scene=="flow-disclosure"),("semanticFieldText",isolated_scene=="field-text"),("semanticFieldDisclosure",isolated_scene=="field-disclosure"),("semanticWithdrawals",isolated_scene=="withdrawals"),("semanticQueries",isolated_scene=="queries"),("semanticBrowser",isolated_scene=="browser"),("semanticLoading",isolated_scene=="loading"),("workflowInspection",isolated_scene=="workflow-inspection"),("semanticInspection",isolated_scene=="inspection"),("semanticErrors",isolated_scene=="errors"),("semanticPreviewSection",isolated_scene=="preview-section"),("semanticPreviewGrid",isolated_scene=="preview-grid"),("semanticPreviewLayout",isolated_scene=="preview-layout"),("semanticPreviewSelections",isolated_scene=="preview-selections"),("semanticPreviewReadonly",isolated_scene=="preview-readonly"),("semanticPreviewBasis",isolated_scene in ("preview-basis", "preview-return")),("semanticPreviewCancel",isolated_scene=="preview-cancel"),("semanticPreviewKeyboard",isolated_scene=="preview-keyboard"),("semanticPreviews",isolated_scene=="previews"),("semanticAuditions",isolated_scene=="auditions"),("semanticPickers",isolated_scene=="pickers"),("semanticComponents", isolated_scene == "components"), ("batchFailures", isolated_scene == "batches"), ("entrySlots", isolated_scene == "entries"), ("referencePresentation", isolated_scene == "references"), ("choiceCaptions", isolated_scene == "captions"), ("customControls", isolated_scene == "controls"), ("operations", isolated_scene == "operations"), ("nativeRecipes", native_recipe_client), ("recipeLinks", recipe_links_client), ("world", world_client), ("recipe", recipe_client), ("authoring", authoring_client),
                                 ("initializationFailure", initialization_failure), ("chooser", chooser_client),
                                 ("nativeCommands", not client), ("nativeSearch", not client),
                                 ("clientCommands", command_client), ("workspace", workspace_client), ("workflow", workflow_client)] if enabled)
@@ -2280,6 +2342,11 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
             elif isolated_scene == "withdrawals":
                 roles = {f"platform-withdrawal-{case}.png" for case in WITHDRAWAL_CASES}
                 for key in ("semanticWithdrawals", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
+            elif isolated_scene == "time-lane-point-entry":
+                roles = {f"platform-time-lane-point-entry-{phase}.png" for phase in ("initial", "preview", "invalid", "reflow")}
+                for key in ("timeLanePointEntry", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene in ("time-lane-points", "time-lane-point-reflow", "time-lane-point-paint"):
@@ -2472,7 +2539,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--isolated-scene", choices=["time-lane-point-paint", "time-lane-point-reflow", "time-lane-points", "time-lane", "gestures", "gestures-field", "caller-gestures", "owner-gestures", "typed-editor", "typed-section", "custom-json", "custom-json-owner-close", "custom-json-save", "recursive-mapped", "structured-fields", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "workflow-inspection", "inspection", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "viewport-navigation", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
+    parser.add_argument("--isolated-scene", choices=["time-lane-point-entry", "time-lane-point-paint", "time-lane-point-reflow", "time-lane-points", "time-lane", "gestures", "gestures-field", "caller-gestures", "owner-gestures", "typed-editor", "typed-section", "custom-json", "custom-json-owner-close", "custom-json-save", "recursive-mapped", "structured-fields", "multiline", "colors", "colors-save", "quantities", "root-batch", "history-focus", "history", "operations", "controls", "captions", "references", "entries", "batches", "components", "errors", "loading", "workflow-inspection", "inspection", "browser", "queries", "withdrawals", "field-text", "field-disclosure", "flow-disclosure", "queued-status", "unavailable", "pickers", "auditions", "previews", "preview-cancel", "preview-keyboard", "preview-return", "preview-basis", "preview-readonly", "profile-browser", "caller-graphics", "viewport-navigation", "caller-browser", "scoped-themes", "padding", "background", "child-geometry", "clipping", "clip-controls", "clip-overlays", "clip-completion", "clip-previews", "clip-previews-caller", "preview-close", "preview-selections", "preview-layout", "preview-grid", "preview-section"], help="Separate native operation, control, or component qualification")
     parser.add_argument("--native-recipe-client", action="store_true", help="Actual owner-supplied native book and optional inventory viewer context")
     parser.add_argument("--recipe-links-client", action="store_true", help="Separate optional recipe-viewer and exact parent-return qualification")
     parser.add_argument("--recipe-viewer", choices=["jei", "emi", "both"], help="Recipe client with exact optional runtimes and original-input hash verification")

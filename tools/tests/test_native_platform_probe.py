@@ -76,6 +76,58 @@ class TimeLanePointAdmissionTests(unittest.TestCase):
                 self.assertFalse(platform.time_lane_points_match(packet), (key, wrong))
 
 
+class TimeLanePointEntryAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        rows = []
+        for index, (phase, text) in enumerate(zip(
+                ("initial", "valid-preview", "invalid", "before-reflow", "reflow", "read-only"),
+                ("2.0", "0003.25", "3e", "5e", "5e", "3.25"))):
+            rows.append(dict(phase=phase, time=text, value="2.0" if index == 0 else "4.5",
+                timeCaret=0 if index >= 3 else len(text), valueCaret=3,
+                timeSelected=text if index >= 3 else "", valueSelected="",
+                timeWidgetIdentity=41, timeX=8, timeY=200 if index < 4 else 160,
+                timeWidth=240, timeHeight=20, active=True, focused=True,
+                owner=dict(pointCalls=0 if index < 3 else 1)))
+        return dict(status="PASS", stage=14, pointEditCalls=1, documentOwners=0,
+            facts={**dict.fromkeys(platform.TIME_LANE_ENTRY_FACTS, True),
+                "finalScopes": 0, "finalStates": 0, "finalStateBytes": 0,
+                "parserNarration": "Enter a finite time and value in the original authored units.",
+                "filteredInsertionNarration": "Nothing was inserted.",
+                "inputLimitNarration": "The complete text exceeds its allowance.",
+                "finalOwner": dict(time=3.25, value=4.5, curve=3, pointCalls=1, undo=1, redo=0, captured=False)},
+            checks=["actual native entry observation"] * 30, textObservations=rows)
+
+    def test_actual_raw_history_retirement_and_narration_are_required(self):
+        self.assertTrue(platform.time_lane_point_entry_match(self.packet()))
+        for key in platform.TIME_LANE_ENTRY_FACTS:
+            for wrong in (False, 1, None):
+                value = self.packet(); value["facts"][key] = wrong
+                self.assertFalse(platform.time_lane_point_entry_match(value), (key, wrong))
+        for key in ("finalScopes", "finalStates", "finalStateBytes"):
+            for wrong in (1, False, None):
+                value = self.packet(); value["facts"][key] = wrong
+                self.assertFalse(platform.time_lane_point_entry_match(value), (key, wrong))
+        for key in ("parserNarration", "filteredInsertionNarration", "inputLimitNarration"):
+            value = self.packet(); value["facts"][key] = "No actual feedback"
+            self.assertFalse(platform.time_lane_point_entry_match(value), key)
+        value = self.packet(); value["facts"]["finalOwner"]["time"] = 3
+        self.assertFalse(platform.time_lane_point_entry_match(value))
+
+    def test_reflow_and_readonly_claims_need_actual_same_buffer_selection_and_geometry(self):
+        for index, key, wrong in ((4, "time", "5"), (4, "timeCaret", 1), (4, "timeSelected", ""),
+                (4, "timeWidgetIdentity", 42), (4, "timeWidth", False),
+                (5, "active", False), (5, "focused", False), (5, "timeSelected", "")):
+            value = self.packet(); value["textObservations"][index][key] = wrong
+            self.assertFalse(platform.time_lane_point_entry_match(value), (index, key, wrong))
+        value = self.packet(); value["textObservations"][4]["timeY"] = 200
+        self.assertFalse(platform.time_lane_point_entry_match(value), "No actual geometry change")
+        for key, wrong in (("stage", True), ("pointEditCalls", True), ("pointEditCalls", 2),
+                ("documentOwners", 1), ("checks", []), ("textObservations", [])):
+            value = self.packet(); value[key] = wrong
+            self.assertFalse(platform.time_lane_point_entry_match(value), (key, wrong))
+
+
 class TimeLanePointReflowAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

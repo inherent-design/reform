@@ -132,6 +132,7 @@ public sealed interface ViewSpec {
           || control instanceof Toggle
           || control instanceof ScalarSlider<?>
           || control instanceof TimeLane<?>
+          || control instanceof PointLane<?, ?>
           || control instanceof NativeFieldInput
           || control instanceof FieldPart part && part.role() == ClientFieldParts.Role.CONTROL))
         throw new IllegalArgumentException("Focus fallback must be an actual control");
@@ -203,6 +204,14 @@ public sealed interface ViewSpec {
     public TextInput {
       key = identity(key);
       Objects.requireNonNull(parts);
+    }
+  }
+
+  /** Borrows one component-owned original controller; unmounting this leaf cannot close it. */
+  record PointLane<S, P>(String key, TimeLaneParts.Editor<S, P> editor) implements ViewSpec {
+    public PointLane {
+      key = identity(key);
+      Objects.requireNonNull(editor);
     }
   }
 

@@ -445,12 +445,13 @@ public final class UiGestures {
                   private long revision;
 
                   public UiObservation<Submission> snapshot() {
-                    readAdmission
-                        .refusal()
-                        .ifPresent(
-                            refused -> {
-                              throw refused;
-                            });
+                    if (submitted != null)
+                      readAdmission
+                          .refusal()
+                          .ifPresent(
+                              refused -> {
+                                throw refused;
+                              });
                     // Host refresh only reads this existing handle. It introduces no result
                     // retention,
                     // owner write, service request, cancellation, or completion callback.
@@ -463,7 +464,9 @@ public final class UiGestures {
                   }
 
                   public UiDisclosure disclosure() {
-                    return readAdmission;
+                    // Empty status contains no original request. A cancelled unsubmitted gesture
+                    // must not make fresh READ admission depend on its permanently revoked lease.
+                    return submitted == null ? UiDisclosure.OPEN : readAdmission;
                   }
                 });
       }

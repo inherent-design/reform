@@ -66,4 +66,76 @@ public record TimeLaneParts<S>(
   public UiTimeLane<S> attach(UiScope scope) {
     return new UiTimeLane<>(scope, parameter, source, selection);
   }
+
+  /** One scope-owned original lane and point controller, borrowable by text and native leaves. */
+  public static final class Editor<S, P> implements AutoCloseable {
+    private final UiScope scope;
+    private final TimeLaneParts<S> parts;
+    private final UiTimeLane<S> lane;
+    private final design.inherent.reform.presentation.ui.UiTimeLanePoint<S, P> point;
+    private final PointSteps steps;
+
+    private Editor(
+        UiScope parent,
+        TimeLaneParts<S> parts,
+        design.inherent.reform.presentation.ui.UiTimeLanePoint.Binding<S, P> binding,
+        PointSteps steps) {
+      this.parts = parts;
+      this.steps = Objects.requireNonNull(steps);
+      scope = parent.child();
+      try {
+        lane = parts.attach(scope);
+        point = lane.editPoints(binding);
+      } catch (RuntimeException | Error failed) {
+        try {
+          scope.close();
+        } catch (RuntimeException | Error cleanup) {
+          if (cleanup != failed) failed.addSuppressed(cleanup);
+        }
+        throw failed;
+      }
+    }
+
+    public TimeLaneParts<S> parts() {
+      scope.requireCurrent();
+      return parts;
+    }
+
+    public UiTimeLane<S> lane() {
+      scope.requireCurrent();
+      return lane;
+    }
+
+    public design.inherent.reform.presentation.ui.UiTimeLanePoint<S, P> point() {
+      scope.requireCurrent();
+      return point;
+    }
+
+    public PointSteps steps() {
+      scope.requireCurrent();
+      return steps;
+    }
+
+    @Override
+    public void close() {
+      scope.close();
+    }
+  }
+
+  public <P> Editor<S, P> editor(
+      UiScope scope,
+      design.inherent.reform.presentation.ui.UiTimeLanePoint.Binding<S, P> binding,
+      PointSteps steps) {
+    return new Editor<>(scope, this, binding, steps);
+  }
+
+  /** Actual original units and input purpose; no inferred tick/seconds or display rounding. */
+  public record EntryLabels(UiText time, UiText timeHelp, UiText value, UiText valueHelp) {
+    public EntryLabels {
+      Objects.requireNonNull(time);
+      Objects.requireNonNull(timeHelp);
+      Objects.requireNonNull(value);
+      Objects.requireNonNull(valueHelp);
+    }
+  }
 }

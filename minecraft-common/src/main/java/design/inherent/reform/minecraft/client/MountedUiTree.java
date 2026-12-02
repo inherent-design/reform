@@ -651,6 +651,17 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, laneControl.dependencies());
           }
           case ViewSpec.EditableTimeLane<?, ?> lane -> attachPointLane(lane, declared);
+          case ViewSpec.PointLane<?, ?> lane -> {
+            var editor = lane.editor();
+            laneControl = editor.lane();
+            lanePointControl = editor.point();
+            lanePointSteps = editor.steps();
+            add(declared, editor.parts().label().dependencies());
+            add(declared, editor.parts().help().dependencies());
+            add(declared, List.of(editor.parts().window()));
+            add(declared, laneControl.dependencies());
+            add(declared, lanePointControl.captureDependencies());
+          }
           case ViewSpec.Preview preview -> {
             add(declared, List.of(preview.controller().state()));
             previewSlot = preview.controller().attach();
@@ -1950,6 +1961,7 @@ final class MountedUiTree implements AutoCloseable {
                     }
                     case ViewSpec.TimeLane<?> lane -> laneRow(lane.parts());
                     case ViewSpec.EditableTimeLane<?, ?> lane -> laneRow(lane.parts());
+                    case ViewSpec.PointLane<?, ?> lane -> laneRow(lane.editor().parts());
                     case ViewSpec.Preview preview ->
                         new Row(
                             this,
@@ -3417,7 +3429,8 @@ final class MountedUiTree implements AutoCloseable {
                           || node.spec instanceof ViewSpec.TextInput<?>
                           || node.spec instanceof ViewSpec.ScalarSlider<?>
                           || node.spec instanceof ViewSpec.TimeLane<?>
-                          || node.spec instanceof ViewSpec.EditableTimeLane<?, ?>)
+                          || node.spec instanceof ViewSpec.EditableTimeLane<?, ?>
+                          || node.spec instanceof ViewSpec.PointLane<?, ?>)
                       || !attached
                       || !retained.getAsBoolean())) return;
               if (refresh(false)) {
@@ -3630,9 +3643,10 @@ final class MountedUiTree implements AutoCloseable {
                 hostGuard,
                 changed,
                 () -> {
+                  if (!readiness(node, parts.discard().orElseThrow()).availability().available())
+                    return;
                   execute(node, parts.discard().orElseThrow(), null);
-                  handled[0] =
-                      true; // A current refusal keeps feedback instead of closing the host.
+                  handled[0] = true;
                 });
             return handled[0];
           };

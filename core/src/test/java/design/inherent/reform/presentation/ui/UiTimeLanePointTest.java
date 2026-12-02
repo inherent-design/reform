@@ -787,4 +787,417 @@ class UiTimeLanePointTest {
       assertEquals(2, owner.calls);
     }
   }
+
+  private static <S, P> UiActionResult entryText(
+      UiTimeLanePointEntry<S, P> entry, UiTimeLanePointEntry.Field field, String text) {
+    var shown = entry.buffer(field).snapshot().value();
+    return entry
+        .changes(field)
+        .invoke(new UiTextBuffer.Change<>(shown.stamp(), UiTextBuffer.atEnd(text)));
+  }
+
+  @Test
+  void rawPairSharesOneOriginalPointGestureAndCommitsOneCompleteEdit() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          entryText(entry, UiTimeLanePointEntry.Field.TIME, "00042.000"));
+      var capture = edit.state().snapshot().value().capture();
+      assertInstanceOf(
+          UiActionResult.Applied.class, entryText(entry, UiTimeLanePointEntry.Field.VALUE, "11"));
+      assertEquals(capture, edit.state().snapshot().value().capture());
+      assertEquals(position(42, 11), edit.presentation().snapshot().value().position());
+      assertEquals("00042.000", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(new Point(24, 7, 2), owner.point);
+      assertEquals(0, owner.calls);
+      assertInstanceOf(UiActionResult.Applied.class, entry.submit().invoke(null));
+      assertEquals(1, owner.calls);
+      assertEquals(new Point(42, 11, 2), owner.point);
+      assertEquals(List.of(new Point(24, 7, 2)), List.copyOf(owner.history));
+      assertEquals(0, owner.proposals);
+      assertEquals(
+          UiTimeLanePointEntry.Stage.APPLIED, entry.presentation().snapshot().value().stage());
+      assertFalse(entry.editing().snapshot().value().available());
+      owner.refresh();
+      assertEquals(
+          UiTimeLanePointEntry.Stage.READY, entry.presentation().snapshot().value().stage());
+      assertEquals("42", entry.presentation().snapshot().value().time().buffer().text());
+      assertTrue(entry.editing().snapshot().value().available());
+      owner.point = owner.history.removeLast();
+      owner.revision++;
+      owner.refresh();
+      assertEquals("24", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(new Point(900, 91, 4), owner.unrelated);
+    }
+  }
+
+  @Test
+  void invalidRawAfterValidPreviewNeverCommitsThatOlderProposal() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      assertEquals(position(42, 7), edit.presentation().snapshot().value().position());
+      assertInstanceOf(
+          UiActionResult.Applied.class, entryText(entry, UiTimeLanePointEntry.Field.TIME, "42.1"));
+      assertFalse(entry.presentation().snapshot().value().report().valid());
+      assertEquals("42.1", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(position(42, 7), edit.presentation().snapshot().value().position());
+      assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+      assertEquals(0, owner.calls);
+      assertTrue(owner.history.isEmpty());
+      assertEquals("42.1", entry.presentation().snapshot().value().time().buffer().text());
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "43");
+      assertInstanceOf(UiActionResult.Applied.class, entry.submit().invoke(null));
+      assertEquals(new Point(43, 7, 2), owner.point);
+      assertEquals(1, owner.calls);
+    }
+  }
+
+  @Test
+  void interruptionKeepsRawCaretAndAnchorAndResumesThroughTheSameOriginalOwner() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      var shown = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      entry
+          .changes(UiTimeLanePointEntry.Field.TIME)
+          .invoke(new UiTextBuffer.Change<>(shown.stamp(), new UiTextBuffer("42", 0, 2)));
+      entry.interrupt();
+      assertEquals(UiValueGesture.Phase.CANCELLED, edit.state().snapshot().value().phase());
+      assertEquals(
+          new UiTextBuffer("42", 0, 2), entry.presentation().snapshot().value().time().buffer());
+      assertEquals(0, owner.calls);
+      assertInstanceOf(UiActionResult.Applied.class, entry.submit().invoke(null));
+      assertEquals(1, owner.calls);
+      assertEquals(1, owner.history.size());
+    }
+  }
+
+  @Test
+  void readOnlyCaretChangesNeverStartAProposalOrRequireEditAuthority() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      owner.editable = false;
+      owner.refresh();
+      var shown = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          entry
+              .changes(UiTimeLanePointEntry.Field.TIME)
+              .invoke(new UiTextBuffer.Change<>(shown.stamp(), new UiTextBuffer("24", 0, 2))));
+      assertEquals(
+          new UiTextBuffer("24", 0, 2), entry.presentation().snapshot().value().time().buffer());
+      assertEquals(UiValueGesture.Phase.IDLE, edit.state().snapshot().value().phase());
+      assertFalse(entry.editing().snapshot().value().available());
+      // A late native event preserves its raw buffer even though authoring was withdrawn.
+      assertInstanceOf(
+          UiActionResult.Applied.class, entryText(entry, UiTimeLanePointEntry.Field.TIME, "42"));
+      assertEquals("42", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(0, owner.calls);
+      assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+      owner.editable = true;
+      owner.refresh();
+      assertInstanceOf(UiActionResult.Applied.class, entry.submit().invoke(null));
+      assertEquals(1, owner.calls);
+    }
+  }
+
+  @Test
+  void aChangedSourceBeforeFirstKeyDoesNotRebindEitherRawBuffer() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      var old = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      owner.point = new Point(30, 8, 2);
+      owner.revision++;
+      owner.refresh();
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          entry
+              .changes(UiTimeLanePointEntry.Field.TIME)
+              .invoke(new UiTextBuffer.Change<>(old.stamp(), UiTextBuffer.atEnd("42"))));
+      var raw = entry.presentation().snapshot().value();
+      assertEquals("42", raw.time().buffer().text());
+      assertEquals("7", raw.value().buffer().text());
+      assertFalse(entry.editing().snapshot().value().available());
+      assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+      assertEquals(UiValueGesture.Phase.IDLE, edit.state().snapshot().value().phase());
+      assertEquals(0, owner.calls);
+      assertInstanceOf(UiActionResult.Applied.class, entry.useCurrent().invoke(null));
+      assertEquals("30", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals("8", entry.presentation().snapshot().value().value().buffer().text());
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          entry
+              .changes(UiTimeLanePointEntry.Field.TIME)
+              .invoke(new UiTextBuffer.Change<>(old.stamp(), UiTextBuffer.atEnd("99"))));
+      assertEquals("30", entry.presentation().snapshot().value().time().buffer().text());
+    }
+  }
+
+  @Test
+  void foreignEntryAndOldDiscardCallbacksCannotChangeCurrentRaw() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText());
+        var foreign = new Owner();
+        var foreignEdit = foreign.edit();
+        var other = foreignEdit.textEntry(integerText())) {
+      var wrong = other.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          entry
+              .changes(UiTimeLanePointEntry.Field.TIME)
+              .invoke(new UiTextBuffer.Change<>(wrong.stamp(), UiTextBuffer.atEnd("99"))));
+      var before = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      entry.useCurrent().invoke(null);
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          entry
+              .changes(UiTimeLanePointEntry.Field.TIME)
+              .invoke(new UiTextBuffer.Change<>(before.stamp(), UiTextBuffer.atEnd("99"))));
+      assertEquals("24", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(0, owner.calls);
+      assertEquals(0, foreign.calls);
+    }
+  }
+
+  @Test
+  void rawReadWithdrawalDoesNotReviveAfterNewReadAdmission() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42.1");
+      var old = entry.presentation().disclosure();
+      owner.readable = false;
+      owner.refresh();
+      assertFalse(old.allowed());
+      assertThrows(PolicyRefusal.class, () -> entry.presentation().snapshot().value());
+      owner.readable = true;
+      owner.grant =
+          UiDisclosure.capture(
+              () -> {
+                if (!owner.readable) throw new PolicyRefusal("owner.private", "Private point");
+              });
+      owner.refresh();
+      assertThrows(PolicyRefusal.class, () -> entry.presentation().snapshot().value());
+      assertInstanceOf(UiActionResult.Applied.class, entry.useCurrent().invoke(null));
+      assertEquals("24", entry.presentation().snapshot().value().time().buffer().text());
+      assertTrue(
+          entry.editing().snapshot().value().available(),
+          "A cancelled, unsubmitted gesture cannot poison fresh editing readiness");
+      assertFalse(old.allowed());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void wholePairAndRetainedBasisBudgetsRefuseBeforeStartingAnotherGesture() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "x".repeat(4000));
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          entryText(entry, UiTimeLanePointEntry.Field.VALUE, "x".repeat(100)));
+      assertEquals("7", entry.presentation().snapshot().value().value().buffer().text());
+      assertEquals(
+          "x".repeat(4000), entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(0, owner.calls);
+    }
+    try (var owner = new Owner(15500);
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          entryText(entry, UiTimeLanePointEntry.Field.TIME, "x".repeat(1024)));
+      assertEquals("24", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(UiValueGesture.Phase.IDLE, edit.state().snapshot().value().phase());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void parserFailureRetainsRawAndOriginalCauseWithoutClaimingAnEnteredEdit() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var failure = new IllegalStateException("Exact original parser failure");
+      var calls = new java.util.concurrent.atomic.AtomicInteger();
+      var adapter =
+          new UiTimeLanePoint.TextAdapter<Point>() {
+            public UiTimeLanePoint.EntryText format(Point point) {
+              return integerText().format(point);
+            }
+
+            public DecodedValue<Point> parse(Point point, UiTimeLanePoint.EntryText text) {
+              if (calls.incrementAndGet() > 1) throw failure;
+              return integerText().parse(point, text);
+            }
+          };
+      try (var entry = edit.textEntry(adapter)) {
+        entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+        var result = assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+        assertSame(failure, result.cause().orElseThrow());
+        assertEquals(
+            UiTimeLanePointEntry.Stage.EDITING, entry.presentation().snapshot().value().stage());
+        var diagnostic = entry.captureFailure();
+        if (diagnostic instanceof UiProjectionAttempt.Value<Optional<UiEvaluationFailure>> value)
+          assertSame(failure, value.value().orElseThrow().cause());
+        else fail("The admitted original parser diagnostic must be retained");
+        assertEquals("42", entry.presentation().snapshot().value().time().buffer().text());
+        assertEquals(0, owner.calls);
+      }
+    }
+  }
+
+  @Test
+  void enteredOwnerFailureCannotBeDiscardedIntoAnotherCommit() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      owner.failAfterEntry = true;
+      var result = assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+      assertEquals(
+          "Original history receipt unavailable", result.cause().orElseThrow().getMessage());
+      assertEquals(
+          UiTimeLanePointEntry.Stage.UNKNOWN, entry.presentation().snapshot().value().stage());
+      assertEquals(new Point(42, 7, 2), owner.point);
+      assertEquals(1, owner.calls);
+      assertEquals(1, owner.history.size());
+      assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+      entry.useCurrent().invoke(null);
+      owner.refresh();
+      assertEquals("42", entry.presentation().snapshot().value().time().buffer().text());
+      assertFalse(entry.editing().snapshot().value().available());
+      assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+      assertEquals(1, owner.calls);
+    }
+  }
+
+  @Test
+  void closingOnlyTheRawEntryCancelsItsLocalProposalAndReturnsItsStateBudget() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var before = owner.root.usage();
+      try (var entry = edit.textEntry(integerText())) {
+        entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+        entry.buffer(UiTimeLanePointEntry.Field.VALUE);
+        assertTrue(owner.root.usage().states() > before.states());
+      }
+      var after = owner.root.usage();
+      assertEquals(before.states(), after.states());
+      assertEquals(before.projections(), after.projections());
+      assertEquals(before.scopes(), after.scopes());
+      assertEquals(UiValueGesture.Phase.CANCELLED, edit.state().snapshot().value().phase());
+      assertEquals(0, owner.calls);
+      assertTrue(owner.context.isOpen());
+    }
+  }
+
+  @Test
+  void pointEntryDoesNotTakeOrCancelAnotherFrontendsActiveCapture() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      var pointer = edit.begin().capture().orElseThrow();
+      edit.move(pointer, position(30, 8));
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      assertEquals(Optional.of(pointer), edit.state().snapshot().value().capture());
+      assertEquals(position(30, 8), edit.presentation().snapshot().value().position());
+      assertFalse(entry.presentation().snapshot().value().report().valid());
+      assertInstanceOf(UiActionResult.Applied.class, entry.discard().invoke(null));
+      assertEquals(UiValueGesture.Phase.ACTIVE, edit.state().snapshot().value().phase());
+      assertEquals(Optional.of(pointer), edit.state().snapshot().value().capture());
+      assertEquals(0, owner.calls);
+      edit.cancel(pointer);
+    }
+  }
+
+  @Test
+  void noOpTextAndLocalDiscardCannotProduceHistoryOrRequireSourceRead() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      assertFalse(
+          entry.discard().availability().available(),
+          "An empty entry must let Escape reach its parent");
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "00024.000");
+      assertInstanceOf(UiActionResult.Applied.class, entry.submit().invoke(null));
+      assertEquals(UiValueGesture.Phase.CANCELLED, edit.state().snapshot().value().phase());
+      assertEquals(0, owner.calls);
+      assertTrue(owner.history.isEmpty());
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42.1");
+      owner.readable = false;
+      owner.refresh();
+      assertInstanceOf(UiActionResult.Applied.class, entry.discard().invoke(null));
+      assertFalse(
+          entry.discard().availability().available(), "A second Escape must not be trapped");
+      owner.readable = true;
+      owner.grant =
+          UiDisclosure.capture(
+              () -> {
+                if (!owner.readable) throw new PolicyRefusal("owner.private", "Private point");
+              });
+      owner.refresh();
+      assertEquals("24", entry.presentation().snapshot().value().time().buffer().text());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void pendingEntryKeepsActualOperationMeaningAndClosingDoesNotCancelService() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var operations =
+            new OperationScope(
+                owner.context,
+                owner.context.access(() -> true, () -> true),
+                OperationScope.Limits.STANDARD)) {
+      var descriptor =
+          new OperationDescriptor<Integer, String>(
+              DocumentId.parse("test:entry_request"),
+              ValueTypes.integer(0, 10),
+              OwnerContext.Right.READ,
+              Set.of(OperationDescriptor.Effect.INSPECT),
+              Set.of(OperationDescriptor.EntryPoint.GUI));
+      var work = new CompletableFuture<String>();
+      operations.register(descriptor, (running, input) -> work);
+      operations.freeze();
+      var handle = operations.submit(descriptor, OperationDescriptor.EntryPoint.GUI, 0);
+      owner.requested = new UiActionResult.Pending(handle);
+      try (var entry = edit.textEntry(integerText())) {
+        var old = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+        entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+        assertSame(owner.requested, entry.submit().invoke(null));
+        assertEquals(
+            UiTimeLanePointEntry.Stage.PENDING, entry.presentation().snapshot().value().stage());
+        assertEquals("42", entry.presentation().snapshot().value().time().buffer().text());
+        assertInstanceOf(UiActionResult.Refused.class, entry.submit().invoke(null));
+        assertInstanceOf(
+            UiActionResult.Refused.class,
+            entry
+                .changes(UiTimeLanePointEntry.Field.TIME)
+                .invoke(new UiTextBuffer.Change<>(old.stamp(), UiTextBuffer.atEnd("99"))));
+        assertInstanceOf(UiActionResult.Applied.class, entry.discard().invoke(null));
+        assertFalse(entry.editing().snapshot().value().available());
+        assertFalse(handle.snapshot().cancellationRequested());
+        work.complete("Original operation produced a result, not a save receipt");
+        owner.refresh();
+        assertTrue(entry.editing().snapshot().value().available());
+        assertEquals("24", entry.presentation().snapshot().value().time().buffer().text());
+        assertEquals(new Point(24, 7, 2), owner.point);
+        assertTrue(owner.history.isEmpty());
+        assertEquals(1, owner.calls);
+      }
+      assertFalse(handle.snapshot().cancellationRequested());
+      assertTrue(owner.context.isOpen());
+    }
+  }
 }

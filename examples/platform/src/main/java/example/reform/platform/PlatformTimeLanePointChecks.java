@@ -43,6 +43,13 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
         driver -> new PlatformTimeLanePointChecks(driver, false, true));
   }
 
+  static CompletionStage<JsonObject> runEntry(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "TIME_LANE_POINT_ENTRY",
+        driver -> new PlatformTimeLanePointChecks(driver, false, false, true));
+  }
+
   private static final TimeCurve.Domain TICKS = new TimeCurve.Domain("example:point_ticks");
 
   private record Stamp(UUID scene, long revision, String keyId) {}
@@ -61,7 +68,9 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   private Point committed, proposalBeforeReflow;
   private AbstractWidget capturedWidget;
   private int projectionCallsBeforeReflow;
-  private final boolean reflow, paint;
+  private final boolean reflow, paint, entry;
+  private net.minecraft.client.gui.components.EditBox retainedText;
+  private final JsonArray textObservations = new JsonArray();
   private final JsonArray paintObservations = new JsonArray();
   private final JsonArray reflowObservations = new JsonArray();
   private int stage;
@@ -71,9 +80,15 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
 
   private PlatformTimeLanePointChecks(
       PlatformFormProbe.Driver driver, boolean reflow, boolean paint) {
+    this(driver, reflow, paint, false);
+  }
+
+  private PlatformTimeLanePointChecks(
+      PlatformFormProbe.Driver driver, boolean reflow, boolean paint, boolean entry) {
     this.driver = driver;
     this.reflow = reflow;
     this.paint = paint;
+    this.entry = entry;
   }
 
   private void check(String name, boolean value) {
@@ -168,6 +183,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   }
 
   public boolean tick() {
+    if (entry) return tickEntry();
     if (stage != 0 && stage != 90 && !ready()) return false;
     switch (stage) {
       case 0 -> {
@@ -395,6 +411,271 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       default -> {}
     }
     return false;
+  }
+
+  private net.minecraft.client.gui.components.EditBox timeInput() {
+    return input(screen, "Time (authored ticks)");
+  }
+
+  private void observeText(String phase) {
+    var time = timeInput();
+    var value = input(screen, "Brightness value");
+    var observed = new JsonObject();
+    observed.addProperty("phase", phase);
+    observed.addProperty("time", time.getValue());
+    observed.addProperty("timeCaret", time.getCursorPosition());
+    observed.addProperty("timeSelected", time.getHighlighted());
+    observed.addProperty("value", value.getValue());
+    observed.addProperty("valueCaret", value.getCursorPosition());
+    observed.addProperty("valueSelected", value.getHighlighted());
+    observed.addProperty("timeWidgetIdentity", System.identityHashCode(time));
+    observed.addProperty("active", time.active);
+    observed.addProperty("focused", time.isFocused());
+    observed.addProperty("timeX", time.getX());
+    observed.addProperty("timeY", time.getY());
+    observed.addProperty("timeWidth", time.getWidth());
+    observed.addProperty("timeHeight", time.getHeight());
+    observed.add("owner", ownerState());
+    textObservations.add(observed);
+  }
+
+  private void captureEntry(String phase, int nextStage) {
+    driver.capture("time-lane-point-entry-" + phase + ".png", () -> next(nextStage));
+    stage = 90;
+  }
+
+  private boolean tickEntry() {
+    if (stage != 0 && stage != 90 && !ready()) return false;
+    switch (stage) {
+      case 0 -> {
+        screen = new OwnedScreen();
+        NativeScreens.open(client, screen);
+        next(1);
+      }
+      case 1 -> {
+        check(
+            "two actual native text inputs",
+            widgets(screen).stream()
+                    .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .count()
+                == 2);
+        fact(
+            "entryUsesOriginalOwner",
+            screen.point.equals(ORIGINAL) && screen.calls == 0 && screen.undo.isEmpty());
+        check("no initial discard traps Escape", !button(screen, "Discard text").active);
+        observeText("initial");
+        captureEntry("initial", 2);
+      }
+      case 2 -> {
+        replace(screen, timeInput(), "0003.25");
+        replace(screen, input(screen, "Brightness value"), "4.5");
+        fact(
+            "rawPairPreviewOnly",
+            screen.point.equals(ORIGINAL)
+                && screen.calls == 0
+                && screen.projectionCalls == 0
+                && screen.undo.isEmpty());
+        check("raw exact spelling retained", timeInput().getValue().equals("0003.25"));
+        var lane =
+            widgets(screen).stream()
+                .filter(w -> w.getClass().getSimpleName().equals("TimeLaneWidget"))
+                .findFirst()
+                .orElseThrow();
+        check(
+            "shared lane presents the text proposal",
+            NativeClientProbe.narration(lane::updateNarration)
+                .contains("Last valid text proposal"));
+        observeText("valid-preview");
+        captureEntry("preview", 3);
+      }
+      case 3 -> {
+        replace(screen, timeInput(), "3e");
+        key("key.keyboard.enter");
+        fact(
+            "invalidSubmitKeepsRawAndEntersNoOwner",
+            timeInput().getValue().equals("3e")
+                && input(screen, "Brightness value").getValue().equals("4.5")
+                && screen.calls == 0
+                && screen.undo.isEmpty());
+        next(4);
+      }
+      case 4 -> {
+        check(
+            "persistent raw parser feedback",
+            screen
+                .mount
+                .readingContent()
+                .narrationMessage()
+                .getString()
+                .contains("Enter a finite time and value"));
+        var narration = NativeClientProbe.narration(screen.mount::updateNarration);
+        check(
+            "parser feedback reaches native narration",
+            narration.contains("Enter a finite time and value"));
+        facts.addProperty("parserNarration", narration);
+        observeText("invalid");
+        captureEntry("invalid", 5);
+      }
+      case 5 -> {
+        replace(screen, timeInput(), "3.25");
+        key("key.keyboard.enter");
+        next(6);
+      }
+      case 6 -> {
+        committed = new Point(3.25, 4.5, 3);
+        fact(
+            "oneExactCoupledOriginalEdit",
+            screen.point.equals(committed)
+                && screen.calls == 1
+                && screen.undo.size() == 1
+                && screen.projectionCalls == 0);
+        fact(
+            "entryPreservesUnrelatedPointAndCurve",
+            screen.unrelated.equals(UNRELATED) && screen.point.curve() == ORIGINAL.curve());
+        button(screen.undoButton);
+        next(7);
+      }
+      case 7 -> {
+        fact(
+            "textEditOriginalUndo",
+            screen.point.equals(ORIGINAL) && screen.undo.isEmpty() && screen.redo.size() == 1);
+        button(screen.redoButton);
+        next(8);
+      }
+      case 8 -> {
+        fact("textEditOriginalRedo", screen.point.equals(committed) && screen.undo.size() == 1);
+        replace(screen, timeInput(), "5e");
+        key("key.keyboard.home");
+        key("key.keyboard.end");
+        // 1.21.1 reads physical modifier state, unlike 26.3's KeyEvent. Exercise the real
+        // native selection setter here; do not claim synthetic modifiers are physical input.
+        timeInput().moveCursorToStart(true);
+        check(
+            "selection before reflow",
+            timeInput().getCursorPosition() == 0 && timeInput().getHighlighted().equals("5e"));
+        retainedText = timeInput();
+        observeText("before-reflow");
+        screen.widthInset = 240;
+        screen.preferredHeight = 120;
+        screen.publish();
+        screen.reflowLane();
+        next(9);
+      }
+      case 9 -> {
+        fact(
+            "nativeRawCaretSelectionSurviveReflow",
+            timeInput() == retainedText
+                && timeInput().getValue().equals("5e")
+                && timeInput().getCursorPosition() == 0
+                && timeInput().getHighlighted().equals("5e")
+                && screen.calls == 1);
+        check(
+            "focused insertion target",
+            focus(screen, timeInput())
+                && timeInput().active
+                && timeInput().visible
+                && timeInput().isFocused());
+        // Real native multi-character insertion; neither OS clipboard nor physical paste is
+        // claimed.
+        timeInput().insertText("42\n");
+        fact(
+            "filteredInsertionRefusedWhole",
+            timeInput().getValue().equals("5e") && timeInput().getHighlighted().equals("5e"));
+        observeText("reflow");
+        captureEntry("reflow", 10);
+      }
+      case 10 -> {
+        var narration = NativeClientProbe.narration(timeInput()::updateNarration);
+        check(
+            "whole-insertion refusal is natively narrated",
+            narration.contains("Nothing was inserted"));
+        facts.addProperty("filteredInsertionNarration", narration);
+        timeInput().insertText("x".repeat(4097));
+        fact(
+            "oversizedInsertionRefusedWhole",
+            timeInput().getValue().equals("5e")
+                && timeInput().getCursorPosition() == 0
+                && timeInput().getHighlighted().equals("5e"));
+        next(11);
+      }
+      case 11 -> {
+        var narration = NativeClientProbe.narration(timeInput()::updateNarration);
+        check(
+            "input limit refusal is natively narrated",
+            narration.contains("complete text exceeds"));
+        facts.addProperty("inputLimitNarration", narration);
+        key("key.keyboard.escape");
+        next(12);
+      }
+      case 12 -> {
+        fact(
+            "escapeDiscardsOnlyLocalEntry",
+            NativeScreens.current(client) == screen
+                && screen.calls == 1
+                && screen.point.equals(committed)
+                && screen.undo.size() == 1
+                && timeInput().getValue().equals("3.25"));
+        screen.editable = false;
+        screen.publish();
+        next(13);
+      }
+      case 13 -> {
+        check(
+            "read-only control remains selectable",
+            timeInput().active && focus(screen, timeInput()));
+        key("key.keyboard.home");
+        key("key.keyboard.end");
+        timeInput().moveCursorToStart(true);
+        fact(
+            "readOnlySelectionDoesNotEdit",
+            timeInput().getCursorPosition() == 0
+                && timeInput().getHighlighted().equals("3.25")
+                && screen.calls == 1);
+        check("read-only typing refused", !NativeClientProbe.character(screen, '9'));
+        check("read-only raw unchanged", timeInput().getValue().equals("3.25"));
+        observeText("read-only");
+        screen.editable = true;
+        screen.publish();
+        next(15);
+      }
+      case 15 -> {
+        key("key.keyboard.escape");
+        next(16);
+      }
+      case 16 -> {
+        check("empty entry does not consume parent Escape", !screen.cancelCapturedInteraction());
+        key("key.keyboard.escape");
+        fact(
+            "emptyEntryEscapeReturnsToHost",
+            NativeScreens.current(client) != screen && screen.owner.isOpen());
+        var retired = screen.mount.scope();
+        screen.mount.close();
+        var usage = retired.usage();
+        fact(
+            "entryScopesRetired",
+            usage.scopes() == 0
+                && usage.states() == 0
+                && usage.stateBytes() == 0
+                && retired.releaseFailure().isEmpty());
+        retainedText.insertText("9");
+        fact("retiredTextCannotEnterOwner", screen.calls == 1 && screen.point.equals(committed));
+        facts.addProperty("finalScopes", usage.scopes());
+        facts.addProperty("finalStates", usage.states());
+        facts.addProperty("finalStateBytes", usage.stateBytes());
+        observeOwnerFinal();
+        next(14);
+        return true;
+      }
+      default -> {}
+    }
+    return false;
+  }
+
+  private void observeOwnerFinal() {
+    facts.add("finalOwner", ownerState());
+    facts.addProperty("nativeInsertOnlyNotOsClipboard", true);
+    facts.addProperty("nativeSelectionSetterNotPhysicalModifier", true);
+    facts.addProperty("noDisplayCoordinateProposalForText", screen.projectionCalls == 0);
   }
 
   private void capturePoint(String phase, int nextStage) {
@@ -729,8 +1010,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                           return new UiActionResult.Applied();
                         }
                       };
-                  return Views.editableTimeLane(
-                      "original_point",
+                  var laneParts =
                       new TimeLaneParts<>(
                           UiText.of(Component.literal("Brightness keys")),
                           UiText.of(
@@ -739,7 +1019,8 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                           parameter,
                           source,
                           selection,
-                          display),
+                          display);
+                  var binding =
                       new UiTimeLanePoint.Binding<>(
                           selectedPoint,
                           type,
@@ -757,8 +1038,47 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                                   new Point(position.sample().time(), position.value(), p.curve());
                               return lastProposal;
                             }
-                          }),
-                      new TimeLaneParts.PointSteps(1, .5, .1));
+                          });
+                  var steps = new TimeLaneParts.PointSteps(1, .5, .1);
+                  return entry
+                      ? TimeLaneViews.pointEditor(
+                          "original_point_entry",
+                          laneParts,
+                          binding,
+                          steps,
+                          new UiTimeLanePoint.TextAdapter<Point>() {
+                            public UiTimeLanePoint.EntryText format(Point p) {
+                              return new UiTimeLanePoint.EntryText(
+                                  Double.toString(p.time()), Double.toString(p.value()));
+                            }
+
+                            public design.inherent.reform.validation.DecodedValue<Point> parse(
+                                Point basis, UiTimeLanePoint.EntryText text) {
+                              try {
+                                return design.inherent.reform.validation.DecodedValue.success(
+                                    new Point(
+                                        nativeDouble(text.time()),
+                                        nativeDouble(text.value()),
+                                        basis.curve()));
+                              } catch (NumberFormatException refused) {
+                                return design.inherent.reform.validation.DecodedValue.failure(
+                                    new PolicyRefusal(
+                                            "owner.point_text",
+                                            "Enter a finite time and value in the original authored units.")
+                                        .report());
+                              }
+                            }
+                          },
+                          new TimeLaneParts.EntryLabels(
+                              UiText.of(Component.literal("Time (authored ticks)")),
+                              UiText.of(
+                                  Component.literal(
+                                      "Exact text for this owner's native double tick coordinate.")),
+                              UiText.of(Component.literal("Brightness value")),
+                              UiText.of(
+                                  Component.literal(
+                                      "Exact text for this owner's brightness value."))))
+                      : Views.editableTimeLane("original_point", laneParts, binding, steps);
                 },
                 "original_point_owner",
                 bounds,
@@ -806,6 +1126,14 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     }
   }
 
+  private static double nativeDouble(String text) {
+    var decimal = new java.math.BigDecimal(text);
+    double value = decimal.doubleValue();
+    if (!Double.isFinite(value) || value == 0 && decimal.signum() != 0)
+      throw new NumberFormatException("Unrepresentable native double coordinate");
+    return value;
+  }
+
   private static TimeLane.Entry entry(String id, Point point) {
     return new TimeLane.Entry(
         id, new TimeCurve.Key(point.time(), point.value(), TimeCurve.Interpolation.STEP));
@@ -819,6 +1147,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     out.add("ownerState", ownerState());
     out.add("reflowObservations", reflowObservations.deepCopy());
     out.add("paintObservations", paintObservations.deepCopy());
+    if (entry) out.add("textObservations", textObservations.deepCopy());
     out.add("checks", checks.deepCopy());
     out.addProperty("pointEditCalls", screen == null ? 0 : screen.calls);
     out.addProperty("documentOwners", 0);
@@ -829,7 +1158,11 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   }
 
   public String diagnostic() {
-    return "time-lane-points stage=" + stage + ", active=" + client.isWindowActive();
+    return (entry ? "time-lane-point-entry" : "time-lane-points")
+        + " stage="
+        + stage
+        + ", active="
+        + client.isWindowActive();
   }
 
   public void close() {

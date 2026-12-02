@@ -9,6 +9,7 @@ import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
 import design.inherent.reform.minecraft.client.ui.TimeLaneParts;
+import design.inherent.reform.minecraft.client.ui.TimeLaneViews;
 import design.inherent.reform.minecraft.client.ui.UiText;
 import design.inherent.reform.minecraft.client.ui.ViewSpec;
 import design.inherent.reform.minecraft.client.ui.Views;
@@ -174,6 +175,11 @@ class TimeLanePartsTest {
 
   private static ViewSpec editable(
       UiScope scope, AtomicInteger calls, boolean selected, boolean available) {
+    return editable(scope, calls, selected, available, false);
+  }
+
+  private static ViewSpec editable(
+      UiScope scope, AtomicInteger calls, boolean selected, boolean available, boolean withText) {
     var base = parts(scope, calls, true);
     var source =
         scope.derive(
@@ -229,6 +235,28 @@ class TimeLanePartsTest {
                 return new Point(value.sample().time(), value.value());
               }
             });
+    if (withText)
+      return TimeLaneViews.pointEditor(
+          "point-editor",
+          lane,
+          binding,
+          new TimeLaneParts.PointSteps(1, .5, .1),
+          new UiTimeLanePoint.TextAdapter<>() {
+            public UiTimeLanePoint.EntryText format(Point p) {
+              return new UiTimeLanePoint.EntryText(
+                  Double.toString(p.time()), Double.toString(p.value()));
+            }
+
+            public design.inherent.reform.validation.DecodedValue<Point> parse(
+                Point p, UiTimeLanePoint.EntryText input) {
+              throw new AssertionError("Mounting cannot parse, edit, or enter history");
+            }
+          },
+          new TimeLaneParts.EntryLabels(
+              UiText.of(Component.literal("Time (scene ticks)")),
+              UiText.of(Component.literal("Exact original time.")),
+              UiText.of(Component.literal("Brightness")),
+              UiText.of(Component.literal("Exact original brightness."))));
     return Views.editableTimeLane("lane", lane, binding, new TimeLaneParts.PointSteps(1, .5, .1));
   }
 
@@ -272,5 +300,41 @@ class TimeLanePartsTest {
         IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(1, Double.NaN, .1));
     assertThrows(IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(1, 1, 0));
     assertThrows(IllegalArgumentException.class, () -> new TimeLaneParts.PointSteps(1, 1, 1.1));
+  }
+
+  @Test
+  void composedPointEditorHasOneOriginalLaneTwoRawInputsAndEffectNamedActions() {
+    for (boolean editable : List.of(false, true)) {
+      var calls = new AtomicInteger();
+      try (var owner = owner()) {
+        try (var tree =
+            MountedUiTree.open(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, props) -> editable(scope, calls, true, editable, true),
+                "original-owner")) {
+          assertTrue(tree.failure().isEmpty(), () -> tree.failure().toString());
+          assertEquals(
+              1,
+              tree.snapshot().stream()
+                  .filter(row -> row.kind() == MountedUiTree.Kind.TIME_LANE)
+                  .count());
+          assertEquals(
+              2,
+              tree.snapshot().stream()
+                  .filter(row -> row.kind() == MountedUiTree.Kind.TEXT_INPUT)
+                  .count());
+          var labels = tree.snapshot().stream().map(row -> row.label().getString()).toList();
+          assertTrue(
+              labels.containsAll(
+                  List.of("Time (scene ticks)", "Brightness", "Edit point", "Discard text")));
+          assertTrue(
+              tree.snapshot().stream()
+                  .anyMatch(row -> row.body().getString().contains("does not save")));
+          assertEquals(0, calls.get());
+        }
+        assertTrue(owner.isOpen());
+      }
+    }
   }
 }

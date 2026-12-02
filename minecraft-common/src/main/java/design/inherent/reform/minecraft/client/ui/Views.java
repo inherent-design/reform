@@ -22,6 +22,10 @@ public final class Views {
     return new ViewSpec.EditableTimeLane<>(key, parts, point, steps);
   }
 
+  public static <S, P> ViewSpec editableTimeLane(String key, TimeLaneParts.Editor<S, P> editor) {
+    return new ViewSpec.PointLane<>(key, editor);
+  }
+
   public static <V> ViewSpec scalarSlider(String key, ScalarSliderParts<V> parts) {
     return new ViewSpec.ScalarSlider<>(key, parts);
   }

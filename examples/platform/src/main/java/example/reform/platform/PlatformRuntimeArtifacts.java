@@ -107,7 +107,12 @@ final class PlatformRuntimeArtifacts {
                       "laneWidget", "design/inherent/reform/minecraft/client/TimeLaneWidget.class",
                       "laneModel", "design/inherent/reform/authoring/TimeLane.class",
                       "themeValues", "design/inherent/reform/presentation/ThemeValues.class",
-                      "nativeCanvas", "design/inherent/reform/minecraft/client/NativeCanvas.class")
+                      "nativeCanvas", "design/inherent/reform/minecraft/client/NativeCanvas.class",
+                      "pointEntry",
+                          "design/inherent/reform/presentation/ui/UiTimeLanePointEntry.class",
+                      "textBuffer", "design/inherent/reform/presentation/ui/UiTextBuffer.class",
+                      "controlledTextInput",
+                          "design/inherent/reform/minecraft/client/NativeControlledTextInput.class")
                   .entrySet()) {
             var panelPath = witnessed.getValue();
             var member = zip.getEntry(panelPath);

@@ -304,6 +304,34 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
         () -> Objects.requireNonNull(adapter.format(current().value())));
   }
 
+  record TextBasis<S, P>(UiSnapshot<UiValueGesture.OwnedValue<S, P>> snapshot, EntryText text) {}
+
+  List<UiRead<?>> textDependencies() {
+    return List.of(lane, binding.source());
+  }
+
+  UiProjectionAttempt<TextBasis<S, P>> captureTextBasis(TextAdapter<P> adapter) {
+    return scope.attemptProjection(
+        textDependencies(),
+        () -> {
+          var point = current();
+          var original =
+              (UiObservation.Available<UiValueGesture.OwnedValue<S, P>>)
+                  binding.source().snapshot();
+          return new TextBasis<>(
+              original.data(), Objects.requireNonNull(adapter.format(point.value())));
+        });
+  }
+
+  boolean isOpen() {
+    return scope.isOpen();
+  }
+
+  /** Two exact raw buffers sharing this controller's original point gesture and atomic command. */
+  public UiTimeLanePointEntry<S, P> textEntry(TextAdapter<P> adapter) {
+    return new UiTimeLanePointEntry<>(scope, this, binding.source(), adapter);
+  }
+
   /**
    * Parse both strings against the complete current local point proposal. A refusal leaves that
    * proposal and the caller's raw text unchanged; it enters no owner command. Exact text never

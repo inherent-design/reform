@@ -297,6 +297,16 @@ def viewport_navigation_match(facts):
             or type(facts.get("draws")) is not int or facts["draws"] < 6
             or not isinstance(facts.get("checks"), list) or len(facts["checks"]) < 40):
         return False
+    inputs = facts.get("inputObservations")
+    if (type(facts.get("inactiveWindowTicks")) is not int or not 0 <= facts["inactiveWindowTicks"] <= 600
+            or not isinstance(inputs, list) or len(inputs) != 10):
+        return False
+    for row in inputs:
+        if (not isinstance(row, dict) or row.get("viewState") != "READY"
+                or any(row.get(key) is not True for key in (
+                    "windowActive", "sameScreen", "sameChild", "widgetActive", "widgetVisible",
+                    "viewVisible", "currentPrepared", "admitted"))):
+            return False
     samples = facts.get("samples")
     if not isinstance(samples, list) or len(samples) != 3:
         return False

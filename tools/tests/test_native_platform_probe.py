@@ -22,6 +22,10 @@ class ViewportNavigationAdmissionTests(unittest.TestCase):
                     draws=20, finalNativeBytes=0, finalNativeResources=0,
                     finalInputBytes=0, finalInputResources=0, finalOutputBytes=0,
                     finalOutputResources=0, checks=["native action"] * 40,
+                    inactiveWindowTicks=0, inputObservations=[dict(
+                        viewState="READY", windowActive=True, sameScreen=True, sameChild=True,
+                        widgetActive=True, widgetVisible=True, viewVisible=True,
+                        currentPrepared=True, admitted=True) for _ in range(10)],
                     samples=[dict(label=label, draws=3, camera=dict(
                         yaw=135, pitch=30, zoom=.8, panX=0, panY=0))
                         for label in ("initial", "navigated", "reflow")])
@@ -67,6 +71,16 @@ class ViewportNavigationAdmissionTests(unittest.TestCase):
             self.assertTrue(all((reports / row["file"]).is_file() for row in result))
             with self.assertRaisesRegex(ValueError, "Unrecognized native capture"):
                 retain_captures(fixture, reports, ["platform-viewport-initial"], roles, False)
+
+    def test_inactive_window_or_missing_native_admission_is_never_a_pass(self):
+        for key in ("windowActive", "sameScreen", "sameChild", "widgetActive", "widgetVisible",
+                    "viewVisible", "currentPrepared", "admitted"):
+            packet = self.packet()
+            packet["inputObservations"][0][key] = False
+            self.assertFalse(platform.viewport_navigation_match(packet), key)
+        packet = self.packet()
+        packet["inputObservations"] = []
+        self.assertFalse(platform.viewport_navigation_match(packet))
 
 
 class OwnerGestureAdmissionTests(unittest.TestCase):

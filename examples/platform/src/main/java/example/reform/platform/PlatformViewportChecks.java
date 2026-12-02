@@ -28,7 +28,9 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
-  private final JsonArray checks = new JsonArray(), samples = new JsonArray();
+  private final JsonArray checks = new JsonArray(),
+      samples = new JsonArray(),
+      inputs = new JsonArray();
   private final UUID source = UUID.randomUUID();
   private UUID generation = UUID.randomUUID();
   private OwnerContext owner;
@@ -37,7 +39,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   private AbstractWidget widget;
   private Pane screen;
   private GraphicCamera drawn, original;
-  private int stage, preparations, draws, baseline;
+  private int stage, preparations, draws, baseline, inactiveWindowTicks;
   private boolean finished;
 
   private PlatformViewportChecks(PlatformFormProbe.Driver driver) {
@@ -145,9 +147,28 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   }
 
   private void begin(int button) {
-    check(
-        "native root admits button " + button,
-        NativeClientProbe.pointerDown(screen, x(), y(), button));
+    var observation = new JsonObject();
+    observation.addProperty("stage", stage);
+    observation.addProperty("button", button);
+    observation.addProperty("windowActive", client.isWindowActive());
+    observation.addProperty("sameScreen", NativeScreens.current(client) == screen);
+    observation.addProperty("sameChild", screen.children().contains(widget));
+    observation.addProperty("widgetActive", widget.active);
+    observation.addProperty("widgetVisible", widget.visible);
+    observation.addProperty("viewState", view.snapshot().state().name());
+    observation.addProperty("viewVisible", view.snapshot().visible());
+    observation.addProperty(
+        "currentPrepared", view.preparation().orElse(null) instanceof GraphicPreparation.Ready);
+    observation.add(
+        "bounds",
+        new Gson()
+            .toJsonTree(
+                new int[] {widget.getX(), widget.getY(), widget.getWidth(), widget.getHeight()}));
+    observation.add("point", new Gson().toJsonTree(new double[] {x(), y()}));
+    inputs.add(observation);
+    boolean admitted = NativeClientProbe.pointerDown(screen, x(), y(), button);
+    observation.addProperty("admitted", admitted);
+    check("native root admits button " + button, admitted);
     check(
         "native root focuses original viewport",
         screen.getFocused() == widget && widget.isFocused());
@@ -182,6 +203,12 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   }
 
   public boolean tick() {
+    // Overlay readiness is not window focus. Wait for actual foreground admission, never spoof it.
+    // This uses the original driver budget; a withdrawn window cannot admit test input.
+    if (stage > 0 && stage < 10 && !client.isWindowActive()) {
+      inactiveWindowTicks++;
+      return false;
+    }
     switch (stage) {
       case 0 -> {
         owner =
@@ -388,6 +415,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
     result.addProperty("preparations", preparations);
     result.addProperty("draws", draws);
     result.addProperty("documentOwners", 0);
+    result.addProperty("inactiveWindowTicks", inactiveWindowTicks);
     if (host != null) {
       result.addProperty("finalNativeBytes", host.nativeOwnership().bytes());
       result.addProperty("finalNativeResources", host.nativeOwnership().resources());
@@ -400,6 +428,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
     result.addProperty("inputSource", "native Screen callbacks; no OS input injection");
     result.add("checks", checks.deepCopy());
     result.add("samples", samples.deepCopy());
+    result.add("inputObservations", inputs.deepCopy());
     return result;
   }
 

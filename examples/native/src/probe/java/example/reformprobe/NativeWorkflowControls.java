@@ -11,16 +11,19 @@ import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.minecraft.client.ClientEditingWorkflow;
 import design.inherent.reform.minecraft.client.ClientEditor;
 import design.inherent.reform.minecraft.client.ClientWorkflowLayout;
+import design.inherent.reform.minecraft.client.ClientWorkspacePresentation;
 import design.inherent.reform.minecraft.client.KeyBindingScreen;
 import design.inherent.reform.minecraft.client.NativeScreens;
 import design.inherent.reform.minecraft.client.SettingsForm;
 import design.inherent.reform.minecraft.client.UnsavedChangesScreen;
+import design.inherent.reform.minecraft.client.WorkspaceIdentity;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
 import design.inherent.reform.owner.ApplicationEffects;
 import design.inherent.reform.owner.CommitReceipt;
 import design.inherent.reform.owner.EditorActor;
 import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.presentation.DestinationId;
 import example.reform.ClientExample;
 import example.reform.KeyExample;
 import example.reform.NativeExample;
@@ -93,6 +96,15 @@ final class NativeWorkflowControls {
     report.addProperty("workflowClosed", workflow != null && !workflow.isOpen());
     report.addProperty("independentClosed", independent == null || !independent.isOpen());
     report.addProperty("shutdownClosed", shutdown != null && !shutdown.isOpen());
+    report.addProperty("hierarchyStage", hierarchyStage);
+    if (hierarchy != null && hierarchy.isOpen()) {
+      report.addProperty("hierarchyDestination", hierarchy.navigation().current().toString());
+      var labels = new JsonArray();
+      widgets(hierarchy.screen()).stream()
+          .limit(64)
+          .forEach(widget -> labels.add(widget.getMessage().getString()));
+      report.add("hierarchyVisibleControls", labels);
+    }
     return report;
   }
 
@@ -781,10 +793,13 @@ final class NativeWorkflowControls {
         hierarchy =
             ClientEditingWorkflow.open(
                 parent,
-                Component.literal("Hierarchical workflow"),
                 List.of(form),
                 new ClientWorkflowLayout(
-                    List.of(new ClientWorkflowLayout.Group(path, rows, List.of())), List.of()));
+                    List.of(new ClientWorkflowLayout.Group(path, rows, List.of())), List.of()),
+                ClientWorkspacePresentation.standard(
+                        new WorkspaceIdentity(
+                            hierarchyId("workspace"), Component.literal("Hierarchical workflow")))
+                    .withInitialDestination(new DestinationId(hierarchyId("planning"))));
         NativeScreens.open(client, hierarchy.screen());
         check(
             "nested categories remain in one native tree over one actual owner",

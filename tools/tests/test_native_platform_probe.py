@@ -26,6 +26,8 @@ class ViewportNavigationAdmissionTests(unittest.TestCase):
                         viewState="READY", windowActive=True, sameScreen=True, sameChild=True,
                         widgetActive=True, widgetVisible=True, viewVisible=True,
                         currentPrepared=True, admitted=True) for _ in range(10)],
+                    pixelSamples=[dict(label=label, coloredPixels=200, regionPixels=400)
+                                  for label in ("initial", "navigated", "reflow")],
                     samples=[dict(label=label, draws=3, camera=dict(
                         yaw=135, pitch=30, zoom=.8, panX=0, panY=0))
                         for label in ("initial", "navigated", "reflow")])
@@ -80,6 +82,15 @@ class ViewportNavigationAdmissionTests(unittest.TestCase):
             self.assertFalse(platform.viewport_navigation_match(packet), key)
         packet = self.packet()
         packet["inputObservations"] = []
+        self.assertFalse(platform.viewport_navigation_match(packet))
+
+    def test_render_submission_without_visible_subject_pixels_cannot_qualify_the_viewport(self):
+        for wrong in (0, 127, False, 401):
+            packet = self.packet()
+            packet["pixelSamples"][0]["coloredPixels"] = wrong
+            self.assertFalse(platform.viewport_navigation_match(packet), wrong)
+        packet = self.packet()
+        packet["pixelSamples"] = []
         self.assertFalse(platform.viewport_navigation_match(packet))
 
 

@@ -307,6 +307,14 @@ def viewport_navigation_match(facts):
                     "windowActive", "sameScreen", "sameChild", "widgetActive", "widgetVisible",
                     "viewVisible", "currentPrepared", "admitted"))):
             return False
+    pixels = facts.get("pixelSamples")
+    if (not isinstance(pixels, list) or len(pixels) != 3
+            or [row.get("label") for row in pixels if isinstance(row, dict)] != ["initial", "navigated", "reflow"]):
+        return False
+    for row in pixels:
+        if (type(row.get("coloredPixels")) is not int or type(row.get("regionPixels")) is not int
+                or not 128 <= row["coloredPixels"] <= row["regionPixels"]):
+            return False
     samples = facts.get("samples")
     if not isinstance(samples, list) or len(samples) != 3:
         return False

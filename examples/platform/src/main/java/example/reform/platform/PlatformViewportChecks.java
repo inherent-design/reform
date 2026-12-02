@@ -11,9 +11,16 @@ import design.inherent.reform.presentation.graphics.*;
 import design.inherent.reform.reference.ReferenceStamp;
 import design.inherent.reform.value.ValueType;
 import design.inherent.reform.value.ValueTypes;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
@@ -30,7 +37,8 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   private final PlatformFormProbe.Driver driver;
   private final JsonArray checks = new JsonArray(),
       samples = new JsonArray(),
-      inputs = new JsonArray();
+      inputs = new JsonArray(),
+      pixels = new JsonArray();
   private final UUID source = UUID.randomUUID();
   private UUID generation = UUID.randomUUID();
   private OwnerContext owner;
@@ -41,6 +49,108 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   private GraphicCamera drawn, original;
   private int stage, preparations, draws, baseline, inactiveWindowTicks;
   private boolean finished;
+  private CompletableFuture<PixelSample> pendingPixels;
+
+  private record PixelSample(String label, int coloredPixels, int regionPixels) {}
+
+  /** Opaque, unlit 3D calibration data for the existing renderer, not another renderer. */
+  private static GraphicScene calibrationCube() {
+    var material = DocumentId.parse("fixture:viewport_cube");
+    var texture = DocumentId.parse("fixture:viewport_white");
+    float[][] positions = {
+      {-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
+      {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}
+    };
+    int[][] faces = {
+      {0, 3, 2, 1}, {4, 5, 6, 7}, {0, 4, 7, 3}, {1, 2, 6, 5}, {0, 1, 5, 4}, {3, 7, 6, 2}
+    };
+    float[][] normals = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}};
+    int[] colors = {0xfff04040, 0xff40f040, 0xff4040f0, 0xfff0f040, 0xfff040f0, 0xff40f0f0};
+    var vertices = new ArrayList<GraphicMesh.Vertex>();
+    var triangles = new ArrayList<GraphicMesh.Triangle>();
+    var light = new GraphicLighting(GraphicLighting.Shading.UNLIT, Optional.empty(), 0, false);
+    for (int face = 0; face < faces.length; face++) {
+      int first = vertices.size();
+      for (int corner = 0; corner < 4; corner++) {
+        var p = positions[faces[face][corner]];
+        var n = normals[face];
+        vertices.add(
+            new GraphicMesh.Vertex(
+                p[0],
+                p[1],
+                p[2],
+                corner == 1 || corner == 2 ? 1 : 0,
+                corner >= 2 ? 1 : 0,
+                colors[face],
+                n[0],
+                n[1],
+                n[2]));
+      }
+      triangles.add(new GraphicMesh.Triangle(first, first + 1, first + 2, material, light));
+      triangles.add(new GraphicMesh.Triangle(first, first + 2, first + 3, material, light));
+    }
+    return new GraphicScene(
+        new GraphicMesh(LIMITS, vertices, triangles),
+        Map.of(
+            material,
+            new GraphicMaterial(
+                texture,
+                GraphicMaterial.Alpha.OPAQUE,
+                .1f,
+                GraphicMaterial.Cull.NONE,
+                GraphicMaterial.Filter.NEAREST,
+                GraphicMaterial.Wrap.CLAMP)),
+        Map.of(texture, new GraphicPixels(LIMITS, texture, 1, 1, new int[] {0xffffffff})));
+  }
+
+  private void capture(String label, Runnable after) {
+    String name = "viewport-" + label + ".png";
+    driver.captureAfterPaint(
+        name,
+        () -> view.camera().equals(drawn),
+        () -> {
+          double scale = client.getWindow().getGuiScale();
+          int left = (int) Math.ceil(widget.getX() * scale) + 2;
+          int top = (int) Math.ceil(widget.getY() * scale) + 2;
+          int right = (int) Math.floor((widget.getX() + widget.getWidth()) * scale) - 2;
+          int bottom = (int) Math.floor((widget.getY() + widget.getHeight()) * scale) - 2;
+          Path file = client.gameDirectory.toPath().resolve("platform-" + name);
+          pendingPixels =
+              CompletableFuture.supplyAsync(
+                  () -> {
+                    try {
+                      if (Files.isSymbolicLink(file) || Files.size(file) > 8 * 1024 * 1024)
+                        throw new IllegalStateException(
+                            "Calibration capture exceeds its file allowance");
+                      var image = ImageIO.read(file.toFile());
+                      if (image == null
+                          || (long) image.getWidth() * image.getHeight() > 16_777_216
+                          || left < 0
+                          || top < 0
+                          || right > image.getWidth()
+                          || bottom > image.getHeight()
+                          || left >= right
+                          || top >= bottom)
+                        throw new IllegalStateException(
+                            "Calibration capture does not contain the exact viewport");
+                      int colored = 0;
+                      for (int y = top; y < bottom; y++)
+                        for (int x = left; x < right; x++) {
+                          int pixel = image.getRGB(x, y);
+                          int r = pixel >>> 16 & 255, g = pixel >>> 8 & 255, b = pixel & 255;
+                          int maximum = Math.max(r, Math.max(g, b)),
+                              minimum = Math.min(r, Math.min(g, b));
+                          if (maximum > 100 && maximum - minimum > 60) colored++;
+                        }
+                      return new PixelSample(label, colored, (right - left) * (bottom - top));
+                    } catch (Exception failed) {
+                      throw new java.util.concurrent.CompletionException(failed);
+                    }
+                  },
+                  NativeClientProbe.ioPool());
+          after.run();
+        });
+  }
 
   private PlatformViewportChecks(PlatformFormProbe.Driver driver) {
     this.driver = driver;
@@ -108,10 +218,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
             () ->
                 new GraphicScenePreparation.Ready(
                     new GraphicSceneData(
-                        request.stamp(),
-                        PlatformMeshChecks.pattern(),
-                        GraphicCamera.STANDARD,
-                        List.of())));
+                        request.stamp(), calibrationCube(), GraphicCamera.STANDARD, List.of())));
       }
     };
   }
@@ -134,7 +241,9 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
     public void render(FormCanvas canvas, int x, int y, float delta) {
       canvas.fill(0, 0, width, height, 0xff18202b);
       canvas.drawString(client.font, "Preview navigation · view only", 24, 12, 0xffffffff, false);
-      super.render(canvas, x, y, delta);
+      // The native Screen superclass paints its menu background. This caller owns its backdrop;
+      // render the original admitted widget through the public canvas, without repainting it.
+      canvas.widget(widget, x, y, delta);
     }
   }
 
@@ -203,6 +312,19 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   }
 
   public boolean tick() {
+    if (pendingPixels != null) {
+      if (!pendingPixels.isDone()) return false;
+      var observation = pendingPixels.join();
+      pendingPixels = null;
+      var measured = new JsonObject();
+      measured.addProperty("label", observation.label());
+      measured.addProperty("coloredPixels", observation.coloredPixels());
+      measured.addProperty("regionPixels", observation.regionPixels());
+      pixels.add(measured);
+      check(
+          "native capture contains visible calibration geometry: " + observation.label(),
+          observation.coloredPixels() >= 128);
+    }
     // Overlay readiness is not window focus. Wait for actual foreground admission, never spoof it.
     // This uses the original driver budget; a withdrawn window cannot admit test input.
     if (stage > 0 && stage < 10 && !client.isWindowActive()) {
@@ -231,7 +353,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
       case 1 -> {
         if (!ready()) return false;
         sample("initial");
-        driver.captureAfterPaint("viewport-initial.png", this::ready, () -> stage++);
+        capture("initial", () -> stage++);
       }
       case 2 -> {
         original = view.camera();
@@ -294,8 +416,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         check("modified shortcut does not reset camera", view.camera().equals(original));
         check("navigation does not prepare again", preparations == 1);
         sample("navigated");
-        driver.captureAfterPaint(
-            "viewport-navigated.png", () -> view.camera().equals(drawn), () -> stage++);
+        capture("navigated", () -> stage++);
       }
       case 3 -> {
         original = view.camera();
@@ -337,8 +458,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
             original.panX() + 20.0 / widget.getWidth());
         release(InputConstants.MOUSE_BUTTON_RIGHT);
         sample("reflow");
-        driver.captureAfterPaint(
-            "viewport-reflow.png", () -> view.camera().equals(drawn), () -> stage++);
+        capture("reflow", () -> stage++);
       }
       case 6 -> {
         begin(InputConstants.MOUSE_BUTTON_LEFT);
@@ -429,6 +549,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
     result.add("checks", checks.deepCopy());
     result.add("samples", samples.deepCopy());
     result.add("inputObservations", inputs.deepCopy());
+    result.add("pixelSamples", pixels.deepCopy());
     return result;
   }
 

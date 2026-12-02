@@ -104,6 +104,19 @@ class ActionHelpTest {
   }
 
   @Test
+  void anUnsharedReasonKeepsTheOriginalSingleActionPresentation() {
+    assertEquals(
+        "Retry: Review the plan.\nWait for the current operation.",
+        ActionHelp.summarize(
+                List.of(
+                    new ActionHelp.Part(
+                        Component.literal("Retry"),
+                        Component.literal("Review the plan."),
+                        Component.literal("Wait for the current operation."))))
+            .getString());
+  }
+
+  @Test
   void commonReasonsDoNotCrossReadyActionsOrDifferentFailures() {
     var wait = Component.literal("Wait.");
     var failure = Component.literal("Review this failure.");

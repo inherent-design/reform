@@ -28,13 +28,17 @@ final class ActionHelp {
       int end = first + 1;
       while (end < parts.size() && reason.equals(parts.get(end).reason())) end++;
       var group = parts.subList(first, end);
-      if (!reason.getString().isBlank()) {
-        Component names = group.getFirst().label().copy();
-        for (int index = 1; index < group.size(); index++)
-          names = names(names, group.get(index).label());
-        line(result, names, reason);
+      if (!reason.getString().isBlank() && group.size() == 1) {
+        line(result, group.getFirst().label(), group.getFirst().combinedHelp());
+      } else {
+        if (!reason.getString().isBlank()) {
+          Component names = group.getFirst().label().copy();
+          for (int index = 1; index < group.size(); index++)
+            names = names(names, group.get(index).label());
+          line(result, names, reason);
+        }
+        purposes(result, group);
       }
-      purposes(result, group);
       first = end;
     }
     return result;

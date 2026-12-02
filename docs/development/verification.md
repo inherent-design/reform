@@ -1,5 +1,15 @@
 # Verification
 
+## 0.5 development 18 point-edit shortcut
+
+Source `4fb9fd4fbda965d296b5a1a1854fa94f416399be` changes point-edit entry to focused Space, preserving Minecraft's global Screenshot handling. Across all four target runtime archives, only `TimeLaneWidget.class` and each loader descriptor differ from development 17; every other member is byte-identical. All 92 first-publication files are bound without another full checkout or duplicate JAR mirror. The earlier staging aliases have explicit immutable counterparts before the next candidate replaces staging.
+
+The required offline check/build returns zero in 72.6 seconds. It reports 3,052 Java cases with no failures or errors, thirty existing version-conditional exclusions, 233 tooling tests, and four packaged consumer compilations. Unchanged core/codec test results are reused as up-to-date; all four native test tasks execute. Development 17's retained immutable inputs remain exact.
+
+The changed NeoForge 26.3 initial/fresh-JVM pair passes 102 native root-event checks with Space entry, coupled pointer and keyboard edits, original native Undo/Redo, cancellation, outside capture, authority/stamp refusal, non-axis/unrelated preservation, and zero final scope/state charges. Twenty-six loaded resource-hash observations match the CRC-checked actual archive. The reviewed preview shows the accepted point and separate proposed point with the current Space instructions. Both native launches return zero, all observed descendants and the disposable fixture retire, and desktop access is released before analysis.
+
+This qualifies screen callbacks on this target. The exact game-source check establishes why the default F2 conflict is avoided; it is not physical keyboard, global-handler event injection, user-remapping, fine-modifier, or reflow qualification. The other native targets and the full authoring/consumer/seek/export/release obligations remain open.
+
 ## 0.5 development 17 original point editing
 
 Product source `8213a3eef556413d0fc3b57132af10877a51a8b8` adds opt-in complete original-point gestures and the native editable lane. Its required offline check/build passes in 71.4 seconds: 3,052 reported Java cases, no failures or errors, thirty existing version-conditional exclusions on the 26.3 adapters, 233 tooling tests, and all four packaged native consumer compilations. The fourteen point-model cases and eight plane cases cover coupled proposals, one original history command, no-op cancellation, complete-type validation, unchanged non-axis data, explicit integer refusal, stale/foreign ownership, READ/authority withdrawal, retirement, bounded point state, and finite inverse geometry. A separate mounting test preserves inspectability when point selection or editing is unavailable. First-publication identities remain immutable.

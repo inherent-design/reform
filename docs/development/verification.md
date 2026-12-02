@@ -1,5 +1,15 @@
 # Verification
 
+## 0.4.1 consumer qualification and release preparation
+
+The 0.4.1 source prepares the qualified development-109 library for public delivery without a library Java or API change. Styled semantic-dev.20 has qualified its affected production inspector on all four selected targets and reproduced its eight artifacts from clean integrated source. Compat's accepted #8 main was separately preserved from its unfinished world-runtime work, then adopted exact development 109 as main-dev.6. Its required build passes 719 Java tests without failures, errors, or skips. All 1,270 production classes match the accepted #8 build; the consumer archive changes version and dependency metadata only.
+
+Compat's minimum startup initial/reopen pair checks 143 field captions/help entries and one root section per boot. The selected original startup control retains its editor across Home navigation, explicitly saves OFF as SAVED/STAGED, and loads OFF in a fresh JVM. A separate pair uses the actual local COMMON registration beside Styled 20: native discrete steps observe 64 → 65 → 66, one Undo returns to 65, and Home retains the same editor context. Explicit save preserves the original native serializer and unrelated values 128 and 96; a fresh JVM loads native value 65 into a clean draft. The active future-world policy remains 64 and no world is opened or applied. Actual origins identify Compat, re:form, and Styled in both clients. All four native clients exit normally. Styled coexistence here does not add a new Styled editor journey to its independent four-target evidence.
+
+The consumer reports no unresolved shared re:form 0.4.x finding at this adoption boundary. Its separately identified Village section help incorrectly describes local-server timing instead of the original new-world policy; that copy correction remains consumer-owned. These tests retain the controlled NeoForge early-window-off fixture, do not click every startup field, and do not qualify the full world-runtime epic, default early-window startup, arbitrary optional providers, or universal raster output. A crossed isolated regression job makes the COMMON observations functional evidence, not performance measurements.
+
+The stable 0.4.1 coordinate is reserved. Final stable package, security, clean-source reproduction, hosted runner agreement, public downloads, and consumer public-only resolution remain delivery gates. Development-109 and consumer development artifacts are not public availability claims.
+
 ## Read-only component inspection, development 100–103
 
 The explicit [inspection APIs](scoped-state.md#read-only-developer-inspection) capture bounded graph and committed native-control metadata without opening a source, evaluating a projection, invoking a command, or retaining background history. Headless tests cover redaction, traversal and edge limits, owner-thread and pure-phase checks, unchanged charged state and revisions, READ withdrawal, denial latching, and retirement. The same client model checks compile and run in all four native target classpaths. These checks do not establish physical input, presentation, or GPU completion.

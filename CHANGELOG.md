@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-The next 0.4.x release is in consumer qualification. Development artifacts do not establish public availability.
+## 0.4.1
 
 - Add exact-type field editor factories over the original value type, codec, complete owner validation, draft, and save path.
 - Add bounded native multiline editing with retained raw text, line endings, caret, selection, scrolling, and original field-command ownership.

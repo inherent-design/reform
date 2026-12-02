@@ -174,6 +174,42 @@ class UiTimeLaneTest {
     return fail("Expected lane frame: " + attempt);
   }
 
+  @Test
+  void hitPagesBorrowOneCachedOwnerAndDoNotEnterSelectionWhileBrowsing() {
+    try (var owner = new Owner();
+        var control = owner.control()) {
+      owner.lane =
+          TimeLane.prepare(
+              TICKS,
+              java.util.stream.IntStream.range(0, 130)
+                  .mapToObj(
+                      i ->
+                          new TimeLane.Entry(
+                              "dense:" + i,
+                              new TimeCurve.Key(2 + i * 1e-6, 5, TimeCurve.Interpolation.STEP)))
+                  .toList(),
+              Set.of(TimeCurve.Interpolation.STEP));
+      owner.selected = "dense:0";
+      owner.revision++;
+      owner.refresh();
+      var shown = frame(control);
+      int reads = owner.sourceCalls;
+      var last = shown.hit(20, 50, 5, 128, 8);
+      assertEquals(130, last.total());
+      assertEquals(
+          List.of("dense:128", "dense:129"),
+          last.candidates().stream().map(point -> point.entry().id()).toList());
+      assertEquals(reads, owner.sourceCalls);
+      assertEquals(0, owner.calls);
+      owner.revision++;
+      owner.refresh();
+      assertEquals("lane.stale", code(shown.select("dense:129")));
+      assertEquals(0, owner.calls);
+      owner.readable = false;
+      assertThrows(PolicyRefusal.class, () -> shown.hit(20, 50, 5, 128, 8));
+    }
+  }
+
   private static String code(UiActionResult result) {
     return assertInstanceOf(UiActionResult.Refused.class, result)
         .report()

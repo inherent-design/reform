@@ -188,6 +188,16 @@ public final class UiTimeLane<S> implements AutoCloseable {
       return prepared.source().lane().hitPoints(prepared.plane(), x, y, radius, maximumCandidates);
     }
 
+    /** Query a bounded page of this exact captured group; no owner refresh or selection occurs. */
+    public TimeLane.PointMatches hit(
+        double x, double y, double radius, int offset, int maximumCandidates) {
+      requireReadable();
+      return prepared
+          .source()
+          .lane()
+          .hitPoints(prepared.plane(), x, y, radius, offset, maximumCandidates);
+    }
+
     /**
      * Reproject this same cached owner frame after measured layout, outside paint. This observes no
      * source, changes no owner selection, and retains the exact captured stamp and READ lease.

@@ -155,7 +155,7 @@ public final class TimeLane {
     }
   }
 
-  /** Counts every matching visible key; a bounded prefix never selects an overlap winner. */
+  /** Counts every matching visible key; a bounded result never selects an overlap winner. */
   public record PointMatches(int total, List<Point> candidates) {
     public PointMatches {
       Objects.requireNonNull(candidates);
@@ -284,11 +284,22 @@ public final class TimeLane {
    */
   public PointMatches hitPoints(
       Plane plane, double x, double y, double radius, int maximumCandidates) {
+    return hitPoints(plane, x, y, radius, 0, maximumCandidates);
+  }
+
+  /**
+   * One explicit page of the same ordered hit group. Counts at most 4096 keys and retains at most
+   * 64; an exhausted page is empty with the full hit count, never wrapped or silently substituted.
+   */
+  public PointMatches hitPoints(
+      Plane plane, double x, double y, double radius, int offset, int maximumCandidates) {
     requireViewport(plane.viewport());
     finite(x);
     finite(y);
     finite(radius);
     if (radius < 0) throw new IllegalArgumentException("A hit radius must be nonnegative");
+    if (offset < 0 || offset > TimeCurve.MAXIMUM_KEYS)
+      throw new IllegalArgumentException("A hit page offset must be within the lane key bound");
     limit(maximumCandidates, MAXIMUM_HIT_CANDIDATES);
     if (x < 0 || x > plane.viewport().width() || y < 0 || y > plane.height())
       return new PointMatches(0, List.of());
@@ -300,8 +311,8 @@ public final class TimeLane {
       if (!visibleValue(plane, entry)) continue;
       var point = point(plane, entry);
       if (Math.hypot(point.x() - x, point.y() - y) > radius) continue;
+      if (total >= offset && points.size() < maximumCandidates) points.add(point);
       total++;
-      if (points.size() < maximumCandidates) points.add(point);
     }
     return new PointMatches(total, points);
   }

@@ -109,6 +109,34 @@ class TimeLaneTest {
   }
 
   @Test
+  void densePointHitPagesReachEveryOriginalKeyWithinTheExistingBound() {
+    var entries =
+        IntStream.range(0, TimeCurve.MAXIMUM_KEYS).mapToObj(i -> entry("key:" + i, i)).toList();
+    var lane = TimeLane.prepare(TICKS, entries, Set.of(Interpolation.STEP));
+    var plane = new TimeLane.Plane(new Viewport(TICKS, 0, 4095, 1), 0, 8190, 1);
+    var visited = new ArrayList<String>();
+    for (int offset = 0; offset < entries.size(); offset += 8) {
+      var page = lane.hitPoints(plane, .5, .5, 1, offset, 8);
+      assertEquals(4096, page.total());
+      assertEquals(8, page.candidates().size());
+      page.candidates().forEach(point -> visited.add(point.entry().id()));
+    }
+    assertEquals(entries.stream().map(Entry::id).toList(), visited);
+    assertEquals(lane.hitPoints(plane, .5, .5, 1, 64), lane.hitPoints(plane, .5, .5, 1, 0, 64));
+    var exhausted = lane.hitPoints(plane, .5, .5, 1, 4096, 8);
+    assertEquals(4096, exhausted.total());
+    assertTrue(exhausted.candidates().isEmpty());
+    assertEquals(0, lane.hitPoints(plane, -1, .5, 2, 8, 8).total());
+    assertEquals(0, lane.hitPoints(plane, .5, 2, 2, 8, 8).total());
+    for (int offset : new int[] {-1, 4097, Integer.MAX_VALUE})
+      assertThrows(
+          IllegalArgumentException.class, () -> lane.hitPoints(plane, .5, .5, 1, offset, 8));
+    for (int count : new int[] {0, 65, Integer.MAX_VALUE})
+      assertThrows(
+          IllegalArgumentException.class, () -> lane.hitPoints(plane, .5, .5, 1, 0, count));
+  }
+
+  @Test
   void subpixelHitEdgesUseTheExactSameProjectionAsVisibleGeometry() {
     var lane = lane(entry("one", 0.1), entry("two", 0.2), entry("three", 0.3));
     var viewport = new Viewport(TICKS, 0, 1, 73.25);

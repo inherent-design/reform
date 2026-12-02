@@ -1,6 +1,6 @@
 # Verification
 
-## 0.5 development 19 point reflow and open Fabric pixel finding
+## 0.5 development 19 point reflow and pixel verification
 
 Source `c8de983bd39890aae9f3f40356ef9a905e2a8f88` corrects a preferred-height-only update cancelling an original point gesture. The exact development-18 native log first reproduced `heightRetainsCapture` after its width control succeeded. A new exit-report collector then rejected its own role, so that attempt retained the assertion log but lost the detailed scene/exit payload during fixture disposal. The corrected collector has a real-file retention test; the extra baseline replay was withdrawn. Development 19 was reserved before product bytes. Only `TimeLaneWidget.class` and the loader descriptor differ in each of the four installable archives; all other ordered members remain exact.
 
@@ -10,7 +10,11 @@ All four native initial/fresh-JVM pairs pass 640 root-callback checks across eig
 
 Both game task implementations export their actual `JavaExec` child exit values independently of the Gradle launcher. All eight child and `runClient` codes are zero; observed descendant absence, fixture disposal, and desktop release are separately checked. The four actual runtime archives pass CRC checks and 104 loaded class-resource hash comparisons, including the widget itself. Fabric 1.21.1 retains its distinct original and Loom-remapped identities.
 
-Pixel acceptance remains open. Reviewed Fabric first-preview originals show the selected marker but omit the unrelated key and proposal outline; the Fabric 26.3 reopened preview shows its proposal outline but still omits the unrelated key. NeoForge previews show both. The capture/draw cause is unassigned. The logical input/reflow result does not qualify those missing pixels, physical/global input, exact entry, real Replay services, or full phase 1. All regression logs, results, images, and the earlier collector failure remain retained witnesses.
+The first visual review incorrectly reported missing unrelated keys and proposal outlines in Fabric captures. Independent exact-RGBA checks of the original screenshots refute that reading: both Fabric targets already contain 100 opaque pixels for each original marker and 128 for each preview outline. No rendering defect or capture-timing cause was established, and no library rendering repair was made. The original private reports remain immutable with a correction addendum; their input/reflow results remain valid.
+
+Verifier source `a621dfee28f0dbd5ddc2c01414f82b4e32052456` adds a separate completed-root-draw capture and records the actual palette, projected marker regions, and sixteen loaded class-resource hashes per boot. The two affected Fabric initial/fresh-JVM pairs pass 204 original root-callback checks and their pixel predicates, with four direct Java child exits of zero. Independent readback checks forty marker regions across both the original and diagnostic captures, including alpha 255. The later reader tightening requires full ARGB rather than RGB; it is compiled with the same frozen library, and the independent RGBA readback covers the already captured samples without another native replay. A completed root callback is not itself GPU completion; retained pixels are separate evidence.
+
+These results do not qualify physical/global input, exact entry, real Replay services, or full phase 1. All regression logs, results, images, and the earlier collector failure remain retained witnesses.
 
 ## 0.5 development 18 four-target basic point pairs
 

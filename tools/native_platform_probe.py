@@ -1548,6 +1548,11 @@ def time_lane_point_paint_match(value):
                 or type(row.get("rootPaintBefore")) is not int
                 or row["rootPaintAfter"] <= row["rootPaintBefore"]):
             return False
+        palette = row.get("palette")
+        if (not isinstance(palette, dict)
+                or any(type(palette.get(key)) is not int or (palette[key] >> 24 & 255) != 255
+                       for key in ("TEXT", "FOCUS", "LINE_SELECTED"))):
+            return False
         points = row.get("points")
         if (not isinstance(points, list) or len(points) != 2
                 or [p.get("key") for p in points if isinstance(p, dict)] != ["key:selected", "key:unrelated"]):
@@ -1556,6 +1561,10 @@ def time_lane_point_paint_match(value):
                                    or row["proposal"].get("key") != "proposal"):
             return False
         samples = points + ([row.get("proposal")] if phase == "preview" else [])
+        roles = ["LINE_SELECTED", "TEXT"] + (["FOCUS"] if phase == "preview" else [])
+        if any(not isinstance(p, dict) or type(p.get("argb")) is not int or p["argb"] != palette[role]
+               for p, role in zip(samples, roles)):
+            return False
         if any(not isinstance(p, dict) or type(p.get("matchedPixels")) is not int
                or p["matchedPixels"] <= 0 for p in samples):
             return False

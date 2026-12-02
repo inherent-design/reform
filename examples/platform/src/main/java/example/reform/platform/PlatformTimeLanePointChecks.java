@@ -501,8 +501,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       throw new IllegalStateException("Point capture does not contain its declared marker");
     int matched = 0;
     for (int y = top; y < bottom; y++)
-      for (int x = left; x < right; x++)
-        if ((image.getRGB(x, y) & 0xffffff) == (color & 0xffffff)) matched++;
+      for (int x = left; x < right; x++) if (image.getRGB(x, y) == color) matched++;
     var out = new JsonObject();
     out.addProperty("key", id);
     out.addProperty("guiX", cx);

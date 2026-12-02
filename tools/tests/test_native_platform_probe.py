@@ -131,8 +131,9 @@ class TimeLanePointPaintAdmissionTests(unittest.TestCase):
     def packet():
         value = TimeLanePointAdmissionTests.packet()
         value["paintObservations"] = [dict(phase=phase, rootPaintBefore=2, rootPaintAfter=8,
-            points=[dict(key=key, matchedPixels=4) for key in ("key:selected", "key:unrelated")],
-            **({"proposal":dict(key="proposal",matchedPixels=6)} if phase == "preview" else {}))
+            palette=dict(TEXT=-1, FOCUS=-1, LINE_SELECTED=-7829368),
+            points=[dict(key=key, matchedPixels=4, argb=color) for key,color in (("key:selected",-7829368), ("key:unrelated",-1))],
+            **({"proposal":dict(key="proposal",matchedPixels=6,argb=-1)} if phase == "preview" else {}))
             for phase in ("initial", "preview")]
         return value
 
@@ -144,6 +145,12 @@ class TimeLanePointPaintAdmissionTests(unittest.TestCase):
                     value = self.packet()
                     value["paintObservations"][phase]["points"][marker]["matchedPixels"] = wrong
                     self.assertFalse(platform.time_lane_point_paint_match(value), (phase, marker, wrong))
+        value = self.packet()
+        value["paintObservations"][0]["palette"]["TEXT"] = 0xffffff
+        self.assertFalse(platform.time_lane_point_paint_match(value))
+        value = self.packet()
+        value["paintObservations"][0]["points"][1]["argb"] = 0xffffff
+        self.assertFalse(platform.time_lane_point_paint_match(value))
         for key, wrong in (("matchedPixels",0), ("matchedPixels",True), ("key","key:selected")):
             value = self.packet()
             value["paintObservations"][1]["proposal"][key] = wrong

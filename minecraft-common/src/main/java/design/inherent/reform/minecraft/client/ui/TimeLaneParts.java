@@ -39,6 +39,23 @@ public record TimeLaneParts<S>(
     }
   }
 
+  /** One view-only request; its owner still checks the original stamp and expected window. */
+  public record WindowChange<S>(S stamp, Window expected, Window proposed) {
+    public WindowChange {
+      Objects.requireNonNull(stamp);
+      Objects.requireNonNull(expected);
+      Objects.requireNonNull(proposed);
+      if (!expected.domain().equals(proposed.domain()) || expected.height() != proposed.height())
+        throw new IllegalArgumentException(
+            "Window navigation cannot replace its domain or layout height");
+    }
+  }
+
+  /** Borrow the existing window owner; this creates no accepted window, key, or history writer. */
+  public TimeLaneNavigation<S> navigation(UiScope scope, UiCommand<WindowChange<S>> requests) {
+    return new TimeLaneNavigation<>(scope, this, requests);
+  }
+
   /** Explicit increments in the original time/value units; these never round or snap an owner. */
   public record PointSteps(double time, double value, double fineGain) {
     public PointSteps {

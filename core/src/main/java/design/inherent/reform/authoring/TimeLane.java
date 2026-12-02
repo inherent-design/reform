@@ -400,6 +400,33 @@ public final class TimeLane {
     return revealed;
   }
 
+  /** Reveal the original point on both axes, preserving the two spans or refusing overflow. */
+  public Plane revealPoint(String id, Plane plane) {
+    Objects.requireNonNull(plane);
+    requireViewport(plane.viewport());
+    var entry = entries.get(requireIndex(id));
+    var viewport = reveal(id, plane.viewport());
+    double minimum = plane.minimumValue(), maximum = plane.maximumValue();
+    double value = entry.key().value();
+    if (value < minimum || value > maximum) {
+      double span = maximum - minimum;
+      finite(span);
+      if (value < minimum) {
+        minimum = value;
+        maximum = value + span;
+      } else {
+        minimum = value - span;
+        maximum = value;
+      }
+      if (maximum - minimum != span)
+        throw new IllegalArgumentException("The shifted value span is not exactly representable");
+    }
+    if (viewport == plane.viewport()
+        && minimum == plane.minimumValue()
+        && maximum == plane.maximumValue()) return plane;
+    return new Plane(viewport, minimum, maximum, plane.height());
+  }
+
   private Projected projected(Viewport viewport, Entry entry) {
     return new Projected(
         entry,

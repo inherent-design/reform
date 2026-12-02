@@ -27,6 +27,40 @@ class TimeLaneTest {
   }
 
   @Test
+  void fullPointRevealMovesBothDisplayAxesAndPreservesTheOriginalKeys() {
+    var selected = new Entry("far", new Key(50, 25, Interpolation.STEP));
+    var source = lane(selected, new Entry("other", new Key(55, 30, Interpolation.STEP)));
+    var before = new TimeLane.Plane(new Viewport(TICKS, 0, 10, 200), 0, 10, 100);
+    assertTrue(source.project("far", before).isEmpty());
+    var shown = source.revealPoint("far", before);
+    assertEquals(40, shown.viewport().first());
+    assertEquals(50, shown.viewport().last());
+    assertEquals(15, shown.minimumValue());
+    assertEquals(25, shown.maximumValue());
+    assertEquals(200, shown.viewport().width());
+    assertEquals(100, shown.height());
+    var position = source.project("far", shown).orElseThrow();
+    assertEquals(200, position.x());
+    assertEquals(0, position.y());
+    assertEquals(selected, source.find("far").orElseThrow());
+    assertSame(shown, source.revealPoint("far", shown));
+    assertThrows(IllegalArgumentException.class, () -> source.revealPoint("missing", before));
+  }
+
+  @Test
+  void fullPointRevealDoesNotClampAnUnrepresentableValueWindowOrChangeDomains() {
+    var source = lane(new Entry("extreme", new Key(0, Double.MAX_VALUE, Interpolation.STEP)));
+    var before = new TimeLane.Plane(new Viewport(TICKS, -1, 1, 100), 0, 1, 100);
+    assertThrows(IllegalArgumentException.class, () -> source.revealPoint("extreme", before));
+    var foreign =
+        new TimeLane.Plane(new Viewport(new Domain("test:other_time"), -1, 1, 100), 0, 1, 100);
+    assertThrows(IllegalArgumentException.class, () -> source.revealPoint("extreme", foreign));
+    assertEquals(Double.MAX_VALUE, source.find("extreme").orElseThrow().key().value());
+    assertEquals(0, before.minimumValue());
+    assertEquals(1, before.maximumValue());
+  }
+
+  @Test
   void identitySurvivesNewSnapshotOrderAndDoesNotInferAReplacementForMissingSelection() {
     var original = lane(entry("a", 10), entry("b", 20));
     var moved = lane(entry("b", 20), entry("a", 30));

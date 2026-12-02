@@ -62,7 +62,7 @@ public record ClientEntryMetadata(List<Fact> facts) {
   public Component caption() {
     var result = Component.empty();
     for (var fact : facts) {
-      if (!result.getString().isEmpty()) result.append("\n");
+      if (!result.getString().isEmpty()) result.append(" · ");
       result.append(fact.caption());
     }
     return result;

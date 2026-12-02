@@ -179,6 +179,64 @@ final class NativeWorkflowControls {
         NativeScreens.current(client) == workflow.screen() && form == displayedEditor.form());
   }
 
+  /** Actual native handoff over the existing invalid draft; no substitute owner or save. */
+  private void childHandoff() {
+    var original = workflow.screen();
+    var revision =
+        design.inherent.reform.edit.DraftRevision.of(json.view().snapshot().orElseThrow());
+    var failure = new IllegalStateException("Expected child construction failure");
+    try {
+      workflow.openChild(
+          parent -> {
+            throw failure;
+          });
+      throw new AssertionError("Child factory should fail");
+    } catch (IllegalStateException expected) {
+      check("child factory failure is preserved", expected == failure);
+    }
+    check(
+        "failed child leaves original parent usable",
+        workflow.isOpen() && NativeScreens.current(client) == original);
+    try {
+      workflow.openChild(parent -> parent);
+      throw new AssertionError("Parent is not its own child");
+    } catch (IllegalArgumentException expected) {
+      check("self child is rejected before handoff", NativeScreens.current(client) == original);
+    }
+    workflow.openChild(
+        parent ->
+            new Screen(Component.literal("Independent child")) {
+              @Override
+              public void onClose() {
+                NativeScreens.open(client, parent);
+              }
+            });
+    check(
+        "native child keeps parent workflow alive",
+        workflow.isOpen() && NativeScreens.current(client) != original);
+    var entered = new java.util.concurrent.atomic.AtomicBoolean();
+    try {
+      workflow.openChild(
+          parent -> {
+            entered.set(true);
+            return parent;
+          });
+      throw new AssertionError("Hidden parent must not open another child");
+    } catch (PolicyRefusal expected) {
+      check("hidden parent refuses before child factory", !entered.get());
+    }
+    NativeScreens.current(client).onClose();
+    check(
+        "child return restores original parent",
+        workflow.isOpen() && NativeScreens.current(client) == original);
+    check(
+        "child handoff retains exact original draft revision",
+        revision.equals(
+            design.inherent.reform.edit.DraftRevision.of(json.view().snapshot().orElseThrow())));
+    check("child handoff retains invalid raw text", raw(json, "distance").equals("broken"));
+    retained();
+  }
+
   private byte[] jsonBytes() throws Exception {
     return Files.readAllBytes(
         client.gameDirectory.toPath().resolve("config/reform_native_example/preferences.json"));
@@ -327,6 +385,7 @@ final class NativeWorkflowControls {
         if (!ready() || form.editorView().validation().valid()) return false;
         check("invalid text remains actual actor data", raw(json, "distance").equals("broken"));
         retained();
+        childHandoff();
         check(
             "overview identifies invalid dirty document",
             workflow.documents().stream()

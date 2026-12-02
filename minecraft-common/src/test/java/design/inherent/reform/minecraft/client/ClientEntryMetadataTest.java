@@ -23,8 +23,8 @@ class ClientEntryMetadataTest {
                 different));
     assertEquals(4, metadata.facts().size());
     assertEquals(
-        "Applies to: Server behavior\nEditing: Local installation defaults\n"
-            + "After saving: Restart the game.\nAfter saving: Create a new world.",
+        "Applies to: Server behavior · Editing: Local installation defaults · "
+            + "After saving: Restart the game. · After saving: Create a new world.",
         metadata.caption().getString());
   }
 

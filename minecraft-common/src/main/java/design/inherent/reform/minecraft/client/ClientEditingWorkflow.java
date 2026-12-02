@@ -1359,6 +1359,22 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     return overview;
   }
 
+  /**
+   * Open an independent native child while retaining this workflow's editors and presentation. The
+   * factory must only construct the child and use its supplied parent for return navigation;
+   * context and permission admission remain the child's responsibility. A factory failure occurs
+   * before handoff, leaving this screen mounted. The child keeps its own ordinary unsaved-close
+   * protocol; deliberately closing it ends its lifetime, not this parent's history.
+   */
+  public void openChild(java.util.function.Function<Screen, Screen> factory) {
+    requireOverview();
+    var child = Objects.requireNonNull(Objects.requireNonNull(factory).apply(overview));
+    if (child == overview)
+      throw new IllegalArgumentException("A workflow child must be a different native screen");
+    requireOverview();
+    overview.navigate(child);
+  }
+
   /** Read-authorized displayed information; this does not refresh a source or authorize effects. */
   public Optional<design.inherent.reform.operation.FieldInformation> inspectedField() {
     requireOpen();

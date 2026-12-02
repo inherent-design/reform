@@ -591,8 +591,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private void prepareEntry(FieldPath path, String rowKey) {
-    var metadata = entryMetadata.get(path);
-    if (metadata != null) panel.entryMetadata(rowKey, metadata);
+    prepareMetadata(path, rowKey);
     var entry = entryPresentations.get(path);
     if (entry == null) return;
     var artwork =
@@ -611,6 +610,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                         .map(factory -> entryGraphic(path, "background", factory))
                         .orElse(null)));
     panel.entryArtwork(rowKey, artwork);
+  }
+
+  private boolean prepareMetadata(FieldPath path, String rowKey) {
+    var metadata = entryMetadata.get(path);
+    if (metadata == null || metadata.facts().isEmpty()) return false;
+    panel.entryMetadata(rowKey, metadata);
+    return true;
   }
 
   private void controlProblem(FieldPath path, String code, RuntimeException failed) {
@@ -1086,7 +1092,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
             throw new IllegalArgumentException(
                 "Entry metadata may be declared only once per field");
         });
-    validateEntryPaths(declared.keySet());
+    ClientEntryMetadata.validatePaths(definition, declared.keySet());
     entryMetadata = Map.copyOf(declared);
   }
 
@@ -2570,6 +2576,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     }
     if (shape instanceof ValueShape.ObjectValue && node instanceof DraftNode.ObjectValue) {
       if (!path.equals(FieldPath.ROOT)) panel.section(key(path), label);
+      if (prepareMetadata(path, key(path) + ":metadata"))
+        panel.row(key(path) + ":metadata", Component.empty(), Component.empty());
       children(field);
       return;
     }
@@ -2615,6 +2623,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           collectionControls.add(choose);
         }
       }
+      prepareMetadata(path, key(path) + ":collection");
       panel.row(
           key(path) + ":collection",
           label,
@@ -2633,6 +2642,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     if (shape instanceof ValueShape.Defaulted<?> defaults
         && node instanceof DraftNode.Defaulted value) {
       boolean direct = defaultedBoolean(path, label, defaults, value);
+      prepareMetadata(path, key(path) + ":default");
       if (!direct)
         panel.row(
             key(path) + ":default",
@@ -2668,6 +2678,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     }
     if (shape instanceof ValueShape.OptionalValue<?>
         && node instanceof DraftNode.OptionalValue value) {
+      prepareMetadata(path, key(path) + ":optional");
       panel.row(
           key(path) + ":optional",
           label,
@@ -2707,6 +2718,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                   });
       structureButtons.put(choice, true);
       structurePaths.put(choice, path);
+      prepareMetadata(path, key(path) + ":variant");
       panel.row(key(path) + ":variant", label, Component.empty(), choice);
       for (var branch : value.branches().keySet())
         if (!branch.equals(value.selected()))

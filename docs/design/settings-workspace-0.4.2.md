@@ -4,7 +4,7 @@ This selected maintenance change keeps consumers on the compatible 0.4 API. Impl
 
 ## Shared Home and entries
 
-Home and settings use the same measured workspace navigation, including the existing compact drawer. Consumers open the actual workspace directly with `ClientEditingWorkflow.open`; a context chooser is not required. Local defaults and current-world policies retain their original owners, route identities, permissions, and draft lifetimes. Navigation does not grant authority or create a second writer.
+Home and settings use the same measured workspace navigation, including the existing compact drawer. Adjacent title text and navigation share their first text line; wrapped titles grow the header and narrow layouts retain authored stacking. Consumers open the actual workspace directly with `ClientEditingWorkflow.open`; a context chooser is not required. Local defaults and current-world policies retain their original owners, route identities, permissions, and draft lifetimes. Navigation does not grant authority or create a second writer.
 
 Generated fields already measure explanation and control tracks through `FormPanel` and `FormGeometry.fieldTracks`. Keep those tracks and their narrow stacked fallback. Add a wrapping metadata footer below the entry rather than placing restart advice before its purpose or shrinking text to fit. Validation stays beside the input. Reflow preserves the native control, raw draft, focus, caret, and scroll.
 

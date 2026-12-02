@@ -9,6 +9,56 @@ import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
 class ClientEntryMetadataTest {
+  record CollectionPolicy(java.util.List<String> blockedBlocks, java.util.Optional<String> note) {}
+
+  @Test
+  void metadataAdmitsRealCollectionAndOptionalFieldsWithoutRevalidatingTheirValues() {
+    var blocked =
+        design.inherent.reform.definition.FieldKey.of(
+            "blockedBlocks",
+            design.inherent.reform.value.ValueTypes.list(
+                design.inherent.reform.value.ValueTypes.text(64), 32));
+    var note =
+        design.inherent.reform.definition.FieldKey.of(
+            "note",
+            design.inherent.reform.value.ValueTypes.optional(
+                design.inherent.reform.value.ValueTypes.text(64),
+                design.inherent.reform.value.ValueShape.OptionalEncoding.NULL_OR_VALUE));
+    var type =
+        design.inherent.reform.definition.RecordType.<CollectionPolicy>builder(
+                values -> new CollectionPolicy(values.get(blocked), values.get(note)))
+            .field(blocked, CollectionPolicy::blockedBlocks)
+            .field(note, CollectionPolicy::note)
+            .build();
+    var validations = new java.util.concurrent.atomic.AtomicInteger();
+    var definition =
+        new design.inherent.reform.definition.DocumentDefinition<>(
+            design.inherent.reform.definition.DocumentId.parse("test:collection_policy"),
+            1,
+            type,
+            () ->
+                new CollectionPolicy(
+                    java.util.List.of("minecraft:bedrock"), java.util.Optional.empty()),
+            value -> {
+              validations.incrementAndGet();
+              return design.inherent.reform.validation.ValidationReport.VALID;
+            });
+    int before = validations.get();
+    var root = design.inherent.reform.definition.FieldPath.ROOT;
+    assertDoesNotThrow(
+        () ->
+            ClientEntryMetadata.validatePaths(
+                definition, java.util.Set.of(root.field("blockedBlocks"), root.field("note"))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            ClientEntryMetadata.validatePaths(definition, java.util.Set.of(root.field("unknown"))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ClientEntryMetadata.validatePaths(definition, java.util.Set.of(root)));
+    assertEquals(before, validations.get());
+  }
+
   @Test
   void public041EntryRecordPatternRemainsSourceCompatible() {
     var entry =

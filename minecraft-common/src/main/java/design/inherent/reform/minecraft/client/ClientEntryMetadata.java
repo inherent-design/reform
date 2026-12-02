@@ -1,9 +1,13 @@
 package design.inherent.reform.minecraft.client;
 
+import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.edit.DraftTypes;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -66,5 +70,16 @@ public record ClientEntryMetadata(List<Fact> facts) {
       result.append(fact.caption());
     }
     return result;
+  }
+
+  /** Metadata can describe any declared field shape; artwork has its own narrower admission. */
+  static void validatePaths(DocumentDefinition<?> definition, Set<FieldPath> paths) {
+    if (paths.size() > 256)
+      throw new IllegalArgumentException("Too many entry metadata declarations");
+    for (var path : paths) {
+      if (path.equals(FieldPath.ROOT) || path.segments().size() > 128)
+        throw new IllegalArgumentException("Entry metadata requires a bounded declared field path");
+      DraftTypes.declaredAt(definition.type(), path);
+    }
   }
 }

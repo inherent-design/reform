@@ -4,7 +4,7 @@ Compose settings from their existing definitions and owners. Layout describes re
 
 ## Entry metadata (development 0.4.2)
 
-`form.withEntryMetadata(Map.of(path, metadata))` attaches bounded `ClientEntryMetadata` to an actual generated scalar/reference entry without opening the form or changing its source. The direct screen equivalent is `screen.withEntryMetadata(map)`, declared before activation. Aliases retain the same declarations and actual owner. Duplicate declarations for a field are rejected. Both existing public entry/options record shapes remain unchanged, including Java record-pattern compatibility.
+`form.withEntryMetadata(Map.of(path, metadata))` attaches bounded `ClientEntryMetadata` to an actual declared field without opening the form or changing its source. The direct screen equivalent is `screen.withEntryMetadata(map)`, declared before activation. Aliases retain the same declarations and actual owner. Duplicate declarations for a field are rejected. Collection, optional, variant, and record fields keep their actual shapes; metadata admission does not reuse the scalar/reference restriction for artwork. Both existing public entry/options record shapes remain unchanged, including Java record-pattern compatibility.
 
 Each `ClientEntryMetadata.Fact` declares an applicability, editing context, or application requirement caption. Exact duplicate facts render once in their original order; different requirements remain distinct. Captions flow inline with a textual separator and naturally wrap across the offered footer width; no line per fact is forced.
 

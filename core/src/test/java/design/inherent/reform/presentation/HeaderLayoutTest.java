@@ -8,6 +8,65 @@ import org.junit.jupiter.api.Test;
 
 class HeaderLayoutTest {
   @Test
+  void nativeTitleAndLocationShareFirstTextLineWithoutMovingControlHitBoxes() {
+    var rows = List.of(List.of("identity", "location"));
+    var offers = Map.of("identity", fixed(80, 140, 9), "location", fixed(64, 180, 20));
+    var original = HeaderLayout.measure(rows, offers, 500, 4);
+    assertEquals(0, original.slots().get("identity").y());
+    assertEquals(5, original.slots().get("location").y() + (20 - 9) / 2);
+    var aligned = HeaderLayout.measure(rows, offers, 500, 4, Map.of("identity", 0, "location", 5));
+    assertEquals(aligned.slots().get("identity").y(), aligned.slots().get("location").y() + 5);
+    assertEquals(original.slots().get("location"), aligned.slots().get("location"));
+    assertEquals(20, aligned.height());
+  }
+
+  @Test
+  void wrappedTitleGrowsTheRowAndCompactHeaderStacksWithoutOverlappingSubtitle() {
+    var rows = List.of(List.of("identity", "location"), List.of("subtitle"));
+    var offers =
+        Map.of(
+            "identity",
+            fixed(80, 140, 18),
+            "location",
+            fixed(64, 180, 20),
+            "subtitle",
+            fixed(1, 100, 9));
+    var baselines = Map.of("identity", 0, "location", 5, "subtitle", 0);
+    var wide = HeaderLayout.measure(rows, offers, 500, 4, baselines);
+    assertEquals(5, wide.slots().get("identity").y());
+    assertEquals(27, wide.slots().get("subtitle").y());
+    assertEquals(36, wide.height());
+    var narrow = HeaderLayout.measure(rows, offers, 100, 4, baselines);
+    assertEquals(0, narrow.slots().get("identity").y());
+    assertEquals(22, narrow.slots().get("location").y());
+    assertEquals(46, narrow.slots().get("subtitle").y());
+    assertEquals(55, narrow.height());
+    for (int width : List.of(1, 100, 147, 148, 200, 500)) {
+      var at = HeaderLayout.measure(rows, offers, width, 4, baselines);
+      assertTrue(
+          at.slots().values().stream()
+              .allMatch(
+                  p ->
+                      p.y() >= 0
+                          && (long) p.y() + p.height() <= at.height()
+                          && p.x() >= 0
+                          && (long) p.x() + p.width() <= width));
+    }
+  }
+
+  @Test
+  void invalidFirstLineOffsetsRefuseBeforePublishingHeaderBounds() {
+    var rows = List.of(List.of("title"));
+    var offers = Map.of("title", fixed(1, 20, 9));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> HeaderLayout.measure(rows, offers, 100, 4, Map.of("title", -1)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> HeaderLayout.measure(rows, offers, 100, 4, Map.of("title", 9)));
+  }
+
+  @Test
   void historyStaysAdjacentToThePathAndCompactOffersFlowInReadingOrder() {
     var wide = HeaderLayout.location(400, 20, 31, 80, 4);
     assertEquals(

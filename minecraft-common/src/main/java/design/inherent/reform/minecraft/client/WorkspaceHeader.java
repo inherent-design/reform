@@ -96,7 +96,14 @@ final class WorkspaceHeader implements AutoCloseable {
             presentation.header().rows().stream().map(HeaderComposition.Row::slots).toList(),
             offers,
             width,
-            roles.value(ThemeValues.Role.SPACE_TEXT));
+            roles.value(ThemeValues.Role.SPACE_TEXT),
+            Map.of(
+                HeaderComposition.Slot.IDENTITY,
+                0,
+                HeaderComposition.Slot.SUBTITLE,
+                0,
+                HeaderComposition.Slot.LOCATION,
+                Math.max(0, textY(font, 0, roles.value(ThemeValues.Role.CONTROL_HEIGHT)))));
     titleLines =
         font.split(
             theme.text(ClientTheme.TextRole.TITLE, presentation.identity().title()),

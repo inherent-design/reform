@@ -142,6 +142,30 @@ final class NativeClientProbe {
     return screen.mouseClicked(x, y, 0);
   }
 
+  static boolean pointerDown(Screen screen, double x, double y, int button) {
+    return screen.mouseClicked(x, y, button);
+  }
+
+  static boolean pointerUp(Screen screen, double x, double y, int button) {
+    return screen.mouseReleased(x, y, button);
+  }
+
+  static boolean drag(Screen screen, double x, double y, int button, double dx, double dy) {
+    return screen.mouseDragged(x, y, button, dx, dy);
+  }
+
+  static int shiftModifier() {
+    return 1;
+  }
+
+  static int controlModifier() {
+    return 2;
+  }
+
+  static boolean key(Screen screen, String name, int modifiers) {
+    return screen.keyPressed(InputConstants.getKey(name).getValue(), 0, modifiers);
+  }
+
   static net.minecraft.client.gui.components.MultiLineEditBox foreignMultiline() {
     return new net.minecraft.client.gui.components.MultiLineEditBox(
         Minecraft.getInstance().font,

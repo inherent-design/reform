@@ -14,23 +14,50 @@ final class NativeInputReflow {
   private final ContainerEventHandler host;
   private final GuiEventListener target;
   private final Retention retention;
+  private final java.util.function.BooleanSupplier admitted;
   private final boolean dragging;
   private boolean finished;
 
   NativeInputReflow(ContainerEventHandler host, GuiEventListener target, Retention retention) {
+    this(host, target, retention, () -> true);
+  }
+
+  NativeInputReflow(
+      ContainerEventHandler host,
+      GuiEventListener target,
+      Retention retention,
+      java.util.function.BooleanSupplier admitted) {
     this.host = Objects.requireNonNull(host);
     this.target = target;
     this.retention = Objects.requireNonNull(retention);
+    this.admitted = Objects.requireNonNull(admitted);
     dragging = host.isDragging();
   }
 
   static NativeInputReflow begin(ContainerEventHandler host) {
+    java.util.function.BooleanSupplier admitted =
+        () ->
+            !(host instanceof net.minecraft.client.gui.screens.Screen)
+                || NativeScreens.current(net.minecraft.client.Minecraft.getInstance()) == host;
+    if (!admitted.getAsBoolean())
+      return new NativeInputReflow(host, null, ignored -> false, admitted);
     var child = host.getFocused();
     if (child instanceof ClientUiMount mount
         && host.children().contains(child)
         && mount.beginInputReflow())
-      return new NativeInputReflow(host, mount, mount::finishInputReflow);
-    return new NativeInputReflow(host, null, ignored -> false);
+      return new NativeInputReflow(host, mount, mount::finishInputReflow, admitted);
+    if (child instanceof NativeCapturedInput input
+        && host.children().contains(child)
+        && input.hasPointerCapture())
+      return new NativeInputReflow(
+          host,
+          child,
+          keep -> {
+            if (!keep) input.cancelCapturedInteraction();
+            return keep && input.hasPointerCapture();
+          },
+          admitted);
+    return new NativeInputReflow(host, null, ignored -> false, admitted);
   }
 
   boolean retaining() {
@@ -60,12 +87,14 @@ final class NativeInputReflow {
     if (finished) return;
     finished = true;
     if (target == null) return;
-    boolean keep =
-        completed
-            && host.children().contains(target)
-            && (host.getFocused() == null || host.getFocused() == target);
+    boolean keep;
     boolean retained;
     try {
+      keep =
+          completed
+              && admitted.getAsBoolean()
+              && host.children().contains(target)
+              && (host.getFocused() == null || host.getFocused() == target);
       retained = retention.finish(keep);
     } catch (RuntimeException | Error failure) {
       host.setDragging(false);

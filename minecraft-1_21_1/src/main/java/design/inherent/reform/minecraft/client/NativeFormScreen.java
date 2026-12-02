@@ -22,6 +22,20 @@ public abstract class NativeFormScreen extends Screen {
     return super.keyPressed(key, scan, modifiers);
   }
 
+  @Override
+  public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+    return NativeInputCaptures.hasPointerCapture(this)
+            && ClientInputCaptures.dragCaptured(this, x, y, button, dx, dy)
+        || super.mouseDragged(x, y, button, dx, dy);
+  }
+
+  @Override
+  public boolean mouseReleased(double x, double y, int button) {
+    return NativeInputCaptures.hasPointerCapture(this)
+            && ClientInputCaptures.releaseCaptured(this, button)
+        || super.mouseReleased(x, y, button);
+  }
+
   private ClientTheme theme = ClientTheme.standard();
   private design.inherent.reform.presentation.TaskPresentation tasks =
       design.inherent.reform.presentation.TaskPresentation.standard();

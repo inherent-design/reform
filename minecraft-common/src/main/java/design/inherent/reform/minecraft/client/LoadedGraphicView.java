@@ -66,12 +66,14 @@ final class LoadedGraphicView<S> implements AutoCloseable {
             .value(design.inherent.reform.presentation.ThemeValues.Role.MEASURE_GRAPHIC_PREFERRED);
     ControlSizing.offer(widget, size, Math.min(size, panel.visibleRowHeight()));
     panel.anchorRow(prefix + ":image", Component.empty(), Component.empty(), widget);
+    panel.row(prefix + ":navigation-help", Component.empty(), ClientGraphicHost.navigationHelp());
     panel.actions(
         prefix + ":camera",
         cameraButton("rotate_left", "Rotate left", () -> view.orbit(-15, 0), theme, guard),
         cameraButton("rotate_right", "Rotate right", () -> view.orbit(15, 0), theme, guard),
-        cameraButton("zoom_in", "Zoom in", () -> view.zoom(1.2), theme, guard),
-        cameraButton("zoom_out", "Zoom out", () -> view.zoom(1 / 1.2), theme, guard),
+        cameraButton("zoom_in", "Zoom in", () -> view.zoomAt(1.2, 0, 0), theme, guard),
+        cameraButton("zoom_out", "Zoom out", () -> view.zoomAt(1 / 1.2, 0, 0), theme, guard),
+        cameraButton("frame_subject", "Frame subject", view::frame, theme, guard),
         cameraButton("reset_camera", "Reset view", view::resetCamera, theme, guard),
         button("show_loaded", "Show loaded preview", () -> show = true, theme, guard));
     panel.actions(

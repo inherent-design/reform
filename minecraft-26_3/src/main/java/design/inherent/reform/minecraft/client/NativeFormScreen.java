@@ -203,7 +203,9 @@ public abstract class NativeFormScreen extends Screen {
   }
 
   public boolean mouseReleased(double x, double y, int button) {
-    return super.mouseReleased(pointer(x, y, button));
+    return NativeInputCaptures.hasPointerCapture(this)
+            && ClientInputCaptures.releaseCaptured(this, button)
+        || super.mouseReleased(pointer(x, y, button));
   }
 
   @Override
@@ -212,7 +214,9 @@ public abstract class NativeFormScreen extends Screen {
   }
 
   public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-    return super.mouseDragged(pointer(x, y, button), dx, dy);
+    return NativeInputCaptures.hasPointerCapture(this)
+            && ClientInputCaptures.dragCaptured(this, x, y, button, dx, dy)
+        || super.mouseDragged(pointer(x, y, button), dx, dy);
   }
 
   private boolean dispatch(MouseButtonEvent event, boolean doubleClick, BooleanSupplier action) {

@@ -15,6 +15,44 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class ViewportNavigationAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        return dict(status="PASS", passed=True, stage=10, preparations=3, documentOwners=0,
+                    draws=20, finalNativeBytes=0, finalNativeResources=0,
+                    finalInputBytes=0, finalInputResources=0, finalOutputBytes=0,
+                    finalOutputResources=0, checks=["native action"] * 40,
+                    samples=[dict(label=label, draws=3, camera=dict(
+                        yaw=135, pitch=30, zoom=.8, panX=0, panY=0))
+                        for label in ("initial", "navigated", "reflow")])
+
+    def test_process_success_cannot_replace_complete_navigation_and_retirement(self):
+        self.assertTrue(platform.viewport_navigation_match(self.packet()))
+        for key in self.packet():
+            packet = self.packet()
+            del packet[key]
+            self.assertFalse(platform.viewport_navigation_match(packet), key)
+        for key in ("finalNativeBytes", "finalNativeResources", "finalInputBytes",
+                    "finalInputResources", "finalOutputBytes", "finalOutputResources"):
+            for wrong in (1, False):
+                packet = self.packet()
+                packet[key] = wrong
+                self.assertFalse(platform.viewport_navigation_match(packet), (key, wrong))
+
+    def test_skipped_resize_invalid_camera_and_incomplete_preparation_are_refused(self):
+        for key, wrong in (("stage", 9), ("preparations", 2), ("documentOwners", 1),
+                           ("draws", 0), ("checks", []), ("samples", [])):
+            packet = self.packet()
+            packet[key] = wrong
+            self.assertFalse(platform.viewport_navigation_match(packet), (key, wrong))
+        packet = self.packet()
+        packet["samples"][2]["label"] = "navigated"
+        self.assertFalse(platform.viewport_navigation_match(packet))
+        packet = self.packet()
+        packet["samples"][1]["camera"]["panX"] = float("nan")
+        self.assertFalse(platform.viewport_navigation_match(packet))
+
+
 class OwnerGestureAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

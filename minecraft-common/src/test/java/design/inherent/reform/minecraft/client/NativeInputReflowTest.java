@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 
 /** Native container identity/routing policy; the actual mount/resize has a separate game probe. */
 class NativeInputReflowTest {
-  private static final class Leaf implements GuiEventListener {
-    boolean focused;
+  private static final class Leaf implements GuiEventListener, NativeCapturedInput {
+    boolean focused, captured;
 
     public void setFocused(boolean value) {
       focused = value;
@@ -20,6 +20,16 @@ class NativeInputReflowTest {
 
     public boolean isFocused() {
       return focused;
+    }
+
+    public boolean hasPointerCapture() {
+      return captured;
+    }
+
+    public boolean cancelCapturedInteraction() {
+      boolean previous = captured;
+      captured = false;
+      return previous;
     }
   }
 
@@ -65,6 +75,63 @@ class NativeInputReflowTest {
     assertFalse(transition.retaining());
     transition.focusChanged(new Leaf());
     assertEquals(1, calls.get());
+  }
+
+  @Test
+  void directPointerCaptureSurvivesReflowWithoutBorrowingNativeLeftDragging() {
+    var leaf = new Leaf();
+    leaf.captured = true;
+    var host = new Host(leaf);
+    host.setDragging(false);
+    var transition = NativeInputReflow.begin(host);
+    assertTrue(transition.retaining());
+    transition.run(
+        () -> {
+          host.setFocused(null);
+          host.children = List.of();
+          host.children = List.of(leaf);
+        });
+    assertSame(leaf, host.getFocused());
+    assertTrue(leaf.isFocused());
+    assertTrue(leaf.captured);
+    assertFalse(host.isDragging());
+  }
+
+  @Test
+  void replacedDirectPointerTargetCancelsItsOriginalProposal() {
+    var old = new Leaf();
+    old.captured = true;
+    var host = new Host(old);
+    var transition = NativeInputReflow.begin(host);
+    transition.run(
+        () -> {
+          host.setFocused(null);
+          host.children = List.of(new Leaf());
+        });
+    assertFalse(old.captured);
+    assertNull(host.getFocused());
+    assertFalse(host.isDragging());
+  }
+
+  @Test
+  void lostHostAdmissionCannotRestoreAnOtherwiseUnchangedChild() {
+    var leaf = new Leaf();
+    leaf.captured = true;
+    var host = new Host(leaf);
+    var admitted = new AtomicBoolean(true);
+    var transition =
+        new NativeInputReflow(
+            host,
+            leaf,
+            keep -> {
+              if (!keep) leaf.cancelCapturedInteraction();
+              return keep;
+            },
+            admitted::get);
+    transition.run(() -> admitted.set(false));
+    assertFalse(leaf.captured);
+    assertNull(host.getFocused());
+    assertFalse(host.isDragging());
   }
 
   @Test

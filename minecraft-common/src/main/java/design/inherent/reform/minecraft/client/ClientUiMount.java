@@ -100,6 +100,25 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   }
 
   /**
+   * Offer a real native drag before a caller-owned screen's normal dispatch. NativeFormScreen
+   * already forwards this. Only the current admitted focus path can retain a non-left button.
+   */
+  public boolean dragCapturedInteraction(double x, double y, int button, double dx, double dy) {
+    if (!visible || !isOpen() || panel == null) return false;
+    context.requireCurrent();
+    context.checkNativeThread();
+    return NativeInputCaptures.drag(this, x, y, button, dx, dy);
+  }
+
+  /** Offer a real native release before the caller's normal handler; never search other mounts. */
+  public boolean releaseCapturedInteraction(int button) {
+    if (!visible || !isOpen() || panel == null) return false;
+    context.requireCurrent();
+    context.checkNativeThread();
+    return NativeInputCaptures.release(this, button);
+  }
+
+  /**
    * Cached local-input readiness for a caller-owned Save policy. True means finish or cancel the
    * gesture first; this neither commits its proposal nor grants document write authority.
    */
@@ -115,7 +134,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
         || !isOpen()
         || panel == null
         || getFocused() != panel
-        || !hasCapturedInteraction()) return false;
+        || !(hasCapturedInteraction() || NativeInputCaptures.hasPointerCapture(this))) return false;
     retainingInputReflow = true;
     return true;
   }
@@ -128,7 +147,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
         && panel != null
         && getFocused() == panel
         && Minecraft.getInstance().isWindowActive()
-        && hasCapturedInteraction()) return true;
+        && (hasCapturedInteraction() || NativeInputCaptures.hasPointerCapture(this))) return true;
     setFocused(false);
     return false;
   }

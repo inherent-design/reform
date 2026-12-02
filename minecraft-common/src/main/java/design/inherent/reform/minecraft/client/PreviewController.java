@@ -239,6 +239,10 @@ public final class PreviewController<T, S> implements AutoCloseable {
                                             "The preview may use a smaller draw area to stay within its image allowance."))),
                                 Views.viewport("viewport-height", height, viewport))))
                 .orElse(viewport),
+            Views.text(
+                "navigation-help",
+                UiText.of(Component.empty()),
+                UiText.of(ClientGraphicHost.navigationHelp())),
             Views.actions(
                 "camera",
                 List.of(
@@ -246,13 +250,22 @@ public final class PreviewController<T, S> implements AutoCloseable {
                         "left", text("Rotate left"), text(""), camera(v -> v.orbit(-15, 0))),
                     Views.action(
                         "right", text("Rotate right"), text(""), camera(v -> v.orbit(15, 0))),
-                    Views.action("zoom-in", text("Zoom in"), text(""), camera(v -> v.zoom(1.2))),
                     Views.action(
-                        "zoom-out", text("Zoom out"), text(""), camera(v -> v.zoom(1 / 1.2))),
+                        "zoom-in", text("Zoom in"), text(""), camera(v -> v.zoomAt(1.2, 0, 0))),
+                    Views.action(
+                        "zoom-out",
+                        text("Zoom out"),
+                        text(""),
+                        camera(v -> v.zoomAt(1 / 1.2, 0, 0))),
+                    Views.action(
+                        "frame",
+                        text("Frame subject"),
+                        text("Center and fit the subject, keeping the current viewing angle."),
+                        camera(ClientGraphicHost.View::frame)),
                     Views.action(
                         "reset",
                         text("Reset view"),
-                        text(""),
+                        text("Restore the camera supplied with this preview."),
                         camera(ClientGraphicHost.View::resetCamera))))));
   }
 
@@ -696,7 +709,8 @@ public final class PreviewController<T, S> implements AutoCloseable {
     activated = false;
     cancelledPending = false;
     if (view != null) {
-      if (camera != null) camera = view.camera();
+      view.cancelNavigation();
+      if (view.cameraEdited()) camera = view.camera();
       view.close();
       view = null;
     }

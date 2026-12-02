@@ -46,6 +46,12 @@ Existing `ClientGraphicProvider` implementations remain DRAFT_ONLY, with their o
 
 Camera changes belong to the view, independently of a captured candidate. Explicit orbit/zoom/reset persists through later preparation; reset uses the latest prepared default. Source READ loss immediately withholds current facts/basis and retires output. The actual structured source refusal remains in public status, preparation, and viewport narration; a generic stale message is used only when currentness supplies no more specific report. Permission restoration alone does not reprepare. Automatic subject demand and mounted preview/subject composition remain separate work; native qualification belongs to the verification record.
 
+## Development 0.5 camera navigation
+
+`GraphicCamera` supplies immutable orbit, screen-space pan, bounded fit-relative zoom, cursor-centered `zoomAt`, and `framed` operations. `ClientGraphicHost.View` remains the sole camera owner and exposes those changes without another document, subject capture, history writer, or renderer. Frame centers the normalized subject and restores fit zoom while keeping its viewing angle; Reset restores the latest prepared camera. Cursor coordinates must describe the actual clipped raster, including image-budget fitting, rather than the larger logical widget.
+
+The eight camera and four existing projection model tests pass; the four native target classpaths also pass 72 routing/reflow cases. The source implements scoped native capture and explicit caller-owned forwarding with `ClientInputCaptures.dragCaptured`, `releaseCaptured`, `cancelCaptured`, and synchronous `reflow`. `NativeFormScreen` supplies those routes automatically. Composed previews display the shared navigation instructions; selective caller layouts can place `ClientGraphicHost.navigationHelp()` beside their viewport. Actual running-client navigation, source/focus withdrawal, and Styled interaction still require qualification. These development APIs are not part of published 0.4.1. Optional rig animation needs its own admitted evaluator and lifecycle; camera movement does not establish animation support.
+
 ## Frozen graphics data
 
 `GraphicLimits` supplies explicit positive input-byte, output-byte, decoded-pixel, resource-count, and native-allocation allowances. There is no unlimited fallback or guessed standard budget. Aggregate accounting and actual native preparation must enforce the admitted operation's allowances, not merely each individual texture's bound.

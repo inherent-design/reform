@@ -20,6 +20,11 @@ import net.minecraft.network.chat.Component;
 
 /** Explicitly owned preview admission and observation over actual OperationScope jobs. */
 public final class ClientGraphicHost implements AutoCloseable {
+  /** Shared visible help for caller-owned preview layouts; it does not mount another control. */
+  public static Component navigationHelp() {
+    return GraphicViewportInput.help();
+  }
+
   public enum State {
     IDLE,
     QUEUED,
@@ -272,6 +277,9 @@ public final class ClientGraphicHost implements AutoCloseable {
     private Result displayed;
     private GraphicCamera camera = GraphicCamera.STANDARD, defaultCamera = GraphicCamera.STANDARD;
     private boolean cameraEdited;
+    private Object cameraRevision = new Object();
+    private Object navigationEpoch;
+    private GraphicViewportInput navigationOwner;
     private boolean visible = true, ended;
     private State state = State.IDLE;
     private ValidationReport report = ValidationReport.VALID;
@@ -390,6 +398,7 @@ public final class ClientGraphicHost implements AutoCloseable {
       requireOpen();
       if (ended || !visible)
         throw new PolicyRefusal("preview.closed", "This preview is closed or hidden");
+      cancelNavigation();
       PreviewInputStamp input = null;
       if (editor != null) {
         var revision =
@@ -464,6 +473,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     private void invalidate(ValidationReport reason, Throwable cause) {
       ClientSettingsRuntime.requireClientThread();
       if (ended) return;
+      cancelNavigation();
       state = State.STALE;
       report = reason;
       failure = cause;
@@ -481,21 +491,63 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     public void orbit(double yaw, double pitch) {
       ClientSettingsRuntime.requireClientThread();
-      cameraEdited = true;
-      camera =
-          new GraphicCamera(
-              camera.yaw() + yaw,
-              Math.max(-89, Math.min(89, camera.pitch() + pitch)),
-              camera.zoom(),
-              camera.panX(),
-              camera.panY());
+      changeCamera(camera.orbit(yaw, pitch), true);
     }
 
     /** Restore explicit view-local camera state without preparing or changing a subject. */
     public void camera(GraphicCamera camera) {
       ClientSettingsRuntime.requireClientThread();
-      this.camera = Objects.requireNonNull(camera);
-      cameraEdited = true;
+      changeCamera(Objects.requireNonNull(camera), true);
+    }
+
+    private void changeCamera(GraphicCamera next, boolean edited) {
+      var nextRevision = new Object();
+      camera = next;
+      cameraEdited = edited;
+      cameraRevision = nextRevision;
+    }
+
+    boolean cameraEdited() {
+      return cameraEdited;
+    }
+
+    Object cameraRevision() {
+      return cameraRevision;
+    }
+
+    Object navigationSource() {
+      return !ended
+              && visible
+              && context.isOpen()
+              && (editor == null || editor.isOpen())
+              && state == State.READY
+              && nativeGraphic != null
+              && !nativeGraphic.state().closing()
+              && latest != null
+              && latest.current()
+          ? navigationEpoch
+          : null;
+    }
+
+    void beginNavigation(GraphicViewportInput next) {
+      cancelNavigation();
+      navigationOwner = next;
+    }
+
+    void endNavigation(GraphicViewportInput input) {
+      if (navigationOwner == input) navigationOwner = null;
+    }
+
+    void cancelNavigation() {
+      if (navigationOwner != null) navigationOwner.cancel();
+    }
+
+    void restoreNavigation(
+        Object source, Object expectedRevision, GraphicCamera original, boolean edited) {
+      // Retirement may follow READ withdrawal. Discard only this original resource's unchanged
+      // local proposal; never restore across a replacement resource or a newer camera command.
+      if (source != null && source == navigationEpoch && expectedRevision == cameraRevision)
+        changeCamera(original, edited);
     }
 
     /** Recheck actual currentness on the client thread; this never captures or prepares input. */
@@ -515,22 +567,30 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     public void zoom(double factor) {
       ClientSettingsRuntime.requireClientThread();
-      if (!Double.isFinite(factor) || factor <= 0)
-        throw new IllegalArgumentException("Zoom factor must be finite and positive");
-      cameraEdited = true;
-      camera =
-          new GraphicCamera(
-              camera.yaw(),
-              camera.pitch(),
-              Math.max(1.0 / 64, Math.min(64, camera.zoom() * factor)),
-              camera.panX(),
-              camera.panY());
+      changeCamera(camera.zoom(factor), true);
+    }
+
+    /** View-only screen-space pan; no source capture, preparation, or document change. */
+    public void pan(double x, double y) {
+      ClientSettingsRuntime.requireClientThread();
+      changeCamera(camera.pan(x, y), true);
+    }
+
+    /** Zoom at a point in the actual normalized raster; input admission belongs to the host. */
+    public void zoomAt(double factor, double x, double y) {
+      ClientSettingsRuntime.requireClientThread();
+      changeCamera(camera.zoomAt(factor, x, y), true);
+    }
+
+    /** Fit the normalized subject without replacing the current viewing orientation. */
+    public void frame() {
+      ClientSettingsRuntime.requireClientThread();
+      changeCamera(camera.framed(), true);
     }
 
     public void resetCamera() {
       ClientSettingsRuntime.requireClientThread();
-      cameraEdited = true;
-      camera = defaultCamera;
+      changeCamera(defaultCamera, true);
     }
 
     /** Shared read-only focusable viewport. Preparation and camera controls remain explicit. */
@@ -542,121 +602,142 @@ public final class ClientGraphicHost implements AutoCloseable {
     // pane needs a placeholder, while standalone callers retain the original detailed feedback.
     AbstractWidget widget(Component description, boolean showPreparationStatus) {
       ClientSettingsRuntime.requireClientThread();
-      return new NativeGraphicWidget(description) {
-        private final Component unprepared =
-            Component.translatableWithFallback("reform.preview.unprepared", "No prepared preview.");
-        private GraphicRasterViewport raster;
-        private int rasterWidth, rasterHeight;
-        private double rasterScale;
-        private long rasterAllowance = -1;
-        private boolean rasterRendered;
+      var widget =
+          new NativeGraphicWidget(description) {
+            private final Component unprepared =
+                Component.translatableWithFallback(
+                    "reform.preview.unprepared", "No prepared preview.");
+            private GraphicRasterViewport raster;
+            private int rasterWidth, rasterHeight;
+            private double rasterScale;
+            private long rasterAllowance = -1;
+            private boolean rasterRendered;
 
-        @Override
-        protected Component graphicNarration() {
-          var message = getMessage().copy().append("\n").append(statusNarration());
-          if (hasFlexibleRaster()
-              && rasterRendered
-              && raster != null
-              && nativeGraphic != null
-              && state == State.READY
-              && (raster.width() < rasterWidth || raster.height() < rasterHeight))
-            message
-                .append("\n")
-                .append(
-                    Component.translatableWithFallback(
-                        "reform.preview.image_fitted",
-                        "The preview uses a smaller draw area to stay within its image allowance."));
-          return message;
-        }
-
-        @Override
-        protected void drawGraphic(FormCanvas canvas) {
-          observeClosedLease();
-          if (state == State.READY && latest != null && !latest.current()) {
-            invalidateCurrent();
-            closeGraphic();
-          }
-          if (nativeGraphic != null && state == State.READY && latest != null && latest.current()) {
-            try {
-              int x = getX(), y = getY(), width = getWidth(), height = getHeight();
-              if (hasFlexibleRaster()) {
-                double scale = Minecraft.getInstance().getWindow().getGuiScale();
-                if (raster == null
-                    || rasterWidth != width
-                    || rasterHeight != height
-                    || rasterScale != scale
-                    || rasterAllowance != rasterPixels) {
-                  raster =
-                      GraphicRasterViewport.fit(width, height, scale, rasterPixels)
-                          .orElseThrow(
-                              () ->
-                                  new PolicyRefusal(
-                                      "preview.budget",
-                                      "This preview has no usable native image allowance"));
-                  rasterWidth = width;
-                  rasterHeight = height;
-                  rasterScale = scale;
-                  rasterAllowance = rasterPixels;
-                }
-                x += raster.x();
-                y += raster.y();
-                width = raster.width();
-                height = raster.height();
-              }
-              var outcome = nativeGraphic.draw(canvas, x, y, width, height, camera);
-              rasterRendered = outcome == ClientMeshGraphic.DrawOutcome.RENDERED;
-              if (rasterRendered) return;
-              feedback(
-                  canvas,
-                  outcome == ClientMeshGraphic.DrawOutcome.EMPTY
-                      ? "No visible geometry"
-                      : "Waiting for the renderer");
-              return;
-            } catch (RuntimeException failed) {
-              failure = failed;
-              if (failed instanceof PolicyRefusal refused) {
-                report = refused.report();
-                state = State.REFUSED;
-              } else {
-                report =
-                    problem(
-                        "preview.prepare_failed", "The native preview failed; prepare it again");
-                state = State.FAILED;
-              }
-              closeGraphic();
+            @Override
+            protected Component graphicNarration() {
+              var message = getMessage().copy().append("\n").append(statusNarration());
+              if (hasFlexibleRaster()
+                  && rasterRendered
+                  && raster != null
+                  && nativeGraphic != null
+                  && state == State.READY
+                  && (raster.width() < rasterWidth || raster.height() < rasterHeight))
+                message
+                    .append("\n")
+                    .append(
+                        Component.translatableWithFallback(
+                            "reform.preview.image_fitted",
+                            "The preview uses a smaller draw area to stay within its image allowance."));
+              return message;
             }
-          }
-          if (showPreparationStatus) feedback(canvas, statusText());
-          else feedback(canvas, unprepared);
-        }
 
-        private String statusText() {
-          return report.issues().isEmpty()
-              ? cleanupReport.issues().isEmpty()
-                  ? label(state)
-                  : cleanupReport.issues().getFirst().fallback()
-              : report.issues().getFirst().fallback();
-        }
+            @Override
+            protected void drawGraphic(FormCanvas canvas) {
+              observeClosedLease();
+              if (state == State.READY && latest != null && !latest.current()) {
+                invalidateCurrent();
+                closeGraphic();
+              }
+              if (nativeGraphic != null
+                  && state == State.READY
+                  && latest != null
+                  && latest.current()) {
+                try {
+                  int x = getX(), y = getY(), width = getWidth(), height = getHeight();
+                  if (hasFlexibleRaster()) {
+                    double scale = Minecraft.getInstance().getWindow().getGuiScale();
+                    if (raster == null
+                        || rasterWidth != width
+                        || rasterHeight != height
+                        || rasterScale != scale
+                        || rasterAllowance != rasterPixels) {
+                      raster =
+                          GraphicRasterViewport.fit(width, height, scale, rasterPixels)
+                              .orElseThrow(
+                                  () ->
+                                      new PolicyRefusal(
+                                          "preview.budget",
+                                          "This preview has no usable native image allowance"));
+                      rasterWidth = width;
+                      rasterHeight = height;
+                      rasterScale = scale;
+                      rasterAllowance = rasterPixels;
+                    }
+                    x += raster.x();
+                    y += raster.y();
+                    width = raster.width();
+                    height = raster.height();
+                  }
+                  var outcome = nativeGraphic.draw(canvas, x, y, width, height, camera);
+                  rasterRendered = outcome == ClientMeshGraphic.DrawOutcome.RENDERED;
+                  if (rasterRendered) return;
+                  feedback(
+                      canvas,
+                      outcome == ClientMeshGraphic.DrawOutcome.EMPTY
+                          ? "No visible geometry"
+                          : "Waiting for the renderer");
+                  return;
+                } catch (RuntimeException failed) {
+                  failure = failed;
+                  if (failed instanceof PolicyRefusal refused) {
+                    report = refused.report();
+                    state = State.REFUSED;
+                  } else {
+                    report =
+                        problem(
+                            "preview.prepare_failed",
+                            "The native preview failed; prepare it again");
+                    state = State.FAILED;
+                  }
+                  closeGraphic();
+                }
+              }
+              if (showPreparationStatus) feedback(canvas, statusText());
+              else feedback(canvas, unprepared);
+            }
 
-        private void feedback(FormCanvas canvas, String message) {
-          feedback(canvas, Component.literal(message));
-        }
+            private String statusText() {
+              return report.issues().isEmpty()
+                  ? cleanupReport.issues().isEmpty()
+                      ? label(state)
+                      : cleanupReport.issues().getFirst().fallback()
+                  : report.issues().getFirst().fallback();
+            }
 
-        private void feedback(FormCanvas canvas, Component message) {
-          canvas.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
-          try {
-            canvas.drawWordWrap(
-                Minecraft.getInstance().font,
-                message,
-                getX() + 4,
-                getY() + 4,
-                Math.max(1, getWidth() - 8),
-                0xffbbbbbb);
-          } finally {
-            canvas.disableScissor();
-          }
-        }
-      };
+            private void feedback(FormCanvas canvas, String message) {
+              feedback(canvas, Component.literal(message));
+            }
+
+            private void feedback(FormCanvas canvas, Component message) {
+              canvas.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
+              try {
+                canvas.drawWordWrap(
+                    Minecraft.getInstance().font,
+                    message,
+                    getX() + 4,
+                    getY() + 4,
+                    Math.max(1, getWidth() - 8),
+                    0xffbbbbbb);
+              } finally {
+                canvas.disableScissor();
+              }
+            }
+          };
+      widget.navigation(
+          new GraphicViewportInput(
+              this,
+              widget,
+              () -> {
+                if (!widget.hasFlexibleRaster())
+                  return new GraphicRasterViewport(0, 0, widget.getWidth(), widget.getHeight());
+                return GraphicRasterViewport.fit(
+                        widget.getWidth(),
+                        widget.getHeight(),
+                        Minecraft.getInstance().getWindow().getGuiScale(),
+                        rasterPixels)
+                    .orElse(null);
+              }));
+      return widget;
     }
 
     Component statusNarration() {
@@ -709,6 +790,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     public void close() {
       ClientSettingsRuntime.requireClientThread();
       if (ended) return;
+      cancelNavigation();
       ended = true;
       state = State.CLOSED;
       var waiting = pending.remove(id);
@@ -1075,12 +1157,13 @@ public final class ClientGraphicHost implements AutoCloseable {
       if (current && result.state() == State.READY) {
         view.displayed = result;
         view.nativeGraphic = nativeResult;
+        view.navigationEpoch = new Object();
         // Stable allowance at native admission excludes already charged geometry/resources.
         // Later aggregate contention remains subject to the actual ledger and renderer guards.
         view.rasterPixels =
             Math.max(0, view.ledger.limits().nativeBytes() - view.ledger.state().bytes()) / 8;
         view.defaultCamera = result.camera().orElse(GraphicCamera.STANDARD);
-        if (!view.cameraEdited) view.camera = view.defaultCamera;
+        if (!view.cameraEdited) view.changeCamera(view.defaultCamera, false);
         view.state = State.READY;
       } else {
         if (nativeResult != null) view.closeOne(nativeResult);
@@ -1110,6 +1193,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     if (closed) return;
     for (var view : List.copyOf(views.values())) {
       view.refreshCurrentness();
+      if (view.navigationOwner != null) view.navigationOwner.poll();
     }
     startNext();
   }

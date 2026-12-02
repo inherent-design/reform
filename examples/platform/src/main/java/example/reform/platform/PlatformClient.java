@@ -479,6 +479,11 @@ public final class PlatformClient {
             stage = 62;
             return;
           }
+          if ("viewport-navigation".equals(isolatedScene)) {
+            pending = PlatformViewportChecks.run(clientRegistration).toCompletableFuture();
+            stage = 90;
+            return;
+          }
           if ("caller-graphics".equals(isolatedScene)) {
             pending = PlatformCallerGraphicsChecks.run(clientRegistration).toCompletableFuture();
             stage = 61;
@@ -1037,6 +1042,11 @@ public final class PlatformClient {
         case 150, 151 -> {
           if (!pending.isDone()) return;
           report.add(stage == 151 ? "gesturesField" : "gestures", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 90 -> {
+          if (!pending.isDone()) return;
+          report.add("viewportNavigation", (JsonObject) pending.join());
           beginShutdown();
         }
         case 89 -> {

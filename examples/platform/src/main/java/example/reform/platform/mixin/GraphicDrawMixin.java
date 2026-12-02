@@ -56,6 +56,7 @@ abstract class GraphicDrawMixin {
       int height,
       GraphicCamera camera,
       CallbackInfoReturnable<Object> result) {
+    example.reform.platform.PlatformViewportChecks.draw(this, result.getReturnValue(), camera);
     example.reform.platform.PlatformSubjectPreviewChecks.draw(
         this, result.getReturnValue(), camera, x, y, width, height);
     example.reform.platform.PlatformNativeItemShutdownChecks.recordDraw(

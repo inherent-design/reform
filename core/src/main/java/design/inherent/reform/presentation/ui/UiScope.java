@@ -23,6 +23,15 @@ import java.util.function.Supplier;
  * navigation shell, executor, persistence, or graphics service is constructed by this scope.
  */
 public final class UiScope implements AutoCloseable {
+  // One active callback may reach another UI kernel on this thread. Keep its declared read
+  // admission across that boundary; this does not sandbox arbitrary Java callbacks or IO.
+  private static final ThreadLocal<Set<? extends UiRead<?>>> ACTIVE_READS = new ThreadLocal<>();
+
+  private static boolean containsRead(Set<? extends UiRead<?>> inputs, UiRead<?> read) {
+    for (var admitted : inputs) if (admitted == read) return true;
+    return false;
+  }
+
   public record Usage(
       int scopes, int states, int projections, int dependencies, int closeHooks, long stateBytes) {}
 
@@ -77,7 +86,9 @@ public final class UiScope implements AutoCloseable {
     @Override
     public final UiObservation<T> snapshot() {
       requireCurrent();
-      if (kernel.reading != null && !kernel.reading.contains(this))
+      var active = ACTIVE_READS.get();
+      if ((kernel.reading != null && !kernel.reading.contains(this))
+          || (active != null && !containsRead(active, this)))
         throw refusal(
             "ui.undeclared_dependency", "Declare this presentation input before reading it");
       var refused = disclosure.refusal();
@@ -92,7 +103,9 @@ public final class UiScope implements AutoCloseable {
     @Override
     public final UiDisclosure disclosure() {
       requireCurrent();
-      if (kernel.reading != null && !kernel.reading.contains(this))
+      var active = ACTIVE_READS.get();
+      if ((kernel.reading != null && !kernel.reading.contains(this))
+          || (active != null && !containsRead(active, this)))
         throw refusal(
             "ui.undeclared_dependency", "Declare this presentation input before reading it");
       return disclosure;
@@ -416,18 +429,27 @@ public final class UiScope implements AutoCloseable {
     }
 
     void requireMutable() {
-      if (reading != null)
+      if (reading != null || ACTIVE_READS.get() != null)
         throw refusal(
             "ui.write_in_pure_phase", "Presentation computations cannot change state or scope");
     }
 
     <T> T pure(Set<? extends UiRead<?>> inputs, Supplier<T> work) {
+      var active = ACTIVE_READS.get();
+      if (active != null)
+        for (var input : inputs)
+          if (!containsRead(active, input))
+            throw refusal(
+                "ui.undeclared_dependency", "Nested presentation cannot add undeclared reads");
       var prior = reading;
       reading = inputs;
+      ACTIVE_READS.set(inputs);
       try {
         return work.get();
       } finally {
         reading = prior;
+        if (active == null) ACTIVE_READS.remove();
+        else ACTIVE_READS.set(active);
       }
     }
 
@@ -481,6 +503,9 @@ public final class UiScope implements AutoCloseable {
   /** Borrows one actual host lifetime and installs one hook; closing the root never closes it. */
   public static UiScope borrow(OwnerContext host, UiLimits limits) {
     Objects.requireNonNull(host).requireOwner();
+    if (ACTIVE_READS.get() != null)
+      throw refusal(
+          "ui.write_in_pure_phase", "Presentation computations cannot create another scope");
     var root = new UiScope(new Kernel(host, Objects.requireNonNull(limits)), null, "root");
     root.kernel.ownerHook = host.onClose(root::retireFromHost);
     return root;

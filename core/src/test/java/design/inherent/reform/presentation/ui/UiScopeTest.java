@@ -15,6 +15,82 @@ import org.junit.jupiter.api.Test;
 
 class UiScopeTest {
   @Test
+  void pureProjectionCannotHideForeignKernelSnapshotOrDisclosureReads() {
+    try (var owner = host();
+        var first = UiScope.borrow(owner, UiLimits.STANDARD);
+        var second = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var foreign = second.local(text("foreign"), "private");
+      code(
+          "ui.undeclared_dependency",
+          () -> first.project(List.of(), () -> foreign.snapshot().value()));
+      code("ui.undeclared_dependency", () -> first.project(List.of(), foreign::disclosure));
+      assertEquals("private", foreign.snapshot().value(), "The guard must restore after refusal");
+    }
+  }
+
+  @Test
+  void pureProjectionCannotMintAnotherRootAndItsLifetimeHook() {
+    try (var owner = host();
+        var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      code(
+          "ui.write_in_pure_phase",
+          () -> scope.project(List.of(), () -> UiScope.borrow(owner, UiLimits.STANDARD)));
+      try (var outside = UiScope.borrow(owner, UiLimits.STANDARD)) {
+        assertTrue(outside.isOpen(), "The pure guard is released after the refusal");
+      }
+    }
+  }
+
+  @Test
+  void pureProjectionCannotWriteThroughAnotherKernel() {
+    try (var owner = host();
+        var first = UiScope.borrow(owner, UiLimits.STANDARD);
+        var second = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var foreign = second.local(text("foreign"), "kept");
+      code(
+          "ui.write_in_pure_phase",
+          () ->
+              first.project(
+                  List.of(),
+                  () -> {
+                    foreign.replace("wrong");
+                    return null;
+                  }));
+      assertEquals("kept", foreign.snapshot().value());
+      foreign.replace("outside projection");
+      assertEquals("outside projection", foreign.snapshot().value());
+    }
+  }
+
+  @Test
+  void nestedForeignProjectionCannotExpandTheEnclosingReadAdmission() {
+    try (var owner = host();
+        var first = UiScope.borrow(owner, UiLimits.STANDARD);
+        var second = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var allowed = first.local(text("allowed"), "kept");
+      var foreign = second.local(text("foreign"), "private");
+      code(
+          "ui.undeclared_dependency",
+          () ->
+              first.project(
+                  List.of(allowed),
+                  () ->
+                      second.attemptProjection(
+                          List.of(foreign), () -> foreign.snapshot().value())));
+      assertEquals(
+          "kept",
+          first.project(
+              List.of(allowed),
+              () -> {
+                var narrowed =
+                    first.attemptProjection(List.of(allowed), () -> allowed.snapshot().value());
+                return ((UiProjectionAttempt.Value<String>) narrowed).value();
+              }));
+      assertEquals("private", foreign.snapshot().value());
+    }
+  }
+
+  @Test
   void equalDiagnosticTextCannotKeepTheWrongEvaluationFailureClassification() {
     try (var owner = host();
         var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {

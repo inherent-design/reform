@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -507,6 +508,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private Throwable controlFailure;
   private boolean customRebuild;
   private Map<FieldPath, ClientEntryPresentation> entryPresentations = Map.of();
+  private Map<FieldPath, ClientEntryMetadata> entryMetadata = Map.of();
   private final Map<FieldPath, FormPanel.EntryArtwork> entryArtwork = new LinkedHashMap<>();
   private final List<EntryGraphic> entryGraphics = new ArrayList<>();
 
@@ -589,9 +591,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private void prepareEntry(FieldPath path, String rowKey) {
+    var metadata = entryMetadata.get(path);
+    if (metadata != null) panel.entryMetadata(rowKey, metadata);
     var entry = entryPresentations.get(path);
     if (entry == null) return;
-    panel.entryMetadata(rowKey, entry.metadata());
     var artwork =
         entryArtwork.computeIfAbsent(
             path,
@@ -1068,9 +1071,28 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     if (activated || requested || closed)
       throw new IllegalStateException("Field slots must be declared before activation");
     var declared = Map.copyOf(entries);
-    if (declared.size() > 256)
-      throw new IllegalArgumentException("Too many field slot declarations");
-    for (var path : declared.keySet()) {
+    validateEntryPaths(declared.keySet());
+    entryPresentations = declared;
+  }
+
+  void withEntryMetadata(Map<FieldPath, ClientEntryMetadata> metadata) {
+    if (activated || requested || closed)
+      throw new IllegalStateException("Entry metadata must be declared before activation");
+    var declared = new LinkedHashMap<>(entryMetadata);
+    metadata.forEach(
+        (path, facts) -> {
+          if (declared.putIfAbsent(Objects.requireNonNull(path), Objects.requireNonNull(facts))
+              != null)
+            throw new IllegalArgumentException(
+                "Entry metadata may be declared only once per field");
+        });
+    validateEntryPaths(declared.keySet());
+    entryMetadata = Map.copyOf(declared);
+  }
+
+  private void validateEntryPaths(Set<FieldPath> paths) {
+    if (paths.size() > 256) throw new IllegalArgumentException("Too many field slot declarations");
+    for (var path : paths) {
       var shape =
           design.inherent.reform.edit.DraftTypes.declaredAt(definition.type(), path).shape();
       while (shape instanceof ValueShape.OptionalValue<?>
@@ -1084,7 +1106,6 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         throw new IllegalArgumentException(
             "Field slots require an actual scalar or reference path");
     }
-    entryPresentations = declared;
   }
 
   private Component defaultsLabel() {
@@ -4947,6 +4968,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     entryGraphics.clear();
     entryArtwork.clear();
     entryPresentations = Map.of();
+    entryMetadata = Map.of();
     adaptedControls.values().forEach(AdaptedControl::rememberSelection);
     adaptedControls.values().forEach(AdaptedControl::retire);
     adaptedControls.clear();

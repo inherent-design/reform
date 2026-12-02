@@ -1,8 +1,11 @@
 package example.reform;
 
+import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.minecraft.client.ClientEditingWorkflow;
+import design.inherent.reform.minecraft.client.ClientEntryMetadata;
 import design.inherent.reform.minecraft.client.ClientForm;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -12,7 +15,20 @@ import net.minecraft.network.chat.Component;
 public final class WorkflowExample {
   public static List<ClientForm> forms() {
     return List.of(
-        ClientExample.settings().form(Component.literal("Client preferences")),
+        ClientExample.settings()
+            .form(Component.literal("Client preferences"))
+            .withEntryMetadata(
+                Map.of(
+                    FieldPath.ROOT.field("distance"),
+                    new ClientEntryMetadata(
+                        List.of(
+                            new ClientEntryMetadata.Fact(
+                                ClientEntryMetadata.Kind.APPLICABILITY,
+                                Component.literal("Client preferences")),
+                            new ClientEntryMetadata.Fact(
+                                ClientEntryMetadata.Kind.EDITING_CONTEXT,
+                                Component.literal(
+                                    "Local installation; this file grants no running-world authority")))))),
         KeyExample.settings().form(Component.literal("Native Controls")),
         RegisteredExample.client().form(Component.literal("Native client settings")),
         RegisteredExample.common().form(Component.literal("Installation defaults")));

@@ -4,11 +4,13 @@ Compose settings from their existing definitions and owners. Layout describes re
 
 ## Entry metadata (development 0.4.2)
 
-`ClientFormOptions.withEntry(path, ClientEntryPresentation.EMPTY.withMetadata(metadata))` attaches a bounded `ClientEntryMetadata` to an actual generated scalar/reference entry. Each `Fact` declares an applicability, editing context, or application requirement caption. Exact duplicate facts render once in their original order; different requirements remain distinct. Existing entry constructors and artwork methods preserve metadata and remain usable without it.
+`form.withEntryMetadata(Map.of(path, metadata))` attaches bounded `ClientEntryMetadata` to an actual generated scalar/reference entry without opening the form or changing its source. The direct screen equivalent is `screen.withEntryMetadata(map)`, declared before activation. Aliases retain the same declarations and actual owner. Duplicate declarations for a field are rejected. Both existing public entry/options record shapes remain unchanged, including Java record-pattern compatibility.
+
+Each `ClientEntryMetadata.Fact` declares an applicability, editing context, or application requirement caption. Exact duplicate facts render once in their original order; different requirements remain distinct. Captions flow inline with a textual separator and naturally wrap across the offered footer width; no line per fact is forced.
 
 The footer follows the measured explanation/control row and wraps across its offered width, including the narrow stacked form. `ClientTheme.TextRole.INFORMATION` gives it an informational role separate from supporting help and errors. Visible text and focused-control narration use the same translated captions. Essential facts do not depend on an icon, color, or hover.
 
-These are owner-declared presentation facts, not permissions, observed effective values, or proof of application. Derive them from the same source as existing `ApplicationEffects`; keep availability, validation, and save/application receipts authoritative. A mixed or unverified owner-managed requirement must keep its actual explanation. Declare snapshots before activation; no source resolver or effect is called to paint a footer. A custom component that deliberately replaces a generated entry retains responsibility for its declared content. Native qualification of this development update is pending.
+These are owner-declared presentation facts, not permissions, observed effective values, or proof of application. Derive them from the same source as existing `ApplicationEffects`; keep availability, validation, and save/application receipts authoritative. A mixed or unverified owner-managed requirement must keep its actual explanation. Declare snapshots before activation; no source resolver or effect is called to paint a footer. Invalid declarations retire the just-opened form before propagating their original failure. A custom component that deliberately replaces a generated entry retains responsibility for its declared content. Native qualification of this development update is pending.
 
 ## Semantic roles and screen regions
 

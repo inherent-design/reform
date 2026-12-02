@@ -1,8 +1,10 @@
 package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.owner.PolicyRefusal;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -43,6 +45,7 @@ public final class ClientForm {
   private final Function<Screen, ? extends Screen> opener;
   private final Optional<Runnable> recovery;
   private final Optional<Function<Screen, PendingScreen>> pending;
+  private final Map<FieldPath, ClientEntryMetadata> entryMetadata;
 
   private ClientForm(
       DocumentId document,
@@ -52,6 +55,18 @@ public final class ClientForm {
       Function<Screen, ? extends Screen> opener,
       Optional<Runnable> recovery,
       Optional<Function<Screen, PendingScreen>> pending) {
+    this(document, route, title, availability, opener, recovery, pending, Map.of());
+  }
+
+  private ClientForm(
+      DocumentId document,
+      DocumentId route,
+      Component title,
+      Supplier<Availability> availability,
+      Function<Screen, ? extends Screen> opener,
+      Optional<Runnable> recovery,
+      Optional<Function<Screen, PendingScreen>> pending,
+      Map<FieldPath, ClientEntryMetadata> entryMetadata) {
     this.document = Objects.requireNonNull(document);
     this.route = Objects.requireNonNull(route);
     this.title = Objects.requireNonNull(title).copy();
@@ -59,6 +74,9 @@ public final class ClientForm {
     this.opener = Objects.requireNonNull(opener);
     this.recovery = Objects.requireNonNull(recovery);
     this.pending = Objects.requireNonNull(pending);
+    this.entryMetadata = Map.copyOf(entryMetadata);
+    if (this.entryMetadata.size() > 256)
+      throw new IllegalArgumentException("Too many entry metadata declarations");
   }
 
   /** Advanced views still return an actual shared form, whose real document identity is checked. */
@@ -117,7 +135,25 @@ public final class ClientForm {
 
   /** A navigation alias leaves the checked owner identity and actual source unchanged. */
   public ClientForm atRoute(DocumentId route) {
-    return new ClientForm(document, route, title, availability, opener, recovery, pending);
+    return new ClientForm(
+        document, route, title, availability, opener, recovery, pending, entryMetadata);
+  }
+
+  /** Declare entry facts without opening this form or changing its original owner. */
+  public ClientForm withEntryMetadata(Map<FieldPath, ClientEntryMetadata> declarations) {
+    var merged = new java.util.LinkedHashMap<>(entryMetadata);
+    declarations.forEach(
+        (path, facts) -> {
+          if (merged.putIfAbsent(Objects.requireNonNull(path), Objects.requireNonNull(facts))
+              != null)
+            throw new IllegalArgumentException(
+                "Entry metadata may be declared only once per field");
+        });
+    return new ClientForm(document, route, title, availability, opener, recovery, pending, merged);
+  }
+
+  public Map<FieldPath, ClientEntryMetadata> entryMetadata() {
+    return entryMetadata;
   }
 
   public Component title() {
@@ -176,6 +212,16 @@ public final class ClientForm {
     if (!screen.document().equals(document)) {
       screen.editingActions().close();
       throw new IllegalArgumentException("The form returned another document's editor");
+    }
+    try {
+      if (!entryMetadata.isEmpty()) screen.withEntryMetadata(entryMetadata);
+    } catch (RuntimeException invalid) {
+      try {
+        screen.editingActions().close();
+      } catch (RuntimeException cleanup) {
+        invalid.addSuppressed(cleanup);
+      }
+      throw invalid;
     }
     return ClientEditor.retain(screen);
   }

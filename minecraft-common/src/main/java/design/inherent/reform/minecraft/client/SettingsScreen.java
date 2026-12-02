@@ -258,6 +258,12 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
     return this;
   }
 
+  /** Owner-declared entry facts, admitted before activation without changing the source. */
+  public SettingsScreen<T> withEntryMetadata(Map<FieldPath, ClientEntryMetadata> metadata) {
+    view.withEntryMetadata(metadata);
+    return this;
+  }
+
   void focusAfterLoad(FieldPath path) {
     view.focusAfterLoad(path);
   }

@@ -10,6 +10,19 @@ import org.junit.jupiter.api.Test;
 
 class ClientEntryMetadataTest {
   @Test
+  void public041EntryRecordPatternRemainsSourceCompatible() {
+    var entry =
+        new ClientEntryPresentation(
+            Component.literal("Original"), Optional.empty(), Optional.empty());
+    var caption =
+        switch (entry) {
+          case ClientEntryPresentation(var eyebrow, var leading, var background) ->
+              eyebrow.getString();
+        };
+    assertEquals("Original", caption);
+  }
+
+  @Test
   void commonRequirementsAppearOnceWithoutMergingDifferentMeanings() {
     var requirement = fact(ClientEntryMetadata.Kind.APPLICATION_REQUIREMENT, "Restart the game.");
     var different = fact(ClientEntryMetadata.Kind.APPLICATION_REQUIREMENT, "Create a new world.");
@@ -43,18 +56,38 @@ class ClientEntryMetadataTest {
   }
 
   @Test
-  void existingConstructorAndArtworkModifiersRetainTheirContracts() {
+  void originalFormsAndAliasesRetainTheirIdentityWithoutEnteringTheirSource() {
     var old =
         new ClientEntryPresentation(Component.literal("Owner"), Optional.empty(), Optional.empty());
-    assertEquals(ClientEntryMetadata.EMPTY, old.metadata());
-    assertTrue(old.metadata().caption().getString().isEmpty());
+    assertEquals("Owner", old.eyebrow().getString());
     var metadata =
         new ClientEntryMetadata(
             List.of(fact(ClientEntryMetadata.Kind.APPLICATION_REQUIREMENT, "Reopen the view.")));
-    var changed = old.withMetadata(metadata).withEyebrow(Component.literal("New owner"));
-    assertEquals(metadata, changed.metadata());
-    assertEquals("Owner", old.eyebrow().getString());
-    assertEquals("New owner", changed.eyebrow().getString());
+    var path = design.inherent.reform.definition.FieldPath.ROOT.field("value");
+    var id = design.inherent.reform.definition.DocumentId.parse("test:owner");
+    var form =
+        ClientForm.of(
+            id,
+            Component.literal("Owner"),
+            () -> {
+              throw new AssertionError("Metadata must not inspect the source");
+            },
+            parent -> {
+              throw new AssertionError("Metadata must not open an editor");
+            },
+            Optional.empty());
+    var decorated = form.withEntryMetadata(java.util.Map.of(path, metadata));
+    var route = design.inherent.reform.definition.DocumentId.parse("test:alias");
+    var alias = decorated.atRoute(route);
+    assertTrue(form.entryMetadata().isEmpty());
+    assertEquals(java.util.Map.of(path, metadata), decorated.entryMetadata());
+    assertEquals(decorated.entryMetadata(), alias.entryMetadata());
+    assertEquals(id, alias.document());
+    assertEquals(route, alias.route());
+    assertThrows(UnsupportedOperationException.class, () -> alias.entryMetadata().clear());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> decorated.withEntryMetadata(java.util.Map.of(path, metadata)));
   }
 
   @Test

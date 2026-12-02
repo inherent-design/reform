@@ -817,9 +817,14 @@ final class FormPanel extends ScrollFrame {
     blocks.put(block, true);
   }
 
-  record ActionPart(String key, AbstractWidget control, Component help, ClientTheme theme) {
+  record ActionPart(
+      String key, AbstractWidget control, Component help, Component reason, ClientTheme theme) {
     ActionPart(String key, AbstractWidget control, Component help) {
-      this(key, control, help, null);
+      this(key, control, help, Component.empty(), null);
+    }
+
+    ActionPart(String key, AbstractWidget control, Component help, ClientTheme theme) {
+      this(key, control, help, Component.empty(), theme);
     }
   }
 
@@ -828,12 +833,16 @@ final class FormPanel extends ScrollFrame {
     for (var part : parts) {
       if (part.theme() != null) controlThemes.put(part.control(), part.theme());
       controlIds.put(part.control(), part.key());
-      controlHelp.put(part.control(), part.help().copy());
+      controlHelp.put(
+          part.control(),
+          new ActionHelp.Part(part.control().getMessage(), part.help(), part.reason())
+              .combinedHelp());
       var selected = part.theme() == null ? currentTheme : part.theme();
       support.add(
           new ActionHelp.Part(
               actionText(selected, ClientTheme.TextRole.SUPPORT, part.control().getMessage()),
-              actionText(selected, ClientTheme.TextRole.SUPPORT, part.help())));
+              actionText(selected, ClientTheme.TextRole.SUPPORT, part.help()),
+              actionText(selected, ClientTheme.TextRole.SUPPORT, part.reason())));
     }
     var summary = ActionHelp.summarize(support);
     var block =

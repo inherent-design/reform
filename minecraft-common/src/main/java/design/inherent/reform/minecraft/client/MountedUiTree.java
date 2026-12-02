@@ -3123,11 +3123,13 @@ final class MountedUiTree implements AutoCloseable {
                       row.node().id, row.disclosure().allowed() ? row.label() : Component.empty());
               case CLOSE -> panel.endGroup();
               case ACTION, DISCLOSURE -> {
-                var body = row.body().copy();
+                var reason = Component.empty();
                 if (!row.availability().available())
-                  join(body, report(row.availability().report()));
+                  join(reason, report(row.availability().report()));
                 if (row.node().lastResult instanceof UiActionResult.Refused refused)
-                  join(body, report(refused.report()));
+                  join(reason, report(refused.report()));
+                var body = row.body().copy();
+                join(body, reason);
                 var button =
                     ClientControls.action(
                             Minecraft.getInstance().font,
@@ -3191,7 +3193,8 @@ final class MountedUiTree implements AutoCloseable {
                   button.setTooltip(Tooltip.create(report(row.availability().report())));
                 if (actions.node != null)
                   actions.parts.add(
-                      new FormPanel.ActionPart(row.node().id, button, body, scopedTheme));
+                      new FormPanel.ActionPart(
+                          row.node().id, button, row.body(), reason, scopedTheme));
                 else panel.row(row.node().id, Component.empty(), body, button);
               }
             }

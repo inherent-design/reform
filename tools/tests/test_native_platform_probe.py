@@ -107,6 +107,16 @@ class TimeLanePointReflowAdmissionTests(unittest.TestCase):
             value["reflowObservations"][index][key] = value["reflowObservations"][index - 1][key]
             self.assertFalse(platform.time_lane_point_reflow_match(value), key)
 
+    def test_actual_process_exit_payload_has_a_supported_retained_role(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "process-exit.json"
+            source.write_text('{"status":"EXPORTED","exitCode":0}', encoding="utf-8")
+            for reopen, name in ((False, "first-native-process-exit.json"), (True, "reopen-native-process-exit.json")):
+                saved = platform.retain_native_report(source, root, reopen, "native-process-exit")
+                self.assertEqual(saved["file"], name)
+                self.assertEqual((root / name).read_bytes(), source.read_bytes())
+
     def test_gradle_success_cannot_replace_actual_javaexec_exit(self):
         value = dict(status="EXPORTED", exitCode=0, task=":runClient", taskClass="ActualRunTask")
         self.assertTrue(platform.native_process_exit_match(value))

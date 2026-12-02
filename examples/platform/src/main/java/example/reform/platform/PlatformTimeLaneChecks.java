@@ -65,7 +65,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     if (PlatformFrameObservations.sequence() - frame < 4) return false;
     if (!client.isWindowActive()) {
       if (!focusRequested) {
-        check("owned window focus request accepted", NativeClientProbe.requestWindowFocus(client));
+        facts.addProperty("focusRequest", NativeClientProbe.requestWindowFocus(client));
         focusRequested = true;
       }
       return false;

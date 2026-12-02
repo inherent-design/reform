@@ -1479,7 +1479,7 @@ TIME_LANE_FACTS = (
     "originalOwnerOnly", "pointerOriginalSelection", "keyboardOriginalSelection",
     "overlapNoImplicitSelection", "overlapTextAndNarration", "readOnlyNoCommand",
     "readWithdrawalNoCommand", "oldLeaseDoesNotRevive", "freshAdmissionOriginalSelection",
-    "exactOriginalStamps", "retiredNoCommand",
+    "exactOriginalStamps", "retiredNoCommand", "acceptedSelectionText", "acceptedSelectionTextAfterChange",
 )
 
 

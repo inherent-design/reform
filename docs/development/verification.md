@@ -1,8 +1,14 @@
 # Verification
 
+## 0.5 development 16 lane selection text
+
+The follow-up adds explicit accepted-selection text alongside the marker and uses that same text for native narration. A missing requested key remains explicitly unavailable; it never becomes an empty or replacement selection. Product qualification and the changed native scene are pending. Development 15's original native images and first artifact files remain immutable.
+
 ## 0.5 development 15 native lane mounting
 
-The first selection-only lane compiles against both native game API families. Focused model checks cover measured reprojection without producer polling, retained stamp/disclosure across reflow, stale/denied reprojection, actual mounted leaf and focus-region construction, visible keyboard/overlap help, read-only inspection, caller-owned original-command dispatch, and display-window refusals. The complete required build and actual disposable native scene are pending. Compilation and model projection do not qualify drawing, native root events, owner selection, or retirement; the new strict native report validator refuses missing original-owner, overlap, authority, and retirement witnesses.
+The first selection-only lane passes the required check/build at verifier source `e8e79df8f6bdd9b27aab3b5602fd3db895914351` in 62.7 seconds with 3,012 reported Java cases, no failures or errors, thirty existing 26.3 skips, 231 tooling cases, and four packaged native consumer compilations. All 1,645 protected input paths and the thirty files produced before the fixture-only focus-report correction remain exact. Focused checks cover measured reprojection without producer polling, retained stamp/disclosure across reflow, stale/denied reprojection, mounted leaf/focus construction, visible help, read-only inspection, caller-owned original-command dispatch, and display-window refusals. The first required command failed because the new fixture treated a textual focus-request report as a Boolean; the corrected fixture records that report and still waits for actual native window activity. Product bytes did not change.
+
+A NeoForge 1.21.1 initial/fresh-JVM pair then passes sixty actual native root-event checks. Unique point clicks and explicit keyboard acceptance enter the original selection command with exact stamps; inspection and overlapping clicks enter none. Read-only/READ withdrawal, non-revival, fresh admission, and retirement pass. The actual archive is CRC-checked and twenty-two loaded class-resource hash observations match its selected members. All observed processes and the owned fixture retire, and matching desktop access is released before retention. Two reviewed originals show real axes/points and explicit overlap feedback. They also expose a remaining presentation gap: accepted selection has a marker color but no text label. Development 16 addresses that gap; its checks are recorded separately. These are independent selection-owner checks, not real Replay, point edits/history, saved reopen, pan/zoom/reveal, physical input, playback, seek, export, or native GPU completion.
 
 ## 0.5 development 14 controlled lane selection
 

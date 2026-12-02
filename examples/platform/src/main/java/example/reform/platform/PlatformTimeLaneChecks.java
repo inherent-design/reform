@@ -111,6 +111,9 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
       case 1 -> {
         focusLane();
         fact("originalOwnerOnly", screen.calls == 0 && screen.selected.equals("key:first"));
+        fact(
+            "acceptedSelectionText",
+            NativeClientProbe.narration(widget::updateNarration).contains("Selected key:first."));
         driver.capture("time-lane-initial.png", () -> next(2));
         stage = 90;
       }
@@ -148,6 +151,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
             "overlapTextAndNarration",
             narration.contains("2 overlapping points")
                 && narration.contains("No selection changed"));
+        fact("acceptedSelectionTextAfterChange", narration.contains("Selected key:middle."));
         driver.capture(
             "time-lane-overlap.png",
             () -> {

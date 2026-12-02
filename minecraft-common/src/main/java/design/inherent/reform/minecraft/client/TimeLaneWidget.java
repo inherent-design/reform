@@ -134,6 +134,23 @@ final class TimeLaneWidget extends NativeChoiceWidget {
                   "%s overlapping points. No selection changed. ",
                   overlapCount)
               .append(status);
+    var selected = frame.source().selected();
+    Component acceptedText =
+        selected
+            .<Component>map(
+                id ->
+                    frame.selected().isPresent()
+                        ? Component.translatableWithFallback(
+                            "reform.ui.time_lane_selected", "Selected %s. ", id)
+                        : Component.translatableWithFallback(
+                            "reform.ui.time_lane_selected_unavailable",
+                            "Selected key %s is unavailable. ",
+                            id))
+            .orElseGet(
+                () ->
+                    Component.translatableWithFallback(
+                        "reform.ui.time_lane_no_selection", "No key selected. "));
+    status = acceptedText.copy().append(status);
   }
 
   private void select(String keyId) {

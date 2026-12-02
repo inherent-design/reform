@@ -627,7 +627,13 @@ public final class UiTimeLanePointEntry<S, P> implements AutoCloseable {
 
       public UiAvailability availability() {
         scope.requireCurrent();
-        return frame.snapshot().value().draft().isPresent()
+        // A native caret/selection update retains view state without creating text to discard.
+        return frame
+                .snapshot()
+                .value()
+                .draft()
+                .filter(draft -> draft.stage() != Stage.READY || draft.capture().isPresent())
+                .isPresent()
             ? UiAvailability.READY
             : UiAvailability.blocked(
                 "lane.entry_empty", "There is no local point text or proposal to discard.");

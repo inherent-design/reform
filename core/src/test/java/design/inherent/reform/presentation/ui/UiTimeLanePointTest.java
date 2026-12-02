@@ -1121,6 +1121,35 @@ class UiTimeLanePointTest {
   }
 
   @Test
+  void caretOnlyEntryDoesNotEnableDiscardOrTrapEscape() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      var shown = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          entry
+              .changes(UiTimeLanePointEntry.Field.TIME)
+              .invoke(
+                  new UiTextBuffer.Change<>(
+                      shown.stamp(), new UiTextBuffer(shown.buffer().text(), 0, 2))));
+      assertEquals(0, entry.presentation().snapshot().value().time().buffer().caret());
+      assertEquals(2, entry.presentation().snapshot().value().time().buffer().anchor());
+      assertEquals(
+          UiTimeLanePointEntry.Stage.READY, entry.presentation().snapshot().value().stage());
+      assertFalse(entry.discard().availability().available());
+      assertInstanceOf(UiActionResult.Refused.class, entry.discard().invoke(null));
+      assertEquals(0, owner.calls);
+      assertTrue(owner.history.isEmpty());
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "bad");
+      assertTrue(entry.discard().availability().available());
+      assertInstanceOf(UiActionResult.Applied.class, entry.discard().invoke(null));
+      assertFalse(entry.discard().availability().available());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
   void noOpTextAndLocalDiscardCannotProduceHistoryOrRequireSourceRead() {
     try (var owner = new Owner();
         var edit = owner.edit();

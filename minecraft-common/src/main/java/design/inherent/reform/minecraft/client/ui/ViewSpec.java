@@ -130,6 +130,7 @@ public sealed interface ViewSpec {
           || control instanceof ChoiceList
           || control instanceof Toggle
           || control instanceof ScalarSlider<?>
+          || control instanceof TimeLane<?>
           || control instanceof NativeFieldInput
           || control instanceof FieldPart part && part.role() == ClientFieldParts.Role.CONTROL))
         throw new IllegalArgumentException("Focus fallback must be an actual control");
@@ -207,6 +208,14 @@ public sealed interface ViewSpec {
   /** An opt-in exact-domain numeric alternative with scoped local gesture proposals. */
   record ScalarSlider<V>(String key, ScalarSliderParts<V> parts) implements ViewSpec {
     public ScalarSlider {
+      key = identity(key);
+      Objects.requireNonNull(parts);
+    }
+  }
+
+  /** One measured native lane over its original cached owner and guarded selection command. */
+  record TimeLane<S>(String key, TimeLaneParts<S> parts) implements ViewSpec {
+    public TimeLane {
       key = identity(key);
       Objects.requireNonNull(parts);
     }

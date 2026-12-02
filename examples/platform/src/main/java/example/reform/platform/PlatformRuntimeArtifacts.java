@@ -66,6 +66,8 @@ final class PlatformRuntimeArtifacts {
           for (var name :
               java.util.List.of(
                   "UiScope",
+                  "UiTimeLane",
+                  "UiTimeLane$Frame",
                   "UiOperations",
                   "UiInspectionSnapshot",
                   "UiInspectionSnapshot$Metadata")) {
@@ -98,7 +100,9 @@ final class PlatformRuntimeArtifacts {
                       "inspectionPanel",
                           "design/inherent/reform/minecraft/client/ClientUiInspector.class",
                       "workflowHost",
-                          "design/inherent/reform/minecraft/client/ClientEditingWorkflow.class")
+                          "design/inherent/reform/minecraft/client/ClientEditingWorkflow.class",
+                      "laneParts", "design/inherent/reform/minecraft/client/ui/TimeLaneParts.class",
+                      "laneWidget", "design/inherent/reform/minecraft/client/TimeLaneWidget.class")
                   .entrySet()) {
             var panelPath = witnessed.getValue();
             var member = zip.getEntry(panelPath);

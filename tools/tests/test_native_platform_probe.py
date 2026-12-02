@@ -15,6 +15,34 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class TimeLaneAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        return dict(status="PASS", stage=10, commandCalls=4, documentOwners=0, historyEdits=0,
+                    facts={key: True for key in platform.TIME_LANE_FACTS}, checks=["native event"] * 20)
+
+    def test_completion_without_original_owner_and_retirement_facts_is_refused(self):
+        self.assertTrue(platform.time_lane_match(self.packet()))
+        for key in self.packet():
+            value = self.packet()
+            del value[key]
+            self.assertFalse(platform.time_lane_match(value), key)
+        for key in platform.TIME_LANE_FACTS:
+            for wrong in (False, 1, None):
+                value = self.packet()
+                value["facts"][key] = wrong
+                self.assertFalse(platform.time_lane_match(value), (key, wrong))
+
+    def test_extra_commands_document_owner_or_incomplete_checks_are_refused(self):
+        for key, wrong in (("stage", 9), ("stage", True), ("commandCalls", 5),
+                           ("commandCalls", True), ("documentOwners", 1),
+                           ("documentOwners", False), ("historyEdits", 1),
+                           ("checks", []), ("checks", [""] * 20)):
+            value = self.packet()
+            value[key] = wrong
+            self.assertFalse(platform.time_lane_match(value), (key, wrong))
+
+
 class ViewportNavigationAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

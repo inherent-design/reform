@@ -1,5 +1,9 @@
 # Verification
 
+## 0.5 development 15 native lane mounting
+
+The first selection-only lane compiles against both native game API families. Focused model checks cover measured reprojection without producer polling, retained stamp/disclosure across reflow, stale/denied reprojection, actual mounted leaf and focus-region construction, visible keyboard/overlap help, read-only inspection, caller-owned original-command dispatch, and display-window refusals. The complete required build and actual disposable native scene are pending. Compilation and model projection do not qualify drawing, native root events, owner selection, or retirement; the new strict native report validator refuses missing original-owner, overlap, authority, and retirement witnesses.
+
 ## 0.5 development 14 controlled lane selection
 
 The original-owner lane control passes thirty focused test executions across the two pinned codec runtimes. It prepares immutable point/hit presentation without polling the original producer, preserves missing selection, and sends the exact captured stamp through the original selection command. Checks cover equivalent publications and unrelated UI changes, replaced scene/revision/parameter, actual owner rejection before observation refresh, READ withdrawal and non-revival, captured/current readiness, closed and replaced controls, foreign source/command dependencies, undeclared reads and mutation during readiness, unavailable observations, invalid geometry, pure nested projection, original pending/refused results, and an exception after entered selection without inferred rollback. One added fixture initially expected an undeclared-read exception to escape an enclosing projection; that projection correctly returned a failed attempt. The corrected assertion requires its exact original failure code; no product change or guard relaxation followed.

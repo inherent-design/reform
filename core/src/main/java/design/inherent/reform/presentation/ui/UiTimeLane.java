@@ -179,6 +179,19 @@ public final class UiTimeLane<S> implements AutoCloseable {
       return prepared.source().lane().hitPoints(prepared.plane(), x, y, radius, maximumCandidates);
     }
 
+    /**
+     * Reproject this same cached owner frame after measured layout, outside paint. This observes no
+     * source, changes no owner selection, and retains the exact captured stamp and READ lease.
+     */
+    public Frame reproject(TimeLane.Plane plane, int maximumPoints) {
+      requireReadable();
+      var points = prepared.source().lane().visiblePoints(plane, maximumPoints);
+      return new Frame(
+          new Prepared<>(
+              prepared.snapshot(), prepared.source(), plane, points, prepared.selection()),
+          disclosure);
+    }
+
     /** Missing requested selection remains missing; no first key is selected implicitly. */
     public Optional<TimeLane.Entry> selected() {
       requireReadable();

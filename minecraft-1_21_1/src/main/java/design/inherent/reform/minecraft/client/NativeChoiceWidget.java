@@ -47,12 +47,14 @@ abstract class NativeChoiceWidget extends AbstractWidget {
     return listRelease();
   }
 
+  protected Component listUsage() {
+    return Component.translatableWithFallback(
+        "reform.ui.list_usage", "Use arrow keys to browse. Press Enter to choose.");
+  }
+
   @Override
   protected final void updateWidgetNarration(NarrationElementOutput output) {
     output.add(NarratedElementType.TITLE, listNarration());
-    output.add(
-        NarratedElementType.USAGE,
-        Component.translatableWithFallback(
-            "reform.ui.list_usage", "Use arrow keys to browse. Press Enter to choose."));
+    output.add(NarratedElementType.USAGE, listUsage());
   }
 }

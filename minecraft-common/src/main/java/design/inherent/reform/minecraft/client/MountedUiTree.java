@@ -80,6 +80,7 @@ final class MountedUiTree implements AutoCloseable {
     QUERY_INPUT,
     TOGGLE,
     SCALAR_SLIDER,
+    TIME_LANE,
     PREVIEW,
     COMPLETION,
     SURFACE,
@@ -513,6 +514,10 @@ final class MountedUiTree implements AutoCloseable {
     private NativeQueryInput queryWidget;
     private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Control<?> sliderControl;
     private ScalarSliderWidget<?> sliderWidget;
+    private design.inherent.reform.presentation.ui.UiTimeLane<?> laneControl;
+    private design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame laneFrame;
+    private design.inherent.reform.minecraft.client.ui.TimeLaneParts.Window laneWindow;
+    private TimeLaneWidget laneWidget;
     private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Presentation sliderValue;
     private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Tuning sliderTuning;
     private ClientIdCompletion completion;
@@ -621,6 +626,14 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, parts.help().dependencies());
             add(declared, List.of(parts.tuning()));
             add(declared, sliderControl.dependencies());
+          }
+          case ViewSpec.TimeLane<?> lane -> {
+            var parts = lane.parts();
+            laneControl = parts.attach(scope);
+            add(declared, parts.label().dependencies());
+            add(declared, parts.help().dependencies());
+            add(declared, List.of(parts.window()));
+            add(declared, laneControl.dependencies());
           }
           case ViewSpec.Preview preview -> {
             add(declared, List.of(preview.controller().state()));
@@ -874,6 +887,7 @@ final class MountedUiTree implements AutoCloseable {
       if (spec instanceof ViewSpec.QueryInput query && queryWidget != null && queryWidget.active)
         pollQuery(query);
       if (sliderWidget != null) sliderWidget.poll();
+      if (laneWidget != null) laneWidget.poll();
       for (var child : children) child.retainInputs();
       if (branch != null && (!(spec instanceof ViewSpec.Disclosure) || expanded))
         branch.retainInputs();
@@ -958,6 +972,7 @@ final class MountedUiTree implements AutoCloseable {
     void suspend() {
       var cleanup = new CleanupAttempts(committedDisclosure);
       if (sliderWidget != null) cleanup.run(sliderWidget::suspend);
+      if (laneWidget != null) cleanup.run(laneWidget::suspend);
       if (previewSlot != null) cleanup.run(previewSlot::suspend);
       if (completion != null) cleanup.run(completion::suspend);
       if (lifecycleActive && spec instanceof ViewSpec.Managed managed) {
@@ -1556,6 +1571,8 @@ final class MountedUiTree implements AutoCloseable {
       listAccepted = java.util.Set.of();
       if (listWidget != null) listWidget.clear();
       if (sliderWidget != null) sliderWidget.suspend();
+      if (laneWidget != null) laneWidget.suspend();
+      laneFrame = null;
       sliderValue = null;
       if (queryWidget != null) {
         queryWidget.setValue("");
@@ -1667,6 +1684,7 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.CHOICE_LIST
                 || current.kind() == Kind.PREVIEW
                 || current.kind() == Kind.SCALAR_SLIDER
+                || current.kind() == Kind.TIME_LANE
                 || current.kind() == Kind.TOGGLE
                 || current.kind() == Kind.QUERY_INPUT
                 || current.kind() == Kind.COMPLETION)
@@ -1722,6 +1740,7 @@ final class MountedUiTree implements AutoCloseable {
                     || row.kind() == Kind.CHOICE_LIST
                     || row.kind() == Kind.PREVIEW
                     || row.kind() == Kind.SCALAR_SLIDER
+                    || row.kind() == Kind.TIME_LANE
                     || row.kind() == Kind.TOGGLE
                     || row.kind() == Kind.QUERY_INPUT
                     || row.kind() == Kind.COMPLETION)) row = row.blocked(childrenAvailability);
@@ -1850,6 +1869,32 @@ final class MountedUiTree implements AutoCloseable {
                           parts.label().resolve(),
                           parts.help().resolve(),
                           sliderValue.availability());
+                    }
+                    case ViewSpec.TimeLane<?> lane -> {
+                      var parts = lane.parts();
+                      laneWindow = parts.window().snapshot().value();
+                      var attempt =
+                          laneControl.capture(
+                              laneWindow.plane(1, 1),
+                              design.inherent.reform.authoring.TimeCurve.MAXIMUM_KEYS);
+                      if (attempt instanceof UiProjectionAttempt.Failed<?> failed)
+                        throw failed.cause();
+                      if (!(attempt instanceof UiProjectionAttempt.Value<?> value)
+                          || !(value.value()
+                              instanceof
+                              design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame frame))
+                        throw new IllegalStateException("Expected a captured lane frame");
+                      laneFrame = frame;
+                      var body = parts.help().resolve().copy();
+                      join(body, TimeLaneWidget.usage());
+                      if (!frame.selectionAvailability().available())
+                        join(body, report(frame.selectionAvailability().report()));
+                      yield new Row(
+                          this,
+                          Kind.TIME_LANE,
+                          parts.label().resolve(),
+                          body,
+                          UiAvailability.READY);
                     }
                     case ViewSpec.Preview preview ->
                         new Row(
@@ -2327,6 +2372,7 @@ final class MountedUiTree implements AutoCloseable {
                               || row.kind() == Kind.CHOICE_LIST
                               || row.kind() == Kind.PREVIEW
                               || row.kind() == Kind.SCALAR_SLIDER
+                              || row.kind() == Kind.TIME_LANE
                               || row.kind() == Kind.TOGGLE
                               || row.kind() == Kind.QUERY_INPUT
                               || row.kind() == Kind.COMPLETION)
@@ -3007,6 +3053,56 @@ final class MountedUiTree implements AutoCloseable {
                   join(help, report(refused.report()));
                 panel.blockField(node.id, row.label(), help, widget);
               }
+              case TIME_LANE -> {
+                var node = row.node();
+                if (node.laneWidget == null) node.laneWidget = new TimeLaneWidget(row.label());
+                var widget = node.laneWidget;
+                widget.bind(
+                    row.label(),
+                    node.laneFrame,
+                    node.laneWindow,
+                    scopedTheme,
+                    () ->
+                        root.isOpen()
+                            && node.scope.isOpen()
+                            && attached
+                            && row.disclosure().allowed()
+                            && nativeAttachmentPanel != null
+                            && nativeAttachmentPanel.nativeCallbackAllowed(node.id)
+                            && rows.stream()
+                                .anyMatch(
+                                    current ->
+                                        current.node() == node
+                                            && current.availability().available()),
+                    work ->
+                        dispatch(
+                            token,
+                            node,
+                            row.disclosure(),
+                            hostGuard,
+                            changed,
+                            work,
+                            () ->
+                                rows.stream()
+                                    .anyMatch(
+                                        current ->
+                                            current.node() == node
+                                                && current.availability().available())),
+                    result -> {
+                      node.lastResult = result;
+                      lastAction = result;
+                      lastActionDisclosure = row.disclosure();
+                    });
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                ControlSizing.offer(
+                    widget, FormTokens.Measure.GRAPHIC_PREFERRED, node.laneWindow.height());
+                var help = row.body().copy();
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused)
+                  join(help, report(refused.report()));
+                panel.blockField(node.id, row.label(), help, widget);
+              }
               case PREVIEW -> {
                 var slot = row.node().previewSlot;
                 if (blocksIndependentControls() || !row.availability().available()) {
@@ -3256,7 +3352,8 @@ final class MountedUiTree implements AutoCloseable {
               // may cross that projection refresh; other controls retain their attachment fence.
               if (attachment != token
                   && (!(node.spec instanceof ViewSpec.ChoiceList
-                          || node.spec instanceof ViewSpec.ScalarSlider<?>)
+                          || node.spec instanceof ViewSpec.ScalarSlider<?>
+                          || node.spec instanceof ViewSpec.TimeLane<?>)
                       || !attached
                       || !retained.getAsBoolean())) return;
               if (refresh(false)) {

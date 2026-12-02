@@ -471,4 +471,47 @@ class UiTimeLaneTest {
       }
     }
   }
+
+  @Test
+  void reflowUsesTheSameOwnerFrameAndLeaseWithoutPollingOrSelecting() {
+    try (var owner = new Owner();
+        var control = owner.control()) {
+      var original = frame(control);
+      int calls = owner.sourceCalls;
+      var resized =
+          original.reproject(
+              new TimeLane.Plane(new TimeLane.Viewport(TICKS, 0, 10, 300), 0, 10, 200), 64);
+      assertEquals(240, resized.points().candidates().getLast().x());
+      assertEquals(100, resized.points().candidates().getLast().y());
+      assertEquals(80, original.points().candidates().getLast().x());
+      assertEquals(1, resized.hit(240, 100, 0, 1).total());
+      assertEquals(calls, owner.sourceCalls);
+      assertEquals(0, owner.calls);
+      assertSame(original.disclosure(), resized.disclosure());
+      owner.revision++;
+      owner.refresh();
+      assertEquals("lane.stale", code(resized.select("key:two")));
+      assertEquals(0, owner.calls);
+      owner.readable = false;
+      assertThrows(PolicyRefusal.class, () -> resized.reproject(PLANE, 64));
+    }
+  }
+
+  @Test
+  void reprojectionRefusesAnInvalidBudgetOrForeignAxisWithoutChangingTheOriginal() {
+    try (var owner = new Owner();
+        var control = owner.control()) {
+      var original = frame(control);
+      assertThrows(IllegalArgumentException.class, () -> original.reproject(PLANE, 0));
+      var foreign =
+          new TimeLane.Plane(
+              new TimeLane.Viewport(new TimeCurve.Domain("test:another_axis"), 0, 10, 100),
+              0,
+              10,
+              100);
+      assertThrows(IllegalArgumentException.class, () -> original.reproject(foreign, 64));
+      assertEquals(2, original.points().total());
+      assertEquals(0, owner.calls);
+    }
+  }
 }

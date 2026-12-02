@@ -7,9 +7,13 @@ import design.inherent.reform.authoring.TimeCurve;
 import design.inherent.reform.authoring.TimeLane;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
+import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordTypes;
 import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.validation.DecodedValue;
+import design.inherent.reform.validation.Issue;
+import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.SnapshotContext;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueType;
@@ -17,6 +21,7 @@ import design.inherent.reform.value.ValueTypes;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -66,7 +71,7 @@ class UiTimeLanePointTest {
             "test:amount", ValueTypes.decimal(0, 100), 7d, Set.of(TimeCurve.Interpolation.STEP));
     Point point = new Point(24, 7, 2);
     long revision = 1, publication;
-    boolean readable = true, editable = true, mismatch, missing, failAfterEntry;
+    boolean readable = true, editable = true, mismatch, missing, failAfterEntry, wrongTextDomain;
     int calls, proposals;
     UiDisclosure grant =
         UiDisclosure.capture(
@@ -195,7 +200,11 @@ class UiTimeLanePointTest {
               Stamp::keyId,
               new UiTimeLanePoint.Projection<>() {
                 public TimeLane.Position coordinates(Point p) {
-                  return position(p.tick(), p.value());
+                  return wrongTextDomain && p.tick() == 42
+                      ? new TimeLane.Position(
+                          new TimeCurve.Sample(new TimeCurve.Domain("test:other"), p.tick()),
+                          p.value())
+                      : position(p.tick(), p.value());
                 }
 
                 public Point propose(Point p, TimeLane.Position next) {
@@ -433,5 +442,276 @@ class UiTimeLanePointTest {
               instanceof UiProjectionAttempt.Value<?>);
       assertEquals(0, owner.calls);
     }
+  }
+
+  private static UiTimeLanePoint.TextAdapter<Point> integerText() {
+    return new UiTimeLanePoint.TextAdapter<>() {
+      public UiTimeLanePoint.EntryText format(Point point) {
+        return new UiTimeLanePoint.EntryText(
+            Integer.toString(point.tick()), Integer.toString(point.value()));
+      }
+
+      public DecodedValue<Point> parse(Point basis, UiTimeLanePoint.EntryText input) {
+        try {
+          int time = new java.math.BigDecimal(input.time()).intValueExact();
+          int value = new java.math.BigDecimal(input.value()).intValueExact();
+          return DecodedValue.success(new Point(time, value, basis.curve()));
+        } catch (NumberFormatException | ArithmeticException invalid) {
+          return DecodedValue.failure(
+              Issue.error(
+                  "owner.exact_integer_text",
+                  FieldPath.ROOT,
+                  "Enter whole authored ticks and values without rounding."));
+        }
+      }
+    };
+  }
+
+  @Test
+  void exactIntegerTextUsesTheSameCompletePointCommandWithoutCoordinatePropose() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      var text = new UiTimeLanePoint.EntryText("00042.000", "11");
+      var preview = edit.previewText(capture, integerText(), text);
+      assertInstanceOf(UiActionResult.Applied.class, preview.result());
+      assertEquals(new Point(24, 7, 2), owner.point);
+      assertEquals(0, owner.calls);
+      assertEquals(
+          0, owner.proposals, "Exact parsing must not enter the double coordinate adapter");
+      var result = edit.commitText(capture, integerText(), text);
+      assertInstanceOf(UiActionResult.Applied.class, result.result());
+      assertEquals(new Point(42, 11, 2), owner.point);
+      assertEquals(1, owner.calls);
+      assertEquals(1, owner.history.size());
+      assertEquals(new Point(900, 91, 4), owner.unrelated);
+      assertEquals("00042.000", text.time(), "The raw text is not reformatted by a preview/commit");
+      owner.point = owner.history.removeLast();
+      assertEquals(new Point(24, 7, 2), owner.point);
+    }
+  }
+
+  @Test
+  void invalidCurrentTextNeverCommitsThePriorValidPointProposal() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      edit.previewText(capture, integerText(), new UiTimeLanePoint.EntryText("42", "11"));
+      for (String invalid : List.of("", "42.1", "9007199254740993", "NaN", " 42 ")) {
+        var text = new UiTimeLanePoint.EntryText(invalid, "11");
+        var refused = edit.commitText(capture, integerText(), text);
+        assertInstanceOf(UiActionResult.Refused.class, refused.result(), invalid);
+        assertEquals(invalid, text.time());
+        assertEquals(
+            new Point(42, 11, 2), edit.state().snapshot().value().proposal().orElseThrow());
+        assertEquals(new Point(24, 7, 2), owner.point);
+        assertEquals(0, owner.calls);
+        assertTrue(owner.history.isEmpty());
+      }
+    }
+  }
+
+  @Test
+  void exactParserCannotBypassTheCompleteOwnerType() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      var refused =
+          edit.commitText(capture, integerText(), new UiTimeLanePoint.EntryText("42", "101"));
+      assertInstanceOf(UiActionResult.Refused.class, refused.result());
+      assertEquals(new Point(24, 7, 2), edit.state().snapshot().value().proposal().orElseThrow());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void exactTextNoOpCancelsWithoutAnotherOriginalHistoryEntry() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      var result =
+          edit.commitText(capture, integerText(), new UiTimeLanePoint.EntryText("24.000", "07"));
+      assertInstanceOf(UiActionResult.Applied.class, result.result());
+      assertEquals(UiValueGesture.Phase.CANCELLED, edit.state().snapshot().value().phase());
+      assertEquals(0, owner.calls);
+      assertTrue(owner.history.isEmpty());
+    }
+  }
+
+  @Test
+  void parserWarningsAndActualOwnerRefusalBothSurvive() {
+    var warning =
+        new Issue(
+            "owner.exact_spelling",
+            Issue.Severity.WARNING,
+            FieldPath.ROOT,
+            List.of(),
+            Map.of(),
+            "This spelling is accepted by the original integer parser.");
+    var adapter =
+        new UiTimeLanePoint.TextAdapter<Point>() {
+          public UiTimeLanePoint.EntryText format(Point point) {
+            return integerText().format(point);
+          }
+
+          public DecodedValue<Point> parse(Point basis, UiTimeLanePoint.EntryText input) {
+            var parsed = integerText().parse(basis, input);
+            return new DecodedValue<>(
+                parsed.value(), parsed.report().and(new ValidationReport(List.of(warning), true)));
+          }
+        };
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      var preview = edit.previewText(capture, adapter, new UiTimeLanePoint.EntryText("900", "11"));
+      assertInstanceOf(UiActionResult.Applied.class, preview.result());
+      assertEquals(List.of(warning), preview.report().issues());
+      var refused = edit.commitText(capture, adapter, new UiTimeLanePoint.EntryText("900", "11"));
+      assertInstanceOf(UiActionResult.Refused.class, refused.result());
+      assertEquals(warning, refused.report().issues().getFirst());
+      assertTrue(
+          refused.report().issues().stream().anyMatch(i -> i.code().equals("owner.occupied_tick")));
+      assertEquals(refused.report(), ((UiActionResult.Refused) refused.result()).report());
+      assertEquals(1, owner.calls);
+      assertTrue(owner.history.isEmpty());
+    }
+  }
+
+  @Test
+  void unexpectedParserFailureRetainsItsCauseAndEntersNoOwner() {
+    var failure = new IllegalStateException("original text parser failure");
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      var adapter =
+          new UiTimeLanePoint.TextAdapter<Point>() {
+            public UiTimeLanePoint.EntryText format(Point point) {
+              return integerText().format(point);
+            }
+
+            public DecodedValue<Point> parse(Point basis, UiTimeLanePoint.EntryText input) {
+              throw failure;
+            }
+          };
+      assertSame(
+          failure,
+          assertThrows(
+              IllegalStateException.class,
+              () -> edit.commitText(capture, adapter, new UiTimeLanePoint.EntryText("42", "11"))));
+      assertEquals(UiValueGesture.Phase.ACTIVE, edit.state().snapshot().value().phase());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void changedSourceAndAuthorityRejectExactEntryBeforeCallingTheParser() {
+    for (boolean authority : List.of(false, true)) {
+      try (var owner = new Owner();
+          var edit = owner.edit()) {
+        var capture = edit.begin().capture().orElseThrow();
+        if (authority) owner.editable = false;
+        else owner.revision++;
+        owner.refresh();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var adapter =
+            new UiTimeLanePoint.TextAdapter<Point>() {
+              public UiTimeLanePoint.EntryText format(Point point) {
+                return integerText().format(point);
+              }
+
+              public DecodedValue<Point> parse(Point basis, UiTimeLanePoint.EntryText input) {
+                calls.incrementAndGet();
+                return integerText().parse(basis, input);
+              }
+            };
+        assertInstanceOf(
+            UiActionResult.Refused.class,
+            edit.commitText(capture, adapter, new UiTimeLanePoint.EntryText("42", "11")).result());
+        assertEquals(0, calls.get());
+        assertEquals(0, owner.calls);
+      }
+    }
+  }
+
+  @Test
+  void foreignCaptureAndForeignProposedDomainCannotEnterTheOwner() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      var other = new UiValueGesture.Capture(UUID.randomUUID());
+      assertInstanceOf(
+          UiActionResult.Refused.class,
+          edit.commitText(other, integerText(), new UiTimeLanePoint.EntryText("42", "11"))
+              .result());
+      owner.wrongTextDomain = true;
+      var refused =
+          edit.commitText(capture, integerText(), new UiTimeLanePoint.EntryText("42", "11"));
+      assertInstanceOf(UiActionResult.Refused.class, refused.result());
+      assertEquals("lane.point_domain", refused.report().issues().getFirst().code());
+      assertEquals(new Point(24, 7, 2), edit.state().snapshot().value().proposal().orElseThrow());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void acceptedTextIsReadOnlyAndItsCapturedReadCannotRevive() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      owner.editable = false;
+      owner.refresh();
+      var first =
+          assertInstanceOf(UiProjectionAttempt.Value.class, edit.captureText(integerText()));
+      assertEquals(new UiTimeLanePoint.EntryText("24", "7"), first.value());
+      owner.readable = false;
+      owner.refresh();
+      assertFalse(first.disclosure().allowed());
+      assertInstanceOf(UiProjectionAttempt.Failed.class, edit.captureText(integerText()));
+      owner.readable = true;
+      owner.grant =
+          UiDisclosure.capture(
+              () -> {
+                if (!owner.readable) throw new PolicyRefusal("owner.read_denied", "Private point");
+              });
+      owner.refresh();
+      assertInstanceOf(UiProjectionAttempt.Value.class, edit.captureText(integerText()));
+      assertFalse(first.disclosure().allowed());
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
+  void exactTextEnteredFailureCannotBeReplayedAsAnotherCommit() {
+    try (var owner = new Owner();
+        var edit = owner.edit()) {
+      var capture = edit.begin().capture().orElseThrow();
+      owner.failAfterEntry = true;
+      var text = new UiTimeLanePoint.EntryText("42", "11");
+      assertThrows(
+          IllegalStateException.class, () -> edit.commitText(capture, integerText(), text));
+      assertEquals(new Point(42, 11, 2), owner.point);
+      assertEquals(UiValueGesture.Phase.SUBMITTING, edit.state().snapshot().value().phase());
+      assertInstanceOf(
+          UiActionResult.Refused.class, edit.commitText(capture, integerText(), text).result());
+      assertEquals(1, owner.calls);
+      assertEquals(1, owner.history.size());
+    }
+  }
+
+  @Test
+  void exactTextHasAnExplicitCombinedAllowanceAndHonestReportShape() {
+    assertDoesNotThrow(() -> new UiTimeLanePoint.EntryText("x".repeat(4095), "y"));
+    assertThrows(
+        IllegalArgumentException.class, () -> new UiTimeLanePoint.EntryText("x".repeat(4096), "y"));
+    assertThrows(NullPointerException.class, () -> new UiTimeLanePoint.EntryText(null, "1"));
+    var refusal = new PolicyRefusal("owner.text", "Repair the text.");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new UiTimeLanePoint.TextAttempt(new UiActionResult.Applied(), refusal.report()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new UiTimeLanePoint.TextAttempt(
+                new UiActionResult.Refused(refusal.report(), Optional.empty()),
+                ValidationReport.VALID));
   }
 }

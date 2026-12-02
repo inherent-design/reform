@@ -4,6 +4,8 @@ import design.inherent.reform.authoring.Parameter;
 import design.inherent.reform.authoring.TimeLane;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.validation.DecodedValue;
+import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.SnapshotContext;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueType;
@@ -46,6 +48,40 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
       Objects.requireNonNull(edits);
       Objects.requireNonNull(keyId);
       Objects.requireNonNull(projection);
+    }
+  }
+
+  /** Exact original-unit text; no parsing, trimming, rounding, or normalization is implied. */
+  public record EntryText(String time, String value) {
+    public EntryText {
+      Objects.requireNonNull(time);
+      Objects.requireNonNull(value);
+      if ((long) time.length() + value.length() > 4096)
+        throw new IllegalArgumentException("A complete point entry exceeds its text allowance");
+    }
+  }
+
+  /**
+   * The original point's formatter/parser, evaluated under the cached-read guard, never paint.
+   * Parse both raw strings into one complete P, preserving non-axis data. Native units, exact
+   * integer/float admission, spelling, and representability remain explicit original decisions.
+   */
+  public interface TextAdapter<P> {
+    EntryText format(P point);
+
+    DecodedValue<P> parse(P basis, EntryText input);
+  }
+
+  /** Parser feedback and actual gesture/owner outcome; Applied does not imply Save or Apply. */
+  public record TextAttempt(UiActionResult result, ValidationReport report) {
+    public TextAttempt {
+      Objects.requireNonNull(result);
+      Objects.requireNonNull(report);
+      if (result instanceof UiActionResult.Refused refused) {
+        if (!refused.report().equals(report))
+          throw new IllegalArgumentException("A text refusal must retain the same report");
+      } else if (!report.valid())
+        throw new IllegalArgumentException("Invalid text cannot have an admitted outcome");
     }
   }
 
@@ -245,6 +281,104 @@ public final class UiTimeLanePoint<S, P> implements AutoCloseable {
       return new UiActionResult.Refused(refusal.report(), Optional.of(refusal));
     }
     return gesture.update(capture, next);
+  }
+
+  /**
+   * Format only the actual accepted owner observation, retaining its original READ disclosure. An
+   * active frontend keeps its own exact raw text/caret rather than formatting over a draft.
+   */
+  public UiProjectionAttempt<EntryText> captureText(TextAdapter<P> adapter) {
+    Objects.requireNonNull(adapter);
+    return scope.attemptProjection(
+        List.of(lane, binding.source()),
+        () -> Objects.requireNonNull(adapter.format(current().value())));
+  }
+
+  /**
+   * Parse both strings against the complete current local point proposal. A refusal leaves that
+   * proposal and the caller's raw text unchanged; it enters no owner command. Exact text never
+   * travels through the display-coordinate propose adapter. Full type validation is shared with
+   * pointer/keyboard gestures. Warnings remain in the returned report.
+   */
+  public TextAttempt previewText(
+      UiValueGesture.Capture capture, TextAdapter<P> adapter, EntryText input) {
+    Objects.requireNonNull(capture);
+    Objects.requireNonNull(adapter);
+    Objects.requireNonNull(input);
+    DecodedValue<P> decoded;
+    try {
+      decoded =
+          scope.project(
+              captureDependencies(),
+              () -> {
+                current();
+                var state = gesture.state().snapshot().value();
+                if (state.phase() != UiValueGesture.Phase.ACTIVE
+                    || state.capture().filter(capture::equals).isEmpty())
+                  throw new PolicyRefusal("gesture.stale_capture", "Start a current point entry.");
+                var parsed =
+                    Objects.requireNonNull(adapter.parse(state.proposal().orElseThrow(), input));
+                if (parsed.value().isPresent()) {
+                  TimeLane.Position position;
+                  try {
+                    position =
+                        Objects.requireNonNull(
+                            binding.projection().coordinates(parsed.value().orElseThrow()));
+                  } catch (IllegalArgumentException unrepresentable) {
+                    var report =
+                        parsed
+                            .report()
+                            .and(
+                                new PolicyRefusal(
+                                        "lane.point_coordinates",
+                                        "This point cannot be represented in its original time/value display.")
+                                    .report());
+                    var refusal = new PolicyRefusal(report);
+                    refusal.initCause(unrepresentable);
+                    throw refusal;
+                  }
+                  if (!position
+                      .sample()
+                      .domain()
+                      .equals(lane.snapshot().value().lane().curve().domain()))
+                    throw new PolicyRefusal(
+                        parsed
+                            .report()
+                            .and(
+                                new PolicyRefusal(
+                                        "lane.point_domain",
+                                        "Use the original point's time domain.")
+                                    .report()));
+                }
+                return parsed;
+              });
+    } catch (PolicyRefusal refused) {
+      return textAttempt(
+          new UiActionResult.Refused(refused.report(), Optional.of(refused)),
+          ValidationReport.VALID);
+    }
+    if (decoded.value().isEmpty())
+      return new TextAttempt(
+          new UiActionResult.Refused(decoded.report(), Optional.empty()), decoded.report());
+    return textAttempt(gesture.update(capture, decoded.value().orElseThrow()), decoded.report());
+  }
+
+  /**
+   * Reparse the actual current text before committing; invalid text never commits an older preview.
+   */
+  public TextAttempt commitText(
+      UiValueGesture.Capture capture, TextAdapter<P> adapter, EntryText input) {
+    var preview = previewText(capture, adapter, input);
+    if (!(preview.result() instanceof UiActionResult.Applied)) return preview;
+    return textAttempt(commit(capture), preview.report());
+  }
+
+  private static TextAttempt textAttempt(UiActionResult result, ValidationReport parsed) {
+    if (result instanceof UiActionResult.Refused refused) {
+      var report = parsed.and(refused.report());
+      return new TextAttempt(new UiActionResult.Refused(report, refused.cause()), report);
+    }
+    return new TextAttempt(result, parsed);
   }
 
   public UiActionResult commit(UiValueGesture.Capture capture) {

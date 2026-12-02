@@ -1,5 +1,13 @@
 # Verification
 
+## 0.5 development 18 four-target basic point pairs
+
+The unchanged development-18 artifacts pass the original-point initial/fresh-JVM pair on all four loader/game targets: eight boots and 408 native root-event checks. Each boot exercises coupled pointer and keyboard edits through the original complete point/history owner, native Undo/Redo, Space entry, cancellation and outside capture, authority/stamp refusal, non-axis/unrelated preservation, and zero final presentation-state charges. The four target preview originals were reviewed. These are callback and ordinary-width witnesses, not physical input or complete authoring acceptance.
+
+All 92 first-publication files remain exact. Four actual runtime archives are retained once per content hash and CRC-checked; 104 loaded class-resource hash observations match their selected members. Fabric 1.21.1's original Maven archive and actual Loom-remapped archive have distinct verified hashes and remain separately attributable. Each supervising wrapper returns zero after the owned processes retire and the disposable fixture is removed; matching desktop access is released before report analysis.
+
+The eight zero launch codes belong to Gradle `runClient` commands. Direct Java-child exit codes were not exported independently; reported native shutdown and guarded process absence are separate evidence. Earlier short exit-field labels must not be read as direct child-status exports. Deliberate resize/reflow, fine and global/physical key delivery, exact entry, viewport interactions, real owner persistence/seek/evaluation/export, and phase-1/public delivery remain open. Development 17's F2 source conflict and the fixture's disabled-Undo negative remain retained at their actual scopes.
+
 ## 0.5 development 18 point-edit shortcut
 
 Source `4fb9fd4fbda965d296b5a1a1854fa94f416399be` changes point-edit entry to focused Space, preserving Minecraft's global Screenshot handling. Across all four target runtime archives, only `TimeLaneWidget.class` and each loader descriptor differ from development 17; every other member is byte-identical. All 92 first-publication files are bound without another full checkout or duplicate JAR mirror. The earlier staging aliases have explicit immutable counterparts before the next candidate replaces staging.

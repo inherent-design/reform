@@ -2,6 +2,7 @@ package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.minecraft.client.ui.DisclosureParts;
+import design.inherent.reform.minecraft.client.ui.TextInputParts;
 import design.inherent.reform.minecraft.client.ui.UiComponent;
 import design.inherent.reform.minecraft.client.ui.UiDisclosureFailure;
 import design.inherent.reform.minecraft.client.ui.UiReadingContent;
@@ -24,6 +25,7 @@ import design.inherent.reform.presentation.ui.UiLocal;
 import design.inherent.reform.presentation.ui.UiProjectionAttempt;
 import design.inherent.reform.presentation.ui.UiRead;
 import design.inherent.reform.presentation.ui.UiScope;
+import design.inherent.reform.presentation.ui.UiTextBuffer;
 import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.ValueTypes;
 import java.util.ArrayList;
@@ -78,6 +80,7 @@ final class MountedUiTree implements AutoCloseable {
     DISCLOSURE,
     CHOICE_LIST,
     QUERY_INPUT,
+    TEXT_INPUT,
     TOGGLE,
     SCALAR_SLIDER,
     TIME_LANE,
@@ -512,6 +515,7 @@ final class MountedUiTree implements AutoCloseable {
     private ChoiceListWidget listWidget;
     private Optional<String> listAnchor = Optional.empty();
     private NativeQueryInput queryWidget;
+    private TextMount<?> textMount;
     private design.inherent.reform.minecraft.client.ui.ScalarSliderParts.Control<?> sliderControl;
     private ScalarSliderWidget<?> sliderWidget;
     private design.inherent.reform.presentation.ui.UiTimeLane<?> laneControl;
@@ -615,6 +619,13 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, List.of(parts.value()));
             add(declared, parts.changes().dependencies());
             querySubmitReads = List.copyOf(parts.submit().dependencies());
+          }
+          case ViewSpec.TextInput<?> input -> {
+            textMount = new TextMount<>(this, input.parts());
+            scope.onRetire(textMount::clear);
+            add(declared, input.parts().label().dependencies());
+            add(declared, input.parts().help().dependencies());
+            add(declared, List.of(input.parts().value()));
           }
           case ViewSpec.Toggle toggle -> {
             var parts = toggle.parts();
@@ -937,6 +948,7 @@ final class MountedUiTree implements AutoCloseable {
       }
       if (spec instanceof ViewSpec.QueryInput query && queryWidget != null && queryWidget.active)
         pollQuery(query);
+      if (textMount != null) textMount.poll();
       if (sliderWidget != null) sliderWidget.poll();
       if (laneWidget != null) laneWidget.poll();
       for (var child : children) child.retainInputs();
@@ -1022,6 +1034,7 @@ final class MountedUiTree implements AutoCloseable {
 
     void suspend() {
       var cleanup = new CleanupAttempts(committedDisclosure);
+      if (textMount != null) cleanup.run(textMount::suspend);
       if (sliderWidget != null) cleanup.run(sliderWidget::suspend);
       if (laneWidget != null) cleanup.run(laneWidget::suspend);
       if (previewSlot != null) cleanup.run(previewSlot::suspend);
@@ -1604,6 +1617,7 @@ final class MountedUiTree implements AutoCloseable {
     void inputs(List<UiRead<?>> into) {
       add(into, reads);
       add(into, querySubmitReads);
+      if (textMount != null) add(into, textMount.inputs());
       if (spec instanceof ViewSpec.Loading<?>) return;
       for (var child : children) child.inputs(into);
       if (branch != null
@@ -1626,6 +1640,7 @@ final class MountedUiTree implements AutoCloseable {
       laneFrame = null;
       lanePointValue = null;
       sliderValue = null;
+      if (textMount != null) textMount.clear();
       if (queryWidget != null) {
         queryWidget.setValue("");
         queryValue = null;
@@ -1739,6 +1754,7 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.TIME_LANE
                 || current.kind() == Kind.TOGGLE
                 || current.kind() == Kind.QUERY_INPUT
+                || current.kind() == Kind.TEXT_INPUT
                 || current.kind() == Kind.COMPLETION)
             && !inherited.available())
           current =
@@ -1795,6 +1811,7 @@ final class MountedUiTree implements AutoCloseable {
                     || row.kind() == Kind.TIME_LANE
                     || row.kind() == Kind.TOGGLE
                     || row.kind() == Kind.QUERY_INPUT
+                    || row.kind() == Kind.TEXT_INPUT
                     || row.kind() == Kind.COMPLETION)) row = row.blocked(childrenAvailability);
             into.add(row.disclosed(admission));
           }
@@ -1900,6 +1917,15 @@ final class MountedUiTree implements AutoCloseable {
                           parts.label().resolve(),
                           parts.help().resolve(),
                           parts.changes().availability());
+                    }
+                    case ViewSpec.TextInput<?> input -> {
+                      textMount.project();
+                      yield new Row(
+                          this,
+                          Kind.TEXT_INPUT,
+                          input.parts().label().resolve(),
+                          input.parts().help().resolve(),
+                          UiAvailability.READY);
                     }
                     case ViewSpec.Toggle toggle -> {
                       var parts = toggle.parts();
@@ -2403,6 +2429,7 @@ final class MountedUiTree implements AutoCloseable {
                               || row.kind() == Kind.TIME_LANE
                               || row.kind() == Kind.TOGGLE
                               || row.kind() == Kind.QUERY_INPUT
+                              || row.kind() == Kind.TEXT_INPUT
                               || row.kind() == Kind.COMPLETION)
                           ? row.blocked(blocked)
                           : row)
@@ -3159,6 +3186,8 @@ final class MountedUiTree implements AutoCloseable {
                             panel.viewportHeight(widget, row.node().viewportHeight);
                         });
               }
+              case TEXT_INPUT ->
+                  row.node().textMount.append(panel, row, scopedTheme, token, hostGuard, changed);
               case QUERY_INPUT -> {
                 var node = row.node();
                 var query = (ViewSpec.QueryInput) node.spec;
@@ -3359,7 +3388,7 @@ final class MountedUiTree implements AutoCloseable {
         changed,
         action,
         () ->
-            node.spec instanceof ViewSpec.QueryInput
+            (node.spec instanceof ViewSpec.QueryInput || node.spec instanceof ViewSpec.TextInput<?>)
                 && rows.stream()
                     .anyMatch(row -> row.node() == node && row.availability().available()));
   }
@@ -3385,6 +3414,7 @@ final class MountedUiTree implements AutoCloseable {
               // may cross that projection refresh; other controls retain their attachment fence.
               if (attachment != token
                   && (!(node.spec instanceof ViewSpec.ChoiceList
+                          || node.spec instanceof ViewSpec.TextInput<?>
                           || node.spec instanceof ViewSpec.ScalarSlider<?>
                           || node.spec instanceof ViewSpec.TimeLane<?>
                           || node.spec instanceof ViewSpec.EditableTimeLane<?, ?>)
@@ -3460,6 +3490,192 @@ final class MountedUiTree implements AutoCloseable {
     return failed instanceof ReadUnavailable missing
         ? joinFailureAdmissions(fallback, missing.disclosure)
         : fallback;
+  }
+
+  /** Typed local-buffer bridge; wildcard nodes never cast a stamp or an owner value. */
+  private final class TextMount<S> {
+    private final Node node;
+    private final TextInputParts<S> parts;
+    private UiTextBuffer.State<S> projected, displayed;
+    private NativeControlledTextInput widget;
+    private boolean mounted, notifying, awaiting;
+
+    TextMount(Node node, TextInputParts<S> parts) {
+      this.node = node;
+      this.parts = parts;
+    }
+
+    List<UiRead<?>> inputs() {
+      var reads = new ArrayList<UiRead<?>>();
+      add(reads, List.of(parts.editing()));
+      add(reads, parts.changes().dependencies());
+      add(reads, parts.submit().dependencies());
+      parts.discard().ifPresent(command -> add(reads, command.dependencies()));
+      return List.copyOf(reads);
+    }
+
+    void project() {
+      projected = parts.value().snapshot().value();
+      if (projected.buffer().text().length() > parts.maximumCharacters())
+        throw new PolicyRefusal(
+            "ui.text_limit", "The exact text exceeds this control's declared allowance.");
+    }
+
+    void poll() {
+      if (!mounted || widget == null || !widget.active || notifying || awaiting) return;
+      var next = widget.buffer();
+      if (!next.equals(displayed.buffer()))
+        accept(new UiTextBuffer.Change<>(displayed.stamp(), next));
+    }
+
+    private void accept(UiTextBuffer.Change<S> change) {
+      if (notifying || awaiting) return;
+      notifying = true;
+      try {
+        execute(node, parts.changes(), change);
+        if (node.lastResult instanceof UiActionResult.Pending) {
+          // A buffer binding promises synchronous UI-local acceptance. An entered request is
+          // preserved, never retried or described as rolled back; keep it paused for inspection.
+          awaiting = true;
+          widget.setEditable(false);
+          return;
+        }
+        displayed =
+            projectFor(node, List.of(parts.value()), () -> parts.value().snapshot().value());
+        widget.synchronize(displayed.buffer());
+      } finally {
+        notifying = false;
+      }
+    }
+
+    void append(
+        FormPanel panel,
+        Row row,
+        ClientTheme theme,
+        Object token,
+        Function<Runnable, Runnable> hostGuard,
+        Runnable changed) {
+      if (widget == null)
+        widget = new NativeControlledTextInput(Minecraft.getInstance().font, row.label());
+      widget.setMaxLength(parts.maximumCharacters());
+      if (!awaiting) {
+        displayed = projected;
+        widget.synchronize(displayed.buffer());
+      }
+      ClientControls.theme(widget, theme);
+      widget.setMessage(row.label());
+      widget.active = !blocksIndependentControls() && row.availability().available();
+      var editing =
+          root.attemptProjection(
+              List.of(parts.editing()), () -> parts.editing().snapshot().value());
+      UiAvailability ready;
+      UiDisclosure editingDisclosure;
+      if (editing instanceof UiProjectionAttempt.Value<UiAvailability> value
+          && value.disclosure().allowed()) {
+        ready = value.value();
+        editingDisclosure = value.disclosure();
+      } else {
+        ready =
+            UiAvailability.blocked(
+                "ui.text_editing_unavailable",
+                "Editing is unavailable. You can still select and copy the readable text.");
+        editingDisclosure = row.disclosure();
+      }
+      widget.setEditable(widget.active && ready.available() && !awaiting);
+      mounted = true;
+      widget.changed =
+          next -> {
+            if (notifying || awaiting || next.equals(displayed.buffer())) return;
+            // Carry the actual displayed basis through refresh; never retarget an old event to the
+            // current selection just because its text happens to be equal.
+            var event = new UiTextBuffer.Change<>(displayed.stamp(), next);
+            dispatch(token, node, row.disclosure(), hostGuard, changed, () -> accept(event));
+          };
+      widget.refused =
+          refusal ->
+              dispatch(
+                  token,
+                  node,
+                  row.disclosure(),
+                  hostGuard,
+                  changed,
+                  () -> {
+                    node.lastResult =
+                        new UiActionResult.Refused(refusal.report(), Optional.of(refusal));
+                    node.lastResultDisclosure = row.disclosure();
+                    lastAction = node.lastResult;
+                    lastActionDisclosure = row.disclosure();
+                  });
+      widget.submit =
+          () ->
+              dispatch(
+                  token,
+                  node,
+                  row.disclosure(),
+                  hostGuard,
+                  changed,
+                  () -> {
+                    poll();
+                    if (!awaiting) execute(node, parts.submit(), null);
+                  });
+      widget.interrupted = parts.interrupted();
+      widget.discard =
+          () -> {
+            if (parts.discard().isEmpty() || awaiting) return false;
+            boolean[] handled = {false};
+            dispatch(
+                token,
+                node,
+                row.disclosure(),
+                hostGuard,
+                changed,
+                () -> {
+                  execute(node, parts.discard().orElseThrow(), null);
+                  handled[0] =
+                      true; // A current refusal keeps feedback instead of closing the host.
+                });
+            return handled[0];
+          };
+      var help = row.body().copy();
+      var admissions = new ArrayList<UiDisclosure>();
+      admissions.add(row.disclosure());
+      if (!ready.available()) {
+        join(help, report(ready.report()));
+        admissions.add(editingDisclosure);
+      }
+      if (awaiting)
+        join(
+            help,
+            Component.translatableWithFallback(
+                "reform.ui.text_update_pending",
+                "A buffer update was requested. Check its outcome before entering more text."));
+      if (node.lastResult instanceof UiActionResult.Refused refused
+          && node.lastResultDisclosure.allowed()) {
+        join(help, report(refused.report()));
+        admissions.add(node.lastResultDisclosure);
+      }
+      var admission = UiDisclosure.all(admissions, root.disclosureLimit());
+      widget.completionNarration(help, admission);
+      panel.summaryDisclosure(node.id, admission);
+      panel.blockField(node.id, row.label(), help, widget);
+    }
+
+    void suspend() {
+      if (mounted && widget != null) {
+        mounted = false;
+        widget.suspend();
+      }
+    }
+
+    void clear() {
+      try {
+        suspend();
+      } finally {
+        projected = null;
+        displayed = null;
+        if (widget != null) widget.synchronize(UiTextBuffer.atEnd(""));
+      }
+    }
   }
 
   private record CommandReadiness(UiAvailability availability, UiDisclosure disclosure) {}

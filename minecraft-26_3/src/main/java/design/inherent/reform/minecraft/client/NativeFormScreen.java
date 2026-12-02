@@ -17,7 +17,7 @@ public abstract class NativeFormScreen extends Screen {
   /** Consume Escape only for an actual focused local gesture; no service operation is cancelled. */
   public final boolean cancelCapturedInteraction() {
     design.inherent.reform.minecraft.internal.ClientSettingsRuntime.requireClientThread();
-    return NativeInputCaptures.cancelFocused(this);
+    return NativeInputCaptures.escapeFocused(this);
   }
 
   private ClientTheme theme = ClientTheme.standard();

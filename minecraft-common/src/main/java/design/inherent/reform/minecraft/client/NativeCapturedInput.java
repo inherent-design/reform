@@ -4,6 +4,10 @@ package design.inherent.reform.minecraft.client;
 interface NativeCapturedInput {
   boolean cancelCapturedInteraction();
 
+  default boolean escapeCapturedInteraction() {
+    return cancelCapturedInteraction();
+  }
+
   default boolean hasPointerCapture() {
     return false;
   }

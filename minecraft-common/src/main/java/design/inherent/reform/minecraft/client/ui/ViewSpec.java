@@ -127,6 +127,7 @@ public sealed interface ViewSpec {
       if (!(control instanceof Action
           || control instanceof Disclosure
           || control instanceof QueryInput
+          || control instanceof TextInput<?>
           || control instanceof ChoiceList
           || control instanceof Toggle
           || control instanceof ScalarSlider<?>
@@ -193,6 +194,13 @@ public sealed interface ViewSpec {
 
   record QueryInput(String key, QueryInputParts parts) implements ViewSpec {
     public QueryInput {
+      key = identity(key);
+      Objects.requireNonNull(parts);
+    }
+  }
+
+  record TextInput<S>(String key, TextInputParts<S> parts) implements ViewSpec {
+    public TextInput {
       key = identity(key);
       Objects.requireNonNull(parts);
     }

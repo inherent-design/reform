@@ -12,6 +12,10 @@ final class NativeInputCaptures {
     return offer(root, NativeCapturedInput::cancelCapturedInteraction, true);
   }
 
+  static boolean escapeFocused(ContainerEventHandler root) {
+    return offer(root, NativeCapturedInput::escapeCapturedInteraction, true);
+  }
+
   static boolean hasPointerCapture(ContainerEventHandler root) {
     return offer(root, NativeCapturedInput::hasPointerCapture, false);
   }

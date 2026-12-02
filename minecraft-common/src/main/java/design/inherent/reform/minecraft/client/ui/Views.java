@@ -227,6 +227,10 @@ public final class Views {
     return new ViewSpec.QueryInput(key, parts);
   }
 
+  public static <S> ViewSpec textInput(String key, TextInputParts<S> parts) {
+    return new ViewSpec.TextInput<>(key, parts);
+  }
+
   public static ViewSpec toggle(String key, ToggleParts parts) {
     return new ViewSpec.Toggle(key, parts);
   }

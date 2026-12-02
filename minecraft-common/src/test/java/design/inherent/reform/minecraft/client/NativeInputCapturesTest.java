@@ -61,6 +61,44 @@ class NativeInputCapturesTest {
   }
 
   @Test
+  void explicitEscapeAndFocusInterruptionHaveDistinctTextEffectsOnTheSameFocusPath() {
+    var root = new Host();
+    class TextLeaf implements GuiEventListener, NativeCapturedInput {
+      boolean focused;
+      int interruptions, discards;
+
+      public void setFocused(boolean value) {
+        focused = value;
+      }
+
+      public boolean isFocused() {
+        return focused;
+      }
+
+      public boolean cancelCapturedInteraction() {
+        interruptions++;
+        return false;
+      }
+
+      public boolean escapeCapturedInteraction() {
+        discards++;
+        return true;
+      }
+    }
+    var text = new TextLeaf();
+    root.children = List.of(text);
+    root.setFocused(text);
+    assertFalse(NativeInputCaptures.cancelFocused(root));
+    assertEquals(1, text.interruptions);
+    assertEquals(0, text.discards);
+    assertTrue(NativeInputCaptures.escapeFocused(root));
+    assertEquals(1, text.discards);
+    root.children = List.of();
+    assertFalse(NativeInputCaptures.escapeFocused(root));
+    assertEquals(1, text.discards);
+  }
+
+  @Test
   void cancelsOnlyTheActualFocusedAttachedCaptureAndReleasesNativeParentDragging() {
     var root = new Host();
     var panel = new Host();

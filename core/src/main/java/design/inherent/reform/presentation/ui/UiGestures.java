@@ -451,7 +451,8 @@ public final class UiGestures {
                             refused -> {
                               throw refused;
                             });
-                    // Host refresh only reads this existing handle. It introduces no result retention,
+                    // Host refresh only reads this existing handle. It introduces no result
+                    // retention,
                     // owner write, service request, cancellation, or completion callback.
                     var actual = submitted == null ? null : submitted.snapshot();
                     var value =

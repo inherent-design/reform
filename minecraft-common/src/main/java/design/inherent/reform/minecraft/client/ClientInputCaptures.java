@@ -24,6 +24,11 @@ public final class ClientInputCaptures {
     return current(host) && NativeInputCaptures.cancelFocused(host);
   }
 
+  /** Offer explicit Escape, including an authored raw-text discard, before closing the screen. */
+  public static boolean escapeCaptured(Screen host) {
+    return current(host) && NativeInputCaptures.escapeFocused(host);
+  }
+
   /**
    * Wrap the caller's synchronous native resize. Retain only the same admitted child and current
    * screen; replacement, failed resize, or changed focus cancels the original local proposal.

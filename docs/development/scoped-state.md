@@ -241,6 +241,18 @@ Captured pointer routing follows the original focused leaf outside its rectangle
 
 This is an implementation boundary under development, not native qualification, real Replay integration, exact-entry completion, pan/zoom, seek, evaluator, persistence, or full phase-1 acceptance. The original owner still owns atomic history and any entered-outcome reconciliation.
 
+### Controlled raw text
+
+Development 20 source adds `UiTextBuffer` and `Views.textInput(key, TextInputParts<S>)` for a bounded single-line frontend without a settings document or search binding. `UiTextBuffer` retains exact text and native UTF-16 caret/anchor positions. `State<S>` carries its displayed basis; each `Change<S>` returns that same stamp with the proposed local buffer. The synchronous local change command must check that basis rather than retargeting an old event to the current point. Equal text does not establish equal targets. These UI-local changes do not confirm a domain edit.
+
+The value's READ disclosure is independent of editing readiness and submit dependencies. Readable, read-only text remains offered for native selection/copy; missing or denied authoring inputs do not withdraw it. Actual value READ loss withdraws the control and cannot revive a previously captured disclosure. Return offers the declared submit command after publishing the actual current buffer. Text edits publish at the native event boundary, not only on the next host tick. A local binding that unexpectedly returns Pending pauses further input without retry or a rollback claim.
+
+The native control refuses the whole insertion before Minecraft can filter characters or truncate it to its declared maximum, at most 4096 UTF-16 units. Replacement allowance accounts for the complete current selection in either direction. Unsupported display text refuses rather than being silently changed. Refusal feedback remains beside the control and in its native narration. Reflow synchronizes only changed text/caret/anchor and retains the same native widget. `ClientInputCaptures.escapeCaptured` and `ClientUiMount.escapeCapturedInteraction` explicitly offer an authored discard; ordinary interruption keeps raw text and only releases a local proposal. Framework screens route Escape themselves. Interruption callbacks must perform only local cleanup and tolerate retirement; they cannot cancel original service work or imply Undo.
+
+The shared point controller now observes only the ID and terminal status of its original submitted operation on host refresh. It blocks editing while that request is pending and rejects a cached terminal observation for another request. A terminal operation leaves the phase SUBMITTED; it is not an Applied, Save, or fresh-source receipt. Closing the presentation does not cancel that original service.
+
+This is an unpublished development foundation with focused core and four-target classpath checks. The two-field original-point entry session, same-controller lane composition, full candidate build, actual native text/focus/reflow/clipboard checks, and consumer adoption are still pending. Existing point-input/reflow runtime qualification retains its development-19 scope.
+
 ## Exact time coordinates
 
 `ExactTime` adds immutable rational coordinates without changing `TimeCurve`'s existing double-sample API. Each `Domain` combines an explicit `Unit` with a bounded `TimeCurve.Domain` axis identity. Equal replay ticks, world ticks, seconds, output-frame coordinates, and UI monotonic nanoseconds remain distinct. Comparisons, addition, and subtraction require the same unit and axis. Scaling takes an explicit dimensionless rational factor and preserves that domain. No operation reads a clock or source, seeks, changes history, or performs IO.

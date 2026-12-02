@@ -1,12 +1,12 @@
 # Client editing workflows
 
-## Independent child contexts (development 0.4.2)
+## Independent child contexts (0.4.2)
 
 `workflow.openChild(parent -> createWorldScreen(parent))` opens a separate native context through the existing guarded host handoff. The parent must be the current open workflow before the factory runs and before handoff. A failed factory or self-child refusal leaves the parent mounted. Construct the child without changing the native screen inside the factory; the child uses the supplied parent for return navigation and retains its own context/permission admission.
 
 The parent retains its original editors, drafts, Undo history, and presentation while the child is open. The child keeps its ordinary unsaved-close confirmation. Deliberately closing the child ends that child's history and returns to the retained parent; this is not a cross-context draft manager or a shared save scope. Different local and running-world sources may retain the same domain document ID in their separate workflows. Do not weaken the workflow's distinct-owner guard or change saved IDs to combine them. A raw native `setScreen` call does not substitute for the supported handoff.
 
-The packaged native workflow probe includes failed/self-child and hidden-parent negatives, plus return to the exact existing invalid draft revision. These cases are compiled for the development candidate; native execution remains pending desktop access.
+The packaged native workflow probe includes failed/self-child and hidden-parent negatives, plus return to the exact existing invalid draft revision. The focused NeoForge 1.21.1 maintenance scene executes these cases, and Compat qualifies its real running-world policy child and saved reopen; see [verification](verification.md#settings-workspace-maintenance-for-042).
 
 `ClientEditingWorkflow` composes independently owned client documents without another persistence layer. JSON preferences, existing files, native CLIENT/local-COMMON settings and Controls retain their actual sources, serializers, callbacks and application rules. Each document keeps one editing session while the workflow is open. Separate workflows create independent actors and retain the owners' revision and conflict checks.
 
@@ -150,7 +150,7 @@ A declared document action returns to its original owner view before invoking th
 
 These development links do not yet implement all selected 0.4 consumer-view, optional-viewer, bookmark, and responsive task contracts. Native evidence and exact candidate identities belong in [verification](verification.md).
 
-Declarations require one to 32 distinct document identities. Admission occurs before creating a managed workflow lifetime or opening any editor. A document opens lazily when its destination or a page containing its fields is selected. Search combines declared titles and identities with admitted field metadata from already opened owners, without opening or reading unselected sources. Unopened rows say that saved/effective values have not been inspected. Unavailable bindings expose their actual diagnostics and explicitly admitted Retry action.
+Declarations admit zero to 32 distinct document identities; a document-free Home does not open an editor. Admission occurs before creating a managed workflow lifetime or opening any editor. A document opens lazily when its destination or a page containing its fields is selected. Search combines declared titles and identities with admitted field metadata from already opened owners, without opening or reading unselected sources. Unopened rows say that saved/effective values have not been inspected. Unavailable bindings expose their actual diagnostics and explicitly admitted Retry action.
 
 Pass a `ClientWorkflowLayout` to group navigation entries and operations by purpose. A `Placement` links a unique row to a registered route and optionally a field. Several placements can open the same retained editor at different fields. `ClientForm.atRoute` assigns a consumer-facing route independently of the actual definition identity. The workflow opens one editor per owner and checks the real definition before accepting a view. `DocumentState.ownerDocument()` exposes that identity alongside the route.
 

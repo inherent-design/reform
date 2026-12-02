@@ -2,7 +2,7 @@
 
 Compose settings from their existing definitions and owners. Layout describes relationships and available space; it cannot change a value, admit a source, create a second draft, or authorize an effect. [Client workflows](client-workflows.md) retain the actual document sessions, and [presentation](presentation.md) owns native measurement and navigation.
 
-## Entry metadata (development 0.4.2)
+## Entry metadata (0.4.2)
 
 `form.withEntryMetadata(Map.of(path, metadata))` attaches bounded `ClientEntryMetadata` to an actual declared field without opening the form or changing its source. The direct screen equivalent is `screen.withEntryMetadata(map)`, declared before activation. Aliases retain the same declarations and actual owner. Duplicate declarations for a field are rejected. Collection, optional, variant, and record fields keep their actual shapes; metadata admission does not reuse the scalar/reference restriction for artwork. Both existing public entry/options record shapes remain unchanged, including Java record-pattern compatibility.
 
@@ -10,7 +10,7 @@ Each `ClientEntryMetadata.Fact` declares an applicability, editing context, or a
 
 The footer follows the measured explanation/control row and wraps across its offered width, including the narrow stacked form. `ClientTheme.TextRole.INFORMATION` gives it an informational role separate from supporting help and errors. Visible text and focused-control narration use the same translated captions. Essential facts do not depend on an icon, color, or hover.
 
-These are owner-declared presentation facts, not permissions, observed effective values, or proof of application. Derive them from the same source as existing `ApplicationEffects`; keep availability, validation, and save/application receipts authoritative. A mixed or unverified owner-managed requirement must keep its actual explanation. Declare snapshots before activation; no source resolver or effect is called to paint a footer. Invalid declarations retire the just-opened form before propagating their original failure. A custom component that deliberately replaces a generated entry retains responsibility for its declared content. Native qualification of this development update is pending.
+These are owner-declared presentation facts, not permissions, observed effective values, or proof of application. Derive them from the same source as existing `ApplicationEffects`; keep availability, validation, and save/application receipts authoritative. A mixed or unverified owner-managed requirement must keep its actual explanation. Declare snapshots before activation; no source resolver or effect is called to paint a footer. Invalid declarations retire the just-opened form before propagating their original failure. A custom component that deliberately replaces a generated entry retains responsibility for its declared content. The affected native and actual consumer checks are recorded in [verification](verification.md#settings-workspace-maintenance-for-042).
 
 ## Semantic roles and screen regions
 

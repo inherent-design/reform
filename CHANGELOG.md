@@ -2,6 +2,31 @@
 
 <!-- git-cliff: end of header -->
 
+## 0.4.2
+
+### Fixes
+
+- **ci:** Refresh test caches after source-only changes
+- Retain breaking release maintenance notes
+- Retain workspace navigation and entry context
+- Retain parent drafts across independent child screens
+- Preserve published entry record compatibility
+- Align workspace headers and admit collection metadata
+
+### Documentation
+
+- **ci:** Record fresh-checkout test cache verification
+
+### Build and CI
+
+- Reuse checked artifacts and cached test results
+
+### Tests
+
+- Select the declared hierarchy before checking navigation
+- Qualify focused workspace maintenance contracts
+- Clarify the entry fixture editing context
+
 ## 0.4.1
 
 - Add exact-type field editor factories over the original value type, codec, complete owner validation, draft, and save path.

@@ -159,7 +159,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
         check(
             "visible editing help",
             NativeClientProbe.narration(widget::updateNarration)
-                .contains("F2 starts keyboard editing"));
+                .contains("Space starts keyboard editing"));
         driver.capture("time-lane-point-initial.png", () -> next(2));
         stage = 90;
       }
@@ -209,7 +209,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       }
       case 7 -> {
         focusLane();
-        key("key.keyboard.f2");
+        key("key.keyboard.space");
         key("key.keyboard.right");
         key("key.keyboard.up");
         fact(
@@ -240,7 +240,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       }
       case 9 -> {
         focusLane();
-        key("key.keyboard.f2");
+        key("key.keyboard.space");
         key("key.keyboard.right");
         key("key.keyboard.escape");
         fact(
@@ -287,7 +287,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       }
       case 12 -> {
         focusLane();
-        key("key.keyboard.f2");
+        key("key.keyboard.space");
         key("key.keyboard.right");
         screen.revision++;
         screen.publish();
@@ -316,7 +316,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                 && usage.states() == 0
                 && usage.stateBytes() == 0
                 && retiredScope.releaseFailure().isEmpty());
-        NativeClientProbe.key(screen, "key.keyboard.f2", true);
+        NativeClientProbe.key(screen, "key.keyboard.space", true);
         fact(
             "retiredNoPointEdit",
             screen.calls == 2 && !screen.mount.isOpen() && screen.owner.isOpen());

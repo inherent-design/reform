@@ -220,7 +220,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   static Component pointUsage() {
     return Component.translatableWithFallback(
         "reform.ui.time_lane_point_usage",
-        "Select a point, then drag it to preview time and value; release to edit. Hold Shift when pressing to move more slowly. F2 starts keyboard editing; arrows preview declared steps, Shift uses fine steps, Enter edits, and Escape cancels. These actions do not save.");
+        "Select a point, then drag it to preview time and value; release to edit. Hold Shift when pressing to move more slowly. Space starts keyboard editing; arrows preview declared steps, Shift uses fine steps, Enter edits, and Escape cancels. These actions do not save.");
   }
 
   private void projectProposal() {
@@ -388,7 +388,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   protected boolean listKey(int key, boolean fine, boolean shortcut) {
     if (!isFocused() || !interact() || shortcut) return false;
     if (key == InputConstants.KEY_ESCAPE && capture != null) return cancelPoint();
-    if (pointControl != null && key == InputConstants.KEY_F2) {
+    if (pointControl != null && key == InputConstants.KEY_SPACE) {
       dispatch.accept(() -> beginPoint(false, false));
       return true;
     }

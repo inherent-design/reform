@@ -253,7 +253,7 @@ class TimeLanePartsTest {
             assertTrue(
                 row.availability().available(),
                 "Point edit admission must not block original lane inspection");
-            assertTrue(row.body().getString().contains("F2 starts keyboard editing"));
+            assertTrue(row.body().getString().contains("Space starts keyboard editing"));
             if (!selected)
               assertTrue(row.body().getString().contains("Select the current original point"));
             else if (!available)

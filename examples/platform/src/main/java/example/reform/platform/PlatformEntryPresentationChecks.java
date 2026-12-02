@@ -183,7 +183,7 @@ final class PlatformEntryPresentationChecks implements PlatformFormProbe.Scene {
                                             design.inherent.reform.minecraft.client
                                                 .ClientEntryMetadata.Kind.EDITING_CONTEXT,
                                             Component.literal(
-                                                "Local preferences; the original source and draft stay unchanged"))))))));
+                                                "Local preferences; the original file owner controls saving"))))))));
         NativeScreens.open(client, workflow.screen());
         navigation =
             workflow

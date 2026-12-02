@@ -102,7 +102,13 @@ class TimeLanePartsTest {
                 .orElseThrow();
         assertEquals("Brightness keys", row.label().getString());
         assertTrue(row.body().getString().contains("Left and Right"));
-        assertTrue(row.body().getString().contains("Overlaps require explicit keyboard selection"));
+        for (var help :
+            List.of(
+                "Overlaps open a point picker",
+                "Up/Down inspect",
+                "Page Up/Page Down browse pages",
+                "Enter selects",
+                "Escape closes it")) assertTrue(row.body().getString().contains(help), help);
         assertTrue(row.availability().available());
         assertEquals(0, calls.get());
       }

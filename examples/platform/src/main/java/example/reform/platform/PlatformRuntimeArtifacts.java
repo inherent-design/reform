@@ -104,7 +104,10 @@ final class PlatformRuntimeArtifacts {
                       "workflowHost",
                           "design/inherent/reform/minecraft/client/ClientEditingWorkflow.class",
                       "laneParts", "design/inherent/reform/minecraft/client/ui/TimeLaneParts.class",
-                      "laneWidget", "design/inherent/reform/minecraft/client/TimeLaneWidget.class")
+                      "laneWidget", "design/inherent/reform/minecraft/client/TimeLaneWidget.class",
+                      "laneModel", "design/inherent/reform/authoring/TimeLane.class",
+                      "themeValues", "design/inherent/reform/presentation/ThemeValues.class",
+                      "nativeCanvas", "design/inherent/reform/minecraft/client/NativeCanvas.class")
                   .entrySet()) {
             var panelPath = witnessed.getValue();
             var member = zip.getEntry(panelPath);

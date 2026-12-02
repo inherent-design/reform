@@ -126,6 +126,35 @@ class TimeLanePointReflowAdmissionTests(unittest.TestCase):
             self.assertFalse(platform.native_process_exit_match(changed), (key, wrong))
 
 
+class TimeLanePointPaintAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        value = TimeLanePointAdmissionTests.packet()
+        value["paintObservations"] = [dict(phase=phase, rootPaintBefore=2, rootPaintAfter=8,
+            points=[dict(key=key, matchedPixels=4) for key in ("key:selected", "key:unrelated")],
+            **({"proposal":dict(key="proposal",matchedPixels=6)} if phase == "preview" else {}))
+            for phase in ("initial", "preview")]
+        return value
+
+    def test_each_original_point_and_proposal_need_pixels_after_root_paint(self):
+        self.assertTrue(platform.time_lane_point_paint_match(self.packet()))
+        for phase in range(2):
+            for marker in range(2):
+                for wrong in (0, True, None, -1):
+                    value = self.packet()
+                    value["paintObservations"][phase]["points"][marker]["matchedPixels"] = wrong
+                    self.assertFalse(platform.time_lane_point_paint_match(value), (phase, marker, wrong))
+        for key, wrong in (("matchedPixels",0), ("matchedPixels",True), ("key","key:selected")):
+            value = self.packet()
+            value["paintObservations"][1]["proposal"][key] = wrong
+            self.assertFalse(platform.time_lane_point_paint_match(value), (key, wrong))
+        for key, wrong in (("rootPaintAfter",2), ("rootPaintBefore",True), ("phase","old"),
+                           ("points",[]), ("proposal",None)):
+            value = self.packet()
+            value["paintObservations"][1][key] = wrong
+            self.assertFalse(platform.time_lane_point_paint_match(value), (key, wrong))
+
+
 class ViewportNavigationAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

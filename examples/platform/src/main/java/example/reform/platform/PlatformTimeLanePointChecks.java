@@ -24,14 +24,23 @@ import net.minecraft.network.chat.Component;
 final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(
-        registration, "TIME_LANE_POINTS", driver -> new PlatformTimeLanePointChecks(driver, false));
+        registration,
+        "TIME_LANE_POINTS",
+        driver -> new PlatformTimeLanePointChecks(driver, false, false));
   }
 
   static CompletionStage<JsonObject> runReflow(ClientRegistration registration) {
     return PlatformFormProbe.run(
         registration,
         "TIME_LANE_POINT_REFLOW",
-        driver -> new PlatformTimeLanePointChecks(driver, true));
+        driver -> new PlatformTimeLanePointChecks(driver, true, false));
+  }
+
+  static CompletionStage<JsonObject> runPaint(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "TIME_LANE_POINT_PAINT",
+        driver -> new PlatformTimeLanePointChecks(driver, false, true));
   }
 
   private static final TimeCurve.Domain TICKS = new TimeCurve.Domain("example:point_ticks");
@@ -52,16 +61,19 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   private Point committed, proposalBeforeReflow;
   private AbstractWidget capturedWidget;
   private int projectionCallsBeforeReflow;
-  private final boolean reflow;
+  private final boolean reflow, paint;
+  private final JsonArray paintObservations = new JsonArray();
   private final JsonArray reflowObservations = new JsonArray();
   private int stage;
   private long frame;
   private boolean requestedFocus;
   private double x, y;
 
-  private PlatformTimeLanePointChecks(PlatformFormProbe.Driver driver, boolean reflow) {
+  private PlatformTimeLanePointChecks(
+      PlatformFormProbe.Driver driver, boolean reflow, boolean paint) {
     this.driver = driver;
     this.reflow = reflow;
+    this.paint = paint;
   }
 
   private void check(String name, boolean value) {
@@ -172,7 +184,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
             "visible editing help",
             NativeClientProbe.narration(widget::updateNarration)
                 .contains("Space starts keyboard editing"));
-        driver.capture("time-lane-point-initial.png", () -> next(2));
+        capturePoint("initial", 2);
         stage = 90;
       }
       case 2 -> {
@@ -186,7 +198,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
         check(
             "point preview is narrated",
             NativeClientProbe.narration(widget::updateNarration).contains("Preview time"));
-        driver.capture("time-lane-point-preview.png", () -> next(3));
+        capturePoint("preview", 3);
         stage = 90;
       }
       case 3 -> {
@@ -385,6 +397,125 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     return false;
   }
 
+  private void capturePoint(String phase, int nextStage) {
+    String name = "time-lane-point-" + phase + ".png";
+    if (!paint) {
+      driver.capture(name, () -> next(nextStage));
+      return;
+    }
+    long baseline = screen.rootPaints;
+    driver.captureAfterPaint(
+        name,
+        () -> screen.rootPaints > baseline,
+        () -> {
+          observePointPixels(phase, name, baseline);
+          next(nextStage);
+        });
+  }
+
+  private void observePointPixels(String phase, String name, long baseline) {
+    try {
+      var file = client.gameDirectory.toPath().resolve("platform-" + name);
+      if (java.nio.file.Files.isSymbolicLink(file)
+          || java.nio.file.Files.size(file) > 8 * 1024 * 1024)
+        throw new IllegalStateException("Point capture exceeds its file allowance");
+      var image = javax.imageio.ImageIO.read(file.toFile());
+      if (image == null || (long) image.getWidth() * image.getHeight() > 16_777_216)
+        throw new IllegalStateException("Point capture exceeds its pixel allowance");
+      var row = new JsonObject();
+      row.addProperty("phase", phase);
+      row.addProperty("rootPaintBefore", baseline);
+      row.addProperty("rootPaintAfter", screen.rootPaints);
+      row.addProperty("guiWidth", screen.width);
+      row.addProperty("guiHeight", screen.height);
+      row.addProperty("imageWidth", image.getWidth());
+      row.addProperty("imageHeight", image.getHeight());
+      var palette = themePalette();
+      row.add("palette", palette);
+      var plane =
+          new TimeLaneParts.Window(TICKS, 0, screen.lastTime, 0, 10, screen.preferredHeight)
+              .plane(widget.getWidth() - 12, widget.getHeight() - client.font.lineHeight - 18);
+      var points = new JsonArray();
+      for (var point :
+          screen.preparedLane.visiblePoints(plane, TimeCurve.MAXIMUM_KEYS).candidates()) {
+        int color =
+            screen.point.equals(ORIGINAL) && point.entry().id().equals("key:selected")
+                ? screen
+                    .theme()
+                    .values()
+                    .value(design.inherent.reform.presentation.ThemeValues.Role.LINE_SELECTED)
+                : screen
+                    .theme()
+                    .values()
+                    .value(design.inherent.reform.presentation.ThemeValues.Role.TEXT);
+        points.add(pointPixels(point.entry().id(), point.x(), point.y(), 2, color, image));
+      }
+      row.add("points", points);
+      if (phase.equals("preview")) {
+        var position =
+            new TimeLane.Position(
+                new TimeCurve.Sample(TICKS, screen.lastProposal.time()),
+                screen.lastProposal.value());
+        var pixel = plane.coordinates(position);
+        row.add(
+            "proposal",
+            pointPixels(
+                "proposal",
+                pixel.x(),
+                pixel.y(),
+                5,
+                screen
+                    .theme()
+                    .values()
+                    .value(design.inherent.reform.presentation.ThemeValues.Role.FOCUS),
+                image));
+      }
+      paintObservations.add(row);
+    } catch (java.io.IOException failure) {
+      throw new java.io.UncheckedIOException(failure);
+    }
+  }
+
+  private JsonObject themePalette() {
+    var value = new JsonObject();
+    for (var role :
+        List.of(
+            design.inherent.reform.presentation.ThemeValues.Role.TEXT,
+            design.inherent.reform.presentation.ThemeValues.Role.FOCUS,
+            design.inherent.reform.presentation.ThemeValues.Role.LINE_SELECTED))
+      value.addProperty(role.name(), screen.theme().values().value(role));
+    return value;
+  }
+
+  private JsonObject pointPixels(
+      String id, double px, double py, int radius, int color, java.awt.image.BufferedImage image) {
+    int cx = widget.getX() + 6 + (int) Math.round(px);
+    int cy = widget.getY() + 6 + (int) Math.round(py);
+    double sx = image.getWidth() / (double) screen.width,
+        sy = image.getHeight() / (double) screen.height;
+    int left = (int) Math.floor((cx - radius) * sx),
+        right = (int) Math.ceil((cx + radius + 1) * sx);
+    int top = (int) Math.floor((cy - radius) * sy),
+        bottom = (int) Math.ceil((cy + radius + 1) * sy);
+    if (left < 0 || top < 0 || right > image.getWidth() || bottom > image.getHeight())
+      throw new IllegalStateException("Point capture does not contain its declared marker");
+    int matched = 0;
+    for (int y = top; y < bottom; y++)
+      for (int x = left; x < right; x++)
+        if ((image.getRGB(x, y) & 0xffffff) == (color & 0xffffff)) matched++;
+    var out = new JsonObject();
+    out.addProperty("key", id);
+    out.addProperty("guiX", cx);
+    out.addProperty("guiY", cy);
+    out.addProperty("left", left);
+    out.addProperty("top", top);
+    out.addProperty("right", right);
+    out.addProperty("bottom", bottom);
+    out.addProperty("argb", color);
+    out.addProperty("matchedPixels", matched);
+    return out;
+  }
+
   private void recordGeometry(String phase) {
     var value = new JsonObject();
     value.addProperty("phase", phase);
@@ -472,6 +603,8 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     UiObservation<Boolean> readyPublication;
     UiObservation<TimeLaneParts.Window> windowPublication;
     Point point = ORIGINAL;
+    TimeLane preparedLane;
+    long rootPaints;
     final Point unrelated = UNRELATED;
     long revision = 1, publication;
     int calls, projectionCalls, widthInset, preferredHeight = 160;
@@ -505,6 +638,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
               TICKS,
               List.of(entry("key:selected", point), entry("key:unrelated", unrelated)),
               Set.of(TimeCurve.Interpolation.STEP));
+      preparedLane = lane;
       lanePublication =
           new UiObservation.Available<>(
               laneKey.capture(
@@ -657,6 +791,12 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       redoButton.active = editable && !redo.isEmpty();
     }
 
+    @Override
+    public void render(FormCanvas canvas, int x, int y, float delta) {
+      super.render(canvas, x, y, delta);
+      rootPaints++;
+    }
+
     public void removed() {
       if (mount != null && mount.isOpen()) mount.visible(false);
     }
@@ -679,6 +819,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     out.add("facts", facts.deepCopy());
     out.add("ownerState", ownerState());
     out.add("reflowObservations", reflowObservations.deepCopy());
+    out.add("paintObservations", paintObservations.deepCopy());
     out.add("checks", checks.deepCopy());
     out.addProperty("pointEditCalls", screen == null ? 0 : screen.calls);
     out.addProperty("documentOwners", 0);

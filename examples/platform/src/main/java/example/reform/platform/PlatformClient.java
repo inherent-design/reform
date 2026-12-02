@@ -621,6 +621,12 @@ public final class PlatformClient {
             stage = 152;
             return;
           }
+          if ("time-lane-point-paint".equals(isolatedScene)) {
+            pending =
+                PlatformTimeLanePointChecks.runPaint(clientRegistration).toCompletableFuture();
+            stage = 161;
+            return;
+          }
           if ("time-lane-point-reflow".equals(isolatedScene)) {
             pending =
                 PlatformTimeLanePointChecks.runReflow(clientRegistration).toCompletableFuture();
@@ -1048,9 +1054,11 @@ public final class PlatformClient {
         case 161 -> {
           if (!pending.isDone()) return;
           report.add(
-              "time-lane-point-reflow".equals(isolatedScene)
-                  ? "timeLanePointReflow"
-                  : "timeLanePoints",
+              switch (isolatedScene) {
+                case "time-lane-point-reflow" -> "timeLanePointReflow";
+                case "time-lane-point-paint" -> "timeLanePointPaint";
+                default -> "timeLanePoints";
+              },
               (JsonObject) pending.join());
           beginShutdown();
         }

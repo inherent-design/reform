@@ -44,6 +44,47 @@ public final class TimeLane {
             "A lane viewport requires increasing time and positive width");
     }
 
+    /**
+     * Move displayed content by local GUI pixels, keeping this domain and width. Positive deltas
+     * move keys right and the time window earlier. This is finite display arithmetic, not a key
+     * edit, integer-time conversion, selection, or seek.
+     */
+    public Viewport pan(double deltaPixels) {
+      finite(deltaPixels);
+      if (deltaPixels == 0) return this;
+      double shift = -deltaPixels / width;
+      finite(shift);
+      var moved =
+          new Viewport(
+              domain, interpolate(first, last, shift), interpolate(first, last, 1 + shift), width);
+      if (moved.first() == first && moved.last() == last)
+        throw new IllegalArgumentException("The requested lane pan is not representable");
+      return moved;
+    }
+
+    /**
+     * Scale the visible span about a local visible cursor. A scale below one zooms in; a scale
+     * above one zooms out. The anchor retains its original displayed time within ordinary double
+     * precision. Neither the source keys nor any transport sample changes.
+     */
+    public Viewport zoom(double anchorX, double spanScale) {
+      finite(anchorX);
+      finite(spanScale);
+      if (anchorX < 0 || anchorX > width || spanScale <= 0)
+        throw new IllegalArgumentException("A lane zoom needs a visible anchor and positive scale");
+      if (spanScale == 1) return this;
+      double anchor = sampleAt(anchorX).time();
+      var zoomed =
+          new Viewport(
+              domain,
+              interpolate(anchor, first, spanScale),
+              interpolate(anchor, last, spanScale),
+              width);
+      if (zoomed.first() == first && zoomed.last() == last)
+        throw new IllegalArgumentException("The requested lane zoom is not representable");
+      return zoomed;
+    }
+
     /** Offscreen samples stay offscreen; they are never clamped onto a visible endpoint. */
     public OptionalDouble project(TimeCurve.Sample sample) {
       sameDomain(domain, sample.domain());

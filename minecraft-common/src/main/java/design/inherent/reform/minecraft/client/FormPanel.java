@@ -373,7 +373,29 @@ final class FormPanel extends ScrollFrame {
       int textWidth,
       int textY,
       int summaryY,
-      boolean stacked) {}
+      boolean stacked,
+      int metadataY,
+      Component metadata) {
+    Layout(
+        Row row,
+        int x,
+        int y,
+        int height,
+        int width,
+        int textWidth,
+        int textY,
+        int summaryY,
+        boolean stacked) {
+      this(row, x, y, height, width, textWidth, textY, summaryY, stacked, 0, Component.empty());
+    }
+  }
+
+  private final java.util.Map<String, ClientEntryMetadata> entryMetadata =
+      new java.util.HashMap<>();
+
+  void entryMetadata(String key, ClientEntryMetadata value) {
+    entryMetadata.put(key, java.util.Objects.requireNonNull(value));
+  }
 
   record EntryArtwork(
       Component eyebrow,
@@ -1632,7 +1654,9 @@ final class FormPanel extends ScrollFrame {
               at.textWidth,
               at.textY,
               at.summaryY,
-              at.stacked));
+              at.stacked,
+              at.metadataY,
+              at.metadata));
       var art = artworkLayout.get(at.row);
       if (art != null)
         artworkLayout.put(
@@ -1783,7 +1807,9 @@ final class FormPanel extends ScrollFrame {
               at.textWidth,
               at.textY + (at.stacked ? 0 : delta / 2),
               at.summaryY,
-              at.stacked));
+              at.stacked,
+              at.metadataY + delta,
+              at.metadata));
       return;
     }
   }
@@ -1980,18 +2006,31 @@ final class FormPanel extends ScrollFrame {
               at.width(),
               at.height()));
     }
+    var metadata = entryMetadata.getOrDefault(row.key, ClientEntryMetadata.EMPTY).caption();
+    int metadataY =
+        height
+            + (metadata.getString().isEmpty()
+                ? 0
+                : row.theme.values().value(ThemeValues.Role.SPACE_TEXT));
+    int totalHeight =
+        metadataY
+            + (metadata.getString().isEmpty()
+                ? 0
+                : client.font.split(metadata, wrap).size() * client.font.lineHeight);
     layout.add(
         new Layout(
             row,
             left,
             y,
-            height,
+            totalHeight,
             wrap,
             textWidth,
             stacked ? 0 : (height - textHeight) / 2,
             summaryY,
-            stacked));
-    return height;
+            stacked,
+            metadataY,
+            metadata));
+    return totalHeight;
   }
 
   private void position() {
@@ -2163,6 +2202,15 @@ final class FormPanel extends ScrollFrame {
                 left + border + at.x,
                 y + at.textY + at.summaryY,
                 at.textWidth);
+          if (row.summaryDisclosure.allowed() && !at.metadata.getString().isEmpty())
+            theme.wrap(
+                graphics,
+                client.font,
+                ClientTheme.TextRole.INFORMATION,
+                at.metadata,
+                left + border + at.x,
+                y + at.metadataY,
+                at.width);
           for (var widget : row.controls)
             if (allowed(widget)
                 && widget.getY() + widget.getHeight() > top
@@ -2343,6 +2391,12 @@ final class FormPanel extends ScrollFrame {
                   .max(java.util.Comparator.comparingInt(candidate -> candidate.key.length()))
                   .orElse(null);
           if (parent != null) help = parent.summary;
+        }
+        if (row.summaryDisclosure.allowed()) {
+          var metadata = entryMetadata.getOrDefault(row.key, ClientEntryMetadata.EMPTY).caption();
+          if (!metadata.getString().isEmpty())
+            help =
+                help.getString().isEmpty() ? metadata : help.copy().append("\n").append(metadata);
         }
         if (!help.getString().isEmpty()) output.add(NarratedElementType.HINT, help);
       }

@@ -7,9 +7,20 @@ import net.minecraft.network.chat.Component;
 
 /** Optional field slots; required labels, controls, information, and feedback remain host-owned. */
 public record ClientEntryPresentation(
-    Component eyebrow, Optional<Leading> leading, Optional<ClientEntryGraphic.Factory> background) {
+    Component eyebrow,
+    Optional<Leading> leading,
+    Optional<ClientEntryGraphic.Factory> background,
+    ClientEntryMetadata metadata) {
   public static final ClientEntryPresentation EMPTY =
       new ClientEntryPresentation(Component.empty(), Optional.empty(), Optional.empty());
+
+  /** Preserve existing source and binary construction without metadata. */
+  public ClientEntryPresentation(
+      Component eyebrow,
+      Optional<Leading> leading,
+      Optional<ClientEntryGraphic.Factory> background) {
+    this(eyebrow, leading, background, ClientEntryMetadata.EMPTY);
+  }
 
   /** One bounded intrinsic graphic, with readable alternative text beside the field purpose. */
   public record Leading(
@@ -38,6 +49,7 @@ public record ClientEntryPresentation(
     eyebrow = Objects.requireNonNull(eyebrow).copy();
     Objects.requireNonNull(leading);
     Objects.requireNonNull(background);
+    Objects.requireNonNull(metadata);
     if (eyebrow.getString().length() > 256)
       throw new IllegalArgumentException("A field eyebrow must be bounded");
   }
@@ -48,14 +60,18 @@ public record ClientEntryPresentation(
   }
 
   public ClientEntryPresentation withEyebrow(Component value) {
-    return new ClientEntryPresentation(value, leading, background);
+    return new ClientEntryPresentation(value, leading, background, metadata);
   }
 
   public ClientEntryPresentation withLeading(Leading value) {
-    return new ClientEntryPresentation(eyebrow, Optional.of(value), background);
+    return new ClientEntryPresentation(eyebrow, Optional.of(value), background, metadata);
   }
 
   public ClientEntryPresentation withBackground(ClientEntryGraphic.Factory factory) {
-    return new ClientEntryPresentation(eyebrow, leading, Optional.of(factory));
+    return new ClientEntryPresentation(eyebrow, leading, Optional.of(factory), metadata);
+  }
+
+  public ClientEntryPresentation withMetadata(ClientEntryMetadata value) {
+    return new ClientEntryPresentation(eyebrow, leading, background, value);
   }
 }

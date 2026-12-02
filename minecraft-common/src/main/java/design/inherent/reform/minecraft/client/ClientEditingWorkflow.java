@@ -3116,39 +3116,14 @@ public final class ClientEditingWorkflow implements AutoCloseable {
                   0, bodyTop, available, Math.max(1, editorBottom - bodyTop))
               : developerRegions.body();
       var geometry =
-          isHome() && !drawerOpen
-              ? new FormGeometry.Workspace(
-                  Optional.empty(),
-                  bodyOffer,
-                  Optional.empty(),
-                  preliminary.compactNavigation(),
-                  false)
-              : FormGeometry.workspace(
-                  bodyOffer.width(),
-                  bodyOffer.y(),
-                  Math.addExact(bodyOffer.y(), bodyOffer.height()),
-                  metrics,
-                  drawerOpen,
-                  information.open());
+          FormGeometry.workspace(
+              bodyOffer.width(),
+              bodyOffer.y(),
+              Math.addExact(bodyOffer.y(), bodyOffer.height()),
+              metrics,
+              drawerOpen,
+              information.open());
       var bounds = geometry.editor();
-      if (isHome() && !drawerOpen)
-        bounds =
-            FormGeometry.centeredWidth(
-                bounds,
-                Math.addExact(
-                    Math.multiplyExact(
-                        font.width("M"),
-                        theme()
-                            .values()
-                            .value(
-                                design.inherent.reform.presentation.ThemeValues.Role
-                                    .MEASURE_READING_COLUMNS)),
-                    2
-                        * theme()
-                            .values()
-                            .value(
-                                design.inherent.reform.presentation.ThemeValues.Role
-                                    .SPACE_SCREEN)));
       editingVisible = !geometry.navigationOverlay();
       final java.util.function.Consumer<FormPanel> beforeContent =
           target -> {

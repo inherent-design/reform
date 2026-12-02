@@ -19,6 +19,7 @@ public record ClientTheme(ThemeScope scope, Map<TextRole, Style> styles) {
     LABEL(ThemeValues.Role.TEXT),
     VALUE(ThemeValues.Role.TEXT),
     SUPPORT(ThemeValues.Role.TEXT_SUPPORTING),
+    INFORMATION(ThemeValues.Role.TEXT),
     ACTIVE(ThemeValues.Role.TEXT_ACTIVE),
     ERROR(ThemeValues.Role.TEXT_ERROR),
     LINK(ThemeValues.Role.TEXT_ACTIVE);

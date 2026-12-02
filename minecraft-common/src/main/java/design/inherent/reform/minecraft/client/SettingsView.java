@@ -591,6 +591,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private void prepareEntry(FieldPath path, String rowKey) {
     var entry = entryPresentations.get(path);
     if (entry == null) return;
+    panel.entryMetadata(rowKey, entry.metadata());
     var artwork =
         entryArtwork.computeIfAbsent(
             path,

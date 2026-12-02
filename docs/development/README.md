@@ -35,6 +35,8 @@ See [custom workspace views](custom-views.md) for development body declarations,
 
 ## Proposed design
 
+[Settings workspace maintenance for 0.4.2](../design/settings-workspace-0.4.2.md) records the selected compatible Home/navigation and entry metadata update. Implementation and native qualification remain separately attributed.
+
 [Scoped presentation state](scoped-state.md) documents the first implemented revised-0.4 foundation: borrowed host lifetimes, retained local cells, declared cached projections, budgets, and cleanup. It is usable without a document/workspace; the complete semantic mounting and component experience remains under development.
 
 [Mounted native components](components.md) describes the initial shared declaration/runtime used by framework bodies and caller-owned screens, including explicit update/reflow/retirement and cached-read/command contracts. The full picker/field/layout/preview experience and its native qualification remain in progress.

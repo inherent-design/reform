@@ -1,5 +1,8 @@
 package example.reform;
 
+import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.minecraft.client.ClientEntryMetadata;
+import design.inherent.reform.minecraft.client.ClientEntryPresentation;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientFormOptions;
 import design.inherent.reform.minecraft.client.FormInformation;
@@ -55,6 +58,21 @@ public final class ClientExample {
         2,
         ServerPolicyExample.DEFINITION,
         new ClientFormOptions<ServerPolicyExample.Policy>(FormPresentation.EMPTY, Map.of())
+            .withEntry(
+                FieldPath.ROOT.field("level"),
+                ClientEntryPresentation.EMPTY.withMetadata(
+                    new ClientEntryMetadata(
+                        List.of(
+                            new ClientEntryMetadata.Fact(
+                                ClientEntryMetadata.Kind.APPLICABILITY,
+                                Component.literal("Server behavior")),
+                            new ClientEntryMetadata.Fact(
+                                ClientEntryMetadata.Kind.EDITING_CONTEXT,
+                                Component.literal(
+                                    "Current integrated world; operator access required")),
+                            new ClientEntryMetadata.Fact(
+                                ClientEntryMetadata.Kind.APPLICATION_REQUIREMENT,
+                                Component.literal("Requests a running-world policy update."))))))
             .withInformation(
                 definition ->
                     Optional.of(

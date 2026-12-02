@@ -207,3 +207,21 @@ tasks.named('processResources') {
             probeAccessWidener: game == '1.21.1' ? '"accessWidener": "platform-probe.accesswidener",' : ''
     }
 }
+
+// Export the actual JavaExec child outcome separately from the Gradle launcher exit.
+if (providers.gradleProperty('nativeExitReport').isPresent()) {
+    def nativeTaskName = providers.gradleProperty('clientMode').getOrElse('false').toBoolean() ? 'runClient' : 'runServer'
+    def nativeTask = tasks.named(nativeTaskName)
+    def exitReport = file(providers.gradleProperty('nativeExitReport').get())
+    def exportExit = tasks.register('exportNativeProcessExit') {
+        doLast {
+            def task = nativeTask.get()
+            def outcome = task instanceof JavaExec ? task.executionResult.orNull : null
+            def data = [task: task.path, taskClass: task.class.name,
+                        status: outcome == null ? 'NOT_EXPORTED' : 'EXPORTED']
+            if (outcome != null) data.exitCode = outcome.exitValue
+            exitReport.text = groovy.json.JsonOutput.toJson(data) + '\n'
+        }
+    }
+    nativeTask.configure { finalizedBy exportExit }
+}

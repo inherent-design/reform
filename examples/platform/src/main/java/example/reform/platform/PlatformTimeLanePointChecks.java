@@ -24,7 +24,14 @@ import net.minecraft.network.chat.Component;
 final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(
-        registration, "TIME_LANE_POINTS", PlatformTimeLanePointChecks::new);
+        registration, "TIME_LANE_POINTS", driver -> new PlatformTimeLanePointChecks(driver, false));
+  }
+
+  static CompletionStage<JsonObject> runReflow(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "TIME_LANE_POINT_REFLOW",
+        driver -> new PlatformTimeLanePointChecks(driver, true));
   }
 
   private static final TimeCurve.Domain TICKS = new TimeCurve.Domain("example:point_ticks");
@@ -42,14 +49,19 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   private final JsonObject facts = new JsonObject();
   private OwnedScreen screen;
   private AbstractWidget widget;
-  private Point committed;
+  private Point committed, proposalBeforeReflow;
+  private AbstractWidget capturedWidget;
+  private int projectionCallsBeforeReflow;
+  private final boolean reflow;
+  private final JsonArray reflowObservations = new JsonArray();
   private int stage;
   private long frame;
   private boolean requestedFocus;
   private double x, y;
 
-  private PlatformTimeLanePointChecks(PlatformFormProbe.Driver driver) {
+  private PlatformTimeLanePointChecks(PlatformFormProbe.Driver driver, boolean reflow) {
     this.driver = driver;
+    this.reflow = reflow;
   }
 
   private void check(String name, boolean value) {
@@ -304,6 +316,51 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
         fact(
             "completeNonAxisAndUnrelatedData",
             screen.point.curve() == 3 && screen.unrelated.equals(UNRELATED));
+        if (reflow) next(20);
+        else next(30);
+      }
+      case 20 -> {
+        press();
+        drag(12, -6);
+        capturedWidget = widget;
+        proposalBeforeReflow = screen.lastProposal;
+        projectionCallsBeforeReflow = screen.projectionCalls;
+        recordGeometry("before-width");
+        screen.widthInset = 80;
+        screen.reflowLane();
+        next(21);
+      }
+      case 21 -> {
+        reflowContinuation("width");
+        press();
+        drag(12, -6);
+        capturedWidget = widget;
+        proposalBeforeReflow = screen.lastProposal;
+        projectionCallsBeforeReflow = screen.projectionCalls;
+        recordGeometry("before-height");
+        screen.preferredHeight = 120;
+        screen.publish();
+        next(22);
+      }
+      case 22 -> {
+        reflowContinuation("height");
+        press();
+        drag(12, -6);
+        screen.lastTime = 12;
+        screen.publish();
+        next(23);
+      }
+      case 23 -> {
+        NativeClientProbe.pointerUp(screen, x, y);
+        fact(
+            "changedAxesCancelCapture",
+            !screen.mount.hasCapturedInteraction()
+                && screen.point.equals(ORIGINAL)
+                && screen.calls == 2
+                && screen.undo.isEmpty());
+        next(30);
+      }
+      case 30 -> {
         var retiredScope = screen.mount.scope();
         screen.mount.close();
         var usage = retiredScope.usage();
@@ -326,6 +383,59 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       default -> {}
     }
     return false;
+  }
+
+  private void recordGeometry(String phase) {
+    var value = new JsonObject();
+    value.addProperty("phase", phase);
+    value.addProperty("x", widget.getX());
+    value.addProperty("y", widget.getY());
+    value.addProperty("width", widget.getWidth());
+    value.addProperty("height", widget.getHeight());
+    value.addProperty("draw", PlatformFrameObservations.sequence());
+    value.addProperty("focused", widget.isFocused());
+    value.addProperty("sameWidget", capturedWidget == widget);
+    value.addProperty("captured", screen.mount.hasCapturedInteraction());
+    value.addProperty("projectionCalls", screen.projectionCalls);
+    value.addProperty("ownerCalls", screen.calls);
+    reflowObservations.add(value);
+  }
+
+  private void reflowContinuation(String name) {
+    var current =
+        widgets(screen).stream()
+            .filter(w -> w.getClass().getSimpleName().equals("TimeLaneWidget"))
+            .findFirst()
+            .orElseThrow();
+    recordGeometry("after-" + name);
+    check(
+        name + " retains original focused widget", current == capturedWidget && widget.isFocused());
+    fact(name + "RetainsCapture", screen.mount.hasCapturedInteraction());
+    drag(12, -6);
+    fact(
+        name + "FirstSampleRebases",
+        screen.projectionCalls == projectionCallsBeforeReflow
+            && screen.lastProposal.equals(proposalBeforeReflow));
+    drag(12, -6);
+    double expectedTime = proposalBeforeReflow.time() + 120d / (widget.getWidth() - 12);
+    double expectedValue =
+        proposalBeforeReflow.value() + 60d / (widget.getHeight() - client.font.lineHeight - 18);
+    fact(
+        name + "SameCaptureContinues",
+        screen.mount.hasCapturedInteraction()
+            && screen.projectionCalls == projectionCallsBeforeReflow + 1
+            && Math.abs(screen.lastProposal.time() - expectedTime) < 1e-10
+            && Math.abs(screen.lastProposal.value() - expectedValue) < 1e-10
+            && screen.lastProposal.curve() == ORIGINAL.curve());
+    recordGeometry("continued-" + name);
+    key("key.keyboard.escape");
+    NativeClientProbe.pointerUp(screen, x, y);
+    fact(
+        name + "EscapePreservesOwner",
+        !screen.mount.hasCapturedInteraction()
+            && screen.point.equals(ORIGINAL)
+            && screen.calls == 2
+            && screen.undo.isEmpty());
   }
 
   private final class OwnedScreen extends NativeFormScreen {
@@ -360,10 +470,13 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     UiObservation<UiTimeLane.Source<Stamp>> lanePublication;
     UiObservation<UiValueGesture.OwnedValue<Stamp, Point>> pointPublication;
     UiObservation<Boolean> readyPublication;
+    UiObservation<TimeLaneParts.Window> windowPublication;
     Point point = ORIGINAL;
     final Point unrelated = UNRELATED;
     long revision = 1, publication;
-    int calls;
+    int calls, projectionCalls, widthInset, preferredHeight = 160;
+    double lastTime = 10;
+    Point lastProposal;
     boolean editable = true;
     ClientUiMount mount;
     Button undoButton, redoButton;
@@ -401,6 +514,11 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
           new UiObservation.Available<>(
               pointKey.capture(new UiValueGesture.OwnedValue<>(stamp(), point)), publication);
       readyPublication = new UiObservation.Available<>(readyKey.capture(editable), publication);
+      windowPublication =
+          new UiObservation.Available<>(
+              windowKey.capture(
+                  new TimeLaneParts.Window(TICKS, 0, lastTime, 0, 10, preferredHeight)),
+              publication);
     }
 
     void history(boolean forward) {
@@ -415,7 +533,8 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
 
     protected void init() {
       var bounds =
-          new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 42));
+          new FormGeometry.Placement(
+              8, 8, Math.max(1, width - 16 - widthInset), Math.max(1, height - 42));
       if (mount == null)
         mount =
             ClientUiMount.mount(
@@ -425,10 +544,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                   var source = scope.observe(laneKey, () -> lanePublication);
                   var selectedPoint = scope.observe(pointKey, () -> pointPublication);
                   var ready = scope.observe(readyKey, () -> readyPublication);
-                  var window =
-                      windowKey.capture(new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 160));
-                  var display =
-                      scope.observe(windowKey, () -> new UiObservation.Available<>(window, 1));
+                  var display = scope.observe(windowKey, () -> windowPublication);
                   var selection =
                       new UiCommand<UiTimeLane.Selection<Stamp>>() {
                         public UiAvailability availability() {
@@ -503,8 +619,10 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                             }
 
                             public Point propose(Point p, TimeLane.Position position) {
-                              return new Point(
-                                  position.sample().time(), position.value(), p.curve());
+                              projectionCalls++;
+                              lastProposal =
+                                  new Point(position.sample().time(), position.value(), p.curve());
+                              return lastProposal;
                             }
                           }),
                       new TimeLaneParts.PointSteps(1, .5, .1));
@@ -524,6 +642,13 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
               Button.builder(Component.literal("Redo"), b -> history(true))
                   .bounds(94, height - 26, 80, 20)
                   .build());
+    }
+
+    void reflowLane() {
+      mount.reflow(
+          new FormGeometry.Placement(
+              8, 8, Math.max(1, width - 16 - widthInset), Math.max(1, height - 42)),
+          theme());
     }
 
     public void tick() {
@@ -553,6 +678,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     out.addProperty("stage", stage);
     out.add("facts", facts.deepCopy());
     out.add("ownerState", ownerState());
+    out.add("reflowObservations", reflowObservations.deepCopy());
     out.add("checks", checks.deepCopy());
     out.addProperty("pointEditCalls", screen == null ? 0 : screen.calls);
     out.addProperty("documentOwners", 0);

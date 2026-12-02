@@ -76,6 +76,46 @@ class TimeLanePointAdmissionTests(unittest.TestCase):
                 self.assertFalse(platform.time_lane_points_match(packet), (key, wrong))
 
 
+class TimeLanePointReflowAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        value = TimeLanePointAdmissionTests.packet()
+        value["facts"].update({key: True for key in platform.TIME_LANE_REFLOW_FACTS})
+        value["reflowObservations"] = [dict(phase=name + "-" + axis,
+            width=300 if axis == "width" and name == "before" else 220,
+            height=160 if axis == "width" or name == "before" else 120,
+            draw=index * 4, projectionCalls=index, ownerCalls=2,
+            sameWidget=True, focused=True, captured=True)
+            for index, (axis, name) in enumerate((axis, name)
+                for axis in ("width", "height") for name in ("before", "after", "continued"))]
+        return value
+
+    def test_capture_rebase_continuation_and_original_owner_are_required(self):
+        self.assertTrue(platform.time_lane_point_reflow_match(self.packet()))
+        for key in platform.TIME_LANE_REFLOW_FACTS:
+            for wrong in (False, 1, None):
+                value = self.packet()
+                value["facts"][key] = wrong
+                self.assertFalse(platform.time_lane_point_reflow_match(value), (key, wrong))
+        for key, wrong in (("ownerCalls", 3), ("sameWidget", False), ("captured", False),
+                           ("focused", False), ("draw", True), ("phase", "unobserved")):
+            value = self.packet()
+            value["reflowObservations"][1][key] = wrong
+            self.assertFalse(platform.time_lane_point_reflow_match(value), (key, wrong))
+        for index, key in ((1, "width"), (4, "height")):
+            value = self.packet()
+            value["reflowObservations"][index][key] = value["reflowObservations"][index - 1][key]
+            self.assertFalse(platform.time_lane_point_reflow_match(value), key)
+
+    def test_gradle_success_cannot_replace_actual_javaexec_exit(self):
+        value = dict(status="EXPORTED", exitCode=0, task=":runClient", taskClass="ActualRunTask")
+        self.assertTrue(platform.native_process_exit_match(value))
+        for key, wrong in (("status", "NOT_EXPORTED"), ("exitCode", True), ("exitCode", 1),
+                           ("exitCode", None), ("task", ":help"), ("taskClass", "")):
+            changed = {**value, key: wrong}
+            self.assertFalse(platform.native_process_exit_match(changed), (key, wrong))
+
+
 class ViewportNavigationAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

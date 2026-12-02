@@ -522,8 +522,10 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
                 .contains("Enter a finite time and value"));
         var narration = NativeClientProbe.narration(screen.mount::updateNarration);
         check(
-            "parser feedback reaches native narration",
-            narration.contains("Enter a finite time and value"));
+            "parser feedback reaches native narration once",
+            narration.contains("Enter a finite time and value")
+                && narration.indexOf("Enter a finite time and value")
+                    == narration.lastIndexOf("Enter a finite time and value"));
         facts.addProperty("parserNarration", narration);
         observeText("invalid");
         captureEntry("invalid", 5);

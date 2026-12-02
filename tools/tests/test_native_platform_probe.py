@@ -114,6 +114,12 @@ class TimeLanePointEntryAdmissionTests(unittest.TestCase):
         value = self.packet(); value["facts"]["finalOwner"]["time"] = 3
         self.assertFalse(platform.time_lane_point_entry_match(value))
 
+    def test_repeated_native_feedback_is_refused(self):
+        for key in ("parserNarration", "filteredInsertionNarration", "inputLimitNarration"):
+            value = self.packet()
+            value["facts"][key] += " " + value["facts"][key]
+            self.assertFalse(platform.time_lane_point_entry_match(value), key)
+
     def test_reflow_and_readonly_claims_need_actual_same_buffer_selection_and_geometry(self):
         for index, key, wrong in ((4, "time", "5"), (4, "timeCaret", 1), (4, "timeSelected", ""),
                 (4, "timeWidgetIdentity", 42), (4, "timeWidth", False),

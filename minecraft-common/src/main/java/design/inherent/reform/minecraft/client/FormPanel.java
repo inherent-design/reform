@@ -2383,10 +2383,15 @@ final class FormPanel extends ScrollFrame {
               .findFirst()
               .orElse(null);
       if (row != null) {
+        // Controlled text supplies this exact guarded help in its own native narration.
+        // Keep panel-only metadata, but do not repeat the child's help at another depth.
+        boolean childOwnsHelp = widget instanceof ControlledTextInput;
         Component help =
-            controlHelp.getOrDefault(
-                widget, row.summaryDisclosure.allowed() ? row.summary : Component.empty());
-        if (help.getString().isEmpty() && row.key != null) {
+            childOwnsHelp
+                ? Component.empty()
+                : controlHelp.getOrDefault(
+                    widget, row.summaryDisclosure.allowed() ? row.summary : Component.empty());
+        if (!childOwnsHelp && help.getString().isEmpty() && row.key != null) {
           // Collection controls inherit the authored field description, not a neighboring row.
           var parent =
               rows.stream()

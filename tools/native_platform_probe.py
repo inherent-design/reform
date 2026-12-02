@@ -1558,7 +1558,7 @@ def time_lane_point_entry_match(value):
     for key, expected in (("parserNarration", "Enter a finite time and value"),
                           ("filteredInsertionNarration", "Nothing was inserted"),
                           ("inputLimitNarration", "complete text exceeds")):
-        if not isinstance(value["facts"].get(key), str) or expected not in value["facts"][key]:
+        if not isinstance(value["facts"].get(key), str) or value["facts"][key].count(expected) != 1:
             return False
     final = value["facts"].get("finalOwner")
     if (not isinstance(final, dict) or final.get("captured") is not False

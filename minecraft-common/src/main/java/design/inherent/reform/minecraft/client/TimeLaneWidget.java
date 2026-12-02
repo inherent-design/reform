@@ -103,7 +103,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
           || !Minecraft.getInstance().isWindowActive()
           || pointValue == null
           || !pointValue.editing().available()
-          || !Objects.equals(window, captureWindow)) cancelPoint();
+          || !sameAxes(window, captureWindow)) cancelPoint();
       else if (captureX != getX()
           || captureY != getY()
           || captureWidth != getWidth()
@@ -137,6 +137,15 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     accepted = frame.selected().map(TimeLane.Entry::id);
     prepareStatus();
     projectProposal();
+  }
+
+  private static boolean sameAxes(TimeLaneParts.Window current, TimeLaneParts.Window captured) {
+    // Preferred height is measured geometry, not a new authored coordinate transform.
+    return current.domain().equals(captured.domain())
+        && current.first() == captured.first()
+        && current.last() == captured.last()
+        && current.minimumValue() == captured.minimumValue()
+        && current.maximumValue() == captured.maximumValue();
   }
 
   void suspend() {

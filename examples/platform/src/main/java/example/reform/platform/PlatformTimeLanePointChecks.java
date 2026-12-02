@@ -462,10 +462,12 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
         fact(
             "entryUsesOriginalOwner",
             screen.point.equals(ORIGINAL) && screen.calls == 0 && screen.undo.isEmpty());
-        check(
-            "no initial discard traps Escape",
-            !PlatformWidgets.button(screen, "Discard text").active);
         observeText("initial");
+        var discard = PlatformWidgets.button(screen, "Discard text");
+        facts.addProperty("initialDiscardActive", discard.active);
+        facts.addProperty(
+            "initialDiscardNarration", NativeClientProbe.narration(discard::updateNarration));
+        check("no initial discard traps Escape", !discard.active);
         captureEntry("initial", 2);
       }
       case 2 -> {

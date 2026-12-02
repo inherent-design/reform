@@ -48,12 +48,7 @@ public final class TimeLane {
     public OptionalDouble project(TimeCurve.Sample sample) {
       sameDomain(domain, sample.domain());
       if (sample.time() < first || sample.time() > last) return OptionalDouble.empty();
-      double span = last - first;
-      double fraction =
-          Double.isFinite(span)
-              ? (sample.time() - first) / span
-              : (sample.time() / 2 - first / 2) / (last / 2 - first / 2);
-      return OptionalDouble.of(fraction * width);
+      return OptionalDouble.of(fraction(sample.time(), first, last) * width);
     }
 
     /** A local visible coordinate, not a native integer key or an acknowledged transport sample. */
@@ -82,6 +77,41 @@ public final class TimeLane {
       candidates = List.copyOf(candidates);
       if (total < candidates.size() || total > TimeCurve.MAXIMUM_KEYS || total < 0)
         throw new IllegalArgumentException("Invalid lane match count");
+    }
+  }
+
+  /**
+   * One local time/value plane. Increasing values project upward. These display bounds neither
+   * constrain authored values nor convert their units or time domain.
+   */
+  public record Plane(Viewport viewport, double minimumValue, double maximumValue, double height) {
+    public Plane {
+      Objects.requireNonNull(viewport);
+      finite(minimumValue);
+      finite(maximumValue);
+      finite(height);
+      if (minimumValue >= maximumValue || height <= 0)
+        throw new IllegalArgumentException(
+            "A lane plane needs increasing values and positive height");
+    }
+  }
+
+  /** A visible original key and its local coordinates, shared by drawing and hit testing. */
+  public record Point(Entry entry, double x, double y) {
+    public Point {
+      Objects.requireNonNull(entry);
+      finite(x);
+      finite(y);
+    }
+  }
+
+  /** Counts every matching visible key; a bounded prefix never selects an overlap winner. */
+  public record PointMatches(int total, List<Point> candidates) {
+    public PointMatches {
+      Objects.requireNonNull(candidates);
+      if (total < 0 || total > TimeCurve.MAXIMUM_KEYS || candidates.size() > total)
+        throw new IllegalArgumentException("Invalid lane point match count");
+      candidates = List.copyOf(candidates);
     }
   }
 
@@ -167,6 +197,86 @@ public final class TimeLane {
       }
     }
     return new Matches(count, result);
+  }
+
+  /** Stale IDs refuse; keys outside either display axis remain offscreen rather than clamped. */
+  public Optional<Point> project(String id, Plane plane) {
+    requireViewport(plane.viewport());
+    var entry = entries.get(requireIndex(id));
+    return plane
+                .viewport()
+                .project(new TimeCurve.Sample(curve.domain(), entry.key().time()))
+                .isEmpty()
+            || !visibleValue(plane, entry)
+        ? Optional.empty()
+        : Optional.of(point(plane, entry));
+  }
+
+  /** Inclusive rectangular clipping with complete counts and a bounded authored-order prefix. */
+  public PointMatches visiblePoints(Plane plane, int maximumCandidates) {
+    requireViewport(plane.viewport());
+    limit(maximumCandidates, TimeCurve.MAXIMUM_KEYS);
+    int total = 0;
+    var points = new ArrayList<Point>();
+    int last = upper(plane.viewport().last());
+    for (int i = lower(plane.viewport().first()); i < last; i++) {
+      var entry = entries.get(i);
+      if (!visibleValue(plane, entry)) continue;
+      total++;
+      if (points.size() < maximumCandidates) points.add(point(plane, entry));
+    }
+    return new PointMatches(total, points);
+  }
+
+  /**
+   * Circular hits use the same visible points as drawing. A pointer outside the plane hits nothing,
+   * even when its radius overlaps an edge. At most 4096 keys are examined and 64 retained.
+   */
+  public PointMatches hitPoints(
+      Plane plane, double x, double y, double radius, int maximumCandidates) {
+    requireViewport(plane.viewport());
+    finite(x);
+    finite(y);
+    finite(radius);
+    if (radius < 0) throw new IllegalArgumentException("A hit radius must be nonnegative");
+    limit(maximumCandidates, MAXIMUM_HIT_CANDIDATES);
+    if (x < 0 || x > plane.viewport().width() || y < 0 || y > plane.height())
+      return new PointMatches(0, List.of());
+    int total = 0;
+    var points = new ArrayList<Point>();
+    int last = upper(plane.viewport().last());
+    for (int i = lower(plane.viewport().first()); i < last; i++) {
+      var entry = entries.get(i);
+      if (!visibleValue(plane, entry)) continue;
+      var point = point(plane, entry);
+      if (Math.hypot(point.x() - x, point.y() - y) > radius) continue;
+      total++;
+      if (points.size() < maximumCandidates) points.add(point);
+    }
+    return new PointMatches(total, points);
+  }
+
+  private static boolean visibleValue(Plane plane, Entry entry) {
+    return entry.key().value() >= plane.minimumValue()
+        && entry.key().value() <= plane.maximumValue();
+  }
+
+  private Point point(Plane plane, Entry entry) {
+    return new Point(
+        entry,
+        plane
+            .viewport()
+            .project(new TimeCurve.Sample(curve.domain(), entry.key().time()))
+            .orElseThrow(),
+        (1 - fraction(entry.key().value(), plane.minimumValue(), plane.maximumValue()))
+            * plane.height());
+  }
+
+  private static double fraction(double value, double first, double last) {
+    double span = last - first;
+    return Double.isFinite(span)
+        ? (value - first) / span
+        : (value / 2 - first / 2) / (last / 2 - first / 2);
   }
 
   /**

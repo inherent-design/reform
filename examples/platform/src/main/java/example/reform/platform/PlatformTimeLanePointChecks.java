@@ -53,7 +53,10 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   }
 
   private void check(String name, boolean value) {
-    if (!value) throw new AssertionError(name);
+    if (!value) {
+      facts.add("failureState", ownerState());
+      throw new AssertionError(name);
+    }
     checks.add(name);
   }
 
@@ -115,7 +118,25 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     check("root point drag handled", NativeClientProbe.drag(screen, x, y, dx, dy));
   }
 
+  private JsonObject ownerState() {
+    var value = new JsonObject();
+    if (screen == null) return value;
+    value.addProperty("time", screen.point.time());
+    value.addProperty("value", screen.point.value());
+    value.addProperty("curve", screen.point.curve());
+    value.addProperty("pointCalls", screen.calls);
+    value.addProperty("undo", screen.undo.size());
+    value.addProperty("redo", screen.redo.size());
+    value.addProperty(
+        "captured",
+        screen.mount != null && screen.mount.isOpen() && screen.mount.hasCapturedInteraction());
+    value.addProperty("undoButtonActive", screen.undoButton != null && screen.undoButton.active);
+    value.addProperty("redoButtonActive", screen.redoButton != null && screen.redoButton.active);
+    return value;
+  }
+
   private void button(Button button) {
+    check("actual original history button is enabled", button.active);
     NativeClientProbe.pointerDown(
         screen, button.getX() + button.getWidth() / 2d, button.getY() + button.getHeight() / 2d);
     NativeClientProbe.pointerUp(
@@ -205,7 +226,16 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
             screen.point.equals(new Point(3, 2.5, 3))
                 && screen.calls == 2
                 && screen.undo.size() == 1);
+        facts.add("immediatelyAfterKeyboardCommit", ownerState());
+        next(15);
+      }
+      case 15 -> {
+        // The owner publication is synchronous, but native button readiness updates on the next
+        // tick.
+        // Preserve the original Escape assertion after a real admitted native Undo, not a disabled
+        // click.
         button(screen.undoButton);
+        check("keyboard edit undone before a cancellation proposal", screen.point.equals(ORIGINAL));
         next(9);
       }
       case 9 -> {
@@ -522,6 +552,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
     out.addProperty("status", stage == 14 ? "PASS" : "INCOMPLETE");
     out.addProperty("stage", stage);
     out.add("facts", facts.deepCopy());
+    out.add("ownerState", ownerState());
     out.add("checks", checks.deepCopy());
     out.addProperty("pointEditCalls", screen == null ? 0 : screen.calls);
     out.addProperty("documentOwners", 0);

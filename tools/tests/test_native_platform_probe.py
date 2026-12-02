@@ -76,6 +76,42 @@ class TimeLanePointAdmissionTests(unittest.TestCase):
                 self.assertFalse(platform.time_lane_points_match(packet), (key, wrong))
 
 
+class TimeLaneOverlapAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        phases = ("initial", "opened", "last-page", "reflow", "after-selection", "retired")
+        narration = ("Selected dense:0.", "Selected dense:0. Overlapping points 1–6 of 130.",
+                     "Inspecting dense:129:", "Inspecting dense:129:", "Selected dense:129.", "Generic lane usage")
+        rows = [dict(phase=p, calls=c, selected=s, narration=n, widgetIdentity=41, x=8, y=100,
+                     width=800 if i < 3 else 560, height=160 if i < 3 else 96, frame=10+i)
+                for i, (p, c, s, n) in enumerate(zip(phases, (0, 0, 0, 1, 2, 3),
+                    ("dense:0", "dense:0", "dense:0", "dense:1", "dense:129", "dense:129"), narration))]
+        return dict(status="PASS", stage=16, commandCalls=3, entries=130, documentOwners=0, historyEdits=0,
+                    checks=["actual native case"]*30,
+                    facts={**dict.fromkeys(platform.TIME_LANE_OVERLAP_FACTS, True),
+                           "finalScopes":0, "finalStates":0, "finalStateBytes":0}, observations=rows)
+
+    def test_actual_dense_choice_reflow_and_retirement_are_required(self):
+        self.assertTrue(platform.time_lane_overlap_match(self.packet()))
+        for field in self.packet():
+            value=self.packet(); del value[field]
+            self.assertFalse(platform.time_lane_overlap_match(value), field)
+        for field in platform.TIME_LANE_OVERLAP_FACTS:
+            for wrong in (False, 1, None):
+                value=self.packet(); value["facts"][field]=wrong
+                self.assertFalse(platform.time_lane_overlap_match(value), (field, wrong))
+        for field, wrong in (("stage",True),("commandCalls",4),("entries",64),("historyEdits",1)):
+            value=self.packet();value[field]=wrong
+            self.assertFalse(platform.time_lane_overlap_match(value), (field,wrong))
+
+    def test_native_identity_last_page_and_private_retirement_need_observation(self):
+        for index, field, wrong in ((3,"widgetIdentity",42),(3,"width",800),(3,"height",160),
+                (2,"narration","Only first64 points"),(3,"narration","No picker"),
+                (4,"selected","dense:1"),(4,"calls",1),(5,"narration","dense:129")):
+            value=self.packet();value["observations"][index][field]=wrong
+            self.assertFalse(platform.time_lane_overlap_match(value), (index, field, wrong))
+
+
 class TimeLanePointEntryAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

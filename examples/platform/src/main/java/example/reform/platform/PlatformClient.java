@@ -621,6 +621,11 @@ public final class PlatformClient {
             stage = 152;
             return;
           }
+          if ("time-lane-overlap".equals(isolatedScene)) {
+            pending = PlatformTimeLaneChecks.runPicker(clientRegistration).toCompletableFuture();
+            stage = 160;
+            return;
+          }
           if ("time-lane-point-entry".equals(isolatedScene)) {
             pending =
                 PlatformTimeLanePointChecks.runEntry(clientRegistration).toCompletableFuture();
@@ -1071,7 +1076,9 @@ public final class PlatformClient {
         }
         case 160 -> {
           if (!pending.isDone()) return;
-          report.add("timeLane", (JsonObject) pending.join());
+          report.add(
+              "time-lane-overlap".equals(isolatedScene) ? "timeLaneOverlap" : "timeLane",
+              (JsonObject) pending.join());
           beginShutdown();
         }
         case 157 -> {

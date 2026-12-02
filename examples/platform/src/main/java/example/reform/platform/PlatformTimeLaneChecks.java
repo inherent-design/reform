@@ -27,6 +27,11 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     return PlatformFormProbe.run(registration, "TIME_LANE", PlatformTimeLaneChecks::new);
   }
 
+  static CompletionStage<JsonObject> runPicker(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "TIME_LANE_OVERLAP", driver -> new PlatformTimeLaneChecks(driver, true));
+  }
+
   private static final TimeCurve.Domain TICKS = new TimeCurve.Domain("example:scene_ticks");
 
   private record Stamp(UUID scene, long revision) {}
@@ -41,13 +46,28 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
   private int stage;
   private long frame;
   private boolean focusRequested;
+  private final boolean picker;
+  private AbstractWidget beforeReflow;
+  private final JsonArray pickerObservations = new JsonArray();
 
   private PlatformTimeLaneChecks(PlatformFormProbe.Driver driver) {
+    this(driver, false);
+  }
+
+  private PlatformTimeLaneChecks(PlatformFormProbe.Driver driver, boolean picker) {
     this.driver = driver;
+    this.picker = picker;
   }
 
   private void check(String name, boolean value) {
-    if (!value) throw new AssertionError(name);
+    if (!value) {
+      if (screen != null) {
+        facts.addProperty("failureSelected", screen.selected);
+        facts.addProperty("failureCalls", screen.calls);
+        facts.addProperty("failureRevision", screen.revision);
+      }
+      throw new AssertionError(name);
+    }
     checks.add(name);
   }
 
@@ -101,6 +121,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
   }
 
   public boolean tick() {
+    if (picker) return tickPicker();
     if (stage != 0 && stage != 90 && !ready()) return false;
     switch (stage) {
       case 0 -> {
@@ -149,8 +170,8 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
         var narration = NativeClientProbe.narration(widget::updateNarration);
         fact(
             "overlapTextAndNarration",
-            narration.contains("2 overlapping points")
-                && narration.contains("No selection changed"));
+            narration.contains("Overlapping points 1–2 of 2")
+                && narration.contains("Inspecting key:middle"));
         fact("acceptedSelectionTextAfterChange", narration.contains("Selected key:middle."));
         driver.capture(
             "time-lane-overlap.png",
@@ -211,6 +232,232 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     return false;
   }
 
+  private void observePicker(String phase) {
+    var row = new JsonObject();
+    row.addProperty("phase", phase);
+    row.addProperty("widgetIdentity", System.identityHashCode(widget));
+    row.addProperty("x", widget.getX());
+    row.addProperty("y", widget.getY());
+    row.addProperty("width", widget.getWidth());
+    row.addProperty("height", widget.getHeight());
+    row.addProperty("focused", widget.isFocused());
+    row.addProperty("active", widget.active);
+    row.addProperty("selected", screen.selected);
+    row.addProperty("calls", screen.calls);
+    row.addProperty("narration", NativeClientProbe.narration(widget::updateNarration));
+    row.addProperty("frame", PlatformFrameObservations.sequence());
+    pickerObservations.add(row);
+  }
+
+  private void capturePicker(String name, int nextStage) {
+    driver.capture("time-lane-picker-" + name + ".png", () -> next(nextStage));
+    stage = 90;
+  }
+
+  private boolean tickPicker() {
+    if (stage != 0 && stage != 90 && !ready()) return false;
+    switch (stage) {
+      case 0 -> {
+        screen = new OwnedScreen();
+        NativeScreens.open(client, screen);
+        next(1);
+      }
+      case 1 -> {
+        focusLane();
+        observePicker("initial");
+        fact(
+            "originalSelectionOwner",
+            screen.calls == 0
+                && screen.selected.equals("dense:0")
+                && screen.lane.entries().size() == 130);
+        clickPoint(2, 5);
+        fact("openingDoesNotSelect", screen.calls == 0 && screen.selected.equals("dense:0"));
+        var narration = NativeClientProbe.narration(widget::updateNarration);
+        fact(
+            "fullHitCountAndOriginalSelection",
+            narration.contains("of 130") && narration.contains("Selected dense:0."));
+        observePicker("opened");
+        capturePicker("opened", 2);
+      }
+      case 2 -> {
+        key("key.keyboard.end");
+        fact(
+            "lastHitBeyondFormerPrefix",
+            NativeClientProbe.narration(widget::updateNarration).contains("Inspecting dense:129:")
+                && screen.calls == 0);
+        observePicker("last-page");
+        capturePicker("last", 3);
+      }
+      case 3 -> {
+        key("key.keyboard.page.up");
+        key("key.keyboard.page.down");
+        key("key.keyboard.home");
+        key("key.keyboard.down");
+        fact("browsingDoesNotSelect", screen.calls == 0 && screen.selected.equals("dense:0"));
+        key("key.keyboard.enter");
+        fact(
+            "keyboardRequestsExactOriginalKey",
+            screen.calls == 1 && screen.selected.equals("dense:1"));
+        next(4);
+      }
+      case 4 -> {
+        focusLane();
+        clickPoint(2, 5);
+        key("key.keyboard.end");
+        beforeReflow = widget;
+        screen.widthInset = 240;
+        screen.laneHeight = 96;
+        screen.publish();
+        screen.reflowLane();
+        next(5);
+      }
+      case 5 -> {
+        focusLane();
+        fact(
+            "reflowKeepsPickerAndInspectedKey",
+            widget == beforeReflow
+                && screen.calls == 1
+                && NativeClientProbe.narration(widget::updateNarration)
+                    .contains("Inspecting dense:129:"));
+        observePicker("reflow");
+        capturePicker("reflow", 6);
+      }
+      case 6 -> {
+        int rowHeight =
+            Math.max(
+                client.font.lineHeight + 8,
+                screen
+                    .theme()
+                    .values()
+                    .value(design.inherent.reform.presentation.ThemeValues.Role.CONTROL_HEIGHT));
+        int capacity =
+            Math.min(
+                8, Math.max(1, (widget.getHeight() - client.font.lineHeight - 18) / rowHeight));
+        int row = 129 % capacity;
+        double px = widget.getX() + 12, py = widget.getY() + 6 + row * rowHeight + rowHeight / 2d;
+        check("actual last-page row press admitted", NativeClientProbe.pointerDown(screen, px, py));
+        NativeClientProbe.pointerUp(screen, px, py);
+        fact(
+            "pointerRequestsExactOriginalKey",
+            screen.calls == 2 && screen.selected.equals("dense:129"));
+        observePicker("after-selection");
+        next(7);
+      }
+      case 7 -> {
+        focusLane();
+        clickPoint(2, 5);
+        key("key.keyboard.end");
+        screen.reject = true;
+        key("key.keyboard.enter");
+        fact(
+            "originalRefusalPreserved",
+            screen.calls == 3
+                && screen.selected.equals("dense:129")
+                && screen.mount.lastAction().orElseThrow() instanceof UiActionResult.Refused refused
+                && refused.report().issues().stream()
+                    .anyMatch(issue -> issue.code().equals("owner.selection_refused")));
+        screen.reject = false;
+        screen.editable = false;
+        screen.publish();
+        next(8);
+      }
+      case 8 -> {
+        key("key.keyboard.enter");
+        fact(
+            "currentReadinessRechecked",
+            screen.calls == 3
+                && screen.mount.lastAction().orElseThrow() instanceof UiActionResult.Refused);
+        screen.editable = true;
+        screen.readable = false;
+        next(9);
+      }
+      case 9 -> {
+        NativeClientProbe.key(screen, "key.keyboard.enter", true);
+        fact(
+            "withdrawnReadDoesNotSelectOrNarratePrivateHits",
+            screen.calls == 3
+                && !NativeClientProbe.narration(widget::updateNarration).contains("dense:"));
+        screen.readable = true;
+        screen.publish();
+        next(10);
+      }
+      case 10 -> {
+        NativeClientProbe.key(screen, "key.keyboard.enter", true);
+        fact("oldReadLeaseDoesNotRevive", screen.calls == 3);
+        screen.grant = screen.grant();
+        screen.publish();
+        next(11);
+      }
+      case 11 -> {
+        focusLane();
+        clickPoint(2, 5);
+        key("key.keyboard.end");
+        screen.revision++;
+        screen.publish();
+        next(12);
+      }
+      case 12 -> {
+        key("key.keyboard.enter");
+        fact(
+            "replacementClosesOldPickerWithoutSelecting",
+            screen.calls == 3
+                && !NativeClientProbe.narration(widget::updateNarration)
+                    .contains("Overlapping points"));
+        clickPoint(2, 5);
+        key("key.keyboard.escape");
+        fact(
+            "escapeDismissesOnlyPicker",
+            screen.calls == 3 && NativeScreens.current(client) == screen);
+        next(13);
+      }
+      case 13 -> {
+        clickPoint(2, 5);
+        double px = widget.getX() + 12, py = widget.getY() + widget.getHeight() - 2;
+        check("actual outside-row press admitted", NativeClientProbe.pointerDown(screen, px, py));
+        NativeClientProbe.pointerUp(screen, px, py);
+        fact(
+            "outsideRowDismissesWithoutSelecting",
+            screen.calls == 3
+                && !NativeClientProbe.narration(widget::updateNarration)
+                    .contains("Overlapping points"));
+        clickPoint(2, 5);
+        click(screen, PlatformWidgets.button(screen, "Outside lane"));
+        next(14);
+      }
+      case 14 -> {
+        fact(
+            "focusDepartureClosesPicker",
+            screen.calls == 3
+                && screen.outsidePresses == 1
+                && !NativeClientProbe.narration(widget::updateNarration)
+                    .contains("Overlapping points"));
+        focusLane();
+        key("key.keyboard.enter");
+        fact("allEnteredStampsMatch", screen.allStampsMatched && screen.calls == 3);
+        var retired = screen.mount.scope();
+        screen.mount.close();
+        var usage = retired.usage();
+        facts.addProperty("finalScopes", usage.scopes());
+        facts.addProperty("finalStates", usage.states());
+        facts.addProperty("finalStateBytes", usage.stateBytes());
+        fact(
+            "allPickerPresentationStateRetired",
+            usage.scopes() == 0
+                && usage.states() == 0
+                && usage.stateBytes() == 0
+                && retired.releaseFailure().isEmpty());
+        NativeClientProbe.key(screen, "key.keyboard.enter", true);
+        fact("retiredPickerCannotSelect", screen.calls == 3);
+        observePicker("retired");
+        screen.owner.close();
+        next(16);
+        return true;
+      }
+      default -> {}
+    }
+    return false;
+  }
+
   private final class OwnedScreen extends NativeFormScreen {
     final OwnerContext owner =
         new OwnerContext(
@@ -230,23 +477,36 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     final TimeLane lane =
         TimeLane.prepare(
             TICKS,
-            List.of(
-                entry("key:first", 2, 2),
-                entry("key:middle", 5, 5),
-                entry("key:overlap", 5.00001, 5),
-                entry("key:last", 8, 8)),
+            picker
+                ? java.util.stream.IntStream.range(0, 130)
+                    .mapToObj(i -> entry("dense:" + i, 2 + i * 1e-6, 5))
+                    .toList()
+                : List.of(
+                    entry("key:first", 2, 2),
+                    entry("key:middle", 5, 5),
+                    entry("key:overlap", 5.00001, 5),
+                    entry("key:last", 8, 8)),
             Set.of(TimeCurve.Interpolation.STEP));
-    final UiReadKey<UiTimeLane.Source<Stamp>> sourceKey = key("example:lane_original");
+    final UiReadKey<UiTimeLane.Source<Stamp>> sourceKey =
+        new UiReadKey<>(
+            DocumentId.parse("example:lane_original"),
+            SnapshotPolicy.immutable(),
+            SnapshotContext.Limits.CONFIGURATION,
+            32768,
+            value -> 256L + 128L * value.lane().entries().size());
     final UiReadKey<Boolean> readyKey = key("example:lane_selection_ready");
     final UiReadKey<TimeLaneParts.Window> windowKey = key("example:lane_display_window");
     UiObservation<UiTimeLane.Source<Stamp>> publication;
     UiObservation<Boolean> editing;
     UiDisclosure grant = grant();
-    String selected = "key:first";
+    String selected = picker ? "dense:0" : "key:first";
     long revision = 1, publicationRevision;
     int calls;
     boolean readable = true, editable = true, allStampsMatched = true;
     ClientUiMount mount;
+    UiObservation<TimeLaneParts.Window> windowPublication;
+    int widthInset, laneHeight = 160, outsidePresses;
+    boolean reject;
 
     OwnedScreen() {
       super(Component.literal("Original owner time lane"));
@@ -278,11 +538,16 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                       parameter, new Stamp(scene, revision), lane, Optional.of(selected))),
               ++publicationRevision);
       editing = new UiObservation.Available<>(readyKey.capture(editable), publicationRevision);
+      windowPublication =
+          new UiObservation.Available<>(
+              windowKey.capture(new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, laneHeight)),
+              publicationRevision);
     }
 
     protected void init() {
       var bounds =
-          new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
+          new FormGeometry.Placement(
+              8, 8, Math.max(1, width - 16 - widthInset), Math.max(1, height - (picker ? 42 : 16)));
       if (mount == null)
         mount =
             ClientUiMount.mount(
@@ -302,10 +567,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                             }
                           });
                   var ready = scope.observe(readyKey, () -> editing);
-                  var display =
-                      windowKey.capture(new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 160));
-                  var window =
-                      scope.observe(windowKey, () -> new UiObservation.Available<>(display, 1));
+                  var window = scope.observe(windowKey, () -> windowPublication);
                   return Views.timeLane(
                       "original_keys",
                       new TimeLaneParts<>(
@@ -340,6 +602,13 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                                             "owner.stale", "Select the current original key.")
                                         .report(),
                                     Optional.empty());
+                              if (reject)
+                                return new UiActionResult.Refused(
+                                    new PolicyRefusal(
+                                            "owner.selection_refused",
+                                            "The original selection was refused.")
+                                        .report(),
+                                    Optional.empty());
                               selected = request.keyId();
                               revision++;
                               publish();
@@ -353,6 +622,19 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                 theme());
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
+      if (picker)
+        addRenderableWidget(
+            net.minecraft.client.gui.components.Button.builder(
+                    Component.literal("Outside lane"), button -> outsidePresses++)
+                .bounds(8, height - 26, 140, 20)
+                .build());
+    }
+
+    void reflowLane() {
+      mount.reflow(
+          new FormGeometry.Placement(
+              8, 8, Math.max(1, width - 16 - widthInset), Math.max(1, height - 42)),
+          theme());
     }
 
     public void tick() {
@@ -375,13 +657,17 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
 
   public JsonObject report() {
     var out = new JsonObject();
-    out.addProperty("status", stage == 10 ? "PASS" : "INCOMPLETE");
+    out.addProperty("status", stage == (picker ? 16 : 10) ? "PASS" : "INCOMPLETE");
     out.addProperty("stage", stage);
     out.add("checks", checks.deepCopy());
     out.add("facts", facts.deepCopy());
     out.addProperty("commandCalls", screen == null ? 0 : screen.calls);
     out.addProperty("documentOwners", 0);
     out.addProperty("historyEdits", 0);
+    if (picker) {
+      out.addProperty("entries", screen == null ? 0 : screen.lane.entries().size());
+      out.add("observations", pickerObservations.deepCopy());
+    }
     out.addProperty(
         "scope",
         "Independent original selection owner/native root events; no point editing, real Replay, physical input, persistence, seek, or export.");

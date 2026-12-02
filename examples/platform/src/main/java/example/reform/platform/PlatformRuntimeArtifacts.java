@@ -98,21 +98,38 @@ final class PlatformRuntimeArtifacts {
         fact.add("inspectionCore", core);
         try (var zip = new ZipFile(archive.toFile())) {
           for (var witnessed :
-              java.util.Map.of(
-                      "inspectionPanel",
-                          "design/inherent/reform/minecraft/client/ClientUiInspector.class",
-                      "workflowHost",
-                          "design/inherent/reform/minecraft/client/ClientEditingWorkflow.class",
-                      "laneParts", "design/inherent/reform/minecraft/client/ui/TimeLaneParts.class",
-                      "laneWidget", "design/inherent/reform/minecraft/client/TimeLaneWidget.class",
-                      "laneModel", "design/inherent/reform/authoring/TimeLane.class",
-                      "themeValues", "design/inherent/reform/presentation/ThemeValues.class",
-                      "nativeCanvas", "design/inherent/reform/minecraft/client/NativeCanvas.class",
-                      "pointEntry",
-                          "design/inherent/reform/presentation/ui/UiTimeLanePointEntry.class",
-                      "textBuffer", "design/inherent/reform/presentation/ui/UiTextBuffer.class",
-                      "controlledTextInput",
-                          "design/inherent/reform/minecraft/client/NativeControlledTextInput.class")
+              java.util.Map.ofEntries(
+                      java.util.Map.entry(
+                          "inspectionPanel",
+                          "design/inherent/reform/minecraft/client/ClientUiInspector.class"),
+                      java.util.Map.entry(
+                          "workflowHost",
+                          "design/inherent/reform/minecraft/client/ClientEditingWorkflow.class"),
+                      java.util.Map.entry(
+                          "laneParts",
+                          "design/inherent/reform/minecraft/client/ui/TimeLaneParts.class"),
+                      java.util.Map.entry(
+                          "laneWidget",
+                          "design/inherent/reform/minecraft/client/TimeLaneWidget.class"),
+                      java.util.Map.entry(
+                          "laneModel", "design/inherent/reform/authoring/TimeLane.class"),
+                      java.util.Map.entry(
+                          "themeValues", "design/inherent/reform/presentation/ThemeValues.class"),
+                      java.util.Map.entry(
+                          "nativeCanvas",
+                          "design/inherent/reform/minecraft/client/NativeCanvas.class"),
+                      java.util.Map.entry(
+                          "pointEntry",
+                          "design/inherent/reform/presentation/ui/UiTimeLanePointEntry.class"),
+                      java.util.Map.entry(
+                          "textBuffer",
+                          "design/inherent/reform/presentation/ui/UiTextBuffer.class"),
+                      java.util.Map.entry(
+                          "controlledTextInput",
+                          "design/inherent/reform/minecraft/client/NativeControlledTextInput.class"),
+                      java.util.Map.entry(
+                          "lanePicker",
+                          "design/inherent/reform/minecraft/client/TimeLanePicker.class"))
                   .entrySet()) {
             var panelPath = witnessed.getValue();
             var member = zip.getEntry(panelPath);

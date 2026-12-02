@@ -18,6 +18,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /** Cached native lane: explicit owner selection and optional original-point gesture commands. */
 final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedInput {
@@ -32,6 +33,10 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   private Component status = Component.empty();
   private int measuredWidth, measuredHeight, plotWidth, plotHeight;
   private int overlapCount;
+  private TimeLanePicker overlap;
+  private List<FormattedCharSequence> overlapLines = List.of();
+  private FormattedCharSequence overlapRange = FormattedCharSequence.EMPTY;
+  private int overlapRowHeight, overlapHighlight;
   private UiTimeLanePoint<?, ?> pointControl;
   private UiTimeLanePoint.Presentation pointValue;
   private TimeLaneParts.PointSteps pointSteps;
@@ -49,8 +54,8 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   static Component usage() {
     return Component.translatableWithFallback(
-        "reform.ui.time_lane_usage",
-        "Click one point to select. Left and Right inspect keys; Home and End inspect endpoints. Enter selects the inspected key. Overlaps require explicit keyboard selection. Escape clears inspection.");
+        "reform.ui.time_lane_navigation",
+        "Click one point to select. Left and Right inspect keys; Home and End inspect endpoints. Enter selects the inspected key. Overlaps open a point picker: Up/Down inspect, Page Up/Page Down browse pages, Enter selects, and Escape closes it.");
   }
 
   void bind(
@@ -70,9 +75,15 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
             || this.basis.source().parameter() != basis.source().parameter()
             || !this.basis.source().stamp().equals(basis.source().stamp()))) {
       cancelPoint();
+      closeOverlap();
       inspected = Optional.empty();
       overlapCount = 0;
     }
+    if (overlap != null
+        && this.basis != null
+        && (this.basis.source().lane() != basis.source().lane()
+            || !this.basis.source().selected().equals(basis.source().selected())
+            || !sameAxes(this.window, window))) closeOverlap();
     this.basis = basis;
     this.window = window;
     this.pointControl = pointControl;
@@ -95,6 +106,13 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   /** Bounded geometry preparation on update/input, never a live getter or query from paint. */
   void poll() {
     if (basis == null) return;
+    if (overlap != null
+        && (!overlap.readable()
+            || !active
+            || !visible
+            || !isFocused()
+            || !attached.getAsBoolean()
+            || !Minecraft.getInstance().isWindowActive())) closeOverlap();
     if (capture != null) {
       if (!active
           || !visible
@@ -151,6 +169,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   void suspend() {
     cancelPoint();
+    closeOverlap();
     pointValue = null;
     proposedPixel = null;
     basis = null;
@@ -172,6 +191,10 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   }
 
   private void prepareStatus() {
+    if (overlap != null) {
+      prepareOverlap();
+      return;
+    }
     var current = inspected.flatMap(frame.source().lane()::find);
     status =
         current
@@ -195,22 +218,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
                   "%s overlapping points. No selection changed. ",
                   overlapCount)
               .append(status);
-    var selected = frame.source().selected();
-    Component acceptedText =
-        selected
-            .<Component>map(
-                id ->
-                    frame.selected().isPresent()
-                        ? Component.translatableWithFallback(
-                            "reform.ui.time_lane_selected", "Selected %s. ", id)
-                        : Component.translatableWithFallback(
-                            "reform.ui.time_lane_selected_unavailable",
-                            "Selected key %s is unavailable. ",
-                            id))
-            .orElseGet(
-                () ->
-                    Component.translatableWithFallback(
-                        "reform.ui.time_lane_no_selection", "No key selected. "));
+    var acceptedText = selectionStatus();
     status = acceptedText.copy().append(status);
     if (externalProposal())
       status =
@@ -235,6 +243,24 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
                       pointer
                           ? "Release to edit; Escape cancels."
                           : "Enter edits; Escape cancels."));
+  }
+
+  private Component selectionStatus() {
+    var selected = frame.source().selected();
+    return selected
+        .<Component>map(
+            id ->
+                frame.selected().isPresent()
+                    ? Component.translatableWithFallback(
+                        "reform.ui.time_lane_selected", "Selected %s. ", id)
+                    : Component.translatableWithFallback(
+                        "reform.ui.time_lane_selected_unavailable",
+                        "Selected key %s is unavailable. ",
+                        id))
+        .orElseGet(
+            () ->
+                Component.translatableWithFallback(
+                    "reform.ui.time_lane_no_selection", "No key selected. "));
   }
 
   static Component pointUsage() {
@@ -352,7 +378,11 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   public boolean cancelCapturedInteraction() {
-    return isFocused() && cancelPoint();
+    boolean picker = overlap != null;
+    if (picker) closeOverlap();
+    boolean point = isFocused() && cancelPoint();
+    if (picker && frame != null && frame.disclosure().allowed()) prepareStatus();
+    return picker || point;
   }
 
   @Override
@@ -387,6 +417,23 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       return false;
     pointerBlocked = false;
     if (capture != null) return true;
+    if (overlap != null) {
+      double localX = x - getX() - 6, localY = y - getY() - 6;
+      int index = (int) Math.floor(localY / overlapRowHeight);
+      if (localX >= 0
+          && localX < plotWidth
+          && localY >= 0
+          && localY < plotHeight
+          && index < overlap.rows().size()) {
+        var expected = overlap;
+        var choice = expected.rows().get(index).choice();
+        chooseOverlap(expected, choice);
+      } else {
+        closeOverlap();
+        prepareStatus();
+      }
+      return true;
+    }
     var hits = frame.hit(x - getX() - 6, y - getY() - 6, 5, TimeLane.MAXIMUM_HIT_CANDIDATES);
     overlapCount = hits.total();
     if (hits.total() == 1) {
@@ -402,7 +449,11 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
               }
             });
       else select(key);
-    } else prepareStatus();
+    } else {
+      if (hits.total() > 1)
+        overlap = new TimeLanePicker(frame, x - getX() - 6, y - getY() - 6, 5, overlapCapacity());
+      prepareStatus();
+    }
     return true;
   }
 
@@ -414,6 +465,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   @Override
   protected boolean listKey(int key, boolean fine, boolean shortcut) {
     if (!isFocused() || !interact() || shortcut) return false;
+    if (overlap != null) return overlapKey(key);
     if (key == InputConstants.KEY_ESCAPE && capture != null) return cancelPoint();
     if (pointControl != null && key == InputConstants.KEY_SPACE) {
       dispatch.accept(() -> beginPoint(false, false));
@@ -540,6 +592,140 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     return true;
   }
 
+  private int overlapCapacity() {
+    int row =
+        Math.max(
+            Minecraft.getInstance().font.lineHeight + 8, theme.values().value(Role.CONTROL_HEIGHT));
+    return Math.min(8, Math.max(1, plotHeight / row));
+  }
+
+  private void closeOverlap() {
+    if (overlap != null) overlap.close();
+    overlap = null;
+    overlapLines = List.of();
+    overlapRange = FormattedCharSequence.EMPTY;
+    overlapCount = 0;
+  }
+
+  private static Component overlapUsage() {
+    return Component.translatableWithFallback(
+        "reform.ui.time_lane_picker_usage",
+        "Up and Down inspect points. Page Up and Page Down browse pages; Home and End inspect the first and last hit. Enter or a row click requests selection. Escape closes the picker without selecting.");
+  }
+
+  private void prepareOverlap() {
+    var picker = overlap;
+    if (!picker.readable()) {
+      closeOverlap();
+      return;
+    }
+    overlapRowHeight =
+        Math.max(
+            Minecraft.getInstance().font.lineHeight + 8, theme.values().value(Role.CONTROL_HEIGHT));
+    picker.resize(overlapCapacity());
+    var rows = picker.rows();
+    overlapHighlight = picker.cursor() - picker.start();
+    var inspectedPoint = rows.get(overlapHighlight).point().entry();
+    status =
+        selectionStatus()
+            .copy()
+            .append(
+                Component.translatableWithFallback(
+                    "reform.ui.time_lane_picker_status",
+                    "Overlapping points %s–%s of %s. Inspecting %s: time %s, value %s.",
+                    picker.start() + 1,
+                    picker.start() + rows.size(),
+                    picker.total(),
+                    inspectedPoint.id(),
+                    Double.toString(inspectedPoint.key().time()),
+                    Double.toString(inspectedPoint.key().value())));
+    if (picker.stage() != TimeLanePicker.Stage.READY)
+      status =
+          status
+              .copy()
+              .append(" ")
+              .append(
+                  Component.translatableWithFallback(
+                      picker.stage() == TimeLanePicker.Stage.UNKNOWN
+                          ? "reform.ui.time_lane_picker_unknown"
+                          : "reform.ui.time_lane_picker_requested",
+                      picker.stage() == TimeLanePicker.Stage.UNKNOWN
+                          ? "The selection outcome is unconfirmed. Check the original owner before choosing again."
+                          : "Selection was requested. Check the original outcome before choosing again."));
+    var font = Minecraft.getInstance().font;
+    overlapLines =
+        rows.stream()
+            .map(
+                row -> {
+                  var point = row.point().entry();
+                  var label =
+                      Component.translatableWithFallback(
+                          "reform.ui.time_lane_picker_row",
+                          "%s · time %s, value %s",
+                          point.id(),
+                          Double.toString(point.key().time()),
+                          Double.toString(point.key().value()));
+                  return net.minecraft.locale.Language.getInstance()
+                      .getVisualOrder(
+                          font.substrByWidth(
+                              theme.text(ClientTheme.TextRole.VALUE, label),
+                              Math.max(1, plotWidth - 10)));
+                })
+            .toList();
+    var range =
+        Component.translatableWithFallback(
+            "reform.ui.time_lane_picker_range",
+            "Points %s–%s of %s",
+            picker.start() + 1,
+            picker.start() + rows.size(),
+            picker.total());
+    overlapRange =
+        net.minecraft.locale.Language.getInstance()
+            .getVisualOrder(
+                font.substrByWidth(
+                    theme.text(ClientTheme.TextRole.SUPPORT, range), Math.max(1, plotWidth)));
+  }
+
+  private void chooseOverlap(TimeLanePicker expected, TimeLanePicker.Choice choice) {
+    dispatch.accept(
+        () -> {
+          try {
+            var result = expected.choose(choice);
+            outcome.accept(result);
+            if (overlap == expected && result instanceof UiActionResult.Applied) closeOverlap();
+          } finally {
+            if (frame != null && frame.disclosure().allowed()) prepareStatus();
+          }
+        });
+  }
+
+  private boolean overlapKey(int key) {
+    if (key == InputConstants.KEY_ESCAPE) {
+      closeOverlap();
+      prepareStatus();
+      return true;
+    }
+    if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
+      var expected = overlap;
+      chooseOverlap(expected, expected.inspected());
+      return true;
+    }
+    var move =
+        switch (key) {
+          case InputConstants.KEY_UP -> TimeLanePicker.Move.PREVIOUS;
+          case InputConstants.KEY_DOWN -> TimeLanePicker.Move.NEXT;
+          case InputConstants.KEY_PAGEUP -> TimeLanePicker.Move.PREVIOUS_PAGE;
+          case InputConstants.KEY_PAGEDOWN -> TimeLanePicker.Move.NEXT_PAGE;
+          case InputConstants.KEY_HOME -> TimeLanePicker.Move.FIRST;
+          case InputConstants.KEY_END -> TimeLanePicker.Move.LAST;
+          default -> null;
+        };
+    if (move == null) return key == InputConstants.KEY_SPACE;
+    overlap.move(move);
+    prepareStatus();
+    return true;
+  }
+
   @Override
   protected Component listNarration() {
     return basis != null && basis.disclosure().allowed() && attached.getAsBoolean()
@@ -549,6 +735,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   protected Component listUsage() {
+    if (overlap != null) return overlapUsage();
     return pointControl == null ? usage() : usage().copy().append(" ").append(pointUsage());
   }
 
@@ -564,6 +751,36 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     canvas.enableScissor(getX(), getY(), getRight(), getBottom());
     try {
       int left = getX() + 6, top = getY() + 6;
+      if (overlap != null) {
+        if (!overlap.readable()) return;
+        for (int i = 0; i < overlapLines.size(); i++) {
+          int y = top + i * overlapRowHeight;
+          if (i == overlapHighlight) {
+            canvas.fill(
+                left,
+                y,
+                left + plotWidth,
+                y + overlapRowHeight,
+                values.value(Role.SURFACE_SELECTED));
+            canvas.fill(left, y, left + 2, y + overlapRowHeight, values.value(Role.LINE_SELECTED));
+          }
+          canvas.drawArgb(
+              Minecraft.getInstance().font,
+              overlapLines.get(i),
+              left + 5,
+              y + 4,
+              theme.color(ClientTheme.TextRole.VALUE),
+              false);
+        }
+        canvas.drawArgb(
+            Minecraft.getInstance().font,
+            overlapRange,
+            left,
+            top + plotHeight + 5,
+            theme.color(ClientTheme.TextRole.SUPPORT),
+            false);
+        return;
+      }
       canvas.hLine(left, left + plotWidth, top + plotHeight, values.value(Role.LINE));
       canvas.vLine(left, top, top + plotHeight, values.value(Role.LINE));
       for (var point : points) {

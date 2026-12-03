@@ -714,6 +714,10 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
                 currentWindow.minimumValue(),
                 currentWindow.maximumValue(),
                 currentWindow.height());
+      } catch (design.inherent.reform.owner.PolicyRefusal refused) {
+        endPan();
+        outcome.accept(new UiActionResult.Refused(refused.report(), Optional.of(refused)));
+        return true;
       } catch (IllegalArgumentException invalid) {
         endPan();
         dispatch.accept(() -> outcome.accept(expected.pan(delta)));

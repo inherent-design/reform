@@ -4,7 +4,11 @@
 
 A new mounted-tree regression against the unchanged development-32 implementation rejects the shared ruler as a direct `Views.focusRegion` fallback before mounting. The baseline runs six focused NeoForge 1.21.1 tests with one failure. The existing decoration, missing-target, and nested-descendant refusals retain their original passing behavior.
 
-Development 33 admits the four omitted interactive descriptions: editable lanes, windowed lanes, windowed point lanes, and transport rulers. The original selection lane and point lane remain admitted. Focused tests construct the actual mounted tree for all six leaf variants and verify that mounting enters no original selection, edit, navigation, or transport command. These are native-classpath construction checks, not a running-game focus or physical input claim. Full required-build and native qualification remain separate until recorded.
+Development 33 admits the four omitted interactive descriptions: editable lanes, windowed lanes, windowed point lanes, and transport rulers. The original selection lane and point lane remain admitted. Focused tests construct the actual mounted tree for all six leaf variants and verify that mounting enters no original selection, edit, navigation, or transport command. These are native-classpath construction checks, not a running-game focus or physical input claim.
+
+Product source `68e32fa73d0088d89e1dc013a35f7c8f212b26d4` passes the full offline, two-worker check/build in 73.180 seconds: 3,442 JUnit cases with no failures or errors and thirty existing version-specific skips, 251 tooling tests, and the configured packaged consumer compilations. All 92 first publication/distribution files are frozen, with 1,492 protected predecessor files exact. The eight runtime/source archives retain the same entries; the only changed Java source is `ViewSpec.java`. Each runtime changes its version metadata and the `ViewSpec` class family. Independent disassembly of the other 39 changed family members on each target finds identical instructions and declarations after ignoring constant-pool indices; those byte changes do not represent additional behavior changes.
+
+The independent ruler fixture now places its original control in an explicit focus region. Running-game qualification of that composition and the remaining target ruler input remains pending. Existing development-32 NeoForge 1.21.1 observations keep their original scope; a new coordinate or compilation does not establish a native run.
 
 ## Original window navigation (0.5 development 29)
 

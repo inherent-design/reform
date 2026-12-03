@@ -457,23 +457,27 @@ final class PlatformTimeTransportChecks implements PlatformFormProbe.Scene {
                           return new UiActionResult.Applied();
                         }
                       };
-                  return Views.timeTransport(
-                      "original_transport",
-                      new TimeTransportParts<>(
-                          UiText.of(Component.literal("Original position (quarter-tick targets)")),
-                          UiText.of(
-                              Component.literal(
-                                  "Independent fixture transport; requests do not edit, save, or complete themselves.")),
-                          TICKS,
-                          source,
-                          requests,
-                          window,
-                          value -> {
-                            mappingCalls++;
-                            return DecodedValue.success(time(Math.round(value * 4), 4));
-                          },
-                          time(1, 1),
-                          time(1, 4)));
+                  var transport =
+                      Views.timeTransport(
+                          "original_transport",
+                          new TimeTransportParts<>(
+                              UiText.of(
+                                  Component.literal("Original position (quarter-tick targets)")),
+                              UiText.of(
+                                  Component.literal(
+                                      "Independent fixture transport; requests do not edit, save, or complete themselves.")),
+                              TICKS,
+                              source,
+                              requests,
+                              window,
+                              value -> {
+                                mappingCalls++;
+                                return DecodedValue.success(time(Math.round(value * 4), 4));
+                              },
+                              time(1, 1),
+                              time(1, 4)));
+                  return Views.focusRegion(
+                      "transport-focus", "original_transport", List.of(transport));
                 },
                 "transport_owner",
                 bounds,

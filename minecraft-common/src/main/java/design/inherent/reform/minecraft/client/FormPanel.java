@@ -2302,7 +2302,8 @@ final class FormPanel extends ScrollFrame {
 
   @Override
   public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-    if (getFocused() != null
+    if (!scrollbarDragging()
+        && getFocused() != null
         && isDragging()
         && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT
         && dragFocused(x, y, button, dx, dy)) return true;

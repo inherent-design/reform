@@ -2,6 +2,8 @@
 
 This is a design contract, not an implemented API or a runtime qualification claim. It defines the revised 0.4 design and a connected full-system reference architecture. The completed dev.96/Styled31 cohort remains an immutable historical baseline. The original design effort selected no product implementation, candidate binary, consumer migration, or publication. Subsequent implementation and progressive release have their own [coverage](../../development/coverage.md) and [verification](../../development/verification.md); proposed full-system packages remain distinct from available APIs.
 
+The [current 0.5 scope](../../development/coverage.md#05-scope-and-ownership) selects finishing existing library additions and a consistency/completion review. The full-system reference below is not a committed future programme, a required Flashback editor/backend, or a selected visual UI-authoring tool. The [implemented component catalog](../../development/component-catalog.md) supplies the current palette and availability boundaries.
+
 The objective is a native configuration and task toolkit whose authored structure, interaction, visual state, narration, and effects agree. SwiftUI informs authoring; Solid 2 informs owned flow and updates; Base UI informs intrinsic component behavior; Playground supplies a concrete retained composition precedent. [Research and decisions](research.md) identifies exact sources and deliberate differences. No upstream UI runtime becomes a dependency.
 
 ## Two designs and one foundation

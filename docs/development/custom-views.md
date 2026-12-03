@@ -1,6 +1,6 @@
 # Custom workspace views
 
-These APIs belong to the 0.4 development line. They are not available in public 0.3. A custom body uses the existing workspace header, navigation, theme, scrolling panel, native controls, and workflow lifetime. It does not create another settings editor or persistence owner.
+These APIs are available in the public 0.4.2 baseline. The [component catalog](component-catalog.md) separately identifies development-only 0.5 additions. A custom body uses the existing workspace header, navigation, theme, scrolling panel, native controls, and workflow lifetime. It does not create another settings editor or persistence owner.
 
 ## Declare a body
 

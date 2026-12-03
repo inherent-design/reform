@@ -1,6 +1,8 @@
 # Editing model
 
-The experimental core provides pure edit sessions for scalar, record, list, set, map, optional, defaulted, tagged and custom value types. This model performs no persistence, authorization, runtime publication or game operation. The [JSON owner and editing actor](owners.md) connect it to those services. [Coverage](coverage.md) owns the remaining Phase 1 scope, including native gateways and presentation.
+The core provides pure edit sessions for scalar, record, list, set, map, optional, defaulted, tagged and custom value types. This model performs no persistence, authorization, runtime publication or game operation. The [JSON owner and editing actor](owners.md) connect it to those services. [Coverage](coverage.md) separates the released baseline, development additions, and remaining qualification; the [component catalog](component-catalog.md) maps the native presentation bindings.
+
+The 0.5 `DraftEdit.SetCustomJson` addition replaces the raw text of an explicitly declared custom value through the same guarded editor and history. Invalid JSON stays repairable input; it is not admitted as a typed value or silently replaced by a fallback. The action does not turn a scalar/record into a custom shape or grant Save/application authority. [Custom JSON input](scoped-state.md#custom-json-input) owns the native adapter, field binding, and input-limit distinctions.
 
 ## Drafts and candidates
 

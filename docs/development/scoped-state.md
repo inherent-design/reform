@@ -4,7 +4,7 @@ Post-release development adds `UiStatusStamp`: bounded immutable request/source 
 
 The revised 0.4 development line adds a bounded presentation-state kernel in `design.inherent.reform.presentation.ui`. It can borrow an existing `OwnerContext` directly or open through `ClientViewContext.openScope(UiLimits)`. Neither entry creates a document, editing actor, workspace, worker pool, file, or graphics device. The caller's actual thread and lifetime checks remain authoritative.
 
-This is the state/lifetime foundation, not the completed semantic component runtime. [Mounted components](components.md), owner-backed field bindings, and shared picker surfaces build on this kernel; their implemented and qualified scope is documented separately. The complete [semantic design](../design/semantic-ui/README.md) remains in progress. Source compilation and headless tests do not establish native input or rendering qualification.
+This page owns the state/lifetime contracts. The implemented [mounted components](components.md), owner-backed field bindings, and shared picker surfaces build on this kernel; the [catalog](component-catalog.md) separates the public baseline from 0.5 additions. The broader [semantic design](../design/semantic-ui/README.md) remains reference material, not an automatic completion requirement. Source compilation and headless tests do not establish native input or rendering qualification.
 
 ## Framework and selective use
 

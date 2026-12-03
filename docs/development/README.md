@@ -33,17 +33,19 @@
 
 See [custom workspace views](custom-views.md) for development body declarations, bounded state, and public return bookmarks.
 
-## Proposed design
+## Implemented APIs and current scope
 
-[Settings workspace maintenance for 0.4.2](../design/settings-workspace-0.4.2.md) records the selected compatible Home/navigation and entry metadata update. Implementation and native qualification remain separately attributed.
+The [component and layout catalog](component-catalog.md) maps the existing palette to public declarations, original owner bindings, layout behavior, and the public 0.4.2 versus development 0.5 boundary.
 
-[The retained authoring study](../design/authoring-phase1.md) records original-owner command and proposal boundaries. The current [0.5 scope and ownership](coverage.md#05-scope-and-ownership) supersedes a mandatory re:form Replay editor: Flashback/ImGui/Compat own application UX, history, and runtime services. Generic library experiments retain their measured scope without forcing consumer adoption or a new renderer.
+[Scoped presentation state](scoped-state.md) owns borrowed lifetimes, retained local cells, declared cached projections, input proposals, budgets, and cleanup. [Mounted native components](components.md) owns the shared declaration/runtime for framework bodies and caller-owned screens, including update/reflow/retirement and cached-read/command contracts. Both are usable without creating a settings document; exact support and qualification remain versioned in coverage and verification.
 
-[Scoped presentation state](scoped-state.md) documents the first implemented revised-0.4 foundation: borrowed host lifetimes, retained local cells, declared cached projections, budgets, and cleanup. It is usable without a document/workspace; the complete semantic mounting and component experience remains under development.
+[Settings workspace maintenance for 0.4.2](../design/settings-workspace-0.4.2.md) records the released compatible Home/navigation and entry metadata design. [Current 0.5 scope and ownership](coverage.md#05-scope-and-ownership) selects finishing existing WIP library additions and a consistency review. Flashback/ImGui/Compat own their application UX, history, and runtime services independently.
 
-[Mounted native components](components.md) describes the initial shared declaration/runtime used by framework bodies and caller-owned screens, including explicit update/reflow/retirement and cached-read/command contracts. The full picker/field/layout/preview experience and its native qualification remain in progress.
+## Retained design references
 
-[Semantic interaction architecture](../design/semantic-ui/README.md) is the current proposed revision of0.4 and its connected full-system reference. It specifies shared component/state/lifetime contracts inspired by SwiftUI, Solid2, BaseUI and Playground, with proposed APIs, seven examples, migration and acceptance. It is design-only; the existing implementation and version-attributed qualification remain separate.
+[The authoring study](../design/authoring-phase1.md) preserves original-owner command and proposal rationale. Its earlier mandatory Replay-editor delivery role is superseded; it does not select a replacement application, another renderer, or a visual UI authoring tool.
+
+[Semantic interaction architecture](../design/semantic-ui/README.md) retains the revised 0.4 design and its connected full-system reference. It specifies shared component/state/lifetime contracts inspired by SwiftUI, Solid2, BaseUI and Playground, with proposed APIs, seven examples, migration and acceptance. It is design-only; the existing implementation and version-attributed qualification remain separate.
 
 [Configuration workflows for 0.4](../design/configuration-workflows-0.4.md) defines the owner-selected shared-menu contract: adjacent A preferred with responsive focused/vertical B, retained task/input state, and truthful meta-workflow effects. Implemented task boundaries are documented in the workflow and composition references; verification owns the final combined qualification.
 

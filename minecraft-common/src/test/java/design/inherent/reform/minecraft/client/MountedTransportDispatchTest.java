@@ -39,6 +39,10 @@ class MountedTransportDispatchTest {
     Object token;
 
     Fixture() throws ReflectiveOperationException {
+      this(false);
+    }
+
+    Fixture(boolean focusFallback) throws ReflectiveOperationException {
       tree =
           MountedUiTree.open(
               ClientViewContext.borrow(owner),
@@ -78,18 +82,22 @@ class MountedTransportDispatchTest {
                         return new UiActionResult.Applied();
                       }
                     };
-                return Views.timeTransport(
-                    "transport",
-                    new TimeTransportParts<>(
-                        UiText.of(Component.literal("Transport")),
-                        UiText.of(Component.empty()),
-                        TICKS,
-                        source,
-                        command,
-                        window,
-                        value -> DecodedValue.success(time(Math.round(value))),
-                        time(1),
-                        time(1)));
+                var transport =
+                    Views.timeTransport(
+                        "transport",
+                        new TimeTransportParts<>(
+                            UiText.of(Component.literal("Transport")),
+                            UiText.of(Component.empty()),
+                            TICKS,
+                            source,
+                            command,
+                            window,
+                            value -> DecodedValue.success(time(Math.round(value))),
+                            time(1),
+                            time(1)));
+                return focusFallback
+                    ? Views.focusRegion("transport-region", "transport", List.of(transport))
+                    : transport;
               },
               "original");
       if (tree.failure().isPresent())
@@ -167,6 +175,17 @@ class MountedTransportDispatchTest {
     public void close() {
       tree.close();
       owner.close();
+    }
+  }
+
+  @Test
+  void originalRulerIsAnExplicitFocusFallbackWithoutEnteringItsCommand() throws Exception {
+    try (var fixture = new Fixture(true)) {
+      assertTrue(fixture.tree.failure().isEmpty());
+      assertTrue(fixture.calls.isEmpty());
+      assertTrue(
+          fixture.tree.snapshot().stream()
+              .anyMatch(row -> row.kind() == MountedUiTree.Kind.TIME_TRANSPORT));
     }
   }
 

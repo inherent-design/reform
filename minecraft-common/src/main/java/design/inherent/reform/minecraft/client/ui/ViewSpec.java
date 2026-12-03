@@ -133,6 +133,10 @@ public sealed interface ViewSpec {
           || control instanceof ScalarSlider<?>
           || control instanceof TimeLane<?>
           || control instanceof PointLane<?, ?>
+          || control instanceof EditableTimeLane<?, ?>
+          || control instanceof WindowedTimeLane<?>
+          || control instanceof WindowedPointLane<?, ?>
+          || control instanceof TimeTransport<?>
           || control instanceof NativeFieldInput
           || control instanceof FieldPart part && part.role() == ClientFieldParts.Role.CONTROL))
         throw new IllegalArgumentException("Focus fallback must be an actual control");

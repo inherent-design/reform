@@ -1,5 +1,11 @@
 # Verification
 
+## Current control focus composition (0.5 development 33)
+
+A new mounted-tree regression against the unchanged development-32 implementation rejects the shared ruler as a direct `Views.focusRegion` fallback before mounting. The baseline runs six focused NeoForge 1.21.1 tests with one failure. The existing decoration, missing-target, and nested-descendant refusals retain their original passing behavior.
+
+Development 33 admits the four omitted interactive descriptions: editable lanes, windowed lanes, windowed point lanes, and transport rulers. The original selection lane and point lane remain admitted. Focused tests construct the actual mounted tree for all six leaf variants and verify that mounting enters no original selection, edit, navigation, or transport command. These are native-classpath construction checks, not a running-game focus or physical input claim. Full required-build and native qualification remain separate until recorded.
+
 ## Original window navigation (0.5 development 29)
 
 Product source `89cee2a69676fc30b23d0d720789463d56d1e832` passes the required offline, two-worker check/build in 56.480 seconds. Six JUnit suites report 3,290 cases with zero failures or errors and thirty existing 26.3 skips; unchanged neutral-core reports are reused. The command also passes 244 tooling tests and the four packaged native-consumer compilations. Its 92 first publication/distribution files are frozen; all 1,123 predecessor files remain exact, and sixty prior distribution aliases are restored from their identical immutable Maven donors. Each original runtime archive changes only `TimeLaneWidget.class` relative to development 28.

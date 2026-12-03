@@ -169,6 +169,58 @@ class TimeLanePartsTest {
   }
 
   @Test
+  void everyOriginalLaneLeafCanBeTheDirectFocusFallbackWithoutEnteringCommands() {
+    for (int variant = 0; variant < 5; variant++) {
+      int selectedVariant = variant;
+      var calls = new AtomicInteger();
+      try (var owner = owner();
+          var tree =
+              MountedUiTree.open(
+                  ClientViewContext.borrow(owner),
+                  UiLimits.STANDARD,
+                  (scope, props) -> {
+                    var original = editable(scope, calls, true, true);
+                    if (!(original instanceof ViewSpec.EditableTimeLane<?, ?> lane))
+                      throw new AssertionError("Expected original point binding");
+                    var control = focusVariant(scope, lane, selectedVariant);
+                    return Views.focusRegion("region", control.key(), List.of(control));
+                  },
+                  "original")) {
+        assertTrue(tree.failure().isEmpty(), "Original lane variant " + variant);
+        assertTrue(
+            tree.snapshot().stream().anyMatch(row -> row.kind() == MountedUiTree.Kind.TIME_LANE));
+        assertEquals(0, calls.get());
+      }
+    }
+  }
+
+  private static <S, P> ViewSpec focusVariant(
+      UiScope scope, ViewSpec.EditableTimeLane<S, P> original, int variant) {
+    var parts = original.parts();
+    var navigation =
+        new UiCommand<TimeLaneParts.WindowChange<S>>() {
+          public UiAvailability availability() {
+            return UiAvailability.READY;
+          }
+
+          public UiActionResult invoke(TimeLaneParts.WindowChange<S> ignored) {
+            throw new AssertionError("Mounting cannot change the original window");
+          }
+        };
+    return switch (variant) {
+      case 0 -> Views.timeLane("selection", parts);
+      case 1 -> original;
+      case 2 -> Views.timeLane("window", parts, navigation);
+      case 3 ->
+          Views.editableTimeLane("point", parts.editor(scope, original.point(), original.steps()));
+      case 4 ->
+          Views.editableTimeLane(
+              "point-window", parts.editor(scope, original.point(), original.steps()), navigation);
+      default -> throw new AssertionError("Unexpected lane variant");
+    };
+  }
+
+  @Test
   void originalNonSettingsLaneMountsInTheRealTreeWithVisibleNativeHelp() {
     var calls = new AtomicInteger();
     try (var owner = owner()) {

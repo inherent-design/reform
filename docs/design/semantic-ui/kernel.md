@@ -1,6 +1,6 @@
 # Declaration, state, and lifetime kernel
 
-This document owns the shared kernel for Designs A and B. Types below are proposed contracts; [API shapes](api.md) and [examples](examples.md) use the same vocabulary. An implementation must adapt existing owner/view/operation services rather than introduce another settings runtime.
+This reference describes the shared semantic UI kernel. Types below are proposed contracts; [API shapes](api.md) and [examples](examples.md) use the same vocabulary. An implementation must adapt existing owner/view/operation services rather than introduce another settings runtime.
 
 ## Vocabulary and identity
 

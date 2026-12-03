@@ -1,10 +1,8 @@
 # Presentation and navigation for 0.4
 
-**Design supersession:** [Semantic interaction architecture](semantic-ui/README.md) owns the revised unpublished0.4 interaction contracts and the connected full reference design. This document retains the inherited baseline wherever not explicitly replaced; all38 acceptance obligations remain attributed. New semantic APIs are proposed, not available in dev.96.
+This reference explains workspace identity, navigation, responsive task placement, and graphics composition. [Presentation APIs](../development/presentation.md), [workflows](../development/client-workflows.md), and [coverage](../development/coverage.md) identify implemented behavior. Method sketches in design references illustrate responsibilities rather than exact current overloads.
 
-This is the proposed 0.4 contract, reified from the released 0.3 implementation and current consumer requirements. It is not an implemented API, a candidate, or native qualification. Names and signatures below define the intended API responsibilities; they are not imports available in 0.3. [Construction and lifecycle](presentation-0.4-api.md) owns API inputs/results, admission, read-only preview capture, and native retirement. [Migration and acceptance](presentation-0.4-migration.md) owns changes to existing declarations and future implementation checks.
-
-The selected documentation/design review is complete, including [shared configuration workflows](configuration-workflows-0.4.md), Mobbin references, static A/B proposals, and owner review. Chooser, inspection, and operations prefer adjacent A when it fits and use B responsively in narrower/taller contexts. This is the selected design, not product implementation, a candidate, consumer binding, or native qualification. Implementation, native checks, adoption, publication, and rollout require later selection. Earlier shell images remain historical exploration; the default A header and stable-header decisions still hold independently of task reflow.
+Use one shared shell and the original owner/editor services. [Construction and lifecycle](presentation-0.4-api.md) explains admission and native retirement; [integration](presentation-0.4-migration.md) explains preserving existing bindings. Chooser, inspection, and operation views prefer adjacent placement when it fits and stack or focus the same content when space is constrained. Header identity stays stable through ordinary navigation and task-body reflow.
 
 ## Decisions
 

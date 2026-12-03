@@ -1,6 +1,6 @@
 # Measured layout, semantics, and intrinsic interaction
 
-This document defines the native behavior shared by both designs. Proposed components expose typed parts with one control authority; styling does not reconstruct behavior. [Kernel](kernel.md) owns state/lifetimes and [APIs](api.md) owns construction shapes.
+This reference describes shared native composition, layout, and interaction behavior. Proposed components expose typed parts with one control authority; styling does not reconstruct behavior. [Kernel](kernel.md) owns state/lifetimes and [APIs](api.md) owns construction shapes.
 
 ## Geometry contract and algorithms
 

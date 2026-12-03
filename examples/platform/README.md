@@ -1,4 +1,4 @@
-# Native platform consumer
+# Native platform examples
 
 This independent native fixture resolves one combined re:form JAR through its staged public Maven module and checks the original artifact hash before compilation and launch. It includes no library source roots. The repository's checked target matrix and catalog supply game, loader, API and Java selections; they remain independent of the selected frozen library version.
 

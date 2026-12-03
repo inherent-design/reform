@@ -1,6 +1,6 @@
 # Proposed API shapes
 
-These are design-level Java contracts, unavailable in dev.96. Snippets omit imports/boilerplate and are not compiled product APIs. The named inputs, results, ownership and algorithms are normative; an implementation may consolidate names while preserving the contracts and migration map. Existing names such as DocumentActions, DraftTarget, ReferenceActions and GraphicLimits retain their actual implementation meaning.
+These sketches explain declaration, data, command, and lifetime responsibilities; they are not compiled product APIs. Use the [implemented component guides](../../development/components.md) and [scoped primitives](../../development/scoped-state.md) for exact imports and signatures. Existing types such as `DocumentActions`, `DraftTarget`, `ReferenceActions`, and `GraphicLimits` retain their documented implementation meaning.
 
 ## Namespace and construction
 

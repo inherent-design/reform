@@ -1,5 +1,23 @@
 # Verification
 
+Evidence below is versioned. Earlier descriptions of remaining work retain the plan and limits at that candidate's qualification; they do not restore superseded release requirements. [Current scope and feature closure](coverage.md#05-scope-and-ownership) owns the selected library packet and its current obligations. Application-specific Flashback/ImGui/Compat work keeps its independent owner.
+
+## Structured editor carry review (0.5 development 34)
+
+The declared [direct-field packet](coverage.md#declared-direct-field-packet) retains the existing codecs, draft edits, exact-type editors, and native form implementation. Development 34's four runtime/source archive pairs preserve 200 class members and twenty source members across the `SettingsView`, `FieldEditors`, `ClientControlAdapter`, `DraftEdit`, and `DraftTypes` families from development 30. Every selected class byte is equal; this is static carry, not another native execution or a claim about changed shared routing.
+
+The development-30 nested-Optional/structured primary, its ten direct references, four native readbacks, and all 56 named raw files were rechecked against their recorded digests. The actual reports retain 89 initial and four reopened checks on each target, eight exported native exits of zero, distinct nested membership captions, and the same saved/reopened declared composition. Earlier recursive/mapped, custom-JSON, and individual field-family journeys retain their original versions and limits. The unassigned development-7 Fabric mapped-Undo negative remains preserved; these other positives do not establish its cause.
+
+This reconciles the supported declared field families and unchanged implementation carry. It does not establish every nesting, arbitrary serializer/registry codec, inherited-server policy, physical input method, or consumer migration. Changed generic input, scrolling, and review feedback retain their separate evidence, and the final release still needs exact-source integration, reproduction/security, public artifacts, and affected actual consumer resolution.
+
+## Neutral model support review (0.5 development 34)
+
+The current `Parameter`, `ExactTime`, `TimeCurve`, and `TimeLane` sources agree with their [retained contracts and limits](coverage.md#retained-neutral-contracts). The twelve retained JUnit reports contain 62 cases on each of the two pinned serialization runtimes, with no failures, errors, or skips. They exercise complete default-codec admission and owned snapshots; exact units, axes, rational rates, integer admission, and arithmetic refusal; finite curve interpolation, before-first absence, extreme/constant values, and the full key bound; stable lane IDs, dense overlap pages, clipping, measured inverse geometry, pan/zoom/reveal, and invalid or unrepresentable requests. The development-34 required build reuses these unchanged core results; this review does not claim a new execution of those cases.
+
+All four current source archives contain those exact source bytes, unchanged from development 33: sixteen explicit member comparisons. The same development-34 required command executes all eight packaged public-consumer runs, covering staged Maven and release-shaped artifact-only resolution for each game/loader target. The actual entry point invokes `TimeCurves.verify()` and `TimeLanes.verify()` alongside the existing owner-gesture and custom-JSON examples. These are local packaged-API runs, not public downloads.
+
+This seals the bounded pure-model/public-API support scope. It does not qualify native controls, a live owner service, physical input, application history, clocks, seek, or export. Final release-source carry, reproduction, security, public artifacts, and actual affected consumer resolution remain required.
+
 ## Review feedback (0.5 development 34)
 
 Development 34 changes the review's empty diagnostic-report fallback from “No qualified result is available” to “No further details are available.” An empty issue list establishes no additional diagnostic details; it does not establish that an operation produced no result. The existing `ended` translation key, structured outcomes, and issue-bearing reports retain their meanings.

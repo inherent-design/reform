@@ -50,6 +50,8 @@ Development 33 fixes explicit focus-region admission for editable/windowed lanes
 
 Model tests check many local proposals followed by one original command, original Undo, stale equal-valued publications, source/readiness/READ withdrawal, cancelled captures, complete typed validation, refused/pending/unknown outcomes, and bounded cleanup. Retiring a frontend does not cancel or erase an entered operation.
 
+A retained interaction review verifies 36 current JUnit reports containing 466 gesture, text, lane, point, and transport cases, with no failures/errors/skips. The selected gesture, controlled-text, and lane families retain 248 class members byte for byte from development 29 across all four targets. This supports unchanged carry for those named families; it does not carry later routing or focus fixes by implication.
+
 Native journeys separately check pointer capture outside bounds, reflow rebasing, keyboard alternatives, precision steps, Escape, wheel routing, raw text, UTF-16 caret/anchor positions, focus, and closure. Exact point entry uses one complete original point command; invalid current text cannot submit an earlier valid proposal. The same underlying native-input contract does not establish physical clipboard/IME delivery or spoken narration.
 
 ## Time and lane components
@@ -58,7 +60,7 @@ The retained neutral-model review checks twelve JUnit reports: 62 cases on each 
 
 Sixteen source-archive member comparisons preserve the four neutral models exactly. Each of the eight packaged public runs invokes the time/curve and lane examples through its actual artifact. These are explicit-sample models with no clock or effect service.
 
-Native lane/point journeys retain separate target scopes. They cover selection text, overlapping-key inspection/paging, complete point proposals, exact text entry, original-owner refusal, capture/reflow, and window navigation. Development 29's native window pair checks pointer/wheel/keyboard operations over the same original view command. Development 33's four-target ruler pairs cover continuous/final targets, exact quarter-unit mapping, separate requested/processed markers, held/foreign feedback, local Escape, readiness withdrawal, and explicit focus composition.
+Native lane/point journeys retain separate target scopes. They cover selection text, overlapping-key inspection/paging, complete point proposals, exact text entry, original-owner refusal, capture/reflow, and window navigation. Development 29's four-target initial/fresh-JVM window journeys check pointer/wheel/keyboard operations over the same original view command: 728 checks, eight exported native exits of zero, 160 loaded resource-hash observations, and zero final retained scope/state/byte counts. Their 26 direct references and 54 further native raw files were rechecked. Development 33's four-target ruler pairs cover continuous/final targets, exact quarter-unit mapping, separate requested/processed markers, held/foreign feedback, local Escape, readiness withdrawal, and explicit focus composition.
 
 Window and ruler controls delegate to guarded original commands. Native completion, application clocks, source epochs, persistence, and required export frames are application services, not results inferred from matching positions or rendered controls.
 
@@ -74,7 +76,9 @@ Development 34 changes the empty diagnostic fallback to “No further details ar
 
 An independent storage-only owner completes nineteen native checks in its initial NeoForge 1.21.1 execution. Its original screenshots show “Value details unavailable” and “No effective value was reported for this capture.” Draft/source bytes remain unchanged, no effective handle is fabricated, and the editor closes through its original lifecycle.
 
-The fresh-JVM leg is not qualified: the verifier attempted Inspect while the cached screen still reported loading. The successor waits for actual action availability and compiles on all four targets; its native retry remains pending. This preserves the original negative rather than treating process exit zero as a passed assertion.
+The first fresh-JVM verifier attempted Inspect while the cached screen still reported loading. Its corrected predicate waits for actual action availability. On development 35, the initial and fresh-JVM NeoForge 1.21.1 boots each complete all nineteen checks with exported native exit zero. The 46 loaded resource-hash observations match the packaged archive, and four original review screenshots were inspected. Original source bytes and drafts remain unchanged, no effective handle is invented, and both editors close through their original lifecycle. Owned processes retire and desktop access is released before semantic review.
+
+The earlier failed control remains retained. This native pair exercises missing effective/value details; it does not enter the separate empty-diagnostic fallback branch, perform Save/Apply, or establish application effects.
 
 ## Known limits and retained negatives
 

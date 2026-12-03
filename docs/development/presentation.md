@@ -2,7 +2,7 @@
 
 Presentation supplies native-free geometry, form and catalog models, client-only measured panels and the public recursive `SettingsScreen<T>` over an admitted owner-backed actor. Generated forms, [composed workflows](client-workflows.md), native keybindings and registered settings share editing, review and operation services while retaining their actual owners. [Coverage](coverage.md) records the supported baseline.
 
-The [0.4 presentation contract](../design/presentation-0.4.md) owns the selected design. These development pages describe implemented bindings; [verification](verification.md) attributes their qualification to exact candidates and targets. Development APIs and bounded checks do not establish complete 0.4 delivery or public availability.
+The [presentation design](../design/presentation.md) describes the 0.5.0 native composition. This guide documents implemented bindings; [verification](verification.md) records measured artifacts, targets, and limits.
 
 Shared measured panels, section navigation, and native controls provide one presentation foundation for library workflows. The controls borrow admitted owner services and preserve original source, draft, and effect contracts. [Verification](verification.md) records exact native scope. [NOTICE](../../NOTICE) preserves copyright and license attribution.
 
@@ -86,7 +86,7 @@ On Minecraft/NeoForge updates, inspect native click dispatch after callbacks, sc
 
 Field filtering uses declared captions/selectors and preserves the selected captured field even with no matches. Collections remain whole values. Values longer than 512 characters have explicit Expand/Collapse over their already admitted capture. The selected field shows the owner's application declaration and explanation separately from observed values, with an explicit unknown state when absent. Diagnostic pages admit sixteen issues at a time; a related-location chooser navigates actual field identities back into the same editor. Unavailable locations report that fact instead of opening another owner. Refresh and Validate are explicit cancellable operations. Validation is joined only to its matching captured revision, and a changed draft makes the earlier view visibly stale.
 
-Submission review keeps whole-document scope and the change count first. The selected field's comparison follows, before the full per-field change list, so selecting a field does not place its values beneath unrelated changes. These remain one complete capture and one guarded submission. Operation narration uses the same meaningful reported-progress facts as visible feedback, omits automatic zero/empty-unit queued/running placeholders, and retains actual cancellation and effect outcomes. A reported descriptive phase remains available after completion even without a count or unit. Complete authored text is separated without adding duplicate punctuation or repeating the operation context. Dev.89 operation and normal/submission/Batch caption pairs pass on all four targets; final combined qualification remains separate.
+Submission review keeps whole-document scope and the change count first. The selected field's comparison follows, before the full per-field change list, so selecting a field does not place its values beneath unrelated changes. These remain one complete capture and one guarded submission. Operation narration uses the same meaningful reported-progress facts as visible feedback, omits automatic zero/empty-unit queued/running placeholders, and retains actual cancellation and effect outcomes. A reported descriptive phase remains available after completion even without a count or unit. Complete authored text is separated without adding duplicate punctuation or repeating the operation context. [Verification](verification.md) records the operation and review-caption native scopes.
 
 Measured native rows, scrolling, keyboard focus and filter selection survive reflow. Rebuilt controls cannot restore focus to disabled or hidden widgets. Rendering reads cached presentation data; capture/validation and availability checks belong to operation/lifecycle callbacks. Back closes only the borrowed view; unexpected departure cancels its work and releases the parent editing lifetime. Cancellation drains entered work without claiming rollback. [Verification](verification.md) records actual native qualification independently of compilation.
 
@@ -142,7 +142,7 @@ A leading offer is between 1 and 256 units in each dimension. The measured row r
 
 Each `ClientEntryGraphic.Factory` receives a borrowed `ClientViewContext`. Construct cached content without editing or changing screens, register partial-resource cleanup before allocation, and return content owned by that field's presentation. Rendering receives the actual font, bounds, and resolved theme. Do not discover, compile, decode, allocate entities, or prepare resources while drawing. Native graphics should reuse the existing preparation and retirement APIs; the slot is not another upload or resource-ownership system. Factories run lazily when the field is first mounted and survive ordinary reflow. Closing the form attempts every registered cleanup. Construction, drawing, or cleanup failures retain a field-routed cause while the settings stay editable.
 
-The dev.87 four-target build and native entry-slot pairs pass; [verification](verification.md#definitions-editing-and-storage) records their exact scope. The declaration bounds constrain layout and metadata, not arbitrary author code or resource usage.
+[Verification](verification.md#definitions-editing-and-storage) records the packaged and native entry-slot scopes. The declaration bounds constrain layout and metadata, not arbitrary author code or resource usage.
 
 ## Reference titles and preview feedback
 
@@ -160,7 +160,7 @@ Inspection, contextual information, batch review, source conflict, and import co
 
 Booleans use the built-in On and Off labels in controls and typed observations. Review and comparison values retain the exact captured boolean beside the label. These defaults apply only to declared booleans with canonical `true` or `false` input; text containing those words and malformed boolean input remain raw. Absent optional values, inherited overrides, and unavailable observations do not acquire a selected-value label. `ChoiceDisplay` declarations remain restricted to declared choice scalars.
 
-This is development work for 0.4. The native qualification and exact artifact record belongs in [verification](verification.md); compilation alone does not establish the complete editing and inspection behavior.
+The native qualification and exact artifact record belongs in [verification](verification.md); compilation alone does not establish the complete editing and inspection behavior.
 
 ## Inline native control adapters
 
@@ -176,6 +176,6 @@ The host retains controls through ordinary reflow, recreates them against change
 
 `FieldEditors` remains the separate auxiliary-screen contract. An auxiliary editor is not an inline control adapter, and neither creates another actor or save path.
 
-## Header text alignment (development 0.4.2)
+## Header text alignment
 
 The native workspace header supplies explicit first-text-line offsets to the measured header flow. The title and breadcrumb align beside the native history controls; a wrapped title expands the row instead of overlapping its subtitle. Whole rows still stack in their authored order when their minimum widths do not fit. The existing four-argument `HeaderLayout.measure` retains its original behavior; the overload with an offset map adds alignment without changing the public offer record. Drawing and control hit bounds consume the same placements. Native qualification belongs to the current candidate, separately from the neutral measurement checks.

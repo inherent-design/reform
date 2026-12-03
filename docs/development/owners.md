@@ -86,7 +86,7 @@ Save and initialization use the verified source. If the proposal already matches
 
 Owned JSON IO, raw preparation and pure publication validation/copy/equality use the worker. The native executor captures authority/context/immutable inputs and performs final current checks plus the prepared-state swap. A newer runtime observation invalidates older worker preparation even when its effective revision is unchanged. A completed application remains an application fact if context loss later prevents returning an authorized readback. Actual callback costs and GUI/pack responsiveness still require measured qualification. Domain compilation, application requirements, native TOML serialization and new-world admission are not generic JSON publication.
 
-[Storage](storage.md) owns byte/path/atomicity guarantees. [Publication](publication.md) owns effective revision and immutable handle rules. Recheck those contracts, native actor resolution, close ordering and shared-lane/failure controls when changing an executor, owner backend or permission provider. The headless checks do not qualify server/connection gateways, native GUI responsiveness, pack behavior or complete Phase 1 readiness.
+[Storage](storage.md) owns byte/path/atomicity guarantees. [Publication](publication.md) owns effective revision and immutable handle rules. Recheck those contracts, native actor resolution, close ordering and shared-lane/failure controls when changing an executor, owner backend or permission provider. The headless checks do not qualify server/connection gateways, native GUI responsiveness, pack behavior or every application integration.
 
 ## Future-world defaults
 

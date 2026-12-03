@@ -1,6 +1,6 @@
 # Native registered settings
 
-`RegisteredConfig` is the experimental explicit native owner. This document owns its execution contract; [storage](storage.md) owns independent JSON/file behavior. The native constraints come from NeoForge 21.1.265 / FML 4.0.45 sources/bytecode, a direct native contract fixture and a separate packaged-library consumer. [Verification](verification.md) owns tested source identities and omissions.
+`RegisteredConfig` explicitly binds an admitted native configuration owner. This document owns its execution contract; [storage](storage.md) owns independent JSON/file behavior. The native constraints come from NeoForge 21.1.265 / FML 4.0.45 sources/bytecode, a direct native contract fixture and a separate packaged-library consumer. [Verification](verification.md) owns tested source identities and omissions.
 
 ## Admit an actual registered owner
 

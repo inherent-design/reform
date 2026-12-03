@@ -62,7 +62,7 @@ Both registered boots also exercise the public [reference-source APIs](../../doc
 
 The same boots separately exercise typed structural services against the registered COMMON owner: dynamic list rows, copying/moving/removal, an atomic scalar-membership batch and its one-step undo, stale-target field diagnostics, incomplete scalar input and undo, real native preparation and refusal to Save with read-only access. The fixture retains an unsaved draft and verifies unchanged native TOML bytes; this is not recursive-widget or multi-selection-widget qualification. The native collection controller additionally accepts the actual issued membership edit before its batch/undo checks.
 
-The launches use ModDev source containers for this ordinary example and its separate probe. The library itself loads from the exact packaged Maven JAR, checked both before launch and inside the game. This is not full Phase 1, integrated/remote-server or pack qualification, or a release.
+The launches use ModDev source containers for this ordinary example and its separate probe. The library itself loads from the exact packaged Maven JAR, checked both before launch and inside the game. This is not integrated/remote-server or pack qualification, or a release.
 
 Screenshot requests match the actual rendered screen and read back at the native completed-frame event. Each retains an `-entry.png` plus the fourth matching frame, so viewport-transition pixels are distinguishable from the settled layout. Screenshot capture is test-only and supplies no production rendering adaptation.
 

@@ -1,6 +1,6 @@
 # Documentation
 
-re:form separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need.
+This documentation targets re:form **0.5.0**. It separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need. Use the matching source tag and artifact; [migration](migration-0.5.0.md) contains version-transition notes.
 
 ## Author a feature
 
@@ -25,4 +25,4 @@ re:form separates the data model, editing, owner effects, and native presentatio
 
 The [headless](../examples/headless/README.md), [native addon](../examples/native/README.md), and [platform](../examples/platform/README.md) examples exercise packaged public APIs. Match their source tag and artifact version.
 
-Design documents explain rationale and reference proposals. Implemented API guides and versioned verification determine what is available; a design sketch is not a supported factory or a promised future feature.
+The design guides explain the implemented architecture and its ownership decisions. API guides describe current construction and behavior; verification records measured evidence. [Migration](migration-0.5.0.md) contains version-transition notes.

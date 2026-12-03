@@ -35,4 +35,4 @@ Keep technical IDs, revisions, and complete diagnostics available through inspec
 
 A task reads admitted cached input, supplies an explicit close/return boundary, and enters effects through the original services. Initial factory failure returns to the origin; later refresh failure retains useful admitted content and feedback. Hiding suspends callbacks while retained editor state keeps its original lifetime.
 
-[Construction](presentation-0.4-api.md#responsive-task-presentation) explains the declaration boundary. [Verification](../development/verification.md#workspaces-and-navigation) records measured native task and return behavior.
+[Construction](presentation-api.md#responsive-task-presentation) explains the declaration boundary. [Verification](../development/verification.md#workspaces-and-navigation) records measured native task and return behavior.

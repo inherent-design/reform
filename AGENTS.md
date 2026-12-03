@@ -1,10 +1,10 @@
 # re:form
 
-Build an independently usable native Minecraft configuration and interaction library. Display name is **re:form**; repository and mod ID are `reform`; Java packages use `design.inherent.reform`. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Preserve the origin and selected Apache-2.0 license. The immutable 0.1.0 release retains its original MIT license. Current qualification belongs in verification, not an assumed consequence of a configured target.
+Build and document re:form 0.5.0 as an independently usable native Minecraft configuration and interaction library. Display name is **re:form**; repository and mod ID are `reform`; Java packages use `design.inherent.reform`. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Preserve the origin and selected Apache-2.0 license. The immutable 0.1.0 release retains its original MIT license. Current qualification belongs in verification, not an assumed consequence of a configured target.
 
 ## Scope and ownership
 
-Define the supported library packet and its qualification scope explicitly. Repository setup or an empty generic API is not a working native capability. Keep implemented APIs, proposed designs, and actual release evidence distinct.
+Define the supported library packet and its qualification scope explicitly. Repository setup or an empty generic API is not a working native capability. Document implemented 0.5.0 APIs and their actual qualification; keep new proposals outside the current API reference.
 
 Develop public APIs, independently usable examples, and shared qualification in this repository. Applications own their production bindings, data, and runtime effects. Write project documentation around re:form capabilities and developer/author workflows rather than named applications or their project plans.
 
@@ -42,7 +42,7 @@ Record API, consumer schema, runtime context and wire identities separately. Kee
 
 Use the host task store for adopted personal intents and one current checkpoint. Keep private store identifiers and absolute host paths out of tracked docs. Maintained architecture and verification stay in this repository. Do not duplicate active plans into `.git` or accumulate transient review narration.
 
-Keep proposed public contracts in clearly labelled design documents, separate from implemented API and qualification docs. Record replacements, ownership, and observable acceptance before changing code; a reification-only selection does not authorize prototypes, candidates, consumer bindings, or graphical examples.
+Maintained guides describe the current 0.5.0 contracts. Keep version-transition notes in the migration guide and attribution in research/legal records. New API proposals need an explicit problem, owner boundary, finite contract, and independently testable acceptance before implementation.
 
 Coordinate only sustained desktop focus for GUI work. Headless builds/tests need no reservations. Use native agent messaging when available; when using tmux, send literal text, send Enter separately and verify delivery. Do not use Tab to queue it. Do not send unrelated status messages.
 

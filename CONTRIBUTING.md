@@ -1,20 +1,50 @@
-# Contributing
+# Contributing to re:form 0.5.0
 
-Use [README](README.md) for prerequisites and [development](docs/development/README.md) for build and ownership details. Public 0.4.2 is the released baseline; development 0.5 additions retain their documented availability and limits. Discuss a change that alters serialized meaning, authority, supported platforms or licensing before depending on it.
+This repository documents and develops re:form 0.5.0: typed configuration, native components, scoped interaction services, and bounded parameter/time utilities. Start from `main` and use the [development guide](docs/development/README.md) and [supported API surface](docs/development/coverage.md) for the current contracts.
 
-Code contributions use Apache-2.0; preserve applicable copyright and third-party notices. Published 0.1.0 retains its original MIT terms.
+## Set up a checkout
 
-Implement against the pinned artifacts. Keep common/core signatures free of client and optional-mod types. Introduce public extension contracts through independently compiled consumers; do not require private implementation access. Preserve existing source formats, defaults, saved values, and native callbacks when changing bindings.
+Use Git, JDK 25 to launch Gradle, an available JDK 21 toolchain for the 1.21.1 targets, and Python 3.11 or newer. The Gradle wrapper verifies its distribution checksum. `mise.toml` pins dprint, actionlint, Trivy, and git-cliff; `gradle/libs.versions.toml` and `gradle/minecraft-targets.json` own platform inputs.
 
-Before a commit:
+Fork the repository, create a focused branch from `main`, and install the pinned tools with `mise install`. The first build needs access to the declared dependency repositories. Use `--offline` only when those dependencies and toolchains are already available.
 
-1. Run `mise run format` for changed Java/Markdown.
-2. Run `mise run check` and relevant native checks for affected claims.
-3. Review the diff, generated metadata and distribution contents.
-4. Update the owning documentation and verification limits.
+```sh
+mise run check
+```
 
-Never commit game runs, secrets, downloaded dependency binaries or decompiled sources. The checksum-verified Gradle wrapper JAR is intentionally tracked. Use conventional commit subjects with proportional detail.
+This checks Markdown, workflow syntax, changelog generation, Java formatting, tests, packaging, and independent examples. It compiles the native examples; it does not launch Minecraft. [Development](docs/development/README.md#build-and-verify) explains individual tasks.
 
-Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. The supported types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Mark incompatible changes with `!` or a `BREAKING CHANGE:` footer. CI checks new commits after the latest stable tag with pinned git-cliff; historical commits and published changelog sections remain unchanged. Release preparation uses `chore(release): ...`, which git-cliff excludes from user-facing notes. Follow the [publishing procedure](docs/publishing.md#ci-and-release-procedure) to generate entries instead of composing a second changelog by hand.
+## Choose the implementation boundary
 
-Reports should identify the tested version, physical side, relevant settings, reproduction and expected/observed behavior. Report sensitive vulnerabilities through [private reporting](SECURITY.md).
+Keep `core/` independent of Minecraft, loaders, and client types. Shared native APIs belong in `minecraft-common/`; game-version seams belong in `minecraft-1_21_1/` and `minecraft-26_3/`; loader entry points and descriptors belong in `platform/`. [Architecture](docs/development/architecture.md) owns these boundaries.
+
+Build an API over explicit value types, cached observations, and admitted commands. Preserve the original codec, raw invalid input, complete validation, source identity, history, authority, and persistence path. A component must not create another accepted-value store or enter an effect during measurement or painting. Follow [component composition](docs/development/components.md), [scoped state](docs/development/scoped-state.md), and [interface writing](docs/development/interface-writing.md).
+
+Discuss changes to stored meaning, public contracts, supported targets, authority, or licensing before depending on them. A new public extension needs an independently compiled packaged example and tests for its actual failure and lifetime boundaries. Avoid unrelated refactors and speculative APIs.
+
+## Verify a change
+
+Format changed Java and Markdown with `mise run format`, then review the resulting diff. Choose checks by the changed boundary:
+
+| Change                                       | Checks                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| Documentation                                | `mise run check:docs`; check examples, API names, and navigation against source |
+| Java, build logic, metadata, or dependencies | `mise run check`; include applicable negative cases and packaged linkage        |
+| Workflow configuration                       | `mise run check:ci`                                                             |
+| Release notes or commit parsing              | `mise run check:changelog`                                                      |
+| Dependencies or a release candidate          | `mise run check:security` and the owning [publishing gates](docs/publishing.md) |
+| Native input, layout, or lifecycle           | Relevant isolated native journey in addition to compilation/model checks        |
+
+Native runs must use the exact packaged artifact and a disposable, task-owned fixture. Never use a personal world or installed instance. Automated desktop work must coordinate access and stop on human pause. Do not rebuild an example while its source-container client is running. [Native examples](examples/platform/README.md) and [verification](docs/development/verification.md) distinguish compilation, callbacks, actual processes, and physical input claims.
+
+Record the command, tested revision/artifact, outcome, and material limitations. Preserve a failed control and any uncertain or partial result. For a fix, reproduce the failure when practical and check the corrected behavior and relevant refusals. Do not weaken an assertion to obtain a pass.
+
+## Submit a pull request
+
+Keep the change focused and describe the concrete problem, resulting behavior, checks, and remaining limits. Update the guide that owns the affected contract. Include screenshots for a visual change when they clarify the result, with target, GUI scale, and layout context. Keep run trees, generated reports, dependency binaries, decompiled sources, credentials, and private data out of Git. The checksum-verified wrapper JAR is intentionally tracked.
+
+Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. Types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Use `!` or a `BREAKING CHANGE:` footer for an incompatible contract. CI validates new commits with the pinned git-cliff configuration.
+
+Maintainers generate release entries through [publishing](docs/publishing.md#ci-and-release-procedure), then review them for accurate user-facing scope. Preserve published changelog entries. Release preparation uses `chore(release): ...`; it is excluded from user-facing notes. A coordinate is immutable from its first local publication, so changed product bytes need a new coordinate.
+
+Contributions use Apache-2.0. Preserve copyright and third-party notices; immutable 0.1.0 artifacts retain their original MIT terms. Report vulnerabilities through [private security reporting](SECURITY.md), not a public issue or pull request.

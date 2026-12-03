@@ -1,6 +1,6 @@
 # Development
 
-re:form provides a neutral configuration and interaction core, native Minecraft bindings, and reusable component hosts. Read [architecture](architecture.md) for module boundaries and [coverage](coverage.md) for the public 0.4.2 versus development 0.5 surface.
+re:form provides a neutral configuration and interaction core, native Minecraft bindings, and reusable component hosts. Read [architecture](architecture.md) for module boundaries and [coverage](coverage.md) for the supported 0.5.0 surface.
 
 ## Definitions and effects
 
@@ -45,4 +45,4 @@ Run root verification and a native launch sequentially when both compile the sam
 
 ## Design references
 
-[Semantic architecture](../design/semantic-ui/README.md) explains declaration, state, layout, and interaction rationale. [Authoring contracts](../design/authoring-phase1.md) describes parameters, local proposals, and time controls. [Presentation](../design/presentation-0.4.md), [construction](../design/presentation-0.4-api.md), and [migration](../design/presentation-0.4-migration.md) explain native workspace composition. Proposed APIs remain reference material until implemented and qualified; no broader framework or visual authoring application is implied.
+[Semantic architecture](../design/semantic-ui/README.md) explains declaration, state, layout, and interaction rationale. [Authoring contracts](../design/interaction-services.md) describe parameters, local proposals, and time controls. [Presentation](../design/presentation.md), [construction](../design/presentation-api.md), and [integration](../design/integration.md) explain native workspace composition. These guides describe current 0.5.0 contracts. Use the [migration guide](../migration-0.5.0.md) for version-transition concerns.

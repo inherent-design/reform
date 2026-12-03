@@ -2,7 +2,7 @@
 
 re:form's UI model keeps authored structure, values, commands, visual state, input, and native lifetime consistent. Authors declare content and relationships, provide admitted cached data and original commands, and choose a framework workspace or a caller-owned native host.
 
-This directory explains design rationale and reference proposals. [Implemented APIs](../../development/README.md), [the component catalog](../../development/component-catalog.md), [coverage](../../development/coverage.md), and [verification](../../development/verification.md) determine current availability and measured support. Proposed class names and sketches are not automatically available factories or future delivery commitments.
+This directory explains the implemented re:form 0.5.0 architecture and authoring decisions. [Implemented APIs](../../development/README.md), [the component catalog](../../development/component-catalog.md), [coverage](../../development/coverage.md), and [verification](../../development/verification.md) determine current availability and measured support. API names and construction guidance refer to the current implementation.
 
 ## Core contracts
 
@@ -24,20 +24,20 @@ Give actions effect-named labels, readable purpose, current refusal reasons, per
 
 ## Reference map
 
-| Document                                          | Responsibility                                                                     |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [Kernel](kernel.md)                               | Identities, state, dependencies, flow, commands, environments, and lifetime        |
-| [Layout and interaction](layout-interaction.md)   | Geometry, focus, input, overlays, component behavior, and accessibility            |
-| [References and previews](references-previews.md) | Search, inspection, acceptance, captured preparation, and retirement               |
-| [System boundaries](full-system.md)               | Existing layers, public extension boundaries, and explicitly proposed capabilities |
-| [Reference APIs](api.md)                          | Design-level declaration and binding shapes, distinguished from implemented APIs   |
-| [Authoring examples](examples.md)                 | Explicit data/effect flow and composition patterns                                 |
-| [Integration and evolution](migration.md)         | Preserving original owners, schemas, input, and effects during integration         |
-| [Acceptance](acceptance.md)                       | Observable author, state, native, and delivery requirements                        |
-| [Research and decisions](research.md)             | Attributed rationale, deliberate adaptations, and rejected alternatives            |
+| Document                                          | Responsibility                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------- |
+| [Kernel](kernel.md)                               | Identities, state, dependencies, flow, commands, environments, and lifetime |
+| [Layout and interaction](layout-interaction.md)   | Geometry, focus, input, overlays, component behavior, and accessibility     |
+| [References and previews](references-previews.md) | Search, inspection, acceptance, captured preparation, and retirement        |
+| [System boundaries](full-system.md)               | Implemented layers, public extension boundaries, and scope limits           |
+| [Reference APIs](api.md)                          | Current declaration, state, command, and host API map                       |
+| [Authoring examples](examples.md)                 | Explicit data/effect flow and composition patterns                          |
+| [Integration and evolution](integration.md)       | Preserving original owners, schemas, input, and effects during integration  |
+| [Acceptance](acceptance.md)                       | Observable author, state, native, and delivery requirements                 |
+| [Research and decisions](research.md)             | Attributed rationale, deliberate adaptations, and rejected alternatives     |
 
 [Document ownership metadata](lineage.json) and [recorded research sources](sources.json) support this reference. They do not replace source/API documentation or runtime qualification. Design references authorize no redistribution of third-party code or assets.
 
 ## Scope
 
-The supported library packet keeps native configuration, reusable components, scoped primitives, and bounded neutral models. Broader expression, derivation, remote/sharing, transformed-host, and visual-authoring proposals require separate concrete contracts and selection. They are not hidden release prerequisites.
+The supported library packet keeps native configuration, reusable components, scoped primitives, and bounded neutral models. Expression/derivation engines, remote administration, sharing, transformed hosts, and visual-authoring tools are outside the 0.5.0 API.

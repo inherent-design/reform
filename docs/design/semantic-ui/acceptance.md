@@ -8,7 +8,7 @@ A component is ready when its declared meaning, actual owner effects, native beh
 - A custom composition borrows canonical field parts rather than recreating the input or draft.
 - A standalone component needs an explicit host/thread/lifetime, not a dummy settings document.
 - Available APIs, required capabilities, limits, failures, and cleanup are visible before adoption.
-- Proposed snippets are distinguished from compiled examples and released APIs.
+- Authoring instructions use actual 0.5.0 API names, matching packaged examples and declared support.
 
 ## Identity and currentness
 

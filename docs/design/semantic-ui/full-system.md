@@ -26,11 +26,9 @@ An extension names its supported native host, thread, lifecycle, captured data, 
 
 A new application binding preserves source formats, paths, defaults, permission, history, and effect timing. The library's public example and a particular binding establish separate evidence scopes.
 
-## Named future packages
+## Scope limits
 
-Derivation, expression languages, typed merge policies, matching-definition remote administration, sharing, and transformed/world-space hosts are reference proposals. They are not automatically selected work, available APIs, or release prerequisites.
-
-A useful future proposal must identify original data and effect owners, exact inputs/outputs, authorization and disclosure, finite limits, stale/partial/unknown outcomes, cleanup, and an independently testable contract. It must not weaken existing local editing or native lifecycle guarantees.
+The 0.5.0 library supplies native configuration, component hosts, bounded local interactions, and neutral parameter/time utilities. It does not supply derivation/expression engines, remote administration, sharing, transformed/world-space hosts, visual authoring tools, or application clocks/rendering/export services.
 
 ## Compatibility and maintenance
 

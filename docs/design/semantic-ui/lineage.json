@@ -1,6 +1,6 @@
 {
   "formatVersion": 2,
-  "meaning": "Document ownership map for re:form semantic UI design. Implemented APIs and qualification are owned by development guides; reference proposals do not establish availability or a future delivery commitment.",
+  "meaning": "Document ownership map for the implemented re:form 0.5.0 architecture. Development guides own exact API construction; verification owns measured support. Version transitions belong in the migration guide.",
   "contracts": [
     {
       "document": "README.md",
@@ -20,18 +20,18 @@
     },
     {
       "document": "full-system.md",
-      "owns": "Extension boundaries and explicitly proposed capabilities"
+      "owns": "Implemented layers, extension boundaries, and explicit scope limits"
     },
     {
       "document": "api.md",
-      "owns": "Reference declaration shapes; implemented APIs remain in development guides"
+      "owns": "Current declaration, state, command, and host API map"
     },
     {
       "document": "examples.md",
       "owns": "Authoring patterns and explicit data/effect flow"
     },
     {
-      "document": "migration.md",
+      "document": "integration.md",
       "owns": "Integration steps that preserve existing owners and data"
     },
     {

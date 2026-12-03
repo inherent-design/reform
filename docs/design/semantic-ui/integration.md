@@ -1,6 +1,6 @@
 # Integration and evolution
 
-Use the shared declarations, state, commands, and native hosts while preserving the original data/effect owner. This design reference explains migration decisions; [implemented guides](../../development/README.md) own available APIs and [verification](../../development/verification.md) owns evidence.
+Use the shared declarations, state, commands, and native hosts while preserving the original data/effect owner. This guide describes current 0.5.0 integration; [implemented guides](../../development/README.md) own available APIs and [verification](../../development/verification.md) owns evidence.
 
 ## Keep and compose
 
@@ -39,6 +39,6 @@ A capability is a usable contract: declarations, parts/bindings, currentness, na
 
 Deliver exact immutable artifacts and API migration guidance. Keep wire identity, stored schemas, runtime context, and public ABI separate. Qualify changed native behavior through actual entry points and packaged examples, with unchanged carry identified explicitly.
 
-## Reference proposals
+## Version transitions
 
-The broader reference architecture includes possible derivation, remote/sharing, and advanced extension systems. Those sketches are not available APIs or a committed delivery programme. Introduce a new capability only with a concrete use, original owner, bounded contract, and meaningful qualification plan.
+Use the [0.5.0 migration guide](../../migration-0.5.0.md) for artifact selection and transitions from earlier APIs. Keep ordinary construction against the current component and owner contracts.

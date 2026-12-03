@@ -8,17 +8,16 @@ The selected documentation/design review is complete, including [shared configur
 
 ## Decisions
 
-| Concern                         | Decision                                                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Default workspace               | A compact header with identity beside a hierarchical breadcrumb, above navigation and body                            |
-| Ordinary navigation             | Keep the shell, header policy, identity, and header artwork stable; change the location and body                      |
-| Shared task views               | Prefer adjacent A for chooser, inspection, and operations; use B when measured body space cannot support A            |
-| Custom header                   | Support identity/logo, subtitle/version, and optional author canvas as composition slots; a larger header is not Home |
-| Sidebar breadcrumb              | Consumers can compose it from shared primitives; no separate built-in C preset is required                            |
-| Home                            | A routable, splash-like landing body, separate from the header; useful without artwork or opening document owners     |
-| Library task example            | Searchable profile/details and an explicitly prepared preview                                                         |
-| Optional authored content       | Domain diagrams and illustrations use the same declared content and graphics contracts                                |
-| Resource-pack option comparison | RespackOpts is parked; no investigation, dependency, implementation, or acceptance work is selected                   |
+| Concern                   | Decision                                                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Default workspace         | A compact header with identity beside a hierarchical breadcrumb, above navigation and body                            |
+| Ordinary navigation       | Keep the shell, header policy, identity, and header artwork stable; change the location and body                      |
+| Shared task views         | Prefer adjacent A for chooser, inspection, and operations; use B when measured body space cannot support A            |
+| Custom header             | Support identity/logo, subtitle/version, and optional author canvas as composition slots; a larger header is not Home |
+| Sidebar breadcrumb        | Consumers can compose it from shared primitives; no separate built-in C preset is required                            |
+| Home                      | A routable, splash-like landing body, separate from the header; useful without artwork or opening document owners     |
+| Library task example      | Searchable profile/details and an explicitly prepared preview                                                         |
+| Optional authored content | Domain diagrams and illustrations use the same declared content and graphics contracts                                |
 
 The default change concerns identity and location placement. Keep the native palette, Minecraft typography, information actions, grouped body, measured related rows, and retained actors. A new presentation capability must not turn every setting into a card or replace source-aware information with decorative content.
 

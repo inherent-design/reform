@@ -156,6 +156,58 @@ class TimeLaneNavigationTest {
   }
 
   @Test
+  void newPanUsesCurrentOriginalWindowAfterEscapeBeforeNativeRemount() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      var initial = owner.window;
+      assertSame(owner.response, frame(navigation).pan(40));
+      owner.scope.refreshObservations();
+      var stillPresented = owner.window;
+      assertNotEquals(initial, stillPresented);
+      assertSame(owner.response, frame(navigation).restoreWindow(initial));
+      owner.scope.refreshObservations();
+      var current = frame(navigation);
+      var origin = TimeLaneWidget.capturePanWindow(owner.stamp, stillPresented, current);
+      assertEquals(
+          initial,
+          origin,
+          "The new gesture starts from the current observed original, not the prior native paint");
+      assertTrue(TimeLaneWidget.retainsPanWindow(stillPresented, stillPresented, origin));
+      assertTrue(TimeLaneWidget.retainsPanWindow(initial, stillPresented, origin));
+      assertSame(owner.response, current.pan(20));
+      owner.scope.refreshObservations();
+      assertSame(owner.response, frame(navigation).restoreWindow(origin));
+      assertEquals(initial, owner.window, "Escape of the next pan restores its own actual origin");
+      assertEquals(4, owner.calls);
+      assertEquals(Optional.of("key:offscreen"), owner.selected);
+    }
+  }
+
+  @Test
+  void newPanCannotRetargetAChangedOriginalOrBorrowForeignDomainOrDeniedRead() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      long oldStamp = owner.stamp;
+      var rendered = owner.window;
+      owner.stamp++;
+      owner.refresh();
+      var current = frame(navigation);
+      assertThrows(
+          PolicyRefusal.class, () -> TimeLaneWidget.capturePanWindow(oldStamp, rendered, current));
+      var foreign =
+          new TimeLaneParts.Window(new TimeCurve.Domain("test:foreign"), 0, 10, 0, 10, 120);
+      assertThrows(
+          PolicyRefusal.class,
+          () -> TimeLaneWidget.capturePanWindow(owner.stamp, foreign, current));
+      owner.readable = false;
+      assertThrows(
+          PolicyRefusal.class,
+          () -> TimeLaneWidget.capturePanWindow(owner.stamp, rendered, current));
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
   void unchangedViewDoesNotEnterTheOwnerOrLatchTheNextRealMovement() {
     try (var owner = new Original();
         var navigation = owner.navigation()) {

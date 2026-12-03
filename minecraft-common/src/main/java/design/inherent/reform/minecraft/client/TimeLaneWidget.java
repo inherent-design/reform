@@ -51,7 +51,8 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   private TimeLaneNavigation<?> navigation;
   private TimeLaneNavigation<?>.Frame navigationFrame;
   private TimeLaneParts.NavigationTuning navigationTuning;
-  private Object panToken, panSource;
+  private Object panToken;
+  private UiTimeLane.Source<?> panSource;
   private TimeLaneParts.Window panStart, panObserved, panExpected;
   private double panX;
   private int panLeft, panTop, panWidth, panHeight;
@@ -198,6 +199,18 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     // A request may already be Applied while the retained-input poll still has its prior
     // cached window. This admits only that exact baseline or the requested axes, never a third.
     return sameAxes(current, requested) || sameAxes(current, observed);
+  }
+
+  static TimeLaneParts.Window capturePanWindow(
+      Object originalStamp, TimeLaneParts.Window presented, TimeLaneNavigation<?>.Frame current) {
+    if (!Objects.equals(originalStamp, current.stamp()))
+      throw new design.inherent.reform.owner.PolicyRefusal(
+          "lane.window_source", "The lane changed. Use its current view before panning.");
+    var original = current.window();
+    if (!presented.domain().equals(original.domain()))
+      throw new design.inherent.reform.owner.PolicyRefusal(
+          "lane.window_domain", "The displayed window belongs to a different time domain.");
+    return original;
   }
 
   private void prepareNavigation() {
@@ -519,9 +532,17 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   protected boolean listClick(double x, double y, int button, boolean fine) {
     if (button == InputConstants.MOUSE_BUTTON_MIDDLE) {
       if (!isMouseOver(x, y) || !interact() || !canNavigate() || panToken != null) return false;
+      TimeLaneParts.Window original;
+      try {
+        original = capturePanWindow(basis.source().stamp(), window, navigationFrame);
+      } catch (design.inherent.reform.owner.PolicyRefusal refused) {
+        outcome.accept(new UiActionResult.Refused(refused.report(), Optional.of(refused)));
+        return true;
+      }
       panToken = new Object();
       panSource = basis.source();
-      panStart = panObserved = panExpected = window;
+      panStart = panExpected = original;
+      panObserved = window;
       panX = x;
       panLeft = getX();
       panTop = getY();
@@ -704,7 +725,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       panX = x;
       TimeLaneParts.Window proposedWindow;
       try {
-        var currentWindow = expected.window();
+        var currentWindow = capturePanWindow(panSource.stamp(), window, expected);
         var moved = currentWindow.plane(plotWidth, plotHeight).viewport().pan(delta);
         proposedWindow =
             new TimeLaneParts.Window(

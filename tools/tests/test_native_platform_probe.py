@@ -15,6 +15,45 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class TimeTransportAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        def exact(n, d="1"):
+            return dict(numerator=str(n), denominator=d, unit="REPLAY_TICKS")
+        names = ("initial", "pending-zero", "held", "foreign-superseded", "pointer-eight", "withdrawn")
+        rows = [dict(name=name, stamp="original-source", calls=calls, mappingCalls=calls,
+                     processed=exact(processed), captured=False)
+                for name, calls, processed in zip(names, (0, 1, 3, 3, 5, 6), (2, 2, 0, 4, 4, 4))]
+        rows[1].update(requested=exact(0), phase="PENDING")
+        rows[2].update(requested=exact(5, "4"), phase="HELD")
+        rows[3].update(phase="SETTLED", tracked=dict(phase="SUPERSEDED"))
+        rows[4].update(requested=exact(8))
+        checks = ["actual control " + str(i) for i in range(24)] + [
+            "withdrawn owner readiness prevents new native request",
+            "Escape retires only local capture without undoing entered requests"]
+        return dict(status="PASS", stage=16, observations=rows, checks=checks,
+                    finalUsage=dict(scopes=0, states=0, stateBytes=0))
+
+    def test_requires_original_native_request_processed_and_retirement_observations(self):
+        self.assertTrue(platform.time_transport_match(self.packet()))
+        for field in self.packet():
+            packet = self.packet(); del packet[field]
+            self.assertFalse(platform.time_transport_match(packet), field)
+
+    def test_refuses_fabricated_settlement_wrong_domain_missing_source_and_leaked_capture(self):
+        for index, field, value in (
+                (0, "calls", 1), (0, "mappingCalls", 1), (1, "phase", "SETTLED"),
+                (1, "processed", dict(numerator="0", denominator="1", unit="REPLAY_TICKS")),
+                (2, "requested", dict(numerator="5", denominator="4", unit="SECONDS")),
+                (3, "tracked", dict(phase="PENDING")), (4, "captured", True),
+                (4, "calls", True), (5, "stamp", "replacement-source")):
+            packet = self.packet(); packet["observations"][index][field] = value
+            self.assertFalse(platform.time_transport_match(packet), (index, field))
+        for field in ("scopes", "states", "stateBytes"):
+            packet = self.packet(); packet["finalUsage"][field] = 1
+            self.assertFalse(platform.time_transport_match(packet), field)
+
+
 class StructuredCompositionAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet(close="recursive close releases editor and restores parent"):

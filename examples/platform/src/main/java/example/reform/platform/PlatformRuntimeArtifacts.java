@@ -67,6 +67,7 @@ final class PlatformRuntimeArtifacts {
               java.util.List.of(
                   "UiScope",
                   "UiTimeLane",
+                  "UiTimeTransport",
                   "UiTimeLanePoint",
                   "UiTimeLanePoint$Binding",
                   "UiTimeLane$Frame",
@@ -111,6 +112,12 @@ final class PlatformRuntimeArtifacts {
                       java.util.Map.entry(
                           "laneWidget",
                           "design/inherent/reform/minecraft/client/TimeLaneWidget.class"),
+                      java.util.Map.entry(
+                          "transportWidget",
+                          "design/inherent/reform/minecraft/client/TimeTransportWidget.class"),
+                      java.util.Map.entry(
+                          "transportParts",
+                          "design/inherent/reform/minecraft/client/ui/TimeTransportParts.class"),
                       java.util.Map.entry(
                           "laneModel", "design/inherent/reform/authoring/TimeLane.class"),
                       java.util.Map.entry(

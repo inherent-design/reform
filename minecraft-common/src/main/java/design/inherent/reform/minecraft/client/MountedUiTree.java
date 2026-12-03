@@ -3584,6 +3584,7 @@ final class MountedUiTree implements AutoCloseable {
                           || node.spec instanceof ViewSpec.TimeLane<?>
                           || node.spec instanceof ViewSpec.EditableTimeLane<?, ?>
                           || node.spec instanceof ViewSpec.PointLane<?, ?>
+                          || node.spec instanceof ViewSpec.TimeTransport<?>
                           || node.spec instanceof ViewSpec.WindowedTimeLane<?>
                           || node.spec instanceof ViewSpec.WindowedPointLane<?, ?>)
                       || !attached

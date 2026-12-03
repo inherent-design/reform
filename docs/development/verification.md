@@ -2263,6 +2263,12 @@ A focused native callback reproduction on the actual form panel fails before the
 
 The review panel's missing-observation and missing-value fallbacks now read “No effective value was reported for this capture” and “Value details unavailable.” Their translation keys, typed conditions, and observed-value label are unchanged. Development 31 packages these changes; native review remains pending.
 
+## Retained ruler dispatch under development
+
+A later focused test exposes a development-31 mounting omission: a deferred ruler callback is dropped after panel reattachment even when its original source and current row remain valid. The new transport kind supplies a retention predicate but was absent from the shared retained-control attachment fence. Adding that kind to the existing fence passes the four dispatch-admission cases on NeoForge 1.21.1: the same current transport enters once, while source replacement, readiness withdrawal, and closure still refuse entry. The test controls attachment tokens and defers the actual mounted dispatch; it does not construct a native client or establish running-game behavior. Development 31 remains immutable with this known limit; development 32 reserves the correction before new product bytes.
+
+The separate packaged `time-transport` fixture mounts the shared ruler over its own declared quarter-tick transport. It checks native focus, ordinary and fine keys, pointer capture, request versus processed observations, held and superseded feedback, local Escape, readiness withdrawal, and retirement. Its service only publishes fixture-owned observations; it has no Replay seek backend, history, persistence, GPU, or export authority. Compilation and running-game qualification remain separate from the focused dispatch result and Replay's actual binding.
+
 ## Focused structured field families (0.5 development 7)
 
 Verifier `08fc5b320eca2efc0cfd2ac2218fd4c2868fe635` adds the isolated `structured-fields` route to the existing `PlatformStructuredChecks` scene. The scene, type declarations, native actions, and original file owner are unchanged; unrelated numeric, reference, import, conflict, and workflow authoring cases are not part of this route. Development-7 product bytes remain the immutable `c7a5520320263764d370518f84f3bb99d847e877` publication.

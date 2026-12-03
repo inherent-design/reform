@@ -588,7 +588,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
       panel.row(
           "detail:effective_state",
           text("effective_state", "Effective observation"),
-          text("not_observed", "This owner has not supplied a qualified effective observation."));
+          text("not_observed", "No effective value was reported for this capture."));
     else {
       var effective = review.effective().orElseThrow();
       panel.row(
@@ -714,7 +714,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
       Optional<String> value,
       Optional<design.inherent.reform.presentation.NumericDisplay.Caption> caption,
       Optional<design.inherent.reform.presentation.ChoiceDisplay.Caption> choiceCaption) {
-    String raw = value.orElseGet(() -> text("no_value", "No qualified value details").getString());
+    String raw = value.orElseGet(() -> text("no_value", "Value details unavailable").getString());
     boolean limited = raw.length() > SUMMARY_CHARACTERS;
     Component summary =
         design.inherent.reform.minecraft.ChoiceComponents.value(

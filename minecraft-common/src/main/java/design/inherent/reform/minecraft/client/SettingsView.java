@@ -1766,6 +1766,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     return Component.translatableWithFallback("reform.settings." + key, fallback);
   }
 
+  static Component optionalValueLabel(ValueShape.OptionalValue<?> optional, Component label) {
+    return optional.element().shape() instanceof ValueShape.OptionalValue<?>
+        ? Component.translatableWithFallback(
+            "reform.settings.nested_optional_value", "%s value", label.copy())
+        : label;
+  }
+
   private boolean contextRecipe() {
     return actions.commitKind() == DocumentSession.CommitKind.CONTEXT;
   }
@@ -2680,7 +2687,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       if (!direct) for (var child : field.children()) fields(child, label);
       return;
     }
-    if (shape instanceof ValueShape.OptionalValue<?>
+    if (shape instanceof ValueShape.OptionalValue<?> optional
         && node instanceof DraftNode.OptionalValue value) {
       prepareMetadata(path, key(path) + ":optional");
       panel.row(
@@ -2692,7 +2699,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
               value.present() ? text("use_empty", "Use empty") : text("add_value", "Add value"),
               label,
               new DraftEdit.Presence(!value.present())));
-      for (var child : field.children()) fields(child, label);
+      for (var child : field.children()) fields(child, optionalValueLabel(optional, label));
       return;
     }
     if (shape instanceof ValueShape.Alternative alternatives

@@ -469,6 +469,23 @@ final class PlatformStructuredChecks implements PlatformFormProbe.Scene {
             "nested transitions preserve null sibling row identity",
             rows(BUNDLES).rows().get(1).id().equals(emptyBundleRow)
                 && !((DraftNode.OptionalValue) rows(BUNDLES).rows().get(1).value()).present());
+        var membershipNames =
+            widgets(form).stream()
+                .filter(Button.class::isInstance)
+                .filter(widget -> widget.getMessage().getString().equals("Use empty"))
+                .map(PlatformStructuredChecks::narration)
+                .filter(name -> name.contains("Second"))
+                .toList();
+        var names = new JsonArray();
+        membershipNames.forEach(names::add);
+        report.add("nestedOptionalMembershipNarration", names);
+        report.addProperty(
+            "nestedSourceUnchangedBeforeSave", Files.readString(path()).equals(original));
+        verify("both nested optional membership offers are exposed", membershipNames.size() == 2);
+        verify(
+            "nested optional actions name distinct membership targets",
+            membershipNames.stream().filter(name -> name.contains("Second: Use empty")).count()
+                == 1);
         capture.accept("form-structured-composite.png", () -> {});
         step("nested composition reviewed before Save");
       }

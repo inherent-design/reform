@@ -563,9 +563,7 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
       }
       case 6 -> {
         committed = new Point(3.25, 4.5, 3);
-        fact(
-            "nativeEditButtonActivation",
-            screen.calls == 1 && screen.point.equals(committed));
+        fact("nativeEditButtonActivation", screen.calls == 1 && screen.point.equals(committed));
         fact(
             "oneExactCoupledOriginalEdit",
             screen.point.equals(committed)

@@ -1,6 +1,6 @@
 # Scoped presentation kernel
 
-re:form 0.5.0 separates application values and effects from the bounded state needed to present them. The neutral kernel lives in `design.inherent.reform.presentation.ui`; native mounting lives in the Minecraft modules.
+re:form separates application values and effects from the bounded state needed to present them. The neutral kernel lives in `design.inherent.reform.presentation.ui`; native mounting lives in the Minecraft modules.
 
 ## Ownership and identity
 

@@ -1,6 +1,6 @@
 # Component API map
 
-This map describes implemented re:form 0.5.0 APIs. Use the [component catalog](../../development/component-catalog.md) to choose parts and the [component guide](../../development/components.md) for exact construction and limits.
+This map describes implemented re:form APIs. Use the [component catalog](../../development/component-catalog.md) to choose parts and the [component guide](../../development/components.md) for exact construction and limits.
 
 ## Lifetimes and cached data
 

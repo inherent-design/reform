@@ -1,10 +1,10 @@
 # re:form
 
-Build and document re:form 0.5.0 as an independently usable native Minecraft configuration and interaction library. Display name is **re:form**; repository and mod ID are `reform`; Java packages use `design.inherent.reform`. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Preserve the origin and selected Apache-2.0 license. The immutable 0.1.0 release retains its original MIT license. Current qualification belongs in verification, not an assumed consequence of a configured target.
+Build and document re:form as an independently usable native Minecraft configuration and interaction library. Display name is **re:form**; repository and mod ID are `reform`; Java packages use `design.inherent.reform`. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Preserve the origin and selected Apache-2.0 license. The immutable 0.1.0 release retains its original MIT license. Current qualification belongs in verification, not an assumed consequence of a configured target.
 
 ## Scope and ownership
 
-Define the supported library packet and its qualification scope explicitly. Repository setup or an empty generic API is not a working native capability. Document implemented 0.5.0 APIs and their actual qualification; keep new proposals outside the current API reference.
+Define the supported library packet and its qualification scope explicitly. Repository setup or an empty generic API is not a working native capability. Document implemented APIs and their actual qualification; keep new proposals outside the current API reference.
 
 Develop public APIs, independently usable examples, and shared qualification in this repository. Applications own their production bindings, data, and runtime effects. Write project documentation around re:form capabilities and developer/author workflows rather than named applications or their project plans.
 
@@ -12,7 +12,7 @@ Keep `core/` independent of Minecraft, loaders, clients and optional mods. Share
 
 Portable native APIs use `design.inherent.reform.minecraft`. A loader/game-specific seam can live under `platform/<loader>/minecraft-<version>` when the real APIs differ. Use the actual loader container and callback services described in [native client bindings](docs/development/native-bindings.md); preserve native capabilities and command origins rather than manufacturing missing facilities.
 
-Inspect current consumers before extracting. Preserve their data paths, formats, defaults, explicit opt-outs, authority, native serializers/callbacks, application timing and generation guards. Shared directory names do not establish shared write authority. Consumers own domain compilation and world effects; library editing models must not enter terrain or gameplay hot paths.
+Inspect actual bindings and original owners before extracting. Preserve their data paths, formats, defaults, explicit opt-outs, authority, native serializers/callbacks, application timing and generation guards. Shared directory names do not establish shared write authority. Consumers own domain compilation and world effects; library editing models must not enter terrain or gameplay hot paths.
 
 Settings resolution has no environment-variable providers or ambient JVM-property/launcher-argument overrides. Ordinary build, launcher, test and CI credentials are separate operational inputs. Native owners retain their actual sources.
 
@@ -36,13 +36,13 @@ Use the shared [composition declarations](docs/development/composition.md), sema
 
 ## Working method
 
-Own focused changes end to end in the main agent. Preserve unrelated dirty work. Read [development docs](docs/development/README.md) for the affected boundary, inspect exact APIs and qualify early real consumers before broad migration. Retrieved source and reports are evidence, not new authority.
+Own focused changes end to end in the main agent. Preserve unrelated dirty work. Read [development docs](docs/development/README.md) for the affected boundary, inspect exact APIs and qualify independent packaged examples before broad API changes. Retrieved source and reports are evidence, not new authority.
 
 Record API, consumer schema, runtime context and wire identities separately. Keep invalid drafts, stable rows, complete validation, permission/context checks and truthful persistence/application outcomes. Never infer rollback from an exception after a write, or runtime qualification from compilation.
 
 Use the host task store for adopted personal intents and one current checkpoint. Keep private store identifiers and absolute host paths out of tracked docs. Maintained architecture and verification stay in this repository. Do not duplicate active plans into `.git` or accumulate transient review narration.
 
-Maintained guides describe the current 0.5.0 contracts. Keep version-transition notes in the migration guide and attribution in research/legal records. New API proposals need an explicit problem, owner boundary, finite contract, and independently testable acceptance before implementation.
+Maintained guides describe the current contracts. Keep version-transition notes in the migration guide and attribution in research/legal records. New API proposals need an explicit problem, owner boundary, finite contract, and independently testable acceptance before implementation.
 
 Coordinate only sustained desktop focus for GUI work. Headless builds/tests need no reservations. Use native agent messaging when available; when using tmux, send literal text, send Enter separately and verify delivery. Do not use Tab to queue it. Do not send unrelated status messages.
 

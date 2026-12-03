@@ -84,4 +84,4 @@ This pair does not enter the separate empty-diagnostic fallback branch or perfor
 - Original Maven inputs and game-remapped runtime archives retain separate identities.
 - Local artifact resolution and clean assembly do not establish hosted/public availability. Verify those gates for the actual release tag and immutable downloads.
 
-Retain exact source/artifact identities, failed controls, and actual runtime observations when carrying unchanged code into a new documented source revision. Historical artifacts and published changelog entries remain immutable; current guides describe the 0.5.0 APIs.
+Retain exact source/artifact identities, failed controls, and actual runtime observations when carrying unchanged code into a new documented source revision. Historical artifacts and published changelog entries remain immutable; current guides describe the matching API contracts.

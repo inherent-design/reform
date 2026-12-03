@@ -1,6 +1,6 @@
 # Authoring patterns
 
-These re:form 0.5.0 patterns use the implemented library boundaries. Runnable code lives in the independently packaged [headless](../../../examples/headless/README.md), [native addon](../../../examples/native/README.md), and [platform](../../../examples/platform/README.md) examples. Match the example source and exact artifact; this page introduces no placeholder facade APIs.
+These re:form patterns use the implemented library boundaries. Runnable code lives in the independently packaged [headless](../../../examples/headless/README.md), [native addon](../../../examples/native/README.md), and [platform](../../../examples/platform/README.md) examples. Match the example source and exact artifact; this page introduces no placeholder facade APIs.
 
 ## Generated configuration
 

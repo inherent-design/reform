@@ -1,6 +1,6 @@
 # Design rationale and research attribution
 
-The re:form 0.5.0 design uses explicit ownership, stable identities, finite state, measured composition, and original commands. This page explains those decisions. The [source register](sources.json) preserves dated external observations and source digests; it is attribution, not an assertion about the latest upstream release or an available re:form API.
+The re:form design uses explicit ownership, stable identities, finite state, measured composition, and original commands. This page explains those decisions. The [source register](sources.json) preserves dated external observations and source digests; it is attribution, not an assertion about the latest upstream release or an available re:form API.
 
 ## Deliberate decisions
 

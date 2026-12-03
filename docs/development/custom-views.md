@@ -1,6 +1,6 @@
 # Custom workspace views
 
-A re:form 0.5.0 custom body uses the existing workspace header, navigation, theme, scrolling panel, native controls, and workflow lifetime. It does not create another settings editor or persistence owner.
+A re:form custom body uses the existing workspace header, navigation, theme, scrolling panel, native controls, and workflow lifetime. It does not create another settings editor or persistence owner.
 
 ## Declare a body
 

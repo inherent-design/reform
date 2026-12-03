@@ -1,6 +1,6 @@
-# Contributing to re:form 0.5.0
+# Contributing to re:form
 
-This repository documents and develops re:form 0.5.0: typed configuration, native components, scoped interaction services, and bounded parameter/time utilities. Start from `main` and use the [development guide](docs/development/README.md) and [supported API surface](docs/development/coverage.md) for the current contracts.
+This repository documents and develops re:form: typed configuration, native components, scoped interaction services, and bounded parameter/time utilities. Start from `main` and use the [development guide](docs/development/README.md) and [supported API surface](docs/development/coverage.md) for the current contracts.
 
 ## Set up a checkout
 

@@ -2,7 +2,7 @@
 
 re:form's UI model keeps authored structure, values, commands, visual state, input, and native lifetime consistent. Authors declare content and relationships, provide admitted cached data and original commands, and choose a framework workspace or a caller-owned native host.
 
-This directory explains the implemented re:form 0.5.0 architecture and authoring decisions. [Implemented APIs](../../development/README.md), [the component catalog](../../development/component-catalog.md), [coverage](../../development/coverage.md), and [verification](../../development/verification.md) determine current availability and measured support. API names and construction guidance refer to the current implementation.
+This directory explains the implemented re:form architecture and authoring decisions. [Implemented APIs](../../development/README.md), [the component catalog](../../development/component-catalog.md), [coverage](../../development/coverage.md), and [verification](../../development/verification.md) determine current availability and measured support. API names and construction guidance refer to the current implementation.
 
 ## Core contracts
 
@@ -40,4 +40,4 @@ Give actions effect-named labels, readable purpose, current refusal reasons, per
 
 ## Scope
 
-The supported library packet keeps native configuration, reusable components, scoped primitives, and bounded neutral models. Expression/derivation engines, remote administration, sharing, transformed hosts, and visual-authoring tools are outside the 0.5.0 API.
+The supported library packet keeps native configuration, reusable components, scoped primitives, and bounded neutral models. Expression/derivation engines, remote administration, sharing, transformed hosts, and visual-authoring tools are outside the current API.

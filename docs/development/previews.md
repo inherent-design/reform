@@ -1,6 +1,6 @@
 # Preview preparation
 
-The API supplies read-only input capture, bounded graphics data, a shared workflow host, and private native mesh adapters. Exact native and consumer qualification belongs in [verification](verification.md); implementation alone does not qualify every provider or the complete system. The [presentation contract](../design/presentation-api.md) owns the complete selected behavior.
+Prepare previews from an explicit draft, read-only audition, or loaded resource. Bind the actual provider and finite limits to a shared graphics host, then mount the controller's content. [Construction and lifecycle](../design/presentation-api.md) connects input capture, native use, and retirement.
 
 ## Caller-owned graphics lifetime
 
@@ -16,9 +16,9 @@ While an accepted automatic update is pending, the controller reports that pendi
 
 An ordinarily hidden picker has a suspended presentation until its visible attachment re-admits. The preview waits for that admission without treating suspension as source or READ loss. Returning alone does not prepare work; a new resolved inspection may activate the opted-in automatic audition. Actual source staleness, READ denial, or changed resources still invalidate the old output and require explicit preparation after recovery.
 
-The API distinguishes a running or draining reference inspection from an unresolved selection. `PreviewController.Phase.WAITING_INSPECTION` reports that dependency without inventing a preview request. `State.pending()` continues to identify automatic debounce demand; it does not identify the picker's lookup work. Prepare is unavailable with `preview.reference_pending` until the current inspection finishes. A direct command that cannot prepare returns a refusal rather than a successful no-op. Actual host work and its resource/cancellation state remain separate, and real unresolved, unavailable, or denied inputs retain their refusal paths. This is implemented behavior. All four initial/reopened reference journeys have scoped native qualification in [verification](verification.md); actual consumer adoption remains separately qualified.
+The API distinguishes a running or draining reference inspection from an unresolved selection. `PreviewController.Phase.WAITING_INSPECTION` reports that dependency without inventing a preview request. `State.pending()` continues to identify automatic debounce demand; it does not identify the picker's lookup work. Prepare is unavailable with `preview.reference_pending` until the current inspection finishes. A direct command that cannot prepare returns a refusal rather than a successful no-op. Actual host work and its resource/cancellation state remain separate, and real unresolved, unavailable, or denied inputs retain their refusal paths. This is implemented behavior.
 
-This API's exact packaged qualification belongs in [verification](verification.md). A graphics host is not itself a mounted browser, a native screen, or a second editor frontend.
+A graphics host owns preparation and resource accounting; the screen or component mount owns presentation and input.
 
 ## Capture the actual draft
 
@@ -44,13 +44,13 @@ A shared `ReferencePicker.audition(role)` borrows its admitted inspection for on
 
 Existing `ClientGraphicProvider` implementations remain DRAFT_ONLY, with their original `prepare(GraphicRequest, work)` and draft input accessor. The host's `prepareCaptured` bridge sends genuine drafts to that method and refuses auditions with `preview.audition_unsupported` before capture/provider entry. A `ClientCapturedGraphicProvider` explicitly opts into DRAFT_AND_AUDITION and implements the typed preparation method. It receives the complete alternate candidate plus its attributable base; no wrapper relabels one as the other. `ClientEditor.captureAudition` exposes the guarded source operation for selective callers; backend completion alone is not native delivery, so those callers must revalidate native input before borrowing/publishing. The shared host supplies that orchestration.
 
-Camera changes belong to the view, independently of a captured candidate. Explicit orbit/zoom/reset persists through later preparation; reset uses the latest prepared default. Source READ loss immediately withholds current facts/basis and retires output. The actual structured source refusal remains in public status, preparation, and viewport narration; a generic stale message is used only when currentness supplies no more specific report. Permission restoration alone does not reprepare. Automatic subject demand and mounted preview/subject composition remain separate work; native qualification belongs to the verification record.
+Camera changes belong to the view, independently of a captured candidate. Explicit orbit/zoom/reset persists through later preparation; reset uses the latest prepared default. Source READ loss immediately withholds current facts/basis and retires output. The actual structured source refusal remains in public status, preparation, and viewport narration; a generic stale message is used only when currentness supplies no more specific report. Permission restoration alone does not reprepare. Automatic subject demand uses its declared controller policy; source recovery alone does not activate preparation.
 
 ## Camera navigation
 
 `GraphicCamera` supplies immutable orbit, screen-space pan, bounded fit-relative zoom, cursor-centered `zoomAt`, and `framed` operations. `ClientGraphicHost.View` remains the sole camera owner and exposes those changes without another document, subject capture, history writer, or renderer. Frame centers the normalized subject and restores fit zoom while keeping its viewing angle; Reset restores the latest prepared camera. Cursor coordinates must describe the actual clipped raster, including image-budget fitting, rather than the larger logical widget.
 
-The eight camera and four existing projection model tests pass; the four native target classpaths also pass 72 routing/reflow cases. The source implements scoped native capture and explicit caller-owned forwarding with `ClientInputCaptures.dragCaptured`, `releaseCaptured`, `cancelCaptured`, and synchronous `reflow`. `NativeFormScreen` supplies those routes automatically. Composed previews display the shared navigation instructions; selective caller layouts can place `ClientGraphicHost.navigationHelp()` beside their viewport. [Verification](verification.md) records the separate native navigation and source/focus-withdrawal scopes. Use the matching 0.5.0 artifact. Optional rig animation needs its own admitted evaluator and lifecycle; camera movement does not establish animation support.
+The native host supplies scoped native capture and explicit caller-owned forwarding with `ClientInputCaptures.dragCaptured`, `releaseCaptured`, `cancelCaptured`, and synchronous `reflow`. `NativeFormScreen` supplies those routes automatically. Composed previews display the shared navigation instructions; selective caller layouts can place `ClientGraphicHost.navigationHelp()` beside their viewport. [Verification](verification.md) records the separate native navigation and source/focus-withdrawal scopes. Animation needs its own admitted evaluator and lifecycle; camera movement is view navigation.
 
 ## Frozen graphics data
 
@@ -152,7 +152,7 @@ The host observes each actual release completion even after the view closes or l
 
 Draft, native-input, permission, or resource-identity changes prevent old native submission and cancel obsolete preparation. Hiding or closing a view does the same. Showing it again does not silently prepare, save, or reload anything. The prior result's bounded facts and provenance can remain available as historical information while its status is Stale. No result with another view/request/source stamp can mount.
 
-The host is integrated with authored loaded-resource slots and registered draft tasks. Exact native and consumer checks remain attributed to their tested candidates in verification. Consumers should use these shared compositions rather than create a private production screen or coordinator around the viewport widget.
+Use authored loaded-resource slots or registered draft tasks to retain the same host, preparation lane, and accounting. A viewport widget does not replace that orchestration.
 
 ## Isolated native chest references
 

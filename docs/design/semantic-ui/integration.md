@@ -1,6 +1,6 @@
 # Integration and evolution
 
-Use the shared declarations, state, commands, and native hosts while preserving the original data/effect owner. This guide describes current 0.5.0 integration; [implemented guides](../../development/README.md) own available APIs and [verification](../../development/verification.md) owns evidence.
+Use the shared declarations, state, commands, and native hosts while preserving the original data/effect owner. This guide describes current integration; [implemented guides](../../development/README.md) own available APIs and [verification](../../development/verification.md) owns evidence.
 
 ## Keep and compose
 
@@ -41,4 +41,4 @@ Deliver exact immutable artifacts and API migration guidance. Keep wire identity
 
 ## Version transitions
 
-Use the [0.5.0 migration guide](../../migration-0.5.0.md) for artifact selection and transitions from earlier APIs. Keep ordinary construction against the current component and owner contracts.
+Use the [migration guide](../../migration-0.5.0.md) for artifact selection and transitions from earlier APIs. Keep ordinary construction against the current component and owner contracts.

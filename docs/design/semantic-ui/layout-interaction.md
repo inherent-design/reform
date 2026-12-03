@@ -1,6 +1,6 @@
 # Measured layout and native interaction
 
-The re:form 0.5.0 component tree uses current native font/control offers and finite logical GUI coordinates. Layout, drawing, clipping, hit testing, scrolling, focus, and narration consume the same admitted geometry.
+The re:form component tree uses current native font/control offers and finite logical GUI coordinates. Layout, drawing, clipping, hit testing, scrolling, focus, and narration consume the same admitted geometry.
 
 ## Geometry contract and algorithms
 

@@ -2,7 +2,7 @@
 
 Use this catalog to choose existing native components and their owner bindings. It describes Java declaration APIs, not a visual designer, saved layout format, code generator, or arbitrary widget toolkit. [Components](components.md) owns mounting and interaction contracts; [composition](composition.md) owns shared geometry/theme rules; [verification](verification.md) owns actual target evidence and limits.
 
-All components on this page belong to the re:form 0.5.0 API. A factory's availability is distinct from qualification of a particular target, layout, input route, or application effect; see [verification](verification.md).
+All components on this page belong to the re:form API. A factory's availability is distinct from qualification of a particular target, layout, input route, or application effect; see [verification](verification.md).
 
 ## Hosts and original owners
 

@@ -1,6 +1,6 @@
 # Settings workspace
 
-The re:form 0.5.0 workspace supplies persistent Home, contextual entry metadata, independent child contexts, and aligned header geometry. [Workflows](../development/client-workflows.md), [presentation](../development/presentation.md), and [verification](../development/verification.md) own implementation and measured scope.
+The re:form workspace supplies persistent Home, contextual entry metadata, independent child contexts, and aligned header geometry. [Workflows](../development/client-workflows.md), [presentation](../development/presentation.md), and [verification](../development/verification.md) own implementation and measured scope.
 
 ## Shared Home and entries
 

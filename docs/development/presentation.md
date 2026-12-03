@@ -2,7 +2,7 @@
 
 Presentation supplies native-free geometry, form and catalog models, client-only measured panels and the public recursive `SettingsScreen<T>` over an admitted owner-backed actor. Generated forms, [composed workflows](client-workflows.md), native keybindings and registered settings share editing, review and operation services while retaining their actual owners. [Coverage](coverage.md) records the supported baseline.
 
-The [presentation design](../design/presentation.md) describes the 0.5.0 native composition. This guide documents implemented bindings; [verification](verification.md) records measured artifacts, targets, and limits.
+The [presentation design](../design/presentation.md) describes the native composition. This guide documents implemented bindings; [verification](verification.md) records measured artifacts, targets, and limits.
 
 Shared measured panels, section navigation, and native controls provide one presentation foundation for library workflows. The controls borrow admitted owner services and preserve original source, draft, and effect contracts. [Verification](verification.md) records exact native scope. [NOTICE](../../NOTICE) preserves copyright and license attribution.
 

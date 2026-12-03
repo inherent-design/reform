@@ -1,6 +1,6 @@
 # Presentation construction and lifecycle
 
-This is the re:form 0.5.0 presentation contract. The linked development guides describe the exact public types and packaged examples; this page connects their ownership and lifecycle boundaries.
+This is the re:form presentation contract. The linked development guides describe the exact public types and packaged examples; this page connects their ownership and lifecycle boundaries.
 
 ## Construction and admission
 

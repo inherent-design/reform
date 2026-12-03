@@ -1,6 +1,6 @@
 # Native presentation design
 
-re:form 0.5.0 uses one composition model for generated settings, custom workspace bodies, and components mounted in a caller-owned Minecraft screen. The presentation borrows original values and commands; it does not create another draft, history, or persistence service.
+re:form uses one composition model for generated settings, custom workspace bodies, and components mounted in a caller-owned Minecraft screen. The presentation borrows original values and commands; it does not create another draft, history, or persistence service.
 
 ## Choose the host
 

@@ -4,7 +4,7 @@ Native configuration, components, and interaction services for Minecraft mods.
 
 re:form brings typed settings, editable drafts, reusable UI components, and explicit commands into one library. Authors can build a complete settings workspace or mount selected components in their own Minecraft screen. Definitions, raw input, saved data, effective values, and application effects keep separate contracts.
 
-**re:form 0.5.0** includes explicit custom-JSON drafts, original-owner gestures and controlled text, typed parameter/time/curve utilities, and optional native lane, point, and transport controls. Use the matching 0.5.0 artifact and source tag; [coverage](docs/development/coverage.md) distinguishes available source from qualification and publication.
+re:form includes explicit custom-JSON drafts, original-owner gestures and controlled text, typed parameter/time/curve utilities, and optional native lane, point, and transport controls. Use the matching artifact and source tag; [coverage](docs/development/coverage.md) distinguishes available source from qualification and publication.
 
 ## Choose an integration
 

@@ -28,7 +28,7 @@ A new application binding preserves source formats, paths, defaults, permission,
 
 ## Scope limits
 
-The 0.5.0 library supplies native configuration, component hosts, bounded local interactions, and neutral parameter/time utilities. It does not supply derivation/expression engines, remote administration, sharing, transformed/world-space hosts, visual authoring tools, or application clocks/rendering/export services.
+The library supplies native configuration, component hosts, bounded local interactions, and neutral parameter/time utilities. It does not supply derivation/expression engines, remote administration, sharing, transformed/world-space hosts, visual authoring tools, or application clocks/rendering/export services.
 
 ## Compatibility and maintenance
 

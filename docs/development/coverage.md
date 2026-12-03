@@ -1,10 +1,10 @@
 # Supported API surface
 
-This page defines the supported re:form 0.5.0 API surface. It includes native settings workspaces, typed forms and extensions, owner-aware review, commands, scoped components, previews, native source bindings, custom-JSON drafts, original-owner gestures, controlled text, and optional parameter/time/lane/transport services.
+This page defines the supported re:form API surface. It includes native settings workspaces, typed forms and extensions, owner-aware review, commands, scoped components, previews, native source bindings, custom-JSON drafts, original-owner gestures, controlled text, and optional parameter/time/lane/transport services.
 
 ## Availability
 
-Use the exact 0.5.0 artifact for the selected game/loader target and its matching source tag. Available source, compiled APIs, native qualification, and public release are separate states. [Verification](verification.md) records measured scope and unresolved limits; [the catalog](component-catalog.md) maps components to their bindings.
+Use the exact selected artifact for the selected game/loader target and its matching source tag. Available source, compiled APIs, native qualification, and public release are separate states. [Verification](verification.md) records measured scope and unresolved limits; [the catalog](component-catalog.md) maps components to their bindings.
 
 ## Supported targets
 

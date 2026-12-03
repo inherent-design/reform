@@ -2,7 +2,7 @@
 
 ## Identity and artifacts
 
-This guide publishes **re:form 0.5.0**. Display name is **re:form**. Repository and mod ID are `reform`; Java packages use `design.inherent.reform`. `gradle.properties` owns the library version. [Native targets](development/platform-targets.md) owns version-specific names, dependency pins and update procedures.
+Display name is **re:form**. Repository and mod ID are `reform`; Java packages use `design.inherent.reform`. `gradle.properties` owns the library version. [Native targets](development/platform-targets.md) owns version-specific names, dependency pins and update procedures.
 
 Source builds check four selected game/loader products and stage twelve files under `build/distributions/`.
 
@@ -19,7 +19,7 @@ The separate development core JAR is for headless development. Minecraft supplie
 The release assets supply an artifact-only Ivy repository for Gradle. Use an exact qualified version and install the same combined JAR with the dependent mod. NeoForge metadata must declare `reform` as a required dependency on both applicable installed sides. For a target-specific release, the Maven module identifies the lane while the asset pattern uses its actual filename. Substituting `[artifact]` for the fixed `reform` filename prefix would request a nonexistent file.
 
 ```groovy
-def reformVersion = '0.5.0'
+def reformVersion = providers.gradleProperty('reform_version').get()
 repositories {
     exclusiveContent {
         forRepository {
@@ -37,7 +37,7 @@ dependencies {
 }
 ```
 
-This example selects NeoForge 1.21.1; use the chosen target's module and game/loader filename together for another lane. Fabric 1.21.1's remapping build uses `modImplementation`; unobfuscated Fabric 26.3 uses its ordinary `implementation` dependency. These are consumer build choices, separate from the library's installed mod identity. No target-specific public release is implied by this recipe.
+Set `reform_version` to the exact release selected for your project. This example selects NeoForge 1.21.1; use the chosen target's module and game/loader filename together for another lane. Fabric 1.21.1's remapping build uses `modImplementation`; unobfuscated Fabric 26.3 uses its ordinary `implementation` dependency. These are consumer build choices, separate from the library's installed mod identity. No target-specific public release is implied by this recipe.
 
 Compare the resolved JAR against the release checksum. Native mods can use a nontransitive dependency because Minecraft supplies DFU and Gson. The artifact-only repository does not read the supplied POM. Headless consumers must also declare the selected game's exact DFU and Gson inputs from the [target pins](development/platform-targets.md), admitting `com.mojang` from `https://libraries.minecraft.net/` and other dependencies from Maven Central. `verifyPublicConsumer` exercises every target through both its staged Maven metadata and its release-shaped artifact-only repository. The latter has no staged-Maven fallback and declares those serialization dependencies explicitly. These local checks do not establish public upload availability.
 

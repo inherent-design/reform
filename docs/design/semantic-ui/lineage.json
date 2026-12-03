@@ -1,6 +1,6 @@
 {
   "formatVersion": 2,
-  "meaning": "Document ownership map for the implemented re:form 0.5.0 architecture. Development guides own exact API construction; verification owns measured support. Version transitions belong in the migration guide.",
+  "meaning": "Document ownership map for the implemented re:form architecture. Development guides own exact API construction; verification owns measured support. Version transitions belong in the migration guide.",
   "contracts": [
     {
       "document": "README.md",

@@ -1,6 +1,6 @@
 # Documentation
 
-This documentation targets re:form **0.5.0**. It separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need. Use the matching source tag and artifact; [migration](migration-0.5.0.md) contains version-transition notes.
+This reference describes the current library API. It separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need. Use the matching source tag and artifact; [migration](migration-0.5.0.md) contains version-transition notes.
 
 ## Author a feature
 
@@ -25,4 +25,4 @@ This documentation targets re:form **0.5.0**. It separates the data model, editi
 
 The [headless](../examples/headless/README.md), [native addon](../examples/native/README.md), and [platform](../examples/platform/README.md) examples exercise packaged public APIs. Match their source tag and artifact version.
 
-The design guides explain the implemented architecture and its ownership decisions. API guides describe current construction and behavior; verification records measured evidence. [Migration](migration-0.5.0.md) contains version-transition notes.
+The design guides explain the implemented architecture and its ownership decisions. API guides describe current construction and behavior; verification records measured evidence.

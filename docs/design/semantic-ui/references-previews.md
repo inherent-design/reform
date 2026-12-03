@@ -1,6 +1,6 @@
 # Reference selection and previews
 
-re:form 0.5.0 separates requested values, browsing, inspection, acceptance, and graphic preparation. The same original field/source services support inline controls and workspace tasks.
+re:form separates requested values, browsing, inspection, acceptance, and graphic preparation. The same original field/source services support inline controls and workspace tasks.
 
 ## Selection contract
 

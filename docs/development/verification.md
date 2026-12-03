@@ -1,5 +1,15 @@
 # Verification
 
+## Review feedback (0.5 development 34)
+
+Development 34 changes the review's empty diagnostic-report fallback from “No qualified result is available” to “No further details are available.” An empty issue list establishes no additional diagnostic details; it does not establish that an operation produced no result. The existing `ended` translation key, structured outcomes, and issue-bearing reports retain their meanings.
+
+Product source `19044de60511e4cb7da7a800fadb2e35ca41043d` initially stops at a verification-fixture compilation error: the new example supplied a path where `OwnedFile` requires a `StorageBinding`. Verification correction `4aac29e138bf49e3a9005e6218ebec0c5e6d856a` passes the full offline, two-worker check/build in 55.038 seconds, including 3,442 JUnit cases with no failures or errors and thirty existing skips, 253 tooling tests, and all four packaged native-consumer compilations. The first twenty emitted files remain byte-identical within the final 92 frozen files. All 1,584 predecessor files remain exact. Runtime/source archive entries match development 33; each runtime changes only `ReviewView.class` and version metadata, and each source archive changes only `ReviewView.java`. Disassembly retains the same declarations and instructions after accounting for the known fallback literal and constant-pool indices.
+
+An independent storage-only settings owner exercises the existing public Inspect and Source details routes without creating an effective-value handle. Its first NeoForge 1.21.1 execution completes nineteen checks and exits normally: the same draft and source bytes survive inspection and closure. Both original screenshots were inspected and display “Value details unavailable” and “No effective value was reported for this capture” in their respective contexts. These two messages predate development 34; this is actual presentation evidence for their missing-value meanings, rather than native execution of the new empty-report fallback.
+
+The fresh-JVM leg remains unqualified: the verifier attempts Inspect while the cached screen still reports loading, despite the actor already being ready. The original failure and screenshots remain retained. Verification-only successor `a7eab6baef56a8215fa91f144300a176b900b6ef` waits for the actual native action to become available; all four packaged examples compile with that change in 18.273 seconds, preserving all 1,676 current/predecessor files. That successor has not yet been run natively. No four-target review presentation, physical input, spoken narration, application effect, or complete release acceptance follows from this bounded first execution.
+
 ## Current control focus composition (0.5 development 33)
 
 A new mounted-tree regression against the unchanged development-32 implementation rejects the shared ruler as a direct `Views.focusRegion` fallback before mounting. The baseline runs six focused NeoForge 1.21.1 tests with one failure. The existing decoration, missing-target, and nested-descendant refusals retain their original passing behavior.

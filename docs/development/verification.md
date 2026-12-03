@@ -17,7 +17,15 @@ A fresh Git-archive assembly with task-output caching disabled reproduces all si
 
 The configured security gate passes with complete inventories for the core and four native targets, no blocking findings, and no source secrets. Thirty reviewed provided-runtime advisories remain visible and unresolved under `security-policy.json`. This is the library's configured policy, not a whole-game security certification.
 
-Documentation, workflow syntax, git-cliff generation, and its six integration checks pass. Publication still requires the exact final source's successful hosted checks, artifact agreement, and actual public-download verification. [Publishing](../publishing.md) owns those procedures.
+Documentation, workflow syntax, git-cliff generation, and its six integration checks pass. [Publishing](../publishing.md) owns the delivery procedure.
+
+## Hosted and public delivery
+
+Tag `v0.5.0` identifies `b74b38cd583a140586a422c7b2875ffe105fec2f`. Its [main checks](https://github.com/mannie-exe/reform/actions/runs/47087896369) pass on Linux, Windows, and Intel macOS, together with documentation and security checks. Later documentation and portable source-witness tooling changes preserve all 92 qualified product files. The tooling suite now has 255 passing cases, including missing Unix open flags, binary input, and file-replacement refusal; the Windows runner passes the same source-retention checks.
+
+All twelve downloaded build files from each runner match the immutable local products byte for byte. The [tag workflow](https://github.com/mannie-exe/reform/actions/runs/47089959561) passes its fresh security scan and promotes those checked artifacts. The [published release](https://github.com/mannie-exe/reform/releases/tag/v0.5.0) supplies fifteen assets: twelve target files, the tagged repository source ZIP, and SHA-256/SHA-512 manifests. Anonymous downloads match both manifests and GitHub's asset digests; the repository source ZIP matches the tag with UTC archive timestamps.
+
+A separate Gradle project with a fresh user home resolves all four target JARs from the public artifact-only repository and verifies their qualified sizes and hashes. It has no local Maven or staged-repository fallback. This establishes public dependency availability, without adding new compilation or native-runtime claims.
 
 ## Definitions, editing, and storage
 

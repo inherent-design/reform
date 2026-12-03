@@ -52,7 +52,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   private TimeLaneNavigation<?>.Frame navigationFrame;
   private TimeLaneParts.NavigationTuning navigationTuning;
   private Object panToken, panSource;
-  private TimeLaneParts.Window panStart, panExpected;
+  private TimeLaneParts.Window panStart, panObserved, panExpected;
   private double panX;
   private int panLeft, panTop, panWidth, panHeight;
   private boolean panRebase;
@@ -193,6 +193,13 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
         && current.maximumValue() == captured.maximumValue();
   }
 
+  static boolean retainsPanWindow(
+      TimeLaneParts.Window current, TimeLaneParts.Window observed, TimeLaneParts.Window requested) {
+    // A request may already be Applied while the retained-input poll still has its prior
+    // cached window. This admits only that exact baseline or the requested axes, never a third.
+    return sameAxes(current, requested) || sameAxes(current, observed);
+  }
+
   private void prepareNavigation() {
     navigationFrame = null;
     if (navigation != null && getWidth() > 12) {
@@ -209,10 +216,13 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
         || !navigationFrame.disclosure().allowed()
         || !navigationFrame.availability().available()
         || !Objects.equals(panSource, basis.source())
-        || !sameAxes(window, panExpected)) {
+        || !retainsPanWindow(window, panObserved, panExpected)) {
       endPan();
       return;
     }
+    // Advance only from an actual cached observation. An older window cannot revive after
+    // this acknowledgement, even if a later request is waiting for its own publication.
+    if (sameAxes(window, panExpected)) panObserved = window;
     if (panLeft != getX()
         || panTop != getY()
         || panWidth != getWidth()
@@ -238,7 +248,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     boolean had = panToken != null;
     panToken = null;
     panSource = null;
-    panStart = panExpected = null;
+    panStart = panObserved = panExpected = null;
     return had;
   }
 
@@ -511,7 +521,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       if (!isMouseOver(x, y) || !interact() || !canNavigate() || panToken != null) return false;
       panToken = new Object();
       panSource = basis.source();
-      panStart = panExpected = window;
+      panStart = panObserved = panExpected = window;
       panX = x;
       panLeft = getX();
       panTop = getY();
@@ -694,15 +704,16 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       panX = x;
       TimeLaneParts.Window proposedWindow;
       try {
-        var moved = window.plane(plotWidth, plotHeight).viewport().pan(delta);
+        var currentWindow = expected.window();
+        var moved = currentWindow.plane(plotWidth, plotHeight).viewport().pan(delta);
         proposedWindow =
             new TimeLaneParts.Window(
-                window.domain(),
+                currentWindow.domain(),
                 moved.first(),
                 moved.last(),
-                window.minimumValue(),
-                window.maximumValue(),
-                window.height());
+                currentWindow.minimumValue(),
+                currentWindow.maximumValue(),
+                currentWindow.height());
       } catch (IllegalArgumentException invalid) {
         endPan();
         dispatch.accept(() -> outcome.accept(expected.pan(delta)));

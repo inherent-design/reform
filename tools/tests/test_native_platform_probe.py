@@ -15,6 +15,91 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class StructuredCompositionAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet(close="recursive close releases editor and restores parent"):
+        return dict(status="PASS", nestedComposition=True, checks=[
+            "saved native recursive values match the authored profile",
+            "saved nested pair retains typed value, nested optional and null sibling",
+            "nested source preserved before Save", close])
+
+    def test_original_save_and_close_witnesses_are_required_for_both_boots(self):
+        for close in ["recursive close releases editor and restores parent",
+                      "clean recursive close returns parent"]:
+            packet = self.packet(close)
+            self.assertTrue(platform.structured_fields_match(packet))
+            for name in packet["checks"][:2] + [close]:
+                changed = self.packet(close)
+                changed["checks"].remove(name)
+                self.assertFalse(platform.structured_fields_match(changed), name)
+
+    def test_generic_pass_or_untyped_nested_flag_cannot_qualify_composition(self):
+        for value in [None, {}, {"status": "PASS"}]:
+            self.assertFalse(platform.structured_fields_match(value))
+        for field, bad in [("nestedComposition", 1), ("nestedComposition", False),
+                           ("status", "INCOMPLETE"), ("checks", [""] * 4),
+                           ("checks", ["arbitrary"] * 257)]:
+            packet = self.packet()
+            packet[field] = bad
+            self.assertFalse(platform.structured_fields_match(packet))
+
+
+class StructuredSourceRetentionTests(unittest.TestCase):
+    @staticmethod
+    def fixture(directory):
+        fixture, reports = Path(directory) / "fixture", Path(directory) / "reports"
+        fixture.mkdir()
+        reports.mkdir()
+        (fixture / ".reform-form-fixture.json").write_text(json.dumps(
+            dict(token="original", purpose="independent-native-form")))
+        source = fixture / "config/reform_platform_example/structured.json"
+        source.parent.mkdir(parents=True)
+        return fixture, reports, source
+
+    def test_both_boot_witnesses_preserve_exact_source_and_cannot_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture, reports, source = self.fixture(directory)
+            payload = b'{"schemaVersion":1,"payload":{"nested":[null,[null]]}}\n'
+            source.write_bytes(payload)
+            for reopen in (False, True):
+                held = platform.retain_structured_source(fixture, reports, reopen, "original")
+                self.assertEqual(payload, (reports / held["file"]).read_bytes())
+                self.assertEqual(hashlib.sha256(payload).hexdigest(), held["sha256"])
+                self.assertEqual(source.stat().st_ino, held["sourceInode"])
+                with self.assertRaises(FileExistsError):
+                    platform.retain_structured_source(fixture, reports, reopen, "original")
+            self.assertEqual(payload, source.read_bytes())
+
+    def test_missing_source_stays_missing_and_wrong_ownership_refuses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture, reports, source = self.fixture(directory)
+            self.assertIsNone(platform.retain_structured_source(fixture, reports, False, "original"))
+            with self.assertRaises(ValueError):
+                platform.retain_structured_source(fixture, reports, False, "other")
+            self.assertEqual([], list(reports.iterdir()))
+            self.assertFalse(source.exists())
+
+    def test_source_and_parent_links_and_oversized_sources_refuse(self):
+        for case in ("source-link", "parent-link", "oversized"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                fixture, reports, source = self.fixture(directory)
+                foreign = Path(directory) / "foreign"
+                foreign.mkdir()
+                target = foreign / "structured.json"
+                target.write_bytes(b"original bytes")
+                if case == "source-link":
+                    source.symlink_to(target)
+                elif case == "parent-link":
+                    source.parent.rmdir()
+                    source.parent.symlink_to(foreign, target_is_directory=True)
+                else:
+                    source.write_bytes(b"x" * (1024 * 1024 + 1))
+                with self.assertRaises((ValueError, OSError)):
+                    platform.retain_structured_source(fixture, reports, False, "original")
+                self.assertEqual([], list(reports.iterdir()))
+                self.assertEqual(b"original bytes", target.read_bytes())
+
+
 class TimeLaneAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

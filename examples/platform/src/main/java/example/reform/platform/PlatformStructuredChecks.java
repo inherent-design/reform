@@ -4,6 +4,7 @@ import static example.reform.platform.PlatformWidgets.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.datafixers.util.Pair;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
@@ -64,12 +65,17 @@ final class PlatformStructuredChecks implements PlatformFormProbe.Scene {
   private UUID number;
   private FieldPath numberPath, mapKey, mapValue;
   private EditBox numberControl, retiredOverride, retiredCounter;
+  private EditBox retiredPair;
+  private FieldPath bundleOption, bundleMode, bundlePayload, bundleFirst, bundleText;
+  private UUID emptyBundleRow;
   private static final FieldPath NUMBERS = FieldPath.ROOT.field("numbers"),
       ROLES = FieldPath.ROOT.field("roles"),
       TAGS = FieldPath.ROOT.field("tags"),
       NOTE = FieldPath.ROOT.field("note"),
       RETRIES = FieldPath.ROOT.field("retries"),
       MODE = FieldPath.ROOT.field("mode");
+  private static final FieldPath BUNDLES =
+      FieldPath.ROOT.field("bundles").append(FieldPath.Part.VALUE);
   private static final FieldPath NOTE_VALUE = NOTE.append(FieldPath.Part.VALUE),
       RETRY_VALUE = RETRIES.append(FieldPath.Part.VALUE),
       AMOUNT = MODE.variant("counter").field("amount");
@@ -187,6 +193,19 @@ final class PlatformStructuredChecks implements PlatformFormProbe.Scene {
             && value.note().equals(Optional.of("remember"))
             && value.retries() == 5
             && value.mode().equals(new PlatformStructuredData.Counter(6)));
+    verify(
+        "saved nested pair retains typed value, nested optional and null sibling",
+        value
+            .bundles()
+            .equals(
+                List.of(
+                    Optional.of(
+                        new PlatformStructuredData.Measured(
+                            Pair.of(
+                                new PlatformStructuredData.Measure(3.5),
+                                Optional.of(Optional.of("remember"))))),
+                    Optional.empty())));
+    report.addProperty("nestedComposition", true);
   }
 
   public boolean tick() throws Exception {
@@ -362,6 +381,98 @@ final class PlatformStructuredChecks implements PlatformFormProbe.Scene {
       }
       case 21 -> {
         if (!form.editorView().validation().valid() || !raw(AMOUNT).equals("6")) return false;
+        var entries = rows(BUNDLES).rows();
+        emptyBundleRow = entries.get(1).id();
+        bundleOption = BUNDLES.row(entries.getFirst().id());
+        bundleMode = bundleOption.append(FieldPath.Part.VALUE);
+        bundlePayload = bundleMode.variant("measured").field("payload");
+        bundleFirst = bundlePayload.append(FieldPath.Part.VALUE).field("first");
+        bundleText = bundleMode.variant("text").field("label");
+        verify(
+            "public focus reveals mapped pair inside nullable tagged row",
+            form.focusField(bundleFirst));
+        retiredPair = field(bundleFirst);
+        replace(form, retiredPair, "-");
+        step("nested mapped pair retains invalid input");
+      }
+      case 22 -> {
+        if (form.editorView().validation().valid() || !raw(bundleFirst).equals("-")) return false;
+        verify("nested invalid value blocks original Save", !button(form, "Save and apply").active);
+        press(action("Payload: Use default"));
+        step("nested pair uses its declared default");
+      }
+      case 23 -> {
+        if (((DraftNode.Defaulted) at(bundlePayload)).overridden()) return false;
+        verify(
+            "nested default retains invalid raw and restores full validity",
+            form.editorView().validation().valid()
+                && raw(bundleFirst).equals("-")
+                && form.fieldControl(bundleFirst).isEmpty());
+        verify("public focus reveals nested default action", form.focusField(bundlePayload));
+        press(action("Payload: Override"));
+        step("nested override restored");
+      }
+      case 24 -> {
+        if (form.fieldControl(bundleFirst).isEmpty()) return false;
+        verify(
+            "nested override restores exact invalid input",
+            field(bundleFirst).getValue().equals("-"));
+        retiredPair.setValue("88");
+        verify("old pair widget cannot target restored input", raw(bundleFirst).equals("-"));
+        verify("public focus reveals nested variant", form.focusField(bundleMode));
+        press(variant("Measured"));
+        step("nested alternate selected");
+      }
+      case 25 -> {
+        if (form.fieldControl(bundleText).isEmpty()) return false;
+        replace(form, field(bundleText), "alternate");
+        step("nested alternate authored");
+      }
+      case 26 -> {
+        if (!form.editorView().validation().valid() || !raw(bundleText).equals("alternate"))
+          return false;
+        press(action("Entry 1: Use empty"));
+        step("nullable tagged row disabled");
+      }
+      case 27 -> {
+        if (((DraftNode.OptionalValue) at(bundleOption)).present()) return false;
+        verify(
+            "null row retains inactive nested branch without exposing its control",
+            form.editorView().validation().valid()
+                && raw(bundleText).equals("alternate")
+                && form.fieldControl(bundleText).isEmpty());
+        verify("public focus reveals nullable membership action", form.focusField(bundleOption));
+        press(action("Entry 1: Add value"));
+        step("nullable tagged row restored");
+      }
+      case 28 -> {
+        if (form.fieldControl(bundleText).isEmpty()) return false;
+        verify(
+            "row restores exact alternate input", field(bundleText).getValue().equals("alternate"));
+        press(variant("Text"));
+        step("original nested branch restored");
+      }
+      case 29 -> {
+        if (form.fieldControl(bundleFirst).isEmpty()) return false;
+        verify(
+            "default and tagged and nullable transitions retain original invalid pair",
+            raw(bundleFirst).equals("-")
+                && field(bundleFirst).getValue().equals("-")
+                && !form.editorView().validation().valid());
+        replace(form, field(bundleFirst), "3.500");
+        step("nested mapped value repaired");
+      }
+      case 30 -> {
+        if (!form.editorView().validation().valid() || !raw(bundleFirst).equals("3.500"))
+          return false;
+        verify(
+            "nested transitions preserve null sibling row identity",
+            rows(BUNDLES).rows().get(1).id().equals(emptyBundleRow)
+                && !((DraftNode.OptionalValue) rows(BUNDLES).rows().get(1).value()).present());
+        capture.accept("form-structured-composite.png", () -> {});
+        step("nested composition reviewed before Save");
+      }
+      case 31 -> {
         verify(
             "all recursive draft edits leave disk unchanged",
             Files.readString(path()).equals(original));
@@ -373,7 +484,7 @@ final class PlatformStructuredChecks implements PlatformFormProbe.Scene {
             "form-structured-ready.png", () -> click(form, button(form, "Save and apply")));
         step("recursive draft reviewed before explicit Save");
       }
-      case 22 -> {
+      case 32 -> {
         if (form.editorView().lastReceipt().isEmpty() || form.editorView().dirty()) return false;
         var receipt = form.editorView().lastReceipt().orElseThrow();
         verify(

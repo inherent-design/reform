@@ -5,8 +5,10 @@ import argparse
 import math
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
 import tomllib
 import uuid
 import urllib.request
@@ -159,6 +161,7 @@ AUTHORING_CAPTURES = {
     'platform-form-review-narrow.png',
     'platform-form-structured-invalid.png',
     'platform-form-structured-ready.png',
+    'platform-form-structured-composite.png',
     'platform-form-workflow-narrow.png',
     'platform-form-workflow-wide.png',
 }
@@ -175,6 +178,38 @@ def retain_native_report(source, reports, reopen, role="native"):
     saved = reports / (("reopen-" if reopen else "first-") + role + ".json")
     shutil.copy2(source, saved)
     return {"file": saved.name, "sha256": hashlib.sha256(saved.read_bytes()).hexdigest()}
+
+
+def retain_structured_source(fixture, reports, reopen, token):
+    """Retain this producer's source witness, including a partial failed-run observation."""
+    marker = fixture / ".reform-form-fixture.json"
+    expected = {"token": token, "purpose": "independent-native-form"}
+    if fixture.is_symlink() or marker.is_symlink() or json.loads(marker.read_text()) != expected:
+        raise ValueError("Structured source requires its original owned fixture")
+    source = fixture / "config/reform_platform_example/structured.json"
+    for parent in (fixture / "config", source.parent):
+        if parent.is_symlink():
+            raise ValueError("Structured source parent must not be a symbolic link")
+    if not source.exists() and not source.is_symlink():
+        return None
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 1024 * 1024:
+            raise ValueError("Structured source is not a bounded regular file")
+        body = stream.read(1024 * 1024 + 1)
+        after = os.fstat(stream.fileno())
+    identity = lambda value: (value.st_dev, value.st_ino, value.st_size,
+                              value.st_mtime_ns, value.st_ctime_ns)
+    if (len(body) != before.st_size or identity(before) != identity(after)
+            or identity(after) != identity(source.stat(follow_symlinks=False))
+            or json.loads(marker.read_text()) != expected):
+        raise ValueError("Structured source changed during witness retention")
+    saved = reports / (("reopen-" if reopen else "first-") + "structured-source.json")
+    with saved.open("xb") as stream:
+        stream.write(body)
+    return dict(file=saved.name, sha256=hashlib.sha256(body).hexdigest(), bytes=len(body),
+                sourceDevice=before.st_dev, sourceInode=before.st_ino,
+                observation="after command return; native exit evidence is separate")
 
 
 def retain_captures(fixture, reports, names, allowed, reopen):
@@ -1726,11 +1761,28 @@ def native_process_exit_match(value):
             and value.get("task") in (":runClient", ":runServer"))
 
 
+def structured_fields_match(value):
+    if (not isinstance(value, dict) or value.get("status") != "PASS"
+            or value.get("nestedComposition") is not True):
+        return False
+    checks = value.get("checks")
+    return (isinstance(checks, list) and 4 <= len(checks) <= 256
+            and all(isinstance(check, str) and bool(check) for check in checks)
+            and "saved native recursive values match the authored profile" in checks
+            and "saved nested pair retains typed value, nested optional and null sibling" in checks
+            and any(check in checks for check in (
+                "recursive close releases editor and restores parent",
+                "clean recursive close returns parent")))
+
+
 def successful_boot(result, native, library, target, loader_version, client=False, required_scenarios=(), viewer_input=None):
     return (result["exitCode"] == 0 and result["termination"] is None
             and native.get("status") == "PASS" and native.get("shutdownClosed") is True
             and all(isinstance(native.get(name), dict) and native[name].get("status") == "PASS"
                     for name in required_scenarios)
+            and ("structuredFields" not in required_scenarios
+                 or (structured_fields_match(native.get("structuredFields"))
+                     and native_process_exit_match(result.get("nativeProcessExit"))))
             and ("ownerGestures" not in required_scenarios or owner_gestures_match(native.get("ownerGestures")))
             and ("timeLane" not in required_scenarios or time_lane_match(native.get("timeLane")))
             and ("timeLanePoints" not in required_scenarios or time_lane_points_match(native.get("timeLanePoints")))
@@ -2345,6 +2397,9 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
             if raw_report is not None:
                 report.setdefault("rawNativeReports", []).append(raw_report)
             native = json.loads(output.read_text()) if output.is_file() else {}
+            if isolated_scene == "structured-fields":
+                report.setdefault("structuredSourceObservations", []).append(
+                    retain_structured_source(fixture, reports, reopen, token))
             if runtime_artifacts_match(native, library, target, viewer_input):
                 report.setdefault("runtimeArtifactCopies", []).append(
                     retain_runtime_artifacts(native, ROOT / ".cache/native-runtime-artifacts"))
@@ -2486,7 +2541,8 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "structured-fields":
-                roles = {"platform-form-structured-invalid.png", "platform-form-structured-ready.png"}
+                roles = {"platform-form-structured-invalid.png", "platform-form-structured-ready.png",
+                         "platform-form-structured-composite.png"}
                 for key in ("structuredFields", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

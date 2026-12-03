@@ -2229,6 +2229,12 @@ Product source `69f6b06608f82ccf58e3a708c7b376d83f3309a9` then passes the requir
 
 The configured five-inventory and source-secret security pass reports zero blocking findings, thirty retained provided-host advisory occurrences under the unchanged repository policy, and no secret matches. Host remediation and reachability remain separate. Across the four runtime JARs, all earlier class bytes are unchanged; each adds only the six `TimeLane` classes and updates version resources. That static comparison is not fresh native execution. Actual native lane input, live selection/history, pan/zoom, consumer adoption, seek, export, and complete phase-1 delivery remain open.
 
+## Nested structured composition verification successor
+
+The current verification successor adds two public-protocol composition tests. Each passes on both core codec runtimes, alongside 1,058 complete core cases per runtime with zero failures, errors, or skips. The fixture composes a list, nullable tagged record, defaulted pair, codec-mapped numeric record, and nested optional text. It retains invalid raw input and row identity through default/variant/membership changes, a separately acknowledged source, and original Undo/Redo. Explicit empty, present-null, present text, omitted fallback, and malformed nested membership retain distinct codec meanings. These are model/source-acknowledgement checks, not native controls or file Save.
+
+The independent structured native example now exercises that composition through its existing file owner and generated controls. All four native-consumer compilations pass; 145 native-helper tests pass, including partial source-witness retention and missing/foreign/link/oversize/overwrite refusals. The first development-29 products and 1,123 predecessor files remain exact. Native execution of this extended scene is not yet qualified; the development-7 family executions below retain their recorded source and scope.
+
 ## Focused structured field families (0.5 development 7)
 
 Verifier `08fc5b320eca2efc0cfd2ac2218fd4c2868fe635` adds the isolated `structured-fields` route to the existing `PlatformStructuredChecks` scene. The scene, type declarations, native actions, and original file owner are unchanged; unrelated numeric, reference, import, conflict, and workflow authoring cases are not part of this route. Development-7 product bytes remain the immutable `c7a5520320263764d370518f84f3bb99d847e877` publication.

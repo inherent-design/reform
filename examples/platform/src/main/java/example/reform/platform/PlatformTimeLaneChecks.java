@@ -676,12 +676,17 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
       case 28 -> {
         var replacedWindow = screen.displayWindow;
         NativeClientProbe.drag(screen, panPointerX + 40, panPointerY, middleButton(), 20, 0);
-        NativeClientProbe.key(screen, "key.keyboard.escape", true);
+        // The replaced source has already ended the local capture. Test the actual root
+        // cancellation offer without forwarding an unconsumed Escape to Screen.onClose:
+        // later cases must keep this same original owner and mounted screen.
+        check(
+            "replaced pan leaves Escape to its native parent", !screen.cancelCapturedInteraction());
         fact(
             "replacementEndsPanWithoutStaleRestore",
             screen.windowCalls == 9
                 && screen.displayWindow.equals(replacedWindow)
-                && !screen.mount.hasCapturedInteraction());
+                && !screen.mount.hasCapturedInteraction()
+                && NativeScreens.current(client) == screen);
         observeWindow("replacement");
         screen.displayWindow = beforeWindow;
         screen.rejectWindow = true;

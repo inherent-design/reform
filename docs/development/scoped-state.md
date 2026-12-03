@@ -299,6 +299,16 @@ For output frames, declare a positive `FrameRate(numerator, denominator)` in fra
 
 These exact coordinates supply no implicit conversion to `TimeCurve.Sample`, native keyframes, transport completion, or an evaluator. Original source/epoch/seek generations and READ/context admission remain with the owner. The packaged headless example exercises exact frame boundaries separately from finite-double curve sampling; it does not demonstrate native seek or preview/export agreement.
 
+## Original transport observations and requests
+
+Unpublished development-31 source adds `UiTimeTransport<S>` over one cached `UiRead<Source<S>>` and the original `UiCommand<Seek<S>>`. It creates no settings document, playhead setter, clock, worker, evaluator, or export queue. Its constructor admits the command's declared dependencies and same-root source before allocating a child scope.
+
+`Source` retains the original source/authority stamp, exact time domain, optional current processed position, optional latest native request, and at most one tracked owned outcome. An observation names its optional caller UUID, source-scoped generation, exact target, explicit phase, optional position observed at settlement, and report. Foreign native requests may have no attributable caller. `request(expectedStamp, caller)` matches both the original source and caller identity, preferring the retained owned outcome. Matching target values do not prove identity or completion. Settlement requires its own exact processed-target witness; the current playhead may advance afterward. Pending, held, superseded, failed, and unknown outcomes retain their distinct meanings.
+
+`capture()` prepares an admitted immutable frame outside paint. Reading that frame performs no source refresh or seek. `Frame.seek(caller, target)` rechecks READ, original stamp, domain, and cached readiness before entering the original command. Position-only publications do not invalidate continuous scrubbing. The original service still atomically checks current source, authority, range, and request correlation at entry. An entered exception propagates unchanged; the presentation does not infer rollback or retry. Closing retires the presentation without cancelling original work. Required export samples remain on their original non-coalescing path.
+
+The real Replay backend remains consumer-owned. Without an actual admitted seek-observation capability, it must publish unavailable state rather than synthesize zero position or completion. Focused headless checks are recorded in [verification](verification.md#interactive-transport-source-under-development); neither source compilation nor these models qualify native Replay seek or export agreement.
+
 ## Limits and retirement
 
 `UiLimits` bounds aggregate live scopes/depth, cells, derivations, dependency edges, close hooks, and encoded cached-state bytes for one root. Each `ViewStateKey` also retains its existing data/codec envelope. `usage()` reports these counts, with a final aggregate snapshot available after retirement. These are presentation-data accounting limits, not native/GPU allocations, arbitrary callback heap bounds, or a restriction on the legal document/catalogue domain.

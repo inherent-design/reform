@@ -238,6 +238,16 @@ public sealed interface ViewSpec {
     }
   }
 
+  /**
+   * Separate interactive transport; never a key editor, local clock, or required export service.
+   */
+  record TimeTransport<S>(String key, TimeTransportParts<S> parts) implements ViewSpec {
+    public TimeTransport {
+      key = identity(key);
+      Objects.requireNonNull(parts);
+    }
+  }
+
   /** Opt-in view navigation through the original window command. */
   record WindowedTimeLane<S>(
       String key,

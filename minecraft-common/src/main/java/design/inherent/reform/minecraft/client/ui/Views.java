@@ -10,6 +10,10 @@ import net.minecraft.network.chat.Component;
 
 /** Standard descriptions; the native host supplies scope, layout, input, and retirement. */
 public final class Views {
+  public static <S> ViewSpec timeTransport(String key, TimeTransportParts<S> parts) {
+    return new ViewSpec.TimeTransport<>(key, parts);
+  }
+
   public static <S> ViewSpec timeLane(String key, TimeLaneParts<S> parts) {
     return new ViewSpec.TimeLane<>(key, parts);
   }

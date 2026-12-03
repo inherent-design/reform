@@ -84,6 +84,7 @@ final class MountedUiTree implements AutoCloseable {
     TOGGLE,
     SCALAR_SLIDER,
     TIME_LANE,
+    TIME_TRANSPORT,
     PREVIEW,
     COMPLETION,
     SURFACE,
@@ -522,6 +523,10 @@ final class MountedUiTree implements AutoCloseable {
     private design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame laneFrame;
     private design.inherent.reform.minecraft.client.ui.TimeLaneParts.Window laneWindow;
     private TimeLaneWidget laneWidget;
+    private design.inherent.reform.presentation.ui.UiTimeTransport<?> transportControl;
+    private design.inherent.reform.presentation.ui.UiTimeTransport<?>.Frame transportFrame;
+    private design.inherent.reform.minecraft.client.ui.TimeTransportParts.Window transportWindow;
+    private TimeTransportWidget transportWidget;
     private design.inherent.reform.minecraft.client.ui.TimeLaneNavigation<?> laneNavigation;
     private design.inherent.reform.minecraft.client.ui.TimeLaneParts.NavigationTuning
         laneNavigationTuning;
@@ -652,6 +657,14 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, parts.help().dependencies());
             add(declared, List.of(parts.window()));
             add(declared, laneControl.dependencies());
+          }
+          case ViewSpec.TimeTransport<?> transport -> {
+            var parts = transport.parts();
+            transportControl = parts.attach(scope);
+            add(declared, parts.label().dependencies());
+            add(declared, parts.help().dependencies());
+            add(declared, List.of(parts.window()));
+            add(declared, transportControl.dependencies());
           }
           case ViewSpec.EditableTimeLane<?, ?> lane -> attachPointLane(lane, declared);
           case ViewSpec.WindowedTimeLane<?> lane -> attachWindowedLane(lane, declared);
@@ -932,6 +945,26 @@ final class MountedUiTree implements AutoCloseable {
       add(declared, laneNavigation.dependencies());
     }
 
+    private Row transportRow(
+        design.inherent.reform.minecraft.client.ui.TimeTransportParts<?> parts) {
+      transportWindow = parts.window().snapshot().value();
+      if (!parts.domain().equals(transportWindow.domain()))
+        throw new PolicyRefusal(
+            "transport.window_domain", "This ruler belongs to a different time domain.");
+      var attempt = transportControl.capture();
+      if (attempt instanceof UiProjectionAttempt.Failed<?> failed) throw failed.cause();
+      if (!(attempt instanceof UiProjectionAttempt.Value<?> value)
+          || !(value.value()
+              instanceof design.inherent.reform.presentation.ui.UiTimeTransport<?>.Frame frame))
+        throw new IllegalStateException("Expected a captured transport frame");
+      transportFrame = frame;
+      var body = parts.help().resolve().copy();
+      join(body, TimeTransportWidget.status(frame.source()));
+      join(body, TimeTransportWidget.usage(parts));
+      return new Row(
+          this, Kind.TIME_TRANSPORT, parts.label().resolve(), body, frame.availability());
+    }
+
     private Row laneRow(design.inherent.reform.minecraft.client.ui.TimeLaneParts<?> parts) {
       laneWindow = parts.window().snapshot().value();
       var attempt =
@@ -999,6 +1032,7 @@ final class MountedUiTree implements AutoCloseable {
       if (textMount != null) textMount.poll();
       if (sliderWidget != null) sliderWidget.poll();
       if (laneWidget != null) laneWidget.poll();
+      if (transportWidget != null) transportWidget.poll();
       for (var child : children) child.retainInputs();
       if (branch != null && (!(spec instanceof ViewSpec.Disclosure) || expanded))
         branch.retainInputs();
@@ -1085,6 +1119,7 @@ final class MountedUiTree implements AutoCloseable {
       if (textMount != null) cleanup.run(textMount::suspend);
       if (sliderWidget != null) cleanup.run(sliderWidget::suspend);
       if (laneWidget != null) cleanup.run(laneWidget::suspend);
+      if (transportWidget != null) cleanup.run(transportWidget::suspend);
       if (previewSlot != null) cleanup.run(previewSlot::suspend);
       if (completion != null) cleanup.run(completion::suspend);
       if (lifecycleActive && spec instanceof ViewSpec.Managed managed) {
@@ -1685,7 +1720,9 @@ final class MountedUiTree implements AutoCloseable {
       if (listWidget != null) listWidget.clear();
       if (sliderWidget != null) sliderWidget.suspend();
       if (laneWidget != null) laneWidget.suspend();
+      if (transportWidget != null) transportWidget.suspend();
       laneFrame = null;
+      transportFrame = null;
       lanePointValue = null;
       sliderValue = null;
       if (textMount != null) textMount.clear();
@@ -1800,6 +1837,7 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.PREVIEW
                 || current.kind() == Kind.SCALAR_SLIDER
                 || current.kind() == Kind.TIME_LANE
+                || current.kind() == Kind.TIME_TRANSPORT
                 || current.kind() == Kind.TOGGLE
                 || current.kind() == Kind.QUERY_INPUT
                 || current.kind() == Kind.TEXT_INPUT
@@ -1857,6 +1895,7 @@ final class MountedUiTree implements AutoCloseable {
                     || row.kind() == Kind.PREVIEW
                     || row.kind() == Kind.SCALAR_SLIDER
                     || row.kind() == Kind.TIME_LANE
+                    || row.kind() == Kind.TIME_TRANSPORT
                     || row.kind() == Kind.TOGGLE
                     || row.kind() == Kind.QUERY_INPUT
                     || row.kind() == Kind.TEXT_INPUT
@@ -1997,6 +2036,7 @@ final class MountedUiTree implements AutoCloseable {
                           sliderValue.availability());
                     }
                     case ViewSpec.TimeLane<?> lane -> laneRow(lane.parts());
+                    case ViewSpec.TimeTransport<?> transport -> transportRow(transport.parts());
                     case ViewSpec.EditableTimeLane<?, ?> lane -> laneRow(lane.parts());
                     case ViewSpec.PointLane<?, ?> lane -> laneRow(lane.editor().parts());
                     case ViewSpec.WindowedTimeLane<?> lane -> laneRow(lane.parts());
@@ -2478,6 +2518,7 @@ final class MountedUiTree implements AutoCloseable {
                               || row.kind() == Kind.PREVIEW
                               || row.kind() == Kind.SCALAR_SLIDER
                               || row.kind() == Kind.TIME_LANE
+                              || row.kind() == Kind.TIME_TRANSPORT
                               || row.kind() == Kind.TOGGLE
                               || row.kind() == Kind.QUERY_INPUT
                               || row.kind() == Kind.TEXT_INPUT
@@ -2708,7 +2749,9 @@ final class MountedUiTree implements AutoCloseable {
                     (row.node().sliderWidget != null
                             && row.node().sliderWidget.hasCapturedInteraction())
                         || (row.node().laneWidget != null
-                            && row.node().laneWidget.hasCapturedInteraction()));
+                            && row.node().laneWidget.hasCapturedInteraction())
+                        || (row.node().transportWidget != null
+                            && row.node().transportWidget.hasCapturedInteraction()));
   }
 
   UiScope scope() {
@@ -3154,6 +3197,66 @@ final class MountedUiTree implements AutoCloseable {
                 widget.active = !blocksIndependentControls() && row.availability().available();
                 ControlSizing.offer(
                     widget, FormTokens.Control.SLIDER_PREFERRED, FormTokens.Control.HEIGHT);
+                var help = row.body().copy();
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused)
+                  join(help, report(refused.report()));
+                panel.blockField(node.id, row.label(), help, widget);
+              }
+              case TIME_TRANSPORT -> {
+                var node = row.node();
+                if (node.transportWidget == null)
+                  node.transportWidget = new TimeTransportWidget(row.label());
+                var widget = node.transportWidget;
+                widget.bind(
+                    row.label(),
+                    node.transportFrame,
+                    ((ViewSpec.TimeTransport<?>) node.spec).parts(),
+                    node.transportWindow,
+                    value ->
+                        node.scope.project(
+                            List.of(),
+                            () ->
+                                ((ViewSpec.TimeTransport<?>) node.spec)
+                                    .parts()
+                                    .mapping()
+                                    .target(value)),
+                    scopedTheme,
+                    () ->
+                        root.isOpen()
+                            && node.scope.isOpen()
+                            && attached
+                            && row.disclosure().allowed()
+                            && nativeAttachmentPanel != null
+                            && nativeAttachmentPanel.nativeCallbackAllowed(node.id)
+                            && rows.stream()
+                                .anyMatch(
+                                    current ->
+                                        current.node() == node
+                                            && current.availability().available()),
+                    work ->
+                        dispatch(
+                            token,
+                            node,
+                            row.disclosure(),
+                            hostGuard,
+                            changed,
+                            work,
+                            () ->
+                                rows.stream()
+                                    .anyMatch(
+                                        current ->
+                                            current.node() == node
+                                                && current.availability().available())),
+                    result -> {
+                      node.lastResult = result;
+                      lastAction = result;
+                      lastActionDisclosure = row.disclosure();
+                    });
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                ControlSizing.offer(
+                    widget, FormTokens.Measure.GRAPHIC_PREFERRED, node.transportWindow.height());
                 var help = row.body().copy();
                 if (!row.availability().available())
                   join(help, report(row.availability().report()));

@@ -116,6 +116,7 @@ final class PlatformReviewFeedbackChecks implements PlatformFormProbe.Scene {
           return false;
         }
         if (form.editorView().availability() != EditorActor.Availability.READY) return false;
+        if (NativeScreens.current(client) != form || !button(form, "Inspect…").active) return false;
         source = Files.readAllBytes(path);
         original = DraftRevision.of(form.editorView().snapshot().orElseThrow());
         check(

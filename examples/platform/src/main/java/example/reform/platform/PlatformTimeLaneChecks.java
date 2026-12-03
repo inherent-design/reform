@@ -657,13 +657,17 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                 && screen.calls == 0
                 && screen.revision == 1);
         observeWindow("escape-restore");
+        observeWindowDiagnostic("after-escape-before-second-press", panPointerX, panPointerY);
         pressPan();
+        observeWindowDiagnostic("after-second-press", panPointerX, panPointerY);
         next(27);
       }
       case 27 -> {
-        check(
-            "second captured pan handled",
-            NativeClientProbe.drag(screen, panPointerX + 20, panPointerY, middleButton(), 20, 0));
+        observeWindowDiagnostic("before-second-drag", panPointerX + 20, panPointerY);
+        boolean handled =
+            NativeClientProbe.drag(screen, panPointerX + 20, panPointerY, middleButton(), 20, 0);
+        observeWindowDiagnostic("after-second-drag", panPointerX + 20, panPointerY);
+        check("second captured pan handled", handled);
         check("second pan entered once", screen.windowCalls == 9);
         screen.revision++;
         screen.publish();

@@ -1608,6 +1608,7 @@ def time_lane_overlap_match(value):
 
 
 TIME_LANE_ENTRY_FACTS = (
+    "nativeEditButtonActivation",
     "entryUsesOriginalOwner", "rawPairPreviewOnly", "invalidSubmitKeepsRawAndEntersNoOwner",
     "oneExactCoupledOriginalEdit", "entryPreservesUnrelatedPointAndCurve", "textEditOriginalUndo",
     "textEditOriginalRedo", "nativeRawCaretSelectionSurviveReflow", "filteredInsertionRefusedWhole",

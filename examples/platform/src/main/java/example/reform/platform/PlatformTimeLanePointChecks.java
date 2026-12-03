@@ -69,6 +69,8 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
   private AbstractWidget capturedWidget;
   private int projectionCallsBeforeReflow;
   private final boolean reflow, paint, entry;
+  private boolean entryMousePrepared, entryMouseFocused;
+  private int entryMouseRevealSteps;
   private net.minecraft.client.gui.components.EditBox retainedText;
   private final JsonArray textObservations = new JsonArray();
   private final JsonArray paintObservations = new JsonArray();
@@ -531,12 +533,39 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
         captureEntry("invalid", 5);
       }
       case 5 -> {
-        replace(screen, timeInput(), "3.25");
-        key("key.keyboard.enter");
+        if (!entryMousePrepared) {
+          replace(screen, timeInput(), "3.25");
+          entryMousePrepared = true;
+        }
+        var edit = PlatformWidgets.button(screen, "Edit point");
+        if (edit.getY() < 12 || edit.getBottom() > screen.height - 46) {
+          check("bounded native parent scroll reveals Edit point", ++entryMouseRevealSteps <= 32);
+          check(
+              "native parent gutter scroll handled",
+              screen.mouseScrolled(
+                  screen.width - 10, screen.height / 2d, 0, edit.getY() < 12 ? 2 : -2));
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        facts.addProperty("entryMouseButtonIdentity", System.identityHashCode(edit));
+        facts.addProperty("entryMouseButtonX", edit.getX());
+        facts.addProperty("entryMouseButtonY", edit.getY());
+        facts.addProperty("entryMouseButtonWidth", edit.getWidth());
+        facts.addProperty("entryMouseButtonHeight", edit.getHeight());
+        facts.addProperty("entryMouseButtonActive", edit.active);
+        facts.addProperty("entryMouseButtonVisible", edit.visible);
+        facts.addProperty("entryMouseCallsBefore", screen.calls);
+        click(screen, edit);
+        entryMouseFocused = edit.isFocused();
+        facts.addProperty("entryMouseButtonFocusedAfter", entryMouseFocused);
+        facts.addProperty("entryMouseCallsImmediatelyAfter", screen.calls);
         next(6);
       }
       case 6 -> {
         committed = new Point(3.25, 4.5, 3);
+        fact(
+            "nativeEditButtonActivation",
+            screen.calls == 1 && screen.point.equals(committed));
         fact(
             "oneExactCoupledOriginalEdit",
             screen.point.equals(committed)

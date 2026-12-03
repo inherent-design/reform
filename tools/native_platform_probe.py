@@ -191,18 +191,27 @@ def retain_structured_source(fixture, reports, reopen, token):
         raise ValueError("Structured source requires its original owned fixture")
     source = fixture / "config/reform_platform_example/structured.json"
     for parent in (fixture / "config", source.parent):
-        if parent.is_symlink():
+        if (parent.is_symlink() or parent.exists() and
+                getattr(parent.lstat(), "st_file_attributes", 0)
+                & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
             raise ValueError("Structured source parent must not be a symbolic link")
     if not source.exists() and not source.is_symlink():
         return None
-    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+    identity = lambda value: (value.st_dev, value.st_ino, value.st_size,
+                              value.st_mtime_ns, value.st_ctime_ns)
+    observed = source.lstat()
+    if (not stat.S_ISREG(observed.st_mode)
+            or getattr(observed, "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
+        raise ValueError("Structured source must not be a link or reparse point")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(source, flags), "rb") as stream:
         before = os.fstat(stream.fileno())
-        if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 1024 * 1024:
+        if (identity(observed) != identity(before) or not stat.S_ISREG(before.st_mode)
+                or not 0 < before.st_size <= 1024 * 1024):
             raise ValueError("Structured source is not a bounded regular file")
         body = stream.read(1024 * 1024 + 1)
         after = os.fstat(stream.fileno())
-    identity = lambda value: (value.st_dev, value.st_ino, value.st_size,
-                              value.st_mtime_ns, value.st_ctime_ns)
     if (len(body) != before.st_size or identity(before) != identity(after)
             or identity(after) != identity(source.stat(follow_symlinks=False))
             or json.loads(marker.read_text()) != expected):

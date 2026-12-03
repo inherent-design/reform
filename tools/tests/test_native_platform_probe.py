@@ -140,6 +140,43 @@ class StructuredSourceRetentionTests(unittest.TestCase):
                     platform.retain_structured_source(fixture, reports, reopen, "original")
             self.assertEqual(payload, source.read_bytes())
 
+    def test_retention_without_unix_nofollow_preserves_binary_and_refuses_links(self):
+        with patch.dict(platform.os.__dict__):
+            platform.os.__dict__.pop("O_NOFOLLOW", None)
+            with tempfile.TemporaryDirectory() as directory:
+                fixture, reports, source = self.fixture(directory)
+                payload = b'{"text":"exact"}\r\n\x1a'
+                source.write_bytes(payload)
+                held = platform.retain_structured_source(fixture, reports, False, "original")
+                self.assertEqual(payload, (reports / held["file"]).read_bytes())
+                source.unlink()
+                target = Path(directory) / "foreign.json"
+                target.write_bytes(b"foreign")
+                source.symlink_to(target)
+                with self.assertRaises((ValueError, OSError)):
+                    platform.retain_structured_source(fixture, reports, True, "original")
+                self.assertEqual([held["file"]], [p.name for p in reports.iterdir()])
+
+    def test_retention_without_unix_nofollow_refuses_replacement_before_read(self):
+        with patch.dict(platform.os.__dict__):
+            platform.os.__dict__.pop("O_NOFOLLOW", None)
+            with tempfile.TemporaryDirectory() as directory:
+                fixture, reports, source = self.fixture(directory)
+                source.write_bytes(b"original")
+                original_open = platform.os.open
+
+                def replace_before_open(path, flags, *args, **kwargs):
+                    if Path(path) == source:
+                        source.rename(source.with_suffix(".original"))
+                        source.write_bytes(b"original")
+                    return original_open(path, flags, *args, **kwargs)
+
+                with patch.object(platform.os, "open", side_effect=replace_before_open):
+                    with self.assertRaises(ValueError):
+                        platform.retain_structured_source(fixture, reports, False, "original")
+                self.assertEqual([], list(reports.iterdir()))
+                self.assertEqual(b"original", source.with_suffix(".original").read_bytes())
+
     def test_missing_source_stays_missing_and_wrong_ownership_refuses(self):
         with tempfile.TemporaryDirectory() as directory:
             fixture, reports, source = self.fixture(directory)

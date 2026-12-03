@@ -522,6 +522,10 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                 && screen.windowCalls == 0
                 && screen.calls == 0);
         beforeWindow = screen.displayWindow;
+        key("key.keyboard.r");
+        fact(
+            "windowNoopsDoNotLatch",
+            screen.windowCalls == 0 && screen.displayWindow.equals(beforeWindow));
         key("key.keyboard.equal");
         fact(
             "centeredKeyboardZoom",

@@ -47,7 +47,7 @@ class TimeLaneNavigationTest {
     TimeLaneParts.Window window = new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 120);
     long stamp = 1, publication;
     int reads, calls;
-    boolean readable = true, available = true, failAfterEntry, failAvailability;
+    boolean readable = true, available = true, publishNoop = true, failAfterEntry, failAvailability;
     Optional<String> selected = Optional.of("key:offscreen");
     UiDisclosure grant =
         UiDisclosure.capture(
@@ -130,8 +130,9 @@ class TimeLaneNavigationTest {
           assertEquals(stamp, change.stamp());
           assertEquals(window, change.expected());
           if (response instanceof UiActionResult.Applied) {
+            boolean changed = !window.equals(change.proposed());
             window = change.proposed();
-            publish();
+            if (changed || publishNoop) publish();
           }
           if (failAfterEntry) throw new IllegalStateException("Entered view result unavailable");
           return response;
@@ -152,6 +153,72 @@ class TimeLaneNavigationTest {
   private static TimeLaneNavigation<Long>.Frame frame(TimeLaneNavigation<Long> navigation) {
     return ((UiProjectionAttempt.Value<TimeLaneNavigation<Long>.Frame>) navigation.capture(200))
         .value();
+  }
+
+  @Test
+  void unchangedViewDoesNotEnterTheOwnerOrLatchTheNextRealMovement() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      owner.publishNoop = false;
+      var current = frame(navigation);
+      assertInstanceOf(UiActionResult.Applied.class, current.pan(0));
+      assertInstanceOf(
+          UiActionResult.Applied.class,
+          current.zoom(100, .5),
+          "An unchanged view must not latch a request that the original owner did not publish");
+      assertEquals(1, owner.calls, "Only the actual zoom may enter the original window owner");
+      assertEquals(2.5, owner.window.first());
+      assertEquals(7.5, owner.window.last());
+    }
+  }
+
+  @Test
+  void everyUnchangedViewRequestRetainsTheCurrentFrameAndEntersNoOwner() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      owner.publishNoop = false;
+      owner.window = new TimeLaneParts.Window(TICKS, 0, 60, 0, 10, 120);
+      owner.refresh();
+      var current = frame(navigation);
+      assertInstanceOf(UiActionResult.Applied.class, current.pan(0));
+      assertInstanceOf(UiActionResult.Applied.class, current.zoom(100, 1));
+      assertInstanceOf(UiActionResult.Applied.class, current.panAndZoom(0, 100, 1));
+      assertInstanceOf(UiActionResult.Applied.class, current.restoreWindow(owner.window));
+      assertInstanceOf(UiActionResult.Applied.class, current.revealSelected());
+      assertSame(current, frame(navigation));
+      assertEquals(0, owner.calls);
+      assertSame(owner.response, current.zoom(100, .5));
+      assertEquals(1, owner.calls);
+    }
+  }
+
+  @Test
+  void unchangedRequestsStillRecheckCurrentReadAvailabilityAndEnteredOutcomes() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      var stale = frame(navigation);
+      owner.stamp++;
+      owner.refresh();
+      assertInstanceOf(UiActionResult.Refused.class, stale.pan(0));
+      var unavailable = frame(navigation);
+      owner.available = false;
+      owner.refresh();
+      assertInstanceOf(UiActionResult.Refused.class, unavailable.pan(0));
+      owner.available = true;
+      owner.refresh();
+      var unreadable = frame(navigation);
+      owner.readable = false;
+      assertInstanceOf(UiActionResult.Refused.class, unreadable.pan(0));
+      assertEquals(0, owner.calls);
+    }
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      owner.failAfterEntry = true;
+      var current = frame(navigation);
+      assertThrows(IllegalStateException.class, () -> current.pan(20));
+      assertInstanceOf(UiActionResult.Refused.class, current.pan(0));
+      assertEquals(1, owner.calls, "No-op cannot acknowledge or retry an unknown entered request");
+    }
   }
 
   @Test

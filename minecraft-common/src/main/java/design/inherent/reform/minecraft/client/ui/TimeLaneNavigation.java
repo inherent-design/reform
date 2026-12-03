@@ -238,6 +238,9 @@ public final class TimeLaneNavigation<S> implements AutoCloseable {
       } catch (PolicyRefusal refused) {
         return new UiActionResult.Refused(refused.report(), Optional.of(refused));
       }
+      // A current unchanged view is a local no-op, not an entered owner request. In particular,
+      // do not require an owner publication for a value it already has before allowing movement.
+      if (request.expected().equals(request.proposed())) return new UiActionResult.Applied();
       // No post-entry catch or inferred rollback; an exception remains an unknown entered outcome.
       entered = true;
       enteredBasis = prepared;

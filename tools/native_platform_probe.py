@@ -1529,6 +1529,7 @@ TIME_LANE_OVERLAP_FACTS = (
 )
 
 TIME_LANE_WINDOW_FACTS = (
+    "windowNoopsDoNotLatch",
     "windowHelpAndOriginalOwner", "centeredKeyboardZoom", "keyboardWindowOnly",
     "fractionalWheelOneRequest", "revealWholeSelectedPoint", "middlePanOutsideBounds",
     "escapeRequestsOriginalWindow", "replacementEndsPanWithoutStaleRestore",

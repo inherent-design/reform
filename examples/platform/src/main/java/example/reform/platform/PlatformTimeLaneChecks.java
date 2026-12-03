@@ -32,6 +32,11 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
         registration, "TIME_LANE_OVERLAP", driver -> new PlatformTimeLaneChecks(driver, true));
   }
 
+  static CompletionStage<JsonObject> runWindow(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration, "TIME_LANE_WINDOW", driver -> new PlatformTimeLaneChecks(driver, true, true));
+  }
+
   private static final TimeCurve.Domain TICKS = new TimeCurve.Domain("example:scene_ticks");
 
   private record Stamp(UUID scene, long revision) {}
@@ -47,6 +52,11 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
   private long frame;
   private boolean focusRequested;
   private final boolean picker;
+  private final boolean windowNavigation;
+  private final JsonArray windowObservations = new JsonArray();
+  private TimeLaneParts.Window beforeWindow;
+  private double panPointerX, panPointerY;
+  private int beforeWindowCalls;
   private AbstractWidget beforeReflow;
   private final JsonArray pickerObservations = new JsonArray();
 
@@ -55,8 +65,14 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
   }
 
   private PlatformTimeLaneChecks(PlatformFormProbe.Driver driver, boolean picker) {
+    this(driver, picker, false);
+  }
+
+  private PlatformTimeLaneChecks(
+      PlatformFormProbe.Driver driver, boolean picker, boolean windowNavigation) {
     this.driver = driver;
     this.picker = picker;
+    this.windowNavigation = windowNavigation;
   }
 
   private void check(String name, boolean value) {
@@ -255,6 +271,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
   }
 
   private boolean tickPicker() {
+    if (windowNavigation && (stage == 0 || stage >= 20 && stage != 90)) return tickWindow();
     if (stage != 0 && stage != 90 && !ready()) return false;
     switch (stage) {
       case 0 -> {
@@ -458,6 +475,244 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     return false;
   }
 
+  private void observeWindow(String phase) {
+    var row = new JsonObject();
+    row.addProperty("phase", phase);
+    row.addProperty("calls", screen.windowCalls);
+    row.addProperty("selected", screen.selected);
+    row.addProperty("revision", screen.revision);
+    row.addProperty("first", screen.displayWindow.first());
+    row.addProperty("last", screen.displayWindow.last());
+    row.addProperty("minimumValue", screen.displayWindow.minimumValue());
+    row.addProperty("maximumValue", screen.displayWindow.maximumValue());
+    row.addProperty("plotWidth", widget.getWidth() - 12);
+    row.addProperty("widgetIdentity", System.identityHashCode(widget));
+    row.addProperty("captured", screen.mount.hasCapturedInteraction());
+    windowObservations.add(row);
+  }
+
+  private int middleButton() {
+    return com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE;
+  }
+
+  private void pressPan() {
+    panPointerX = widget.getX() + widget.getWidth() * .4;
+    panPointerY = widget.getY() + 18;
+    check(
+        "native middle press handled",
+        NativeClientProbe.pointerDown(screen, panPointerX, panPointerY, middleButton()));
+    check("actual mounted middle capture", screen.mount.hasCapturedInteraction());
+  }
+
+  private boolean tickWindow() {
+    if (stage != 0 && !ready()) return false;
+    switch (stage) {
+      case 0 -> {
+        screen = new OwnedScreen();
+        NativeScreens.open(client, screen);
+        next(20);
+      }
+      case 20 -> {
+        focusLane();
+        var narration = NativeClientProbe.narration(widget::updateNarration);
+        fact(
+            "windowHelpAndOriginalOwner",
+            narration.contains("Middle-drag")
+                && narration.contains("R reveals")
+                && screen.windowCalls == 0
+                && screen.calls == 0);
+        beforeWindow = screen.displayWindow;
+        key("key.keyboard.equal");
+        fact(
+            "centeredKeyboardZoom",
+            screen.windowCalls == 1
+                && screen.displayWindow.first() == 2.5
+                && screen.displayWindow.last() == 7.5
+                && screen.revision == 1);
+        observeWindow("key-zoom");
+        next(21);
+      }
+      case 21 -> {
+        key("key.keyboard.minus");
+        check("zoom out restores full span", screen.displayWindow.equals(beforeWindow));
+        key("key.keyboard.page.up");
+        check(
+            "keyboard pans earlier",
+            screen.displayWindow.first() == -2.5 && screen.displayWindow.last() == 7.5);
+        key("key.keyboard.page.down");
+        fact(
+            "keyboardWindowOnly",
+            screen.windowCalls == 4
+                && screen.displayWindow.equals(beforeWindow)
+                && screen.calls == 0
+                && screen.revision == 1);
+        observeWindow("key-pan-pair");
+        next(22);
+      }
+      case 22 -> {
+        double width = widget.getWidth() - 12;
+        double x = widget.getX() + 6 + width * .375, y = widget.getY() + 18;
+        var expected =
+            beforeWindow.plane(width, 1).viewport().pan(12).zoom(width * .375, Math.pow(.8, .375));
+        check("native fractional wheel handled", screen.mouseScrolled(x, y, .25, .375));
+        fact(
+            "fractionalWheelOneRequest",
+            screen.windowCalls == 5
+                && screen.displayWindow.first() == expected.first()
+                && screen.displayWindow.last() == expected.last());
+        observeWindow("fractional-wheel");
+        screen.displayWindow = new TimeLaneParts.Window(TICKS, 50, 60, -2, -1, screen.laneHeight);
+        screen.publish();
+        next(23);
+      }
+      case 23 -> {
+        key("key.keyboard.r");
+        fact(
+            "revealWholeSelectedPoint",
+            screen.windowCalls == 6
+                && screen
+                    .lane
+                    .project(
+                        screen.selected, screen.displayWindow.plane(widget.getWidth() - 12, 80))
+                    .isPresent()
+                && screen.revision == 1
+                && screen.calls == 0);
+        observeWindow("reveal");
+        screen.displayWindow = beforeWindow;
+        screen.publish();
+        next(24);
+      }
+      case 24 -> {
+        focusLane();
+        pressPan();
+        next(25);
+      }
+      case 25 -> {
+        double x = widget.getRight() + 40;
+        double delta = x - panPointerX;
+        var expected = beforeWindow.plane(widget.getWidth() - 12, 1).viewport().pan(delta);
+        check(
+            "captured native drag outside lane handled",
+            NativeClientProbe.drag(screen, x, panPointerY, middleButton(), delta, 0));
+        fact(
+            "middlePanOutsideBounds",
+            screen.windowCalls == 7
+                && screen.displayWindow.first() == expected.first()
+                && screen.displayWindow.last() == expected.last()
+                && screen.mount.hasCapturedInteraction());
+        observeWindow("outside-pan");
+        next(26);
+      }
+      case 26 -> {
+        key("key.keyboard.escape");
+        fact(
+            "escapeRequestsOriginalWindow",
+            screen.windowCalls == 8
+                && screen.displayWindow.equals(beforeWindow)
+                && !screen.mount.hasCapturedInteraction()
+                && screen.calls == 0
+                && screen.revision == 1);
+        observeWindow("escape-restore");
+        pressPan();
+        next(27);
+      }
+      case 27 -> {
+        check(
+            "second captured pan handled",
+            NativeClientProbe.drag(screen, panPointerX + 20, panPointerY, middleButton(), 20, 0));
+        check("second pan entered once", screen.windowCalls == 9);
+        screen.revision++;
+        screen.publish();
+        next(28);
+      }
+      case 28 -> {
+        var replacedWindow = screen.displayWindow;
+        NativeClientProbe.drag(screen, panPointerX + 40, panPointerY, middleButton(), 20, 0);
+        NativeClientProbe.key(screen, "key.keyboard.escape", true);
+        fact(
+            "replacementEndsPanWithoutStaleRestore",
+            screen.windowCalls == 9
+                && screen.displayWindow.equals(replacedWindow)
+                && !screen.mount.hasCapturedInteraction());
+        observeWindow("replacement");
+        screen.displayWindow = beforeWindow;
+        screen.rejectWindow = true;
+        screen.publish();
+        next(29);
+      }
+      case 29 -> {
+        focusLane();
+        key("key.keyboard.page.up");
+        fact(
+            "windowOriginalRefusalPreserved",
+            screen.windowCalls == 10
+                && screen.displayWindow.equals(beforeWindow)
+                && screen.mount.lastAction().orElseThrow() instanceof UiActionResult.Refused refused
+                && refused.report().issues().getFirst().code().equals("owner.window_refused"));
+        screen.rejectWindow = false;
+        screen.windowEditable = false;
+        screen.publish();
+        next(30);
+      }
+      case 30 -> {
+        NativeClientProbe.key(screen, "key.keyboard.equal", true);
+        fact(
+            "windowReadinessNoEntry",
+            screen.windowCalls == 10 && screen.displayWindow.equals(beforeWindow));
+        screen.windowEditable = true;
+        screen.publish();
+        next(31);
+      }
+      case 31 -> {
+        focusLane();
+        pressPan();
+        next(32);
+      }
+      case 32 -> {
+        check(
+            "focus case pan handled",
+            NativeClientProbe.drag(screen, panPointerX + 10, panPointerY, middleButton(), 10, 0));
+        beforeWindowCalls = screen.windowCalls;
+        beforeWindow = screen.displayWindow;
+        click(screen, PlatformWidgets.button(screen, "Outside lane"));
+        next(33);
+      }
+      case 33 -> {
+        fact(
+            "focusLossKeepsObservedWindow",
+            screen.windowCalls == beforeWindowCalls
+                && screen.displayWindow.equals(beforeWindow)
+                && !screen.mount.hasCapturedInteraction());
+        observeWindow("focus-loss");
+        focusLane();
+        pressPan();
+        screen.readable = false;
+        next(34);
+      }
+      case 34 -> {
+        NativeClientProbe.drag(screen, panPointerX + 10, panPointerY, middleButton(), 10, 0);
+        fact(
+            "windowReadWithdrawalEndsCapture",
+            screen.windowCalls == beforeWindowCalls && !screen.mount.hasCapturedInteraction());
+        screen.readable = true;
+        screen.publish();
+        next(35);
+      }
+      case 35 -> {
+        NativeClientProbe.key(screen, "key.keyboard.equal", true);
+        fact("windowOldReadLeaseDoesNotRevive", screen.windowCalls == beforeWindowCalls);
+        screen.grant = screen.grant();
+        screen.displayWindow = new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, screen.laneHeight);
+        screen.outsidePresses = 0;
+        screen.publish();
+        // Continue the unchanged dense-picker journey over the same original source and widget.
+        next(1);
+      }
+      default -> {}
+    }
+    return false;
+  }
+
   private final class OwnedScreen extends NativeFormScreen {
     final OwnerContext owner =
         new OwnerContext(
@@ -496,6 +751,11 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
             value -> 256L + 128L * value.lane().entries().size());
     final UiReadKey<Boolean> readyKey = key("example:lane_selection_ready");
     final UiReadKey<TimeLaneParts.Window> windowKey = key("example:lane_display_window");
+    final UiReadKey<Boolean> windowReadyKey = key("example:lane_window_ready");
+    UiObservation<Boolean> windowReadiness;
+    TimeLaneParts.Window displayWindow = new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, 160);
+    int windowCalls;
+    boolean windowEditable = true, rejectWindow;
     UiObservation<UiTimeLane.Source<Stamp>> publication;
     UiObservation<Boolean> editing;
     UiDisclosure grant = grant();
@@ -540,8 +800,19 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
       editing = new UiObservation.Available<>(readyKey.capture(editable), publicationRevision);
       windowPublication =
           new UiObservation.Available<>(
-              windowKey.capture(new TimeLaneParts.Window(TICKS, 0, 10, 0, 10, laneHeight)),
+              windowKey.capture(
+                  new TimeLaneParts.Window(
+                      TICKS,
+                      displayWindow.first(),
+                      displayWindow.last(),
+                      displayWindow.minimumValue(),
+                      displayWindow.maximumValue(),
+                      laneHeight)),
               publicationRevision);
+      displayWindow = windowPublication.value();
+      windowReadiness =
+          new UiObservation.Available<>(
+              windowReadyKey.capture(windowEditable), publicationRevision);
     }
 
     protected void init() {
@@ -568,8 +839,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                           });
                   var ready = scope.observe(readyKey, () -> editing);
                   var window = scope.observe(windowKey, () -> windowPublication);
-                  return Views.timeLane(
-                      "original_keys",
+                  var parts =
                       new TimeLaneParts<>(
                           UiText.of(Component.literal("Brightness keys")),
                           UiText.of(
@@ -615,7 +885,43 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
                               return new UiActionResult.Applied();
                             }
                           },
-                          window));
+                          window);
+                  if (!windowNavigation) return Views.timeLane("original_keys", parts);
+                  var windowReady = scope.observe(windowReadyKey, () -> windowReadiness);
+                  return Views.timeLane(
+                      "original_keys",
+                      parts,
+                      new UiCommand<TimeLaneParts.WindowChange<Stamp>>() {
+                        public List<UiRead<?>> dependencies() {
+                          return List.of(windowReady);
+                        }
+
+                        public UiAvailability availability() {
+                          return windowReady.snapshot().value()
+                              ? UiAvailability.READY
+                              : UiAvailability.blocked(
+                                  "owner.window_unavailable",
+                                  "The original window is unavailable.");
+                        }
+
+                        public UiActionResult invoke(TimeLaneParts.WindowChange<Stamp> change) {
+                          windowCalls++;
+                          boolean current =
+                              new Stamp(scene, revision).equals(change.stamp())
+                                  && displayWindow.equals(change.expected());
+                          allStampsMatched &= current;
+                          if (!current || !readable || !windowEditable || rejectWindow)
+                            return new UiActionResult.Refused(
+                                new PolicyRefusal(
+                                        "owner.window_refused",
+                                        "The original window request was refused.")
+                                    .report(),
+                                Optional.empty());
+                          displayWindow = change.proposed();
+                          publish();
+                          return new UiActionResult.Applied();
+                        }
+                      });
                 },
                 "original_owner",
                 bounds,
@@ -667,6 +973,10 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     if (picker) {
       out.addProperty("entries", screen == null ? 0 : screen.lane.entries().size());
       out.add("observations", pickerObservations.deepCopy());
+    }
+    if (windowNavigation) {
+      out.add("windowObservations", windowObservations.deepCopy());
+      out.addProperty("windowCalls", screen == null ? 0 : screen.windowCalls);
     }
     out.addProperty(
         "scope",

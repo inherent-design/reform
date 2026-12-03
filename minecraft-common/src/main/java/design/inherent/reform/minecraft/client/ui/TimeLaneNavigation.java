@@ -66,6 +66,18 @@ public final class TimeLaneNavigation<S> implements AutoCloseable {
         Objects.requireNonNull(requests.availability()));
   }
 
+  public List<UiRead<?>> dependencies() {
+    scope.requireCurrent();
+    return inputs;
+  }
+
+  /** Row help can inspect readiness without replacing the widget's measured frame. */
+  public UiAvailability availability() {
+    var attempt = scope.attemptProjection(inputs, () -> prepare(1).availability());
+    if (attempt instanceof UiProjectionAttempt.Failed<UiAvailability> failed) throw failed.cause();
+    return ((UiProjectionAttempt.Value<UiAvailability>) attempt).value();
+  }
+
   /** Prepare outside paint. Retain only the current frame; no source refresh or frame queue. */
   public UiProjectionAttempt<Frame> capture(double width) {
     var captured = scope.attemptProjection(inputs, () -> prepare(width));
@@ -122,6 +134,11 @@ public final class TimeLaneNavigation<S> implements AutoCloseable {
       return prepared.availability();
     }
 
+    public S stamp() {
+      requireReadable();
+      return prepared.source().stamp();
+    }
+
     private TimeLane.Plane plane() {
       return prepared.window().plane(prepared.width(), 1);
     }
@@ -137,6 +154,24 @@ public final class TimeLaneNavigation<S> implements AutoCloseable {
 
     public UiActionResult zoom(double anchorX, double spanScale) {
       return submit(() -> withViewport(plane().viewport().zoom(anchorX, spanScale)));
+    }
+
+    /** One original request for both axes of a high-resolution wheel event. */
+    public UiActionResult panAndZoom(double deltaPixels, double anchorX, double spanScale) {
+      return submit(
+          () -> withViewport(plane().viewport().pan(deltaPixels).zoom(anchorX, spanScale)));
+    }
+
+    /** Explicit restoration through the current owner, never a local rollback. */
+    public UiActionResult restoreWindow(TimeLaneParts.Window original) {
+      Objects.requireNonNull(original);
+      return submit(
+          () -> {
+            if (!original.domain().equals(prepared.window().domain()))
+              throw new PolicyRefusal(
+                  "lane.window_domain", "This window belongs to a different time domain.");
+            return original.plane(prepared.width(), 1);
+          });
     }
 
     public UiActionResult revealSelected() {

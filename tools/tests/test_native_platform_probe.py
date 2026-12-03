@@ -112,6 +112,44 @@ class TimeLaneOverlapAdmissionTests(unittest.TestCase):
             self.assertFalse(platform.time_lane_overlap_match(value), (index, field, wrong))
 
 
+class TimeLaneWindowAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        value = TimeLaneOverlapAdmissionTests.packet()
+        value["windowCalls"] = 11
+        value["facts"].update(dict.fromkeys(platform.TIME_LANE_WINDOW_FACTS, True))
+        phases = ("key-zoom", "key-pan-pair", "fractional-wheel", "reveal", "outside-pan", "escape-restore", "replacement", "focus-loss")
+        calls = (1, 4, 5, 6, 7, 8, 9, 11)
+        width = 600
+        scale = .8 ** .375
+        first = -12 * 10 / width + 3.75 - 10 * scale * .375
+        ranges = ((2.5, 7.5), (0, 10), (first, first+10*scale), (-8, 2), (-5, 5), (0, 10), (-1, 9), (-.5, 9.5))
+        value["windowObservations"] = [dict(phase=p, calls=c, selected="dense:0", revision=1 if i < 6 else 2,
+                first=ends[0], last=ends[1], minimumValue=4 if i == 3 else 0,
+                maximumValue=5 if i == 3 else 10, plotWidth=width, widgetIdentity=41, captured=i==4)
+                for i, (p, c, ends) in enumerate(zip(phases, calls, ranges))]
+        return value
+
+    def test_exact_original_window_and_dense_picker_evidence_are_required(self):
+        self.assertTrue(platform.time_lane_window_match(self.packet()))
+        for fact in platform.TIME_LANE_WINDOW_FACTS:
+            for bad in (False, None, 1):
+                packet = self.packet(); packet["facts"][fact] = bad
+                self.assertFalse(platform.time_lane_window_match(packet), (fact, bad))
+        for field in ("windowCalls", "windowObservations"):
+            packet = self.packet(); del packet[field]
+            self.assertFalse(platform.time_lane_window_match(packet), field)
+
+    def test_anchor_drift_stale_source_lost_capture_and_extra_requests_refuse(self):
+        for i, field, bad in ((2,"first",0), (2,"last",10), (2,"plotWidth",300), (4,"captured",False),
+                (5,"first",1), (6,"revision",1), (7,"calls",12), (0,"widgetIdentity",44),
+                (3,"minimumValue",6), (1,"selected","dense:2"), (0,"first",float("nan"))):
+            packet=self.packet(); packet["windowObservations"][i][field]=bad
+            self.assertFalse(platform.time_lane_window_match(packet), (i, field, bad))
+        packet=self.packet(); packet["commandCalls"]=4
+        self.assertFalse(platform.time_lane_window_match(packet))
+
+
 class TimeLanePointEntryAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

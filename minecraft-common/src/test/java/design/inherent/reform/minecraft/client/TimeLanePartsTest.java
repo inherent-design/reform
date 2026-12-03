@@ -83,6 +83,92 @@ class TimeLanePartsTest {
   }
 
   @Test
+  void windowNavigationMountsReadOnlyHelpWithoutInvokingSelectionOrWindowCommands() {
+    var calls = new AtomicInteger();
+    var availability = new java.util.concurrent.atomic.AtomicReference<UiLocal<Boolean>>();
+    try (var owner = owner();
+        var tree =
+            MountedUiTree.open(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, props) -> {
+                  var ready =
+                      scope.local(
+                          new design.inherent.reform.presentation.ViewStateKey<>(
+                              DocumentId.parse("test:window_ready"), ValueTypes.bool()),
+                          true);
+                  availability.set(ready);
+                  return Views.timeLane(
+                      "lane",
+                      parts(scope, calls, true),
+                      new UiCommand<TimeLaneParts.WindowChange<Long>>() {
+                        public List<UiRead<?>> dependencies() {
+                          return List.of(ready);
+                        }
+
+                        public UiAvailability availability() {
+                          return ready.snapshot().value()
+                              ? UiAvailability.READY
+                              : UiAvailability.blocked(
+                                  "window.unavailable", "The original window is unavailable.");
+                        }
+
+                        public UiActionResult invoke(TimeLaneParts.WindowChange<Long> change) {
+                          return fail("Mounting and inspecting must not navigate");
+                        }
+                      });
+                },
+                "fixed")) {
+      assertTrue(tree.failure().isEmpty());
+      var help =
+          tree.snapshot().stream()
+              .filter(row -> row.kind() == MountedUiTree.Kind.TIME_LANE)
+              .findFirst()
+              .orElseThrow()
+              .body()
+              .getString();
+      for (var word :
+          List.of(
+              "Middle-drag",
+              "Wheel zooms",
+              "Page Up/Page Down",
+              "R reveals",
+              "do not edit keys",
+              "0.25",
+              "0.8")) assertTrue(help.contains(word), word);
+      availability.get().replace(false);
+      tree.refresh(false);
+      assertTrue(tree.failure().isEmpty());
+      var readOnly =
+          tree.snapshot().stream()
+              .filter(row -> row.kind() == MountedUiTree.Kind.TIME_LANE)
+              .findFirst()
+              .orElseThrow();
+      assertTrue(readOnly.availability().available());
+      assertTrue(readOnly.body().getString().contains("The original window is unavailable."));
+      assertEquals(0, calls.get());
+    }
+  }
+
+  @Test
+  void navigationGainsAreFiniteExplicitAndResettableToDeclaredDefaults() {
+    var defaults = TimeLaneParts.NavigationTuning.DEFAULT;
+    assertEquals(.25, defaults.keyPanFraction());
+    assertEquals(.8, defaults.wheelZoomScale());
+    for (double scale :
+        new double[] {0, 1, -1, Double.NaN, Double.MIN_VALUE, Double.POSITIVE_INFINITY})
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new TimeLaneParts.NavigationTuning(.25, scale, 48, .8));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new TimeLaneParts.NavigationTuning(.25, .5, Double.POSITIVE_INFINITY, .8));
+    assertThrows(
+        IllegalArgumentException.class, () -> new TimeLaneParts.NavigationTuning(2, .5, 48, .8));
+    assertEquals(defaults, new TimeLaneParts.NavigationTuning(.25, .5, 48, .8));
+  }
+
+  @Test
   void originalNonSettingsLaneMountsInTheRealTreeWithVisibleNativeHelp() {
     var calls = new AtomicInteger();
     try (var owner = owner()) {

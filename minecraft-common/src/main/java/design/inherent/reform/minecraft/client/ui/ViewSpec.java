@@ -238,6 +238,36 @@ public sealed interface ViewSpec {
     }
   }
 
+  /** Opt-in view navigation through the original window command. */
+  record WindowedTimeLane<S>(
+      String key,
+      TimeLaneParts<S> parts,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation,
+      TimeLaneParts.NavigationTuning tuning)
+      implements ViewSpec {
+    public WindowedTimeLane {
+      key = identity(key);
+      Objects.requireNonNull(parts);
+      Objects.requireNonNull(navigation);
+      Objects.requireNonNull(tuning);
+    }
+  }
+
+  /** Borrows the same point editor while adding an independent original window command. */
+  record WindowedPointLane<S, P>(
+      String key,
+      TimeLaneParts.Editor<S, P> editor,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation,
+      TimeLaneParts.NavigationTuning tuning)
+      implements ViewSpec {
+    public WindowedPointLane {
+      key = identity(key);
+      Objects.requireNonNull(editor);
+      Objects.requireNonNull(navigation);
+      Objects.requireNonNull(tuning);
+    }
+  }
+
   /**
    * Opt-in point edits through the same original lane, key, complete value type, and history
    * command.

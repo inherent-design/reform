@@ -14,6 +14,36 @@ public final class Views {
     return new ViewSpec.TimeLane<>(key, parts);
   }
 
+  public static <S> ViewSpec timeLane(
+      String key,
+      TimeLaneParts<S> parts,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation) {
+    return timeLane(key, parts, navigation, TimeLaneParts.NavigationTuning.DEFAULT);
+  }
+
+  public static <S> ViewSpec timeLane(
+      String key,
+      TimeLaneParts<S> parts,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation,
+      TimeLaneParts.NavigationTuning tuning) {
+    return new ViewSpec.WindowedTimeLane<>(key, parts, navigation, tuning);
+  }
+
+  public static <S, P> ViewSpec editableTimeLane(
+      String key,
+      TimeLaneParts.Editor<S, P> editor,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation) {
+    return editableTimeLane(key, editor, navigation, TimeLaneParts.NavigationTuning.DEFAULT);
+  }
+
+  public static <S, P> ViewSpec editableTimeLane(
+      String key,
+      TimeLaneParts.Editor<S, P> editor,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation,
+      TimeLaneParts.NavigationTuning tuning) {
+    return new ViewSpec.WindowedPointLane<>(key, editor, navigation, tuning);
+  }
+
   public static <S, P> ViewSpec editableTimeLane(
       String key,
       TimeLaneParts<S> parts,

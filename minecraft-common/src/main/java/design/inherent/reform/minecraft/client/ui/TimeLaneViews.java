@@ -17,7 +17,10 @@ public final class TimeLaneViews {
       UiTimeLanePoint.Binding<S, P> binding,
       TimeLaneParts.PointSteps steps,
       UiTimeLanePoint.TextAdapter<P> adapter,
-      TimeLaneParts.EntryLabels labels) {}
+      TimeLaneParts.EntryLabels labels,
+      Optional<design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>>>
+          navigation,
+      TimeLaneParts.NavigationTuning tuning) {}
 
   public static <S, P> ViewSpec pointEditor(
       String key,
@@ -26,11 +29,65 @@ public final class TimeLaneViews {
       TimeLaneParts.PointSteps steps,
       UiTimeLanePoint.TextAdapter<P> adapter,
       TimeLaneParts.EntryLabels labels) {
+    return pointEditor(
+        key,
+        parts,
+        binding,
+        steps,
+        adapter,
+        labels,
+        Optional.empty(),
+        TimeLaneParts.NavigationTuning.DEFAULT);
+  }
+
+  public static <S, P> ViewSpec pointEditor(
+      String key,
+      TimeLaneParts<S> parts,
+      UiTimeLanePoint.Binding<S, P> binding,
+      TimeLaneParts.PointSteps steps,
+      UiTimeLanePoint.TextAdapter<P> adapter,
+      TimeLaneParts.EntryLabels labels,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation) {
+    return pointEditor(
+        key,
+        parts,
+        binding,
+        steps,
+        adapter,
+        labels,
+        navigation,
+        TimeLaneParts.NavigationTuning.DEFAULT);
+  }
+
+  public static <S, P> ViewSpec pointEditor(
+      String key,
+      TimeLaneParts<S> parts,
+      UiTimeLanePoint.Binding<S, P> binding,
+      TimeLaneParts.PointSteps steps,
+      UiTimeLanePoint.TextAdapter<P> adapter,
+      TimeLaneParts.EntryLabels labels,
+      design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>> navigation,
+      TimeLaneParts.NavigationTuning tuning) {
+    return pointEditor(
+        key, parts, binding, steps, adapter, labels, Optional.of(navigation), tuning);
+  }
+
+  private static <S, P> ViewSpec pointEditor(
+      String key,
+      TimeLaneParts<S> parts,
+      UiTimeLanePoint.Binding<S, P> binding,
+      TimeLaneParts.PointSteps steps,
+      UiTimeLanePoint.TextAdapter<P> adapter,
+      TimeLaneParts.EntryLabels labels,
+      Optional<design.inherent.reform.presentation.ui.UiCommand<TimeLaneParts.WindowChange<S>>>
+          navigation,
+      TimeLaneParts.NavigationTuning tuning) {
     Objects.requireNonNull(parts);
     Objects.requireNonNull(binding);
     Objects.requireNonNull(steps);
     Objects.requireNonNull(adapter);
     Objects.requireNonNull(labels);
+    Objects.requireNonNull(tuning);
     return Views.component(
         key,
         (scope, definition) -> {
@@ -63,7 +120,13 @@ public final class TimeLaneViews {
               Views.column(
                   "point-editor",
                   List.of(
-                      Views.editableTimeLane("lane", editor),
+                      definition
+                          .navigation()
+                          .<ViewSpec>map(
+                              command ->
+                                  Views.editableTimeLane(
+                                      "lane", editor, command, definition.tuning()))
+                          .orElseGet(() -> Views.editableTimeLane("lane", editor)),
                       Views.row(
                           "point-text",
                           new UiLayout.Row(8, 16),
@@ -100,7 +163,7 @@ public final class TimeLaneViews {
               },
               content);
         },
-        new Definition<>(parts, binding, steps, adapter, labels));
+        new Definition<>(parts, binding, steps, adapter, labels, navigation, tuning));
   }
 
   private static UiText text(String key, String fallback) {

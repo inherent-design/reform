@@ -263,7 +263,7 @@ These are unpublished development sources with focused core and four-target clas
 
 ### Guarded window navigation
 
-Unpublished development 24 adds `TimeLane.Viewport.pan(deltaPixels)` and `zoom(anchorX, spanScale)` for finite display arithmetic. Positive pan moves content right and the time window earlier. A zoom scale below one narrows the span, above one widens it, and one retains the original view. `TimeLane.revealPoint(id, plane)` reveals the same original key on both axes while preserving their spans or refusing an unrepresentable shift. None of these calculations changes a key, selection, time domain, or transport sample.
+Development 24 adds `TimeLane.Viewport.pan(deltaPixels)` and `zoom(anchorX, spanScale)` for finite display arithmetic. Positive pan moves content right and the time window earlier. A zoom scale below one narrows the span, above one widens it, and one retains the original view. `TimeLane.revealPoint(id, plane)` reveals the same original key on both axes while preserving their spans or refusing an unrepresentable shift. None of these calculations changes a key, selection, time domain, or transport sample.
 
 `TimeLaneParts.navigation(scope, requests)` borrows the existing window read and original `UiCommand<WindowChange<S>>`. The existing parts/window records retain their components. A request names the original lane stamp, expected window, and proposed window; the actual view owner must atomically recheck its source, authority, and expected window. Domain and layout height cannot be replaced by navigation. No accepted window, key value, document, history service, or clock is created by the helper.
 
@@ -271,7 +271,13 @@ Capture a `TimeLaneNavigation.Frame` with the measured width outside painting an
 
 One entered request cannot repeat through the same input basis merely because the frame was resized or recaptured. Original refusals remain original refusals; pending operations and thrown entered outcomes are not inferred rolled back or cancelled. Closing presentation does not cancel that operation. A genuinely new original publication/readiness basis permits a new current frame, with the original command still responsible for admission. Pure arithmetic refusals remain distinct from unexpected availability/owner exceptions.
 
-The current qualification is model/service tests on the two codec classpaths and four native classpaths. Shared native controls, actual pointer/wheel/key routing, reflow/capture behavior, rendering, real Replay integration, and save/seek/export remain separate work. This source is not a public release or native navigation acceptance.
+Development 24 has required-build and model/service qualification on the two codec classpaths and four native classpaths. Development 25 adds opt-in native declarations: `Views.timeLane(key, parts, windowCommand)` and `Views.editableTimeLane(key, editor, windowCommand)`. The corresponding `TimeLaneViews.pointEditor` overload composes the same editor and raw inputs. Existing view and parts record shapes and factories retain their behavior. Each overload also accepts `NavigationTuning`; its default is an explicit constant, and a caller can restore those defaults without changing authored data. The visible help and focused narration report all gains.
+
+Middle-drag captures view panning outside the lane. Release keeps the observed view; Escape requests the original window through the current guarded command. Automatic focus loss, READ withdrawal, source replacement, hiding, and retirement end local capture without requesting a stale restoration. Measured reflow consumes the next sample as a new pointer anchor. Pan continuation requires the same original source and the previously requested window to be observed. Refused, pending, or unknown entered outcomes end native capture without inferring rollback or cancelling an original operation.
+
+Vertical wheel zooms around the pointer and horizontal wheel pans, using finite fractional deltas in one original request. Page Up/Page Down pan earlier/later; +/− zoom around the center; R reveals the selected point on both axes. The overlap picker retains its paging keys. Point gestures and raw-text proposals retain input priority; wheel cannot scroll the parent underneath an active capture or picker. These view actions neither select/edit keys nor seek, save, or create history.
+
+The development-25 shared input implementation and independent native scene are not yet running-client qualification. Actual pointer/wheel/key routing, reflow/capture behavior, rendering, real Replay integration, and save/seek/export remain separate checks. This source is not a public release or complete phase-1 acceptance.
 
 ## Exact time coordinates
 

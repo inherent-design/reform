@@ -3,6 +3,7 @@ package design.inherent.reform.minecraft.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import design.inherent.reform.authoring.TimeCurve;
 import design.inherent.reform.authoring.TimeLane;
+import design.inherent.reform.minecraft.client.ui.TimeLaneNavigation;
 import design.inherent.reform.minecraft.client.ui.TimeLaneParts;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.ThemeValues.Role;
@@ -47,6 +48,14 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   private double anchorX, anchorY, capturedGain = 1;
   private int captureX, captureY, captureWidth, captureHeight;
   private TimeLaneParts.Window captureWindow;
+  private TimeLaneNavigation<?> navigation;
+  private TimeLaneNavigation<?>.Frame navigationFrame;
+  private TimeLaneParts.NavigationTuning navigationTuning;
+  private Object panToken, panSource;
+  private TimeLaneParts.Window panStart, panExpected;
+  private double panX;
+  private int panLeft, panTop, panWidth, panHeight;
+  private boolean panRebase;
 
   TimeLaneWidget(Component label) {
     super(label);
@@ -58,6 +67,16 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
         "Click one point to select. Left and Right inspect keys; Home and End inspect endpoints. Enter selects the inspected key. Overlaps open a point picker: Up/Down inspect, Page Up/Page Down browse pages, Enter selects, and Escape closes it.");
   }
 
+  static Component windowUsage(TimeLaneParts.NavigationTuning tuning) {
+    return Component.translatableWithFallback(
+        "reform.ui.time_lane_window_usage",
+        "Middle-drag pans the view; release keeps it and Escape requests its original window. Wheel zooms at the pointer; horizontal wheel pans. Page Up/Page Down pan earlier/later, +/− zoom at the center, and R reveals the selected point. These actions do not edit keys, seek, or save. Navigation settings: key pan %s of the width, key zoom %s, horizontal wheel %s GUI units, wheel zoom %s per unit.",
+        Double.toString(tuning.keyPanFraction()),
+        Double.toString(tuning.keyZoomScale()),
+        Double.toString(tuning.wheelPanUnits()),
+        Double.toString(tuning.wheelZoomScale()));
+  }
+
   void bind(
       Component label,
       UiTimeLane<?>.Frame basis,
@@ -65,6 +84,8 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       UiTimeLanePoint<?, ?> pointControl,
       UiTimeLanePoint.Presentation pointValue,
       TimeLaneParts.PointSteps pointSteps,
+      TimeLaneNavigation<?> navigation,
+      TimeLaneParts.NavigationTuning navigationTuning,
       ClientTheme theme,
       BooleanSupplier attached,
       Consumer<Runnable> dispatch,
@@ -75,6 +96,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
             || this.basis.source().parameter() != basis.source().parameter()
             || !this.basis.source().stamp().equals(basis.source().stamp()))) {
       cancelPoint();
+      endPan();
       closeOverlap();
       inspected = Optional.empty();
       overlapCount = 0;
@@ -89,6 +111,9 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     this.pointControl = pointControl;
     this.pointValue = pointValue;
     this.pointSteps = pointSteps;
+    if (this.navigation != navigation) endPan();
+    this.navigation = navigation;
+    this.navigationTuning = navigationTuning;
     if (capture != null
         && (pointValue == null || pointValue.phase() != UiValueGesture.Phase.ACTIVE)) cancelPoint();
     this.theme = theme;
@@ -137,6 +162,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
       suspend();
       return;
     }
+    prepareNavigation();
     if (frame != null && measuredWidth == getWidth() && measuredHeight == getHeight()) {
       prepareStatus();
       projectProposal();
@@ -167,7 +193,68 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
         && current.maximumValue() == captured.maximumValue();
   }
 
+  private void prepareNavigation() {
+    navigationFrame = null;
+    if (navigation != null && getWidth() > 12) {
+      var prepared = navigation.capture(getWidth() - 12);
+      if (prepared instanceof UiProjectionAttempt.Value<?> ready)
+        navigationFrame = (TimeLaneNavigation<?>.Frame) ready.value();
+    }
+    if (panToken == null) return;
+    if (!active
+        || !visible
+        || !isFocused()
+        || !Minecraft.getInstance().isWindowActive()
+        || navigationFrame == null
+        || !navigationFrame.disclosure().allowed()
+        || !navigationFrame.availability().available()
+        || !Objects.equals(panSource, basis.source())
+        || !sameAxes(window, panExpected)) {
+      endPan();
+      return;
+    }
+    if (panLeft != getX()
+        || panTop != getY()
+        || panWidth != getWidth()
+        || panHeight != getHeight()) {
+      panLeft = getX();
+      panTop = getY();
+      panWidth = getWidth();
+      panHeight = getHeight();
+      panRebase = true;
+    }
+  }
+
+  private boolean canNavigate() {
+    return capture == null
+        && !externalProposal()
+        && overlap == null
+        && navigationFrame != null
+        && navigationFrame.disclosure().allowed()
+        && navigationFrame.availability().available();
+  }
+
+  private boolean endPan() {
+    boolean had = panToken != null;
+    panToken = null;
+    panSource = null;
+    panStart = panExpected = null;
+    return had;
+  }
+
+  private boolean restorePan() {
+    if (panToken == null) return false;
+    var expected = navigationFrame;
+    var original = panStart;
+    // Clear native ownership before entering the original command, including unknown outcomes.
+    endPan();
+    if (expected != null) dispatch.accept(() -> outcome.accept(expected.restoreWindow(original)));
+    return true;
+  }
+
   void suspend() {
+    endPan();
+    navigationFrame = null;
     cancelPoint();
     closeOverlap();
     pointValue = null;
@@ -373,7 +460,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   public boolean hasPointerCapture() {
-    return pointer && capture != null;
+    return panToken != null || pointer && capture != null;
   }
 
   @Override
@@ -381,8 +468,15 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
     boolean picker = overlap != null;
     if (picker) closeOverlap();
     boolean point = isFocused() && cancelPoint();
+    boolean pan = endPan();
     if (picker && frame != null && frame.disclosure().allowed()) prepareStatus();
-    return picker || point;
+    return picker || point || pan;
+  }
+
+  @Override
+  public boolean escapeCapturedInteraction() {
+    poll();
+    return restorePan() || cancelCapturedInteraction();
   }
 
   @Override
@@ -392,11 +486,11 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   public boolean releaseCapturedPointer(int button) {
-    return button == InputConstants.MOUSE_BUTTON_LEFT && listRelease();
+    return listRelease(button);
   }
 
   boolean hasCapturedInteraction() {
-    return capture != null;
+    return panToken != null || capture != null;
   }
 
   private void select(String keyId) {
@@ -413,9 +507,23 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   protected boolean listClick(double x, double y, int button, boolean fine) {
+    if (button == InputConstants.MOUSE_BUTTON_MIDDLE) {
+      if (!isMouseOver(x, y) || !interact() || !canNavigate() || panToken != null) return false;
+      panToken = new Object();
+      panSource = basis.source();
+      panStart = panExpected = window;
+      panX = x;
+      panLeft = getX();
+      panTop = getY();
+      panWidth = getWidth();
+      panHeight = getHeight();
+      panRebase = false;
+      return true;
+    }
     if (button != InputConstants.MOUSE_BUTTON_LEFT || !isMouseOver(x, y) || !interact())
       return false;
     pointerBlocked = false;
+    if (panToken != null) return true;
     if (capture != null) return true;
     if (overlap != null) {
       double localX = x - getX() - 6, localY = y - getY() - 6;
@@ -466,6 +574,7 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   protected boolean listKey(int key, boolean fine, boolean shortcut) {
     if (!isFocused() || !interact() || shortcut) return false;
     if (overlap != null) return overlapKey(key);
+    if (panToken != null) return key == InputConstants.KEY_ESCAPE ? restorePan() : false;
     if (key == InputConstants.KEY_ESCAPE && capture != null) return cancelPoint();
     if (pointControl != null && key == InputConstants.KEY_SPACE) {
       dispatch.accept(() -> beginPoint(false, false));
@@ -503,6 +612,31 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
             }
           });
       return true;
+    }
+    if (!externalProposal() && canNavigate()) {
+      var expected = navigationFrame;
+      double center = plotWidth * .5;
+      if (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_PAGEDOWN) {
+        double delta =
+            plotWidth
+                * navigationTuning.keyPanFraction()
+                * (key == InputConstants.KEY_PAGEUP ? 1 : -1);
+        dispatch.accept(() -> outcome.accept(expected.pan(delta)));
+        return true;
+      }
+      if (key == InputConstants.getKey("key.keyboard.equal").getValue()
+          || key == InputConstants.getKey("key.keyboard.minus").getValue()) {
+        double scale =
+            key == InputConstants.getKey("key.keyboard.equal").getValue()
+                ? navigationTuning.keyZoomScale()
+                : 1 / navigationTuning.keyZoomScale();
+        dispatch.accept(() -> outcome.accept(expected.zoom(center, scale)));
+        return true;
+      }
+      if (key == InputConstants.getKey("key.keyboard.r").getValue()) {
+        dispatch.accept(() -> outcome.accept(expected.revealSelected()));
+        return true;
+      }
     }
     if (key == InputConstants.KEY_ESCAPE) {
       if (inspected.isEmpty() && overlapCount == 0) return false;
@@ -543,6 +677,52 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   protected boolean listDrag(double x, double y, int button) {
+    if (button == InputConstants.MOUSE_BUTTON_MIDDLE && panToken != null) {
+      if (!interact() || panToken == null || !canNavigate()) {
+        endPan();
+        return true;
+      }
+      if (panRebase) {
+        panX = x;
+        panRebase = false;
+        return true;
+      }
+      var token = panToken;
+      var expected = navigationFrame;
+      double delta = x - panX;
+      if (delta == 0) return true;
+      panX = x;
+      TimeLaneParts.Window proposedWindow;
+      try {
+        var moved = window.plane(plotWidth, plotHeight).viewport().pan(delta);
+        proposedWindow =
+            new TimeLaneParts.Window(
+                window.domain(),
+                moved.first(),
+                moved.last(),
+                window.minimumValue(),
+                window.maximumValue(),
+                window.height());
+      } catch (IllegalArgumentException invalid) {
+        endPan();
+        dispatch.accept(() -> outcome.accept(expected.pan(delta)));
+        return true;
+      }
+      dispatch.accept(
+          () -> {
+            if (panToken != token) return;
+            panExpected = proposedWindow;
+            try {
+              var result = expected.pan(delta);
+              if (!(result instanceof UiActionResult.Applied)) endPan();
+              outcome.accept(result);
+            } catch (RuntimeException | Error failed) {
+              endPan();
+              throw failed;
+            }
+          });
+      return true;
+    }
     if (button != InputConstants.MOUSE_BUTTON_LEFT || capture == null || !pointer || pointerBlocked)
       return false;
     var expected = capture;
@@ -577,7 +757,22 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
 
   @Override
   protected boolean listRelease(int button) {
+    if (button == InputConstants.MOUSE_BUTTON_MIDDLE) return endPan();
     return button == InputConstants.MOUSE_BUTTON_LEFT && listRelease();
+  }
+
+  @Override
+  protected boolean listScroll(double x, double y, double horizontal, double vertical) {
+    if (!isMouseOver(x, y) || !interact()) return false;
+    // Do not let the parent scroll beneath a picker or an active point/window capture.
+    if (overlap != null || capture != null || externalProposal() || panToken != null) return true;
+    if (!canNavigate() || horizontal == 0 && vertical == 0) return false;
+    var expected = navigationFrame;
+    double anchor = Math.max(0, Math.min(plotWidth, x - getX() - 6));
+    double delta = horizontal * navigationTuning.wheelPanUnits();
+    double scale = Math.pow(navigationTuning.wheelZoomScale(), vertical);
+    dispatch.accept(() -> outcome.accept(expected.panAndZoom(delta, anchor, scale)));
+    return true;
   }
 
   @Override
@@ -736,7 +931,10 @@ final class TimeLaneWidget extends NativeChoiceWidget implements NativeCapturedI
   @Override
   protected Component listUsage() {
     if (overlap != null) return overlapUsage();
-    return pointControl == null ? usage() : usage().copy().append(" ").append(pointUsage());
+    var help = pointControl == null ? usage() : usage().copy().append(" ").append(pointUsage());
+    return navigation == null
+        ? help
+        : help.copy().append(" ").append(windowUsage(navigationTuning));
   }
 
   @Override

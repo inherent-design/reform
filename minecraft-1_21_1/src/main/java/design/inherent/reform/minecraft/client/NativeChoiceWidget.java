@@ -39,6 +39,16 @@ abstract class NativeChoiceWidget extends AbstractWidget {
 
   protected abstract Component listNarration();
 
+  protected boolean listScroll(double x, double y, double horizontal, double vertical) {
+    return false;
+  }
+
+  @Override
+  public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+    return listScroll(x, y, horizontal, vertical)
+        || super.mouseScrolled(x, y, horizontal, vertical);
+  }
+
   @Override
   public final boolean keyPressed(int key, int nativeCode, int modifiers) {
     return listKey(key, (modifiers & 1) != 0, (modifiers & (2 | 4 | 8)) != 0);

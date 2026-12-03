@@ -522,6 +522,9 @@ final class MountedUiTree implements AutoCloseable {
     private design.inherent.reform.presentation.ui.UiTimeLane<?>.Frame laneFrame;
     private design.inherent.reform.minecraft.client.ui.TimeLaneParts.Window laneWindow;
     private TimeLaneWidget laneWidget;
+    private design.inherent.reform.minecraft.client.ui.TimeLaneNavigation<?> laneNavigation;
+    private design.inherent.reform.minecraft.client.ui.TimeLaneParts.NavigationTuning
+        laneNavigationTuning;
     private design.inherent.reform.presentation.ui.UiTimeLanePoint<?, ?> lanePointControl;
     private design.inherent.reform.presentation.ui.UiTimeLanePoint.Presentation lanePointValue;
     private design.inherent.reform.minecraft.client.ui.TimeLaneParts.PointSteps lanePointSteps;
@@ -651,6 +654,8 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, laneControl.dependencies());
           }
           case ViewSpec.EditableTimeLane<?, ?> lane -> attachPointLane(lane, declared);
+          case ViewSpec.WindowedTimeLane<?> lane -> attachWindowedLane(lane, declared);
+          case ViewSpec.WindowedPointLane<?, ?> lane -> attachWindowedPointLane(lane, declared);
           case ViewSpec.PointLane<?, ?> lane -> {
             var editor = lane.editor();
             laneControl = editor.lane();
@@ -900,6 +905,33 @@ final class MountedUiTree implements AutoCloseable {
       add(declared, lanePointControl.captureDependencies());
     }
 
+    private <S> void attachWindowedLane(
+        ViewSpec.WindowedTimeLane<S> lane, List<UiRead<?>> declared) {
+      var parts = lane.parts();
+      laneControl = parts.attach(scope);
+      laneNavigation = parts.navigation(scope, lane.navigation());
+      laneNavigationTuning = lane.tuning();
+      add(declared, parts.label().dependencies());
+      add(declared, parts.help().dependencies());
+      add(declared, laneControl.dependencies());
+      add(declared, laneNavigation.dependencies());
+    }
+
+    private <S, P> void attachWindowedPointLane(
+        ViewSpec.WindowedPointLane<S, P> lane, List<UiRead<?>> declared) {
+      var editor = lane.editor();
+      laneControl = editor.lane();
+      lanePointControl = editor.point();
+      lanePointSteps = editor.steps();
+      laneNavigation = editor.parts().navigation(scope, lane.navigation());
+      laneNavigationTuning = lane.tuning();
+      add(declared, editor.parts().label().dependencies());
+      add(declared, editor.parts().help().dependencies());
+      add(declared, laneControl.dependencies());
+      add(declared, lanePointControl.captureDependencies());
+      add(declared, laneNavigation.dependencies());
+    }
+
     private Row laneRow(design.inherent.reform.minecraft.client.ui.TimeLaneParts<?> parts) {
       laneWindow = parts.window().snapshot().value();
       var attempt =
@@ -913,6 +945,11 @@ final class MountedUiTree implements AutoCloseable {
       laneFrame = frame;
       var body = parts.help().resolve().copy();
       join(body, TimeLaneWidget.usage());
+      if (laneNavigation != null) {
+        join(body, TimeLaneWidget.windowUsage(laneNavigationTuning));
+        var availability = laneNavigation.availability();
+        if (!availability.available()) join(body, report(availability.report()));
+      }
       if (!frame.selectionAvailability().available())
         join(body, report(frame.selectionAvailability().report()));
       lanePointValue = null;
@@ -1962,6 +1999,8 @@ final class MountedUiTree implements AutoCloseable {
                     case ViewSpec.TimeLane<?> lane -> laneRow(lane.parts());
                     case ViewSpec.EditableTimeLane<?, ?> lane -> laneRow(lane.parts());
                     case ViewSpec.PointLane<?, ?> lane -> laneRow(lane.editor().parts());
+                    case ViewSpec.WindowedTimeLane<?> lane -> laneRow(lane.parts());
+                    case ViewSpec.WindowedPointLane<?, ?> lane -> laneRow(lane.editor().parts());
                     case ViewSpec.Preview preview ->
                         new Row(
                             this,
@@ -3133,6 +3172,8 @@ final class MountedUiTree implements AutoCloseable {
                     node.lanePointControl,
                     node.lanePointValue,
                     node.lanePointSteps,
+                    node.laneNavigation,
+                    node.laneNavigationTuning,
                     scopedTheme,
                     () ->
                         root.isOpen()
@@ -3430,7 +3471,9 @@ final class MountedUiTree implements AutoCloseable {
                           || node.spec instanceof ViewSpec.ScalarSlider<?>
                           || node.spec instanceof ViewSpec.TimeLane<?>
                           || node.spec instanceof ViewSpec.EditableTimeLane<?, ?>
-                          || node.spec instanceof ViewSpec.PointLane<?, ?>)
+                          || node.spec instanceof ViewSpec.PointLane<?, ?>
+                          || node.spec instanceof ViewSpec.WindowedTimeLane<?>
+                          || node.spec instanceof ViewSpec.WindowedPointLane<?, ?>)
                       || !attached
                       || !retained.getAsBoolean())) return;
               if (refresh(false)) {

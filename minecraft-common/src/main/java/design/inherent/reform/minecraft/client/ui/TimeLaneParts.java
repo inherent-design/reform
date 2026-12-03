@@ -56,6 +56,28 @@ public record TimeLaneParts<S>(
     return new TimeLaneNavigation<>(scope, this, requests);
   }
 
+  /** Reportable view-navigation gains, independent of authored time/value units. */
+  public record NavigationTuning(
+      double keyPanFraction, double keyZoomScale, double wheelPanUnits, double wheelZoomScale) {
+    public static final NavigationTuning DEFAULT = new NavigationTuning(.25, .5, 48, .8);
+
+    public NavigationTuning {
+      if (!Double.isFinite(keyPanFraction)
+          || keyPanFraction <= 0
+          || keyPanFraction > 1
+          || !zoomScale(keyZoomScale)
+          || !Double.isFinite(wheelPanUnits)
+          || wheelPanUnits <= 0
+          || !zoomScale(wheelZoomScale))
+        throw new IllegalArgumentException(
+            "Navigation requires finite positive gains and zoom scales between zero and one");
+    }
+
+    private static boolean zoomScale(double value) {
+      return value > 0 && value < 1 && Double.isFinite(1 / value);
+    }
+  }
+
   /** Explicit increments in the original time/value units; these never round or snap an owner. */
   public record PointSteps(double time, double value, double fineGain) {
     public PointSteps {

@@ -155,6 +155,68 @@ class TimeLaneNavigationTest {
   }
 
   @Test
+  void fractionalWheelAxesUseOneOriginalRequestAndHelpDoesNotRetireMeasuredFrames() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      var initial = owner.window;
+      var current = frame(navigation);
+      assertEquals(1L, current.stamp());
+      assertSame(UiAvailability.READY, navigation.availability());
+      assertTrue(navigation.dependencies().contains(owner.ready));
+      double delta = 12.5, anchor = 83.75, scale = Math.pow(.8, .375);
+      var expected = initial.plane(200, 1).viewport().pan(delta).zoom(anchor, scale);
+      assertSame(owner.response, current.panAndZoom(delta, anchor, scale));
+      assertEquals(1, owner.calls);
+      assertEquals(expected.first(), owner.window.first());
+      assertEquals(expected.last(), owner.window.last());
+      assertEquals(initial.minimumValue(), owner.window.minimumValue());
+      owner.scope.refreshObservations();
+      assertSame(owner.response, frame(navigation).restoreWindow(initial));
+      assertEquals(initial, owner.window);
+      assertEquals(2, owner.calls);
+      assertEquals(Optional.of("key:offscreen"), owner.selected);
+    }
+  }
+
+  @Test
+  void restoreRejectsForeignDomainAndStaleFramesAndPreservesCurrentHeight() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      var original = owner.window;
+      var current = frame(navigation);
+      var foreign =
+          new TimeLaneParts.Window(new TimeCurve.Domain("other:ticks"), 0, 10, 0, 10, 120);
+      var denied = assertInstanceOf(UiActionResult.Refused.class, current.restoreWindow(foreign));
+      assertEquals("lane.window_domain", denied.report().issues().getFirst().code());
+      assertEquals(0, owner.calls);
+      assertSame(owner.response, current.pan(20));
+      owner.window = new TimeLaneParts.Window(TICKS, -1, 9, 0, 10, 180);
+      owner.refresh();
+      assertInstanceOf(UiActionResult.Refused.class, current.restoreWindow(original));
+      assertSame(owner.response, frame(navigation).restoreWindow(original));
+      assertEquals(180, owner.window.height());
+      assertEquals(0, owner.window.first());
+      assertEquals(10, owner.window.last());
+      assertEquals(2, owner.calls);
+      owner.readable = false;
+      assertThrows(PolicyRefusal.class, current::stamp);
+    }
+  }
+
+  @Test
+  void invalidCombinedWheelNeverPartiallyPansTheOriginalWindow() {
+    try (var owner = new Original();
+        var navigation = owner.navigation()) {
+      var current = frame(navigation);
+      var initial = owner.window;
+      for (double scale : new double[] {0, Double.NaN, Double.POSITIVE_INFINITY})
+        assertInstanceOf(UiActionResult.Refused.class, current.panAndZoom(25, 100, scale));
+      assertEquals(initial, owner.window);
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
   void onlyTheOriginalViewCommandChangesTheWindowAndUnchangedFramesCannotRepeatIt() {
     try (var owner = new Original();
         var navigation = owner.navigation()) {

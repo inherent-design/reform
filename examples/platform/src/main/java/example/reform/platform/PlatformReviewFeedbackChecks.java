@@ -51,7 +51,12 @@ final class PlatformReviewFeedbackChecks implements PlatformFormProbe.Scene {
             registration,
             new JsonStore<>(
                 definition,
-                new OwnedFile(path, 262144),
+                new OwnedFile(
+                    StorageBinding.relative(
+                        registration.configurationDirectory(),
+                        "reform_platform_example",
+                        "review_feedback.json"),
+                    262144),
                 JsonStore.Format.NEW_ENVELOPE,
                 new JsonLimits(262144, 64, 16384, 32768, 128, 4096),
                 DraftLimits.CONFIGURATION),

@@ -54,6 +54,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
   private final boolean picker;
   private final boolean windowNavigation;
   private final JsonArray windowObservations = new JsonArray();
+  private final JsonArray windowDiagnostics = new JsonArray();
   private TimeLaneParts.Window beforeWindow;
   private double panPointerX, panPointerY;
   private int beforeWindowCalls;
@@ -491,6 +492,37 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     windowObservations.add(row);
   }
 
+  private void observeWindowDiagnostic(String phase, double pointerX, double pointerY) {
+    var row = new JsonObject();
+    row.addProperty("phase", phase);
+    row.addProperty("probeFrame", frame);
+    row.addProperty("widgetIdentity", System.identityHashCode(widget));
+    row.addProperty("x", widget.getX());
+    row.addProperty("y", widget.getY());
+    row.addProperty("width", widget.getWidth());
+    row.addProperty("height", widget.getHeight());
+    row.addProperty("focused", widget.isFocused());
+    row.addProperty("active", widget.active);
+    row.addProperty("visible", widget.visible);
+    row.addProperty("pointerX", pointerX);
+    row.addProperty("pointerY", pointerY);
+    row.addProperty("first", screen.displayWindow.first());
+    row.addProperty("last", screen.displayWindow.last());
+    row.addProperty("windowCalls", screen.windowCalls);
+    row.addProperty("captured", screen.mount.hasCapturedInteraction());
+    row.addProperty("allOwnerStampsMatched", screen.allStampsMatched);
+    screen
+        .mount
+        .lastAction()
+        .ifPresent(
+            result -> {
+              row.addProperty("lastAction", result.getClass().getSimpleName());
+              if (result instanceof UiActionResult.Refused refused)
+                row.addProperty("refusal", refused.report().issues().toString());
+            });
+    windowDiagnostics.add(row);
+  }
+
   private int middleButton() {
     return com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE;
   }
@@ -588,16 +620,24 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
       }
       case 24 -> {
         focusLane();
+        observeWindowDiagnostic(
+            "before-press", widget.getX() + widget.getWidth() * .4, widget.getY() + 18);
         pressPan();
+        observeWindowDiagnostic("after-press", panPointerX, panPointerY);
         next(25);
       }
       case 25 -> {
         double x = widget.getRight() + 40;
         double delta = x - panPointerX;
         var expected = beforeWindow.plane(widget.getWidth() - 12, 1).viewport().pan(delta);
+        facts.addProperty("outsidePanExpectedFirst", expected.first());
+        facts.addProperty("outsidePanExpectedLast", expected.last());
+        facts.addProperty("outsidePanDelta", delta);
+        observeWindowDiagnostic("before-drag", x, panPointerY);
         check(
             "captured native drag outside lane handled",
             NativeClientProbe.drag(screen, x, panPointerY, middleButton(), delta, 0));
+        observeWindowDiagnostic("after-drag", x, panPointerY);
         fact(
             "middlePanOutsideBounds",
             screen.windowCalls == 7
@@ -980,6 +1020,7 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
     }
     if (windowNavigation) {
       out.add("windowObservations", windowObservations.deepCopy());
+      out.add("windowDiagnostics", windowDiagnostics.deepCopy());
       out.addProperty("windowCalls", screen == null ? 0 : screen.windowCalls);
     }
     out.addProperty(

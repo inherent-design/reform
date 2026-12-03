@@ -2,7 +2,7 @@
 
 ## Inspected source identities
 
-Research was performed on November 25, 2026. Moving documentation is attributed as a dated snapshot; released source is pinned. Exact fetched byte digests and retrieval outcomes are retained in the task's private research manifest. No upstream implementation or artifact is bundled into re:form.
+Research was performed on November 25, 2026. Moving documentation is attributed as a dated snapshot; released source is pinned. [Recorded research sources](sources.json) retain the dated source identities and byte digests. No upstream implementation or artifact is bundled into re:form.
 
 | Source     | Selected identity and status                                                                                                                  | Inspection and applicability                                                                                                                                                                                                                                                                                               |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -14,6 +14,8 @@ The 0.4 line establishes typed forms and exact-type extensions; raw drafts and m
 
 ## Current development checks
 
+Development 35 updates project documentation, library descriptions, and attribution wording. Source `98e8c3f927ad76e3435946d3c19c9e03d07536be` passes the full offline, two-worker `check build` in 71.113 seconds: 3,442 JUnit cases with no failures/errors, thirty existing skips, 253 tooling tests, four packaged native-example compilations, and eight packaged public-API runs. All 92 first outputs are frozen and 1,676 predecessor files remain exact. Across the four runtime/source archive pairs, all 6,084 class members and 1,958 Java source members equal development 34 byte for byte. Changed members are limited to descriptions/version metadata and `NOTICE`; this revision adds no new native execution or behavior claim.
+
 The development-34 full offline, two-worker `check build` passes in 55.038 seconds against source `4aac29e138bf49e3a9005e6218ebec0c5e6d856a`: 3,442 JUnit cases, zero failures/errors, thirty existing version-specific skips, and 253 tooling tests. It compiles all four packaged native examples and executes eight packaged public-API runs through staged Maven and release-shaped artifact-only resolution.
 
 A fixture-only successor, `a7eab6baef56a8215fa91f144300a176b900b6ef`, passes formatting and all four native-example compilations in 18.273 seconds. Its changed readiness predicate does not change the frozen library products. The 92 first publication/distribution files and 1,584 predecessor files remain exact.

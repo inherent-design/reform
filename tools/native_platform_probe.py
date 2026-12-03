@@ -2441,7 +2441,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene in ("time-lane-overlap", "time-lane-window"):
                 roles = {f"platform-time-lane-picker-{phase}.png" for phase in ("opened", "last", "reflow")}
-                for key in ("timeLaneOverlap", "sceneFailure"):
+                for key in ("timeLaneOverlap", "timeLaneWindow", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "time-lane-point-entry":

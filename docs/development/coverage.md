@@ -1,5 +1,21 @@
 # Implementation coverage
 
+## 0.5 scope and ownership
+
+The December 2, 2026 user correction makes 0.5 a consumer-driven shared-library release. Flashback editor authoring belongs to the original Flashback/ImGui UI and Compat adapters. A separate re:form replay editor, an ImGui backend for re:form, or completion of Replay's camera, environment, moving-provider, seek, shader, and export programmes is not a library release prerequisite.
+
+Keep meaningful shared settings/components, original bindings and validation, input/focus/capture, lifecycle, useful neutral contracts, and actual consumer fixes. The supported packet still needs affected checks, honest scope and migration guidance, reproducibility, security/cost review, integration, and public provider-first delivery. Consumer releases, pack pins, paused work, and personal review instances remain independently owned.
+
+| Area                                                                                | Current disposition                                                                                                                                                    |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared settings, previews, navigation, input, help, and field-owner contracts       | Retain and qualify the actual selected library/consumer behavior.                                                                                                      |
+| Direct editor extensions and neutral typed/validation/time utilities                | Include where there is meaningful shared use and sufficient evidence; audit the supported packet before making a release claim.                                        |
+| Generic lane/ruler/authoring experiments                                            | Preserve code and versioned evidence. Their presence in a development candidate does not require shipping them as supported APIs or continuing a Replay-driven matrix. |
+| Flashback inspectors/timeline, native history, playback/seek, rendering, and export | Application/Compat ownership. Existing scoped experiments are not complete application acceptance or a #4 release gate.                                                |
+| Former universal workspace/modulation/expression/remote-framework roadmap           | Uncommitted reference work, rather than an automatic future implementation programme.                                                                                  |
+
+Earlier version-specific qualifications below retain their original facts and limits. Scope removed by this correction is reattributed or deferred, not relabeled implemented. The remaining release audit must distinguish supported inclusion, experimental preservation, and exclusion; this ownership correction alone does not complete or publish 0.5.
+
 ## 0.4 development
 
 The earlier unpublished 0.4 baseline implements semantic themes and measured composition, stable header and Home, authored-order navigation and retained bookmarks, responsive chooser/inspection/action views, complete-document meta workflows, bounded graphics preparation and native retirement, and optional view-only recipe integrations. Lootr: Styled supplies the production profile catalogue and isolated model/artwork preview bindings over those shared services.

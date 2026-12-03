@@ -37,7 +37,7 @@ See [custom workspace views](custom-views.md) for development body declarations,
 
 [Settings workspace maintenance for 0.4.2](../design/settings-workspace-0.4.2.md) records the selected compatible Home/navigation and entry metadata update. Implementation and native qualification remain separately attributed.
 
-[Phase 1 authoring](../design/authoring-phase1.md) proposes the original-owner command boundary for a native parameter inspector and lane. It preserves the actual Flashback scene/history and separates local proposals, accepted edits, evaluation, and persistence. It is design-only, with consumer activation and implementation still separately qualified.
+[The retained authoring study](../design/authoring-phase1.md) records original-owner command and proposal boundaries. The current [0.5 scope and ownership](coverage.md#05-scope-and-ownership) supersedes a mandatory re:form Replay editor: Flashback/ImGui/Compat own application UX, history, and runtime services. Generic library experiments retain their measured scope without forcing consumer adoption or a new renderer.
 
 [Scoped presentation state](scoped-state.md) documents the first implemented revised-0.4 foundation: borrowed host lifetimes, retained local cells, declared cached projections, budgets, and cleanup. It is usable without a document/workspace; the complete semantic mounting and component experience remains under development.
 

@@ -1,6 +1,6 @@
 # Phase 1 authoring: the original owner and one coherent gesture
 
-This is the phase-1 authoring contract, with the owner-command gesture and immutable time foundations implemented separately in the [development API](../development/scoped-state.md#owner-backed-editing-gestures). Selection-only native mounting is implemented separately; the complete lane and consumer migration remain unfinished. The selected work is the complete 0.5 phase-1 scope; this document resolves the first owner and gesture boundary within that scope. The 0.4 release source remains separate. Saving this design does not start phase 2 or resume consumer goals; implementation versions and qualification are recorded separately.
+This is a retained authoring design study. The December 2, 2026 [scope correction](../development/coverage.md#05-scope-and-ownership) supersedes its earlier role as a mandatory 0.5 delivery contract. Flashback editor UX belongs to the original Flashback/ImGui UI and Compat adapters; re:form does not require a replacement editor, its own ImGui backend, or completion of application rendering/seek/export work. Useful renderer-independent contracts and the [owner-backed gesture API](../development/scoped-state.md#owner-backed-editing-gestures) may still be borrowed without transferring model/history ownership. Preserve the implementation and scoped evidence as reference; they do not automatically select supported release inclusion, further matrices, or a future phase.
 
 ## Source boundary
 

@@ -15,6 +15,37 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class ReviewFeedbackAdmissionTests(unittest.TestCase):
+    @staticmethod
+    def packet():
+        return dict(status="PASS", complete=True, stage=7, sourceSHA256="a" * 64,
+                    sourceAbsenceText="No effective value was reported for this capture.",
+                    valueAbsenceText="Value details unavailable", captures=[{}, {}],
+                    checks=["native observation " + str(i) for i in range(15)] + [
+                        "source bytes remain unchanged after inspection",
+                        "no effective handle was created by opening review",
+                        "closing form retires the actual editor"])
+
+    def test_completed_source_preserving_review_is_required(self):
+        self.assertTrue(platform.review_feedback_match(self.packet()))
+        for field in self.packet():
+            packet = self.packet()
+            del packet[field]
+            self.assertFalse(platform.review_feedback_match(packet), field)
+
+    def test_partial_report_missing_source_and_unretired_editor_are_refused(self):
+        for field, bad in (("complete", False), ("status", "INCOMPLETE"),
+                           ("stage", True), ("stage", 6), ("sourceSHA256", "Z" * 64),
+                           ("captures", [{}]), ("valueAbsenceText", "Invented effective value")):
+            packet = self.packet()
+            packet[field] = bad
+            self.assertFalse(platform.review_feedback_match(packet), field)
+        for check in self.packet()["checks"][-3:]:
+            packet = self.packet()
+            packet["checks"].remove(check)
+            self.assertFalse(platform.review_feedback_match(packet), check)
+
+
 class TimeTransportAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

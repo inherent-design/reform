@@ -137,6 +137,8 @@ public final class PlatformClient {
         PlatformRecursiveMappedChecks.register(registration);
       if ("structured-fields".equals(isolatedScene))
         PlatformStructuredChecks.register(registration);
+      if ("review-feedback".equals(isolatedScene))
+        PlatformReviewFeedbackChecks.register(registration);
       if ("custom-json".equals(isolatedScene)
           || "custom-json-owner-close".equals(isolatedScene)
           || "custom-json-save".equals(isolatedScene))
@@ -599,6 +601,11 @@ public final class PlatformClient {
           if ("inspection".equals(isolatedScene)) {
             pending = PlatformInspectionChecks.run(clientRegistration).toCompletableFuture();
             stage = 88;
+            return;
+          }
+          if ("review-feedback".equals(isolatedScene)) {
+            pending = PlatformReviewFeedbackChecks.run(clientRegistration).toCompletableFuture();
+            stage = 162;
             return;
           }
           if ("loading".equals(isolatedScene)) {
@@ -1070,6 +1077,11 @@ public final class PlatformClient {
         case 159 -> {
           if (!pending.isDone()) return;
           report.add("structuredFields", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 162 -> {
+          if (!pending.isDone()) return;
+          report.add("reviewFeedback", (JsonObject) pending.join());
           beginShutdown();
         }
         case 161 -> {

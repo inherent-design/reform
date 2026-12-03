@@ -1281,7 +1281,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
 
   private static Component first(ValidationReport report) {
     return report.issues().isEmpty()
-        ? text("ended", "No qualified result is available.")
+        ? text("ended", "No further details are available.")
         : Component.literal(report.issues().getFirst().fallback());
   }
 

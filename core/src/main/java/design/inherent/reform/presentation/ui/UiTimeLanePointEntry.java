@@ -81,6 +81,8 @@ public final class UiTimeLanePointEntry<S, P> implements AutoCloseable {
   private final UiLocal<Frame<S, P>> frame;
   private final UiRead<Presentation<S, P>> presentation;
   private final UiRead<UiAvailability> editing;
+  private final UiRead<UiAvailability> submissionReady;
+  private final List<UiRead<?>> submissionReads;
   private final List<UiRead<?>> reads, authoring;
   private UiValueGesture.Capture activeCapture;
 
@@ -129,6 +131,20 @@ public final class UiTimeLanePointEntry<S, P> implements AutoCloseable {
                   value -> UiGestures.reportBytes(value.report()) + 64),
               authoring,
               ignored -> editingNow());
+      submissionReady =
+          scope.derive(
+              key(
+                  "reform:point_entry_submit",
+                  value -> UiGestures.reportBytes(value.report()) + 64),
+              List.of(editing, presentation),
+              ignored ->
+                  submitAvailability(
+                      editing.snapshot().value(), presentation.snapshot().value().stage()));
+      // The action targets this original point entry, not a caret or temporary capture. Its
+      // current raw pair is reparsed at entry; original lane/point publications still retire it.
+      var submitReads = new ArrayList<UiRead<?>>(point.textDependencies());
+      submitReads.add(submissionReady);
+      submissionReads = List.copyOf(submitReads);
     } catch (RuntimeException | Error failure) {
       try {
         scope.close();
@@ -414,11 +430,21 @@ public final class UiTimeLanePointEntry<S, P> implements AutoCloseable {
     if (raw.capture().isPresent()
         && raw.capture().equals(actual.capture())
         && actual.phase() == UiValueGesture.Phase.ACTIVE) return raw;
-    var started = point.begin();
-    if (started.result() instanceof UiActionResult.Refused refused)
-      throw new PolicyRefusal(refused.report());
-    activeCapture = started.capture().orElseThrow();
-    return withResult(raw, Optional.of(activeCapture), Stage.EDITING, raw.report(), raw.failure());
+    var admitted = new ArrayList<Draft<S, P>>(1);
+    // Starting this local proposal and recording its ownership are one UI update. Publishing
+    // the intermediate ACTIVE-but-not-yet-owned state would falsely disable the same action.
+    // No original edit, history, or operation command enters in this batch.
+    scope.update(
+        () -> {
+          var started = point.begin();
+          if (started.result() instanceof UiActionResult.Refused refused)
+            throw new PolicyRefusal(refused.report());
+          activeCapture = started.capture().orElseThrow();
+          admitted.add(
+              withResult(
+                  raw, Optional.of(activeCapture), Stage.EDITING, raw.report(), raw.failure()));
+        });
+    return admitted.getFirst();
   }
 
   private void preview(Draft<S, P> input) {
@@ -483,31 +509,35 @@ public final class UiTimeLanePointEntry<S, P> implements AutoCloseable {
   public UiCommand<Void> submit() {
     return new UiCommand<>() {
       public List<UiRead<?>> dependencies() {
-        return authoring;
+        return submissionReads;
       }
 
       public UiAvailability availability() {
-        var ready = editingNow();
-        if (!ready.available()) return ready;
-        var shown = presentation.snapshot().value();
-        if (shown.stage() != Stage.EDITING)
-          return UiAvailability.blocked(
-              "lane.entry_unchanged", "Enter a time or value before editing the point.");
-        return ready; // An explicit submit reparses this raw pair; invalid text never commits an
-        // older preview.
+        return submissionReady.snapshot().value();
       }
 
       public UiActionResult invoke(Void ignored) {
-        return commit(this);
+        return commit();
       }
     };
   }
 
-  private UiActionResult commit(UiCommand<Void> command) {
+  private static UiAvailability submitAvailability(UiAvailability ready, Stage stage) {
+    if (!ready.available()) return ready;
+    if (stage != Stage.EDITING)
+      return UiAvailability.blocked(
+          "lane.entry_unchanged", "Enter a time or value before editing the point.");
+    return ready; // Submit reparses the current raw pair, never an older valid preview.
+  }
+
+  private UiActionResult commit() {
     Draft<S, P> raw;
     try {
       scope.requireCurrent();
-      var ready = scope.project(authoring, command::availability);
+      var ready =
+          scope.project(
+              authoring,
+              () -> submitAvailability(editingNow(), presentation.snapshot().value().stage()));
       if (!ready.available()) throw new PolicyRefusal(ready.report());
       raw = ensureCapture(frame.snapshot().value().draft().orElseThrow());
     } catch (PolicyRefusal refused) {

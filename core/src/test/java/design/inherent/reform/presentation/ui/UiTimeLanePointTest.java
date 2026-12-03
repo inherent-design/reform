@@ -857,6 +857,78 @@ class UiTimeLanePointTest {
   }
 
   @Test
+  void actionAdmissionTracksTheOriginalPointAndReadinessRatherThanCaretOrLocalCapture() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      var action = entry.submit();
+      var before = action.dependencies().stream().map(read -> read.snapshot().revision()).toList();
+      var admissions = action.dependencies().stream().map(UiRead::disclosure).toList();
+      var availability = action.availability();
+      var shown = entry.buffer(UiTimeLanePointEntry.Field.TIME).snapshot().value();
+      entry
+          .changes(UiTimeLanePointEntry.Field.TIME)
+          .invoke(new UiTextBuffer.Change<>(shown.stamp(), new UiTextBuffer("42", 0, 2)));
+      entry.interrupt();
+      var afterFocus =
+          action.dependencies().stream().map(read -> read.snapshot().revision()).toList();
+      assertEquals(
+          before,
+          afterFocus,
+          "Caret/focus departure must not replace an unchanged original-point action offer; availability="
+              + availability
+              + " -> "
+              + action.availability()
+              + "; same admissions="
+              + java.util.stream.IntStream.range(0, admissions.size())
+                  .mapToObj(
+                      i ->
+                          admissions
+                              .get(i)
+                              .sameAdmission(action.dependencies().get(i).disclosure()))
+                  .toList());
+      entryText(entry, UiTimeLanePointEntry.Field.VALUE, "11");
+      assertEquals(
+          before,
+          action.dependencies().stream().map(read -> read.snapshot().revision()).toList(),
+          "An already enabled entry action edits the current raw pair over that same original point");
+      assertTrue(owner.root.project(action.dependencies(), action::availability).available());
+      assertEquals(0, owner.calls);
+      assertInstanceOf(UiActionResult.Applied.class, action.invoke(null));
+      assertEquals(new Point(42, 11, 2), owner.point);
+      assertEquals(1, owner.calls);
+      assertEquals(1, owner.history.size());
+    }
+  }
+
+  @Test
+  void semanticActionStillChangesForOriginalReplacementAndCannotBypassReadWithdrawal() {
+    try (var owner = new Owner();
+        var edit = owner.edit();
+        var entry = edit.textEntry(integerText())) {
+      entryText(entry, UiTimeLanePointEntry.Field.TIME, "42");
+      var action = entry.submit();
+      var original =
+          action.dependencies().stream().map(read -> read.snapshot().revision()).toList();
+      owner.revision++;
+      owner.publish();
+      owner.root.refreshObservations();
+      assertNotEquals(
+          original,
+          action.dependencies().stream().map(read -> read.snapshot().revision()).toList());
+      assertInstanceOf(UiActionResult.Refused.class, action.invoke(null));
+      assertEquals(0, owner.calls);
+      owner.readable = false;
+      assertThrows(
+          PolicyRefusal.class,
+          () -> owner.root.project(action.dependencies(), action::availability));
+      assertInstanceOf(UiActionResult.Refused.class, action.invoke(null));
+      assertEquals(0, owner.calls);
+    }
+  }
+
+  @Test
   void interruptionKeepsRawCaretAndAnchorAndResumesThroughTheSameOriginalOwner() {
     try (var owner = new Owner();
         var edit = owner.edit();

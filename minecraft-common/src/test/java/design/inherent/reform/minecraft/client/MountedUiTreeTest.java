@@ -25,6 +25,70 @@ import org.junit.jupiter.api.Test;
  */
 class MountedUiTreeTest {
   @Test
+  void actionOfferRetainsItsExactRowAcrossSiblingChangesButNotOriginalTargetChanges() {
+    try (var owner = host()) {
+      var sibling = new AtomicReference<UiLocal<String>>();
+      var target = new AtomicReference<UiLocal<String>>();
+      try (var tree =
+          MountedUiTree.open(
+              ClientViewContext.borrow(owner),
+              UiLimits.STANDARD,
+              (scope, props) -> {
+                sibling.set(scope.local(textKey("action_sibling"), "Before"));
+                target.set(scope.local(textKey("action_target"), "Original A"));
+                var command =
+                    new design.inherent.reform.presentation.ui.UiCommand<Void>() {
+                      public List<design.inherent.reform.presentation.ui.UiRead<?>> dependencies() {
+                        return List.of(target.get());
+                      }
+
+                      public design.inherent.reform.presentation.ui.UiAvailability availability() {
+                        target.get().snapshot();
+                        return design.inherent.reform.presentation.ui.UiAvailability.READY;
+                      }
+
+                      public design.inherent.reform.presentation.ui.UiActionResult invoke(
+                          Void ignored) {
+                        return fail("Projection and remount preparation cannot enter an action");
+                      }
+                    };
+                return Views.column(
+                    "body",
+                    List.of(
+                        Views.text(
+                            "sibling",
+                            UiText.from(sibling.get(), Component::literal),
+                            UiText.of(Component.empty())),
+                        Views.actions(
+                            "actions",
+                            List.of(
+                                Views.action(
+                                    "edit",
+                                    UiText.of(Component.literal("Edit original")),
+                                    UiText.of(Component.empty()),
+                                    command)))));
+              },
+              "fixed")) {
+        var offered =
+            tree.snapshot().stream()
+                .filter(row -> row.kind() == MountedUiTree.Kind.ACTION)
+                .findFirst()
+                .orElseThrow();
+        sibling.get().replace("After: unrelated body text");
+        assertTrue(tree.refresh(false), "The native host needs a remount for the changed sibling");
+        assertTrue(
+            tree.snapshot().stream().anyMatch(row -> row == offered),
+            "The exact original action offer remains current while the old panel awaits remount");
+        target.get().replace("Replacement B");
+        assertTrue(tree.refresh(false));
+        assertFalse(
+            tree.snapshot().stream().anyMatch(row -> row == offered),
+            "Never reuse an action offer after its original target changes");
+      }
+    }
+  }
+
+  @Test
   void historicalInspectionSurvivesUnrelatedStateButNotChangedPresentedContent() {
     assertHistoricalInspection(java.util.function.UnaryOperator.identity());
   }

@@ -756,6 +756,43 @@ class UiScopeTest {
   }
 
   @Test
+  void equalDerivedDataRetainsItsRevisionOnlyWithTheExactCapturedGuards() {
+    try (var owner = host();
+        var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var input = scope.local(text("input"), "first");
+      var sibling = scope.derive(text("sibling"), List.of(input), in -> in.value(input));
+      var action = scope.derive(text("action"), List.of(sibling), in -> "ready");
+      var before = action.snapshot();
+      var admission = action.disclosure();
+      input.replace("second");
+      assertSame(before, action.snapshot());
+      assertSame(admission, action.disclosure());
+
+      var key = text("guarded_source");
+      var guard = new AtomicReference<>(UiDisclosure.capture(() -> {}));
+      var source =
+          scope.observe(
+              text("borrowed_guarded"),
+              new UiRead<String>() {
+                public UiObservation<String> snapshot() {
+                  return new UiObservation.Available<>(key.capture("same"), 1);
+                }
+
+                public UiDisclosure disclosure() {
+                  return guard.get();
+                }
+              });
+      var guarded = scope.derive(text("guarded_action"), List.of(source), in -> "ready");
+      var old = guarded.snapshot();
+      var oldAdmission = guarded.disclosure();
+      guard.set(UiDisclosure.capture(() -> {}));
+      scope.refreshObservations();
+      assertNotEquals(old.revision(), guarded.snapshot().revision());
+      assertFalse(oldAdmission.sameAdmission(guarded.disclosure()));
+    }
+  }
+
+  @Test
   void explicitCachedSourcesRefreshWithoutAddingAChangeCapability() {
     try (var owner = host();
         var presentation = UiScope.borrow(owner, UiLimits.STANDARD)) {

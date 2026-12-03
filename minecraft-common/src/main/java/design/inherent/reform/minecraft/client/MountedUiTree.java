@@ -3348,10 +3348,19 @@ final class MountedUiTree implements AutoCloseable {
                             hostGuard.apply(
                                 () -> {
                                   if (!root.isOpen()
-                                      || attachment != token
                                       || !row.node().scope.isOpen()
                                       || !row.disclosure().allowed()
                                       || !panel.nativeCallbackAllowed(row.node().id)) return;
+                                  // A sibling input can refresh the model before the native panel
+                                  // remounts. Keep only this exact unchanged action offer in that
+                                  // same still-mounted panel; never retarget a replacement row or
+                                  // allow callbacks retained from an older native panel.
+                                  if (attachment != token
+                                      && (!attached
+                                          || nativeAttachmentPanel != panel
+                                          || blocksIndependentControls()
+                                          || rows.stream().noneMatch(current -> current == row)))
+                                    return;
                                   // Unrelated kernel updates do not change this control's meaning.
                                   // A cached row survives only while its declared inputs are
                                   // unchanged

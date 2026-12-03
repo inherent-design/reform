@@ -394,7 +394,9 @@ public final class UiScope implements AutoCloseable {
     private boolean sameLeases(List<Node<?>> inputs) {
       if (leases.size() != inputs.size()) return false;
       for (int i = 0; i < inputs.size(); i++)
-        if (leases.get(i) != inputs.get(i).disclosure) return false;
+        // Aggregates may be rebuilt when local data changes. Only the exact captured
+        // gates matter here, not the aggregate wrapper or the current boolean result.
+        if (!leases.get(i).sameAdmission(inputs.get(i).disclosure)) return false;
       return true;
     }
 

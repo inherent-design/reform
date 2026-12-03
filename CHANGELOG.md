@@ -2,6 +2,30 @@
 
 <!-- git-cliff: end of header -->
 
+## 0.5.0
+
+### Features
+
+- Add original-owner gestures and controlled text buffers with local proposals, complete validation, cancellation, and one meaningful guarded command. Keep editing separate from saving and applying.
+- Edit custom JSON through the original draft, codec, history, and Save path. Retain exact raw input, disclosure lifetimes, and independent persistence observations.
+- Add typed parameter declarations, exact rational time and frame conversions, finite Step/Linear/Smooth/Log curves, and bounded lane geometry. These utilities supply no clock, document, or effect service.
+- Add optional lane, point, exact-entry, overlap-picker, window, and ruler components over original IDs, cached observations, and admitted commands. Keep requested and processed transport observations distinct.
+- Extend declared recursive, mapped, defaulted, Optional, and tagged field composition while preserving inactive input, stable paths, complete validation, and native history.
+
+### Fixes
+
+- Preserve first-click action admission across unchanged publications and unrelated sibling updates.
+- Give a captured scrollbar thumb priority over a previously focused child control.
+- Preserve pointer capture and explicit focus admission through valid reflow, refreshed attachments, and retained lane or transport controls.
+- Keep action purposes separate from shared blocked causes, and explain unavailable review values and details in plain language.
+- Distinguish nested Optional membership captions and retain the native screenshot shortcut during lane interaction.
+
+### Documentation and verification
+
+- Reorganize documentation around re:form's features, APIs, components, contracts, and developer and author workflows.
+- Qualify independently packaged examples, supported field combinations, four native target classpaths, bounded interaction journeys, and fresh-JVM review behavior. Preserve each journey's measured scope and known limits.
+- Retain explicit source, runtime, artifact, cleanup, and public-delivery boundaries. Application clocks, editing models, rendering, seek engines, and export pipelines remain application-owned.
+
 ## 0.4.2
 
 ### Fixes

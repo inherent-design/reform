@@ -4,7 +4,7 @@ Native configuration, components, and interaction services for Minecraft mods.
 
 re:form brings typed settings, editable drafts, reusable UI components, and explicit commands into one library. Authors can build a complete settings workspace or mount selected components in their own Minecraft screen. Definitions, raw input, saved data, effective values, and application effects keep separate contracts.
 
-The released baseline is **0.4.2**. The **0.5 development line** extends it with explicit custom-JSON drafts, original-owner gestures and controlled text, typed parameter/time/curve utilities, and optional native lane, point, and transport controls. Use the matching release tag or exact development artifact; [coverage](docs/development/coverage.md) distinguishes availability from qualification.
+The **0.5 line** includes explicit custom-JSON drafts, original-owner gestures and controlled text, typed parameter/time/curve utilities, and optional native lane, point, and transport controls. Use the matching published release tag or exact development artifact; [coverage](docs/development/coverage.md) distinguishes available source from qualification and publication.
 
 ## Choose an integration
 
@@ -18,7 +18,7 @@ The released baseline is **0.4.2**. The **0.5 development line** extends it with
 
 ## Install
 
-Download one combined `reform-0.4.2-mc<game>-<loader>.jar` from [the release](https://github.com/mannie-exe/reform/releases/tag/v0.4.2) for your exact game and loader. Install it on the sides required by your mod's binding. Do not install multiple target variants or a separate core JAR beside the combined mod.
+Download one combined `reform-<version>-mc<game>-<loader>.jar` from [the published releases](https://github.com/mannie-exe/reform/releases) for your exact game and loader. Install it on the sides required by your mod's binding. Do not install multiple target variants or a separate core JAR beside the combined mod.
 
 | Minecraft | Loaders          | Runtime Java |
 | --------- | ---------------- | ------------ |

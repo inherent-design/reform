@@ -1,38 +1,45 @@
 # re:form
 
-Shared native configuration editing and command services for Minecraft mods.
+Native configuration, components, and interaction services for Minecraft mods.
 
-re:form 0.4.2 supports Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. It supplies responsive settings workspaces, typed recursive forms, shared commands, local profile authoring, owner-aware review and native creation-recipe editing. [Coverage](docs/development/coverage.md) lists the supported workflows. [Verification](docs/development/verification.md) records the exercised artifacts and limits.
+re:form brings typed settings, editable drafts, reusable UI components, and explicit commands into one library. Authors can build a complete settings workspace or mount selected components in their own Minecraft screen. Definitions, raw input, saved data, effective values, and application effects keep separate contracts.
 
-Start with the [native addon](examples/native/README.md) for client/server bindings or the [headless example](examples/headless/README.md) for neutral definitions, editing and storage. Use the matching release tag for released examples. The mod ID is `reform`; target-specific Maven modules use `design.inherent:reform-<loader>-<game>`, as described in [native targets](docs/development/platform-targets.md). Game-independent consumers use the same core API. The immutable 0.1.0 release retains its original module and API.
+The released baseline is **0.4.2**. The **0.5 development line** extends it with explicit custom-JSON drafts, original-owner gestures and controlled text, typed parameter/time/curve utilities, and optional native lane, point, and transport controls. Use the matching release tag or exact development artifact; [coverage](docs/development/coverage.md) distinguishes availability from qualification.
 
-## Installation
+## Choose an integration
 
-Download the combined `reform-0.4.2-mc<game>-<loader>.jar` for your exact game and loader from [the release](https://github.com/mannie-exe/reform/releases/tag/v0.4.2), then place it in `mods/` on both installed sides when a dependent mod requires it. For example, NeoForge 1.21.1 uses `reform-0.4.2-mc1.21.1-neoforge.jar`. The game supplies DFU and Gson. The [consumer resolution](docs/publishing.md#consumer-resolution) guide shows the artifact-only Gradle repository and dependency declaration. Install one target's combined JAR, not multiple variants.
+| You want to build                                                     | Start here                                                                                                                                                           |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A settings menu with validation, history, review, and explicit saving | [Client files](docs/development/client-files.md) and [workflows](docs/development/client-workflows.md)                                                               |
+| Components inside your own native screen                              | [Component catalog](docs/development/component-catalog.md) and [caller-owned mounts](docs/development/components.md#caller-owned-native-screen)                      |
+| Definitions, codecs, editing, or storage without a game UI            | [Core API](docs/development/api.md), [editing](docs/development/editing.md), and the [headless example](examples/headless/README.md)                                 |
+| A custom field, selector, or preview                                  | [Field composition](docs/development/components.md#composed-form-fields), [references](docs/development/references.md), and [previews](docs/development/previews.md) |
+| Bounded parameter, gesture, or time controls                          | [Scoped state](docs/development/scoped-state.md) and the [supported API surface](docs/development/coverage.md)                                                       |
 
-## Development
+## Install
 
-The 0.4.x API includes scoped components, canonical field sections, searchable inline selectors, completion, and typed draft or audition previews. It supports framework-owned workspaces and caller-owned mounts; each capability is optional to adopt. Use the matching release tag and exact artifact hashes for a released integration. Implemented contracts live in [presentation](docs/development/presentation.md), [semantic components](docs/development/components.md), and [preview preparation](docs/development/previews.md). [Verification](docs/development/verification.md) records qualification and known limitations, including intermittent native world-unload failures in the identified NeoForge fixture. The broader [semantic design](docs/design/semantic-ui/README.md) includes unfinished and deferred work; it is not a list of completed release features.
+Download one combined `reform-0.4.2-mc<game>-<loader>.jar` from [the release](https://github.com/mannie-exe/reform/releases/tag/v0.4.2) for your exact game and loader. Install it on the sides required by your mod's binding. Do not install multiple target variants or a separate core JAR beside the combined mod.
 
-The 0.4.2 maintenance update adds persistent Home navigation, bounded entry metadata footers, independent child contexts, and aligned title/navigation baselines. It preserves the 0.4.1 public entry/options record shapes and original setting owners. Its relevant native and consumer checks, clean-source reproduction, hosted agreement, and anonymous public downloads are verified; see verification. Development now continues on 0.5 with this maintenance baseline preserved.
+| Minecraft | Loaders          | Runtime Java |
+| --------- | ---------------- | ------------ |
+| 1.21.1    | NeoForge, Fabric | 21           |
+| 26.3      | NeoForge, Fabric | 25           |
 
-The 0.5 development line adds explicit custom-JSON drafts, original-owner gestures and controlled text, typed parameter/time/curve utilities, and optional native lane/point/ruler components. The [component and layout catalog](docs/development/component-catalog.md) maps the available declarations; the [supported packet](docs/development/coverage.md#existing-05-feature-closure) distinguishes current contracts, versioned evidence, and remaining delivery work. These additions are not part of the public 0.4.2 artifact. Application editors, game effects, clocks, history, and persistence retain their original owners.
+The mod ID is `reform`. Maven modules are `design.inherent:reform-<loader>-<game>`. [Artifact resolution](docs/publishing.md#consumer-resolution) gives the exact repository and dependency patterns. Minecraft supplies DFU and Gson; re:form does not replace the host's copies.
 
-The published 0.4.1 release adds exact-type editor factories, multiline and declared color controls, scoped numeric gestures, and bounded read-only inspection. Actual Compat adoption, clean-source reproduction, three-platform CI agreement, and anonymous public asset downloads are verified. Consumer public-only resolution and releases remain separately owned.
+## Build and author
 
-Launch Gradle with JDK 25 and have JDK 21 available for the selected toolchains. Python 3.11 or newer runs repository tools. The wrapper, target matrix and version catalog define the build. [mise](https://mise.jdx.dev/) supplies the pinned Markdown formatter and workflow checker.
+Declare the original value types and validation first, bind an admitted source and owner, then choose the UI host. Reuse the same draft and command path for fields, shortcuts, review, and saving. Layout describes authored relationships; measured constraints handle wrapping, stacking, and scrolling. Painting consumes prepared data and enters no owner command.
+
+Use the [documentation guide](docs/README.md) for this workflow, the [component and layout catalog](docs/development/component-catalog.md) to choose primitives, and [interface writing](docs/development/interface-writing.md) for labels and feedback. The library supports native screens; general HUD, world-space, visual-designer, and code-generation hosts are not provided.
+
+Build with JDK 25 and keep JDK 21 available for selected toolchains. Python 3.11 or newer runs repository tools. The checksum-pinned wrapper, [target matrix](docs/development/platform-targets.md), and version catalog own build inputs.
 
 ```sh
 mise install
 mise run check
 ```
 
-Without mise, run `./gradlew --no-daemon check build`, dprint 0.51.1 for `dprint check`, actionlint 1.7.12 for `actionlint`, and git-cliff 2.14.2 for changelog checks. Run `git-cliff --config cliff.toml --offline --no-exec --unreleased --strip all` and `python3 -m unittest discover -s tools/integration_tests -v` for those checks. Format Java with `./gradlew spotlessApply` and Markdown with `dprint fmt`.
+Without mise, run `./gradlew --no-daemon check build`, dprint 0.51.1, actionlint 1.7.12, and the [documented release checks](docs/publishing.md). Format Java with `./gradlew spotlessApply` and Markdown with `dprint fmt`. Build outputs are disposable; native runs need explicit desktop access and an isolated fixture.
 
-The installable mod JAR, source JAR and Maven POM for each target are staged in `build/distributions/`. The core JAR is a development/headless artifact; do not install it beside a combined mod. Disposable game runs use `./gradlew :<target>:runClient` or `./gradlew :<target>:runServer`, for example `:neoforge-1_21_1:runClient`. A first dedicated-server run requires the operator to accept Minecraft's EULA in that fixture.
-
-## Project boundaries
-
-The core stays independent of Minecraft and loaders. Native adapters bind the selected game, loader and physical side. The library separates definitions, drafts, persistence, effective values and application effects; a saved file must not imply a running world has changed. Consumers retain their domain rules, paths, authority and generation identities. Settings use declared files or native owners, with no environment-variable override layer.
-
-See [architecture](docs/development/architecture.md), [core API](docs/development/api.md), [coverage](docs/development/coverage.md), [contributing](CONTRIBUTING.md), [verification](docs/development/verification.md) and [publishing](docs/publishing.md). re:form is an inherent.design project by inherent.design contributors. [Apache-2.0](LICENSE) covers current source and future releases; published 0.1.0 retains MIT. [NOTICE](NOTICE) identifies bundled tooling and external dependencies.
+[Verification](docs/development/verification.md) records actual evidence and limits. [Contributing](CONTRIBUTING.md), [security](SECURITY.md), and [publishing](docs/publishing.md) own changes and delivery. Current source is [Apache-2.0](LICENSE); immutable 0.1.0 artifacts retain their original MIT license. [NOTICE](NOTICE) preserves copyright and tooling attribution.

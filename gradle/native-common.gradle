@@ -100,7 +100,7 @@ publishing {
             from components.java
             pom {
                 name = 're:form'
-                description = 'Native Minecraft configuration editing and command services for mods'
+                description = 'Native configuration, components, and interaction services for Minecraft mods'
                 url = 'https://github.com/mannie-exe/reform'
                 licenses { license { name = 'Apache License, Version 2.0'; url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'; distribution = 'repo' } }
                 developers { developer { id = 'inherent-design'; name = 'inherent.design contributors'; organization = 'inherent.design' } }

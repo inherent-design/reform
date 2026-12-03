@@ -28,6 +28,6 @@ Capture `SearchRecipient` from the actual console or current player on the nativ
 
 The cancellation branch freezes report updates, stops reservation admission and asks the provider to cancel. The provider records the terminal reason and handles its own native cleanup. A terminal result may still display outstanding requests. Search rows can describe coordinates or suggested actions through a bounded consumer renderer. Their presence confirms only the provider's declared result facts.
 
-[Verification](verification.md#native-search-reporting) records evidence from the pinned Minecraft 1.21.1 control flow and independent native fixtures. Consumer adoption must qualify its actual candidate counts, source scheduling, structure identity and result meanings.
+[Verification](verification.md#qualification-scope) records evidence from the pinned Minecraft 1.21.1 control flow and independent native fixtures. Consumer adoption must qualify its actual candidate counts, source scheduling, structure identity and result meanings.
 
 On Minecraft or NeoForge updates, recheck native player replacement and connection timing, command parsing and click actions, ticket key comparison, chunk future admission, and owner-thread delivery during world unload and server stop.

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "external": [
     {
       "label": "solid-release",
@@ -235,113 +235,29 @@
   ],
   "local": [
     {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "core/src/main/java/design/inherent/reform/presentation/FormLayout.java",
-      "sha256": "f2c053b46ecbbdde8052c701a78bbeb79f8ed960a32c6156e33144c9c5da9656"
+      "document": "../../development/component-catalog.md",
+      "role": "Implemented components and layouts"
     },
     {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "core/src/main/java/design/inherent/reform/reference/ReferenceSelection.java",
-      "sha256": "1261fb75c67b2ba51164d549c3fa05d383a234caa28f55bed0acbb9fea4f10f4"
+      "document": "../../development/components.md",
+      "role": "Mount, read, command, input, and retirement contracts"
     },
     {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "core/src/main/java/design/inherent/reform/presentation/graphics/DraftPreviewInput.java",
-      "sha256": "2417f9b45ce7b8850eec1ea7cc3909e61d80d2afa6e0db876e6eb39e0f1e3867"
+      "document": "../../development/scoped-state.md",
+      "role": "Scoped primitives, gestures, parameters, and time models"
     },
     {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "core/src/main/java/design/inherent/reform/presentation/graphics/GraphicRequest.java",
-      "sha256": "162d8f35a62af399dfadd57e2532fc2fd0f71014518892cc616fa97dfc1b552c"
+      "document": "../../development/coverage.md",
+      "role": "Supported library surface and availability"
     },
     {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "minecraft-common/src/main/java/design/inherent/reform/minecraft/client/ClientGraphicHost.java",
-      "sha256": "77ab965ca72ba2242c6d65de157426d868af2cdf3408112fe58e80855b39a010"
-    },
-    {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "minecraft-common/src/main/java/design/inherent/reform/minecraft/client/ClientReferenceTask.java",
-      "sha256": "45eb402bcdb1d604d90043fd163b170b8e35301606e1ee2168ac77e8c88a8906"
-    },
-    {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "minecraft-common/src/main/java/design/inherent/reform/minecraft/client/ClientTaskGraphic.java",
-      "sha256": "f87995c4344cb91cd5814351e82b862de60897c43e2f703b6e20f59b6d15968b"
-    },
-    {
-      "project": "reform",
-      "revision": "719034fe81a796dca32b469b7983f6b058831460",
-      "path": "minecraft-common/src/main/java/design/inherent/reform/minecraft/client/ClientCustomView.java",
-      "sha256": "80a20370cf03c39fdd8d793b83ff04796580670afbb5f72e3864f83d9a0b1bfa"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "include/ui/Builders.hpp",
-      "sha256": "f064b81ef778aa1396c5cbe3be9893a7d2225e4c46108eb9e65861abfd84959c"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "include/ui/Semantics.hpp",
-      "sha256": "10a586ea2115894c0b8beade84520ba57228ec9636cac9770fc4f0e20f9afc59"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "include/ui/collections/Collection.hpp",
-      "sha256": "abf961f123903c032d98af1c217f1c46ec147b4d71b6d09f86d8051b9fb79346"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "include/layout/LayoutPrimitives.hpp",
-      "sha256": "f3b0012791a274f0916641740c72461fe79c103270aa17ecc0376c66f91dbdea"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "docs/ui/CONTRACTS.md",
-      "sha256": "b9bdd44a26f5993b847c45320ab5dc6887380406aaf4b5858e3f51bf7a97bed4"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "docs/ui/CONTROLS.md",
-      "sha256": "23491a42dbe933495b1f3ad1fc24b2ffcc672c2e9701083fc1c7b39a9bde3f7f"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "docs/ui/ASYNC.md",
-      "sha256": "0f8ebf8ff166e15455e32a9dfbc86b078392aa768d28a93d982bdd4aca1bbaa7"
-    },
-    {
-      "project": "playground",
-      "revision": "d7a1c9989b2596f062d5f0314474f011470fe902",
-      "path": "docs/ui/ACCESSIBILITY.md",
-      "sha256": "f66fee28e6ab39834af1f14a53027b7d0dfa62cd0a33ef9f940c2db7597f8a61"
-    },
-    {
-      "project": "lootr-styled",
-      "revision": "11b81833979d4161f879db9c371d87267562e599",
-      "path": "minecraft-common/src/main/java/design/inherent/lootr_styled/client/StyleWorkspace.java",
-      "sha256": "d0f91871abe2dc1f22ce574405471c08637bb1277346dd52f3b3f66ffe9291d3"
-    },
-    {
-      "project": "lootr-styled",
-      "revision": "11b81833979d4161f879db9c371d87267562e599",
-      "path": "minecraft-common/src/main/java/design/inherent/lootr_styled/client/StyleGraphicProvider.java",
-      "sha256": "aa747a91d5bbfce0ee2d1591911e8bc8df537e37b35ff0c4a4c51109193226b8"
+      "document": "../../development/verification.md",
+      "role": "Measured qualification and limits"
     }
   ],
-  "limits": "Inspected source/documents only; no upstream/project build, browser/native execution or new runtime qualification."
+  "limits": [
+    "External entries retain their original recorded observations and attribution; they are design references, not current release assertions.",
+    "A reference does not add a runtime dependency or grant permission to redistribute code.",
+    "Implemented re:form APIs and exact qualification remain in the linked development guides."
+  ]
 }

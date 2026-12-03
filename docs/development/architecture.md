@@ -1,43 +1,59 @@
 # Architecture
 
-## Current foundation
+## Modules and products
 
-The repository separates a neutral core, shared game sources, game-version seams and loader bindings. Four product projects compile those sources against their own patched native classpaths. Loader entry points register only the library identity; they create no files, controls, menus, HUD or gameplay behavior. [Coverage](coverage.md) and [verification](verification.md) distinguish the released baseline and actual target qualification from build configuration.
+re:form separates data and effect services from native presentation. Loader entry points register the library identity and lifecycle services. Loading the library alone creates no settings files, menus, controls, HUD, or gameplay behavior.
 
-| Source owner                           | Responsibility                                                      | Distribution                                      |
-| -------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
-| `core`                                 | Independent definitions, editing, storage, ownership and operations | Java 21 classes included once in every product    |
-| `minecraft-common`                     | Shared game-facing APIs and native command services                 | Compiled separately in each product's classpath   |
-| `minecraft-1_21_1`, `minecraft-26_3`   | Actual game-version API differences                                 | Selected by the target matrix                     |
-| `platform/neoforge`, `platform/fabric` | Loader identity, registration and native access                     | Selected by the loader                            |
-| Product projects                       | Combined native artifacts, sources and publication metadata         | One installable JAR per selected game/loader pair |
+| Source owner                           | Responsibility                                                                                                   | Distribution                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `core`                                 | Definitions, codecs, drafts, validation, history, storage, ownership, operations, and neutral interaction models | Java 21 classes included once in each combined product |
+| `minecraft-common`                     | Shared native forms, components, commands, and game-facing services                                              | Compiled against each selected native classpath        |
+| `minecraft-1_21_1`, `minecraft-26_3`   | Actual game-version differences                                                                                  | Selected by the target matrix                          |
+| `platform/neoforge`, `platform/fabric` | Loader identity, registration, and native access                                                                 | Selected by the loader                                 |
+| Product projects                       | Combined JARs, matching sources, and publication metadata                                                        | One product per game/loader pair                       |
 
-`gradle/minecraft-targets.json` selects the four products and references dependency pins owned by `gradle/libs.versions.toml`. Each product source and fixture directory matches its project name. A shared game source directory is not a universal native binary.
+`gradle/minecraft-targets.json` selects products and references pins in `gradle/libs.versions.toml`. A shared source directory is not a universal native binary. [Native targets](platform-targets.md) owns naming, toolchains, mappings, and update procedures.
 
-[Native targets](platform-targets.md) owns explicit-version names and the procedure for adding or retiring supported combinations. Mapping/remapping capabilities and Java requirements are separate declarations.
+Products compile against core and include its classes once; no second installed core mod is required. Minecraft's serialization libraries remain explicit host dependencies. Fabric 1.21.1 remaps its game adapter before combining the unchanged neutral core. Test tools and optional UI integrations stay out of the core runtime.
 
-The [core definitions](api.md), [editing model](editing.md), [storage backend](storage.md), [effective publication](publication.md) and [owner sessions](owners.md) keep their separate contracts. JSON and [registered native settings](native-settings.md) share editing while retaining their actual effect paths. [Presentation](presentation.md), [client factories](client-files.md), [workflows](client-workflows.md), [server settings](server-settings.md) and [world recipes](world-recipes.md) own their native bindings.
+## Data and effect flow
 
-Products depend on core for compilation without declaring a second installed core artifact. Each game's DFU and Gson dependency metadata remains explicit; game libraries are not bundled or replaced. Fabric for Minecraft 1.21.1 remaps its game adapter, then combines the original core classes, preserving their byte identity across products. Unit/property-test dependencies remain test-only. Native presentation has no external runtime UI framework or expression engine.
+```mermaid
+flowchart LR
+    Definition[Definition and original codec] --> Draft[Raw draft and validation]
+    Source[Admitted source] --> Owner[Owner and context]
+    Owner --> Draft
+    Draft --> Review[Captured review]
+    Review --> Command[Guarded command]
+    Command --> Save[Persistence outcome]
+    Save --> Apply[Application outcome]
+    Owner --> Published[Effective observation]
+    Draft --> UI[Native fields and components]
+    Published --> UI
+```
 
-## Required implementation boundaries
+Definitions describe complete values. Drafts preserve raw and invalid input, stable collection rows, and meaningful history independently from domain constructors. Owners authorize operations, access sources, persist values, and publish observations. GUI, commands, and shortcuts use those same services.
 
-Separate stable document/field identities, definition/schema versions, editor sessions, owner contexts, saved/effective revisions and application effects. Filesystem locations and display labels are not identities or permission grants. Keep consumer paths/formats/defaults and native save/reload behavior intact during extraction.
+Document IDs, field paths, schema versions, editor sessions, contexts, saved revisions, effective revisions, and operation identities are distinct. A path or caption grants no authority. A saved result does not establish application, and an entered exception does not establish rollback.
 
-Definitions/codecs describe complete values. Raw and invalid drafts, stable row identities and bounded history remain independent of domain constructors. Owners control authorization, persistence and publication. GUI and commands invoke those typed services; neither receives an unrestricted file writer.
+## Presentation flow
 
-Native/client types stay behind platform and physical-side admission. A dedicated server must load the library without resolving widgets or absent integrations. Optional compatibility belongs to its actual owner rather than becoming a core dependency.
+Immutable `ViewSpec` declarations compose layout and controls. Scoped state and declared cached reads supply changing data. Update and input prepare admitted packets; painting draws those packets without IO, owner lookup, validation work, or commands. `UiCommand` retains its actual availability, source/currentness checks, and outcome.
 
-Portable forms, file factories and native Controls owners use `design.inherent.reform.minecraft.client`. [Native client bindings](native-bindings.md) supplies the explicit loader services and source migration. Private key adapters preserve the loader's real capabilities; public form types expose neither FML nor Fabric command-source types. Native NeoForge configuration facilities keep their own namespace and actual owners.
+A settings workflow owns the shell, navigation, retained editors, and save paths. A caller-owned mount borrows an explicit native screen, thread, and lifetime. Shared field parts retain the canonical input and original editor. Components and auxiliary views add no second draft, source writer, or accepted-value cell.
 
-Default file helpers will use explicit admitted roots and portable paths. Existing/native serializers retain their authority. No environment-variable override provider or ambient JVM-property settings layer is planned. Build flags and CI credentials remain operational inputs, not user-setting sources.
+Preview preparation captures read-only inputs, performs explicit bounded work, and publishes prepared data. Submitted native uses retain resources until their actual retirement. Local camera or view changes do not edit authored configuration.
 
-Consumers compile validated domain configuration into their runtime inputs. World generation must not traverse drafts, widgets or editor metadata. Profile saving, export, resource publication and new-world admission have separate outcomes. Terrain and village policy stay outside this library.
+## Native and application boundaries
 
-## Dependency updates
+Client/native classes stay behind physical-side and platform admission. Dedicated servers must load the library without resolving widgets or missing optional integrations. Portable APIs live under `design.inherent.reform.minecraft`; loader-specific facilities retain their actual native types and capabilities.
 
-Update pins in `gradle/libs.versions.toml` and review the corresponding target matrix and artifacts. For game/loader changes, qualify sides, widgets/input/narration, native serializers/reload, registries/codecs and Brigadier against exact artifacts. A successful resolution or compilation is not evidence of those behaviors.
+Applications retain domain compilation, networking, game effects, source formats, defaults, and runtime generation rules. Runtime code reads immutable validated inputs rather than traversing drafts or widget metadata. Saving, export, publication, and world admission keep separate outcomes.
 
-Review DFU numeric/partial-result behavior and JSON admission when changing codecs/parsers. Keep test-only tooling out of published runtime dependencies. Recheck packaging/POMs and compile an external public consumer after public API changes. API/ABI, consumer file schemas, wire versions and runtime context identities are separate compatibility obligations.
+File helpers use explicit admitted roots and portable relative paths. No environment-variable provider or ambient JVM-property settings layer exists. Build flags and CI credentials remain operational inputs.
 
-References: [NeoForge 1.21.1 configuration](https://docs.neoforged.net/docs/1.21.1/misc/config/), [ModDevGradle](https://github.com/neoforged/ModDevGradle), [Spotless](https://plugins.gradle.org/plugin/com.diffplug.spotless/8.11.0) and [Google Java Format](https://github.com/google/google-java-format).
+## Evolving the library
+
+Keep API/ABI, stored schemas, wire versions, and context identities separate. A changed binding must preserve the original codec, invalid drafts, validation, authority, and effect timing. Compile independent packaged examples and qualify the native boundary affected by a change.
+
+Update pins through the [target procedure](platform-targets.md). Recheck parser/codec semantics, physical sides, input, serializers, registries, command origins, packaging, and exact dependency metadata. [Verification](verification.md) owns evidence; [publishing](../publishing.md) owns delivery.

@@ -16,8 +16,8 @@ The selected documentation/design review is complete, including [shared configur
 | Custom header                   | Support identity/logo, subtitle/version, and optional author canvas as composition slots; a larger header is not Home |
 | Sidebar breadcrumb              | Consumers can compose it from shared primitives; no separate built-in C preset is required                            |
 | Home                            | A routable, splash-like landing body, separate from the header; useful without artwork or opening document owners     |
-| Strong consumer candidate       | Lootr's searchable profile/detail view and truthful container preview                                                 |
-| Other candidates                | Retain Compat feature entries and diagrams as optional ideas; Wayfinder is not an initial delivery requirement        |
+| Library task example            | Searchable profile/details and an explicitly prepared preview                                                         |
+| Optional authored content       | Domain diagrams and illustrations use the same declared content and graphics contracts                                |
 | Resource-pack option comparison | RespackOpts is parked; no investigation, dependency, implementation, or acceptance work is selected                   |
 
 The default change concerns identity and location placement. Keep the native palette, Minecraft typography, information actions, grouped body, measured related rows, and retained actors. A new presentation capability must not turn every setting into a card or replace source-aware information with decorative content.
@@ -65,7 +65,7 @@ These are roles, not fixed percentages. Measure the actual font and intrinsic of
 
 Body content may change from a form to a profile list or Home without rebuilding the shell or editor actors. A screen-specific toolbar belongs to that body's region, not to identity. Document action labels always identify the affected document or review scope, including unshown edits. Layout sections and preview panes do not become save scopes.
 
-[Shared configuration workflows](configuration-workflows-0.4.md#selected-responsive-arrangement) owns the selected A-preferred task arrangements and complete meta-workflow behavior. Task-body reflow does not select a new header, create a new history entry, or grant an effect. Both arrangements use the same retained editor, comparison/selection services, and operation results. Consumer customization remains available through shared semantic declarations and native interaction contracts.
+[Shared configuration workflows](configuration-workflows-0.4.md#responsive-task-presentation) owns the selected A-preferred task arrangements and complete meta-workflow behavior. Task-body reflow does not select a new header, create a new history entry, or grant an effect. Both arrangements use the same retained editor, comparison/selection services, and operation results. Consumer customization remains available through shared semantic declarations and native interaction contracts.
 
 ### Home
 
@@ -145,7 +145,7 @@ A prepared contribution is either a built-in subject with admitted inputs, an ow
 | Item                            | Defensive stack copy, native item appearance; decorations/tooltips explicitly opted in            | Renderer-dependent/world-sensitive properties report capability limits; do not alter inventory or invoke use actions |
 | Block                           | Static state/model plus an explicit provider for block-entity rendering                           | An item rendering is labelled as an item fallback, not a faithful block/entity preview                               |
 | Curated entity                  | Detached, explicitly supported vanilla subject and immutable display state in an admitted context | No insertion, gameplay ticking, AI, sounds, or mutation of a live entity; no universal modded-entity promise         |
-| Owner-prepared subject          | Typed provider such as Lootr's isolated profile output                                            | Owner validates/prepares domain resources; shared viewport supplies placement/lifetime/input, not domain compilation |
+| Owner-prepared subject          | Typed provider over an isolated prepared profile                                                  | Owner validates/prepares domain resources; shared viewport supplies placement/lifetime/input, not domain compilation |
 
 Title-screen textures and context-independent items can use the loaded client resource environment. A subject needing a level/registry context reports Unavailable without one; the library must not silently load a world or synthesize a gameplay context. Entity and block-entity support is provider-specific. A curated entity test does not qualify player skins, equipment, EMF rigs, or arbitrary modded renderers. Add a new subject capability only with its actual rendering boundary and tests.
 
@@ -175,11 +175,11 @@ Icons use the same local resource and lease rules as other graphics. `IconRole` 
 
 Keep authored artwork colors separate from semantic tint. Directional back/forward/disclosure icons mirror with layout direction where appropriate; invariant symbols and item artwork do not. A missing image cannot remove an action, accessible name, focus target, or status. Use consistent pixel-scale detail, alignment, and visual weight alongside native text. Asset selection, licenses, and final aesthetic review belong to later implementation; this specification introduces no copied icon assets or illustration work.
 
-## Lootr's preview and profile boundary
+## Prepared profile boundary
 
 Obtain complete draft candidates through the proposed [read-only capture](presentation-0.4-api.md#read-only-draft-capture). The save guard is not a preview read capability. Unaccepted native text, source conflicts, and stale inputs must not be hidden by capturing only the actor's last valid sibling edit. Reading a preview must not require write authority or a save-review grant.
 
-Lootr already owns a reload-scoped catalogue, friendly profile titles, independent Models and Artwork selections, guarded save/reload/export operations, and bounded immutable compilation. Reuse those services. A richer profile list is a view over the same source stamp and selection admission, not new discovery, parsing, or persistence.
+A profile feature can retain a reload-scoped catalog, readable titles, independent reference roles, guarded save/reload/export operations, and bounded immutable compilation. Compose over those existing services. A richer profile list is a view over the same source stamp and selection admission, not new discovery, parsing, or persistence.
 
 Browsing retains the highlighted profile independently from each selected model/artwork ID. A choice explicitly targets Models or Artwork; it does not change both. Show title, exact ID/source in inspection, contribution role, requested/effective fallback, and current source generation. Preserve missing requested IDs and manual repair. An empty catalogue, unavailable source, invalid ID, and valid missing selection are different states.
 
@@ -189,7 +189,7 @@ Use an explicit Prepare preview action for expensive compilation; retain valid i
 
 Save, Reload resources, Save and reload resources, Retry reload, and Export retain their current distinct effects. A confirmed save remains saved if reload fails. Export artwork still exports active textures/bindings; Export barrel model still exports Default geometry. Highlighting or preparing a draft does not silently retarget those exports. Container variants, lid state, and Fresh/EMF rendering require explicit owner-provided subject states and capability tests; no entity animation zoo or new authoring platform is included.
 
-This is the strongest prospective consumer exemplar, not authorization to implement it now. Compat Wayfinder, glass diagrams, terrain illustrations, and encounter illustrations remain optional future candidates; they are not substitutes for required generic library behavior or mandatory screenshot tasks.
+A profile browser demonstrates source-stamped selection, preparation, and retained navigation. Domain illustrations remain optional authored content; they do not replace the shared control, owner, and lifecycle contracts.
 
 ## Optional recipe links
 

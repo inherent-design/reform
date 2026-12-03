@@ -3,7 +3,7 @@
   "id": "reform",
   "version": "${version}",
   "name": "re:form",
-  "description": "Native configuration editing and command services for Minecraft mods.",
+  "description": "Native configuration, components, and interaction services for Minecraft mods.",
   "authors": [
     "inherent.design contributors"
   ],

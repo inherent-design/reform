@@ -9,7 +9,7 @@ version="${version}"
 displayName="re:form"
 authors="inherent.design contributors"
 displayURL="https://github.com/mannie-exe/reform"
-description='''Native configuration editing and command services for Minecraft mods.'''
+description='''Native configuration, components, and interaction services for Minecraft mods.'''
 
 [[mixins]]
 config="reform.client.mixins.json"

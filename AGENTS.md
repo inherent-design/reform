@@ -4,9 +4,9 @@ Build an independently usable native Minecraft configuration and interaction lib
 
 ## Scope and ownership
 
-The selected execution determines the active phase and consumer scope. Phase 1 is the complete initial library baseline; Phase 2 remains deferred until selected. Repository setup is not completion of either phase. Do not substitute an empty generic API or configuration wrapper for required native behavior.
+Define the supported library packet and its qualification scope explicitly. Repository setup or an empty generic API is not a working native capability. Keep implemented APIs, proposed designs, and actual release evidence distinct.
 
-Consumer migrations follow the selected execution and its assigned worktrees. The library owner develops public APIs, independent fixtures and shared qualification. Each consumer owner implements its own production bindings.
+Develop public APIs, independently usable examples, and shared qualification in this repository. Applications own their production bindings, data, and runtime effects. Write project documentation around re:form capabilities and developer/author workflows rather than named applications or their project plans.
 
 Keep `core/` independent of Minecraft, loaders, clients and optional mods. Shared game APIs belong in `minecraft-common/`; game-version seams belong in `minecraft-1_21_1/` and `minecraft-26_3/`; loader seams belong in `platform/`. Compile shared game sources in each real loader classpath. No dependent mod or modpack may become a required library dependency. Prefer explicit registration and typed extension points over scanning or foreign-class reflection.
 

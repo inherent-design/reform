@@ -45,7 +45,7 @@ Initial field acceptance counts as an explicit relevant preview gesture and can 
 
 ## E3: Profiles audition, factored subject and retained camera
 
-Inputs: one admitted settings owner, the same profile source, Models and Artwork roles, the existing complete-domain provider and its subject ValueType. The following domain mapping is supplied by Lootr, not inferred by the library.
+Inputs: one admitted settings owner, the same profile source, Models and Artwork roles, the existing complete-domain provider and its subject ValueType. The author supplies the domain mapping explicitly; the library does not infer it.
 
 ```java
 UiComponent<ClientEditor<Settings>> profiles = (scope, editor) -> {

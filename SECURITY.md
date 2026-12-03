@@ -2,7 +2,7 @@
 
 Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/mannie-exe/reform/security/advisories/new). Include the tested artifact, reproduction, affected authority/data boundary and expected behavior. Keep credentials, player data and exploit details out of public issues.
 
-The supported release line is 0.1.x for Minecraft 1.21.1, NeoForge 21.1.265 and Java 21. Development snapshots are identified by their exact revision. Qualify a fix against the affected consumers and native versions.
+Report the exact released 0.4.2 artifact or development snapshot and its revision. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Qualify a fix against the affected library APIs, input boundaries, and native versions.
 
 ## Automated checks and release policy
 

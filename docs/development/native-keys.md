@@ -18,7 +18,7 @@ Lifecycle states are `REGISTERED`, `WAITING_FOR_NATIVE`, `READY`, `UNAVAILABLE` 
 
 The physical-client runtime shares two workers and a 256-task queue across document formats, with separate 128-document and 128-managed-context budgets. Key documents close through their registered owner, without also consuming a creation-context slot. [Client JSON](client-files.md) owns the common initialization/error and worker conventions.
 
-Construct it on the actual owner executor with its `OwnerContext`, native `Options`, a logical document ID and admitted mappings. Each instance must occur exactly once in native Controls under a unique name. Equal names do not substitute another object. An unavailable/replaced Options or mapping context is refused. Registration defaults remain the native default key and modifier; the library does not change Wayfinder or another consumer's registration.
+Construct it on the actual owner executor with its `OwnerContext`, native `Options`, a logical document ID and admitted mappings. Each instance must occur exactly once in native Controls under a unique name. Equal names do not substitute another object. An unavailable/replaced Options or mapping context is refused. Registration defaults remain the native default key and modifier; the library preserves the application's original registration.
 
 The editing definition contains a record per admitted mapping, with `Binding(key, modifier)` values. The key is its canonical native name; the modifier uses `KeyBindingOptions.Modifier`, mapped to the actual loader's native capabilities. These are editing inputs, not a JSON storage schema. The native options version and serializer retain ownership of the file format.
 

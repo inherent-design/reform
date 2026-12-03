@@ -14,7 +14,7 @@ An entry may declare bounded immutable presentation facts for applicability, edi
 
 The footer uses readable text and a distinct informational theme role. Optional artwork does not replace essential text or narration. All consumers can omit metadata; existing entry constructors and defaults remain supported. No game-specific authority is added to neutral core, and no source lookup, service call, save, or application runs during metadata drawing.
 
-Compat owns catalog meanings, descriptions, context/authority declarations, and direct entry composition. re:form owns the shared Home, field/footer geometry, styling, and narration. The consumer's compatible dependency update follows an exact immutable provider handoff. No private sidebar, duplicate settings registry, remote-admin protocol, or forced 0.5 uptake is required.
+Applications declare catalog meaning, purpose, context/authority, and direct entry composition. re:form supplies shared Home/navigation, field/footer geometry, themes, and narration. Independent document owners retain their source and Save paths.
 
 ## Qualification
 

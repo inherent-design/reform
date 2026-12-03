@@ -104,7 +104,7 @@ Capability facts belong to the provider/subject: native lid geometry, pose suppo
 
 ## Ownership, failure and budgets
 
-Lootr supplies domain copy/profile facts, exact field roles, existing sources, subject mapping, complete compiler and truthful preparation/refusal. re:form supplies shared picker/controller, UI composition, capture-basis types, input/READ/source checks, scheduling, host/ledger/native use, controls and feedback. Both inline and task views use those services; there is no private consumer viewport or second comparison engine.
+The author supplies domain copy/profile facts, exact field roles, existing sources, subject mapping, complete compilation, and truthful preparation/refusal. re:form supplies shared picker/controller, UI composition, capture-basis types, input/READ/source checks, scheduling, host/ledger/native use, controls and feedback. Both inline and task views use those services; there is no private consumer viewport or second comparison engine.
 
 Existing GraphicLimits/GraphicLedger remain aggregate across current, preparing and retiring work. Input/decode/geometry/output/native bytes and objects retain their separate accounting. Capture/overlay adds bounded copied-input work and records its charged size before allocation; it does not hide memory in local state. Failed/uncertain cleanup stays charged and preserves the actual cause exactly once; old-interest failures must not overwrite a newer result's state. Removing a view cannot release borrowed game assets or claim renderer shutdown from a timer.
 

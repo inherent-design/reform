@@ -10,7 +10,7 @@ Each `ClientEntryMetadata.Fact` declares an applicability, editing context, or a
 
 The footer follows the measured explanation/control row and wraps across its offered width, including the narrow stacked form. `ClientTheme.TextRole.INFORMATION` gives it an informational role separate from supporting help and errors. Visible text and focused-control narration use the same translated captions. Essential facts do not depend on an icon, color, or hover.
 
-These are owner-declared presentation facts, not permissions, observed effective values, or proof of application. Derive them from the same source as existing `ApplicationEffects`; keep availability, validation, and save/application receipts authoritative. A mixed or unverified owner-managed requirement must keep its actual explanation. Declare snapshots before activation; no source resolver or effect is called to paint a footer. Invalid declarations retire the just-opened form before propagating their original failure. A custom component that deliberately replaces a generated entry retains responsibility for its declared content. The affected native and actual consumer checks are recorded in [verification](verification.md#settings-workspace-maintenance-for-042).
+These are owner-declared presentation facts, not permissions, observed effective values, or proof of application. Derive them from the same source as existing `ApplicationEffects`; keep availability, validation, and save/application receipts authoritative. A mixed or unverified owner-managed requirement must keep its actual explanation. Declare snapshots before activation; no source resolver or effect is called to paint a footer. Invalid declarations retire the just-opened form before propagating their original failure. A custom component that deliberately replaces a generated entry retains responsibility for its declared content. The affected native and actual consumer checks are recorded in [verification](verification.md#workspaces-and-navigation).
 
 ## Semantic roles and screen regions
 
@@ -87,7 +87,7 @@ Brief control help uses the native `Tooltip` path. The pinned game implementatio
 
 Keep this tooltip noninteractive. Put links, related-field actions, and longer explanations in the explicitly opened information or choice surface. The retained information target does not change merely because the pointer crosses another control. Closing contextual information returns to its original field when that owner remains inspectable. Currentness and READ withdrawal apply before rendering private content; a retired control must not retain a separate delayed publisher.
 
-Keep important validation and recovery beside the field as text. Native keyboard-focused tooltip scheduling supplements that feedback and does not replace it. Repairing the actual cause removes its error tooltip; making a label look malformed does not establish a validation issue. The native help checks and their clock, input-route, and presentation limits are recorded in [verification](verification.md#native-help-scheduling-and-keyboard-focus-development-109).
+Keep important validation and recovery beside the field as text. Native keyboard-focused tooltip scheduling supplements that feedback and does not replace it. Repairing the actual cause removes its error tooltip; making a label look malformed does not establish a validation issue. The native help checks and their clock, input-route, and presentation limits are recorded in [verification](verification.md#components-and-layout).
 
 ## Field captions and help
 

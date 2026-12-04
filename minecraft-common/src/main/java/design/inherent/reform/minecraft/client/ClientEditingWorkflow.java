@@ -787,6 +787,12 @@ public final class ClientEditingWorkflow implements AutoCloseable {
               if (!isOpen() || overview.navigationRequest != attempt.id()) return;
               if (result.outcome() == NavigationAttempt.Outcome.REVEALED
                   || result.outcome() == NavigationAttempt.Outcome.HANDED_OFF) return;
+              // The mounted recovery body owns the current source diagnostics. Duplicating its
+              // failure as a navigation notice would retain a stale error after a successful Retry.
+              if (result.outcome() == NavigationAttempt.Outcome.UNAVAILABLE
+                  && unavailableDocumentBody(result.target(), inspectDestination(result.target()))
+                  && Objects.equals(
+                      overview.selectedKey, resolveDestination(result.target()).key())) return;
               if (result.outcome() != NavigationAttempt.Outcome.SUPERSEDED) {
                 overview.notice =
                     ClientStatusScreen.reason(

@@ -200,11 +200,24 @@ final class PlatformWorkflowRecoveryChecks implements PlatformFormProbe.Scene {
                     == 1
                 && settings.runtime().isEmpty()
                 && Files.readString(path).equals(REPAIRED));
+        check(
+            "confirmed recovery removes the obsolete malformed-source navigation notice",
+            !workflow.screen().getNarrationMessage().getString().contains("Malformed JSON"));
         var input = (EditBox) editor.form().fieldControl(LABEL).orElseThrow();
         replace(workflow.screen(), input, "Saved recovery");
         check(
             "recovered native input edits the original draft without writing the source",
             editor.dirty() && Files.readString(path).equals(REPAIRED));
+        stage = 40;
+      }
+      case 40 -> {
+        if (!editor.canSubmit()) return false;
+        check(
+            "save waits for complete accepted native input",
+            ((design.inherent.reform.edit.DraftNode.Scalar)
+                    editor.view().snapshot().orElseThrow().draft().at(LABEL))
+                .raw()
+                .equals("Saved recovery"));
         var action = ownerAction(workflow.screen(), "Save settings");
         click(actionHost(workflow.screen()), action);
         stage = 5;

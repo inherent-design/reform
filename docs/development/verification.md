@@ -30,6 +30,14 @@ The corrected NeoForge 1.21.1 journey passes thirteen checks in each of two JVMs
 
 Required checks pass with 2,414 JUnit cases, no failures/errors, and thirty existing skips. All four packaged targets compile. Changed workflow-family public descriptors remain exact, and other production classes retain their preceding bytes. Clean-source assembly reproduces eighteen files and 9,448 ordered ZIP entries in 33.789 seconds. Configured security passes with no blocking findings or source secrets and the same thirty reviewed host advisories. The new native recovery scope is NeoForge 1.21.1; other targets have compilation, API, and reproducibility checks. This remains a local candidate, with no public delivery or application-instance update.
 
+### Reviewed icon successor
+
+Candidate `0.6.0-dev.4`, product source `e19658da0cb7683afcd36d6a2d298effac57c68f`, incorporates the reviewed final [pixel artwork](icons.md). Eleven setting-fact glyphs remain 8×8 with the same gutter, text, focus, and narration bindings. Ten action/source PNGs are separately sized at 12×12. The fact API and its application labels are unchanged.
+
+The offline, two-worker `check build` passes in 72.604 seconds: 2,418 JUnit cases, no failures/errors, thirty existing skips, and 255 tooling tests. All four target classpaths independently decode the 21 PNGs and rasterize the generated native fact strokes against the exact selected bitmap catalog. The four installable JARs contain the matching catalog and PNG bytes and pass ZIP CRC checks. The generated-output check also verifies that the catalog, PNGs, and Java strokes agree.
+
+This qualification covers pixel fidelity, native-classpath execution, packaged examples, and artifact contents. It does not add an in-game visual run or action behavior for the reusable toolbar assets. Earlier native journeys retain their original artifact scope. The local candidate and asset handoff do not publish a release or modify application instances.
+
 ## Published release baseline
 
 The following sections record the completed 0.5.0 release and its original qualification. Candidate results above do not replace its artifacts or broaden its native evidence.

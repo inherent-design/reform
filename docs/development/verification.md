@@ -1,8 +1,28 @@
-# Verification for re:form 0.5.0
+# Verification
 
 ## Qualification scope
 
-This page records the measured support for the 0.5.0 library. [Coverage](coverage.md) defines its API surface, and [the component catalog](component-catalog.md) maps controls to their bindings. A configured target, compiled example, native callback, actual process exit, screenshot, and application-effect receipt establish different facts.
+This page records measured support at specific source and artifact identities. [Coverage](coverage.md) defines the API surface, and [the component catalog](component-catalog.md) maps controls to their bindings. A configured target, compiled example, native callback, actual process exit, screenshot, and application-effect receipt establish different facts.
+
+## Setting-facts candidate
+
+Candidate `0.6.0-dev.1` is built from `6ed6b7741946139c668cea18f23bff1e603720de`. It adds [setting facts](setting-facts.md), the quiet and labeled presentations, owner-derived status, and a bounded client presentation preference. Later qualification changes affect example checks and documentation; the candidate artifacts remain unchanged. This is local candidate qualification, not hosted or public delivery.
+
+The offline, two-worker `check build` passes in 58.384 seconds with 2,414 JUnit cases, no failures/errors, and thirty existing version-specific skips. It compiles the four independently packaged native examples and runs their packaged public-API examples. These are the observed reports for this candidate; the historical release counts below retain their original scope.
+
+All existing public method and constructor descriptors of the twelve affected API types remain available on each target. Existing metadata, fact, options, and Information records retain their public shape. Focused model, storage, and owner checks cover bounded facts, defensive copies, explicit status, preference decoding, checked writes, and failure retention. New callers still require the new API floor; additive compatibility does not make an older runtime sufficient.
+
+A fresh Git-archive assembly with task-output caching disabled reproduces all eighteen core/native runtime, source, POM, and module files byte for byte in 33.012 seconds, including 9,448 ordered ZIP entries. The configured security gate passes with complete core/four-target inventories, no blocking findings, and no source secrets. Thirty reviewed provided-runtime advisories remain visible under `security-policy.json`. The first fresh scanner attempt could not locate its installed credential helper while updating the database; the retained retry used that exact helper and completed the required scan.
+
+The independently packaged NeoForge 1.21.1 example runs the exact candidate JAR through an initial and fresh-JVM pair. At qualification source `cdb672d927dcbbaa82f168b2aa5934d6b6cf7957`, both native processes and the supervising wrapper exit zero. Each boot completes 25 checks; twelve captured images have verified hashes, and the original compact Information images were inspected alongside the preceding wide, narrow, high-scale, and saved-state images.
+
+The actual staged-file owner checks quiet/labeled facts, visible restrictions, focus and narration data, unchanged Information subject on fact focus/hover, compact Information on the original editing surface, retained draft/history during mode changes, explicit preference persistence, provider failure with its original cause, continued editing, separate SAVED/STAGED outcomes, and retirement. A preceding observer cast the retained form to the wrong screen class; that failed control remains separate from the corrected observer and unchanged library bytes.
+
+Side, world-policy, and missing-provider labels in the grouped example are illustrative declarations. They do not certify remote authority, an installed integration, or startup application. Native input callbacks and narration data do not establish physical keyboard delivery or audible speech. The other three targets have packaged compilation, public-API, compatibility, and reproducibility checks for this candidate; they have no new setting-facts native journey here. Older native evidence below retains its original artifact scope.
+
+## Published release baseline
+
+The following sections record the completed 0.5.0 release and its original qualification. Candidate results above do not replace its artifacts or broaden its native evidence.
 
 ## Exact-source local qualification
 

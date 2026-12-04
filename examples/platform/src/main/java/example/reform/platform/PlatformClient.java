@@ -216,6 +216,8 @@ public final class PlatformClient {
       if ("field-disclosure".equals(isolatedScene)) PlatformReferenceExample.register(registration);
       if ("entries".equals(isolatedScene)) PlatformEntryPresentationChecks.register(registration);
       if ("setting-facts".equals(isolatedScene)) PlatformSettingFactsChecks.register(registration);
+      if ("workflow-recovery".equals(isolatedScene))
+        PlatformWorkflowRecoveryChecks.register(registration);
       if ("references".equals(isolatedScene)) {
         PlatformTaskChecks.register(registration);
         PlatformReferenceExample.register(registration);
@@ -755,6 +757,11 @@ public final class PlatformClient {
             stage = 36;
             return;
           }
+          if ("workflow-recovery".equals(isolatedScene)) {
+            pending = PlatformWorkflowRecoveryChecks.run(clientRegistration).toCompletableFuture();
+            stage = 35;
+            return;
+          }
           if ("setting-facts".equals(isolatedScene)) {
             pending =
                 PlatformSettingFactsChecks.run(clientRegistration, reopen).toCompletableFuture();
@@ -993,7 +1000,9 @@ public final class PlatformClient {
         case 35 -> {
           if (!pending.isDone()) return;
           report.add(
-              "setting-facts".equals(isolatedScene) ? "settingFacts" : "entrySlots",
+              "workflow-recovery".equals(isolatedScene)
+                  ? "workflowRecovery"
+                  : "setting-facts".equals(isolatedScene) ? "settingFacts" : "entrySlots",
               (JsonObject) pending.join());
           beginShutdown();
         }

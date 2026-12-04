@@ -33,6 +33,8 @@ Launch the checksum-pinned wrapper with JDK 25 and keep JDK 21 installed for sel
 
 [Native targets](platform-targets.md) owns project/output names and game/loader selection. `gradle/minecraft-targets.json` selects targets; `gradle/libs.versions.toml` owns pins; `gradle.properties` owns the library version.
 
+[Runtime admission](runtime-admission.md) separates exact build/test and installation pins from compatible installed attempt windows, qualifier guards, coherent activation, and failure/recovery policy. It concerns installed libraries and adapters; [local dependent settings](dependencies.md) concerns presentation availability within one document.
+
 `check` includes Java formatting, documentation links, unit/property tests, metadata checks, and independently packaged examples. `verifyPublicConsumer` runs the headless example through staged Maven and release-shaped artifact-only resolution. `verifyNativeConsumer` and `verifyNativePlatformConsumers` compile native examples against packaged artifacts. Their existing task names are build interfaces; compilation launches no game.
 
 Use pinned dprint and actionlint for Markdown and workflows. `mise run check` combines repository checks; [contributing](../../CONTRIBUTING.md) and [publishing](../publishing.md) give the change/release procedures. [Verification](verification.md) distinguishes model tests, native-classpath tests, actual native execution, clean reproduction, and public downloads.

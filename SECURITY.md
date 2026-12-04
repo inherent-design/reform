@@ -16,6 +16,8 @@ The GitHub security job retains the raw dependency report and classification sum
 
 Renovate proposes dependency and SHA-pinned action updates for manual review. Changes to DFU, Gson or the native toolchain require the affected checks described in [publishing](docs/publishing.md). Keep build pins and runtime compatibility ranges separate.
 
+Follow [runtime admission](docs/development/runtime-admission.md) when widening an installed window. Admission permits an attempt; it neither classifies a newly encountered package/version under `security-policy.json` nor proves vulnerability remediation. Preserve mandatory integrity requirements and the distinction between a safe optional fallback and a failure that must stop before effects.
+
 ## Guava applicability assessment
 
 The Guava advisory concerns allocation while deserializing Java objects. re:form's input paths use explicit text formats and native codecs; its `readObject` hooks in local diagnostic exceptions immediately throw `NotSerializableException`. Source inspection found no Java object-deserialization entry point. This assessment covers re:form's inspected paths, not other code in the host process. [Guava advisory](https://github.com/google/guava/security/advisories/GHSA-xxph-c9ww-hj94).

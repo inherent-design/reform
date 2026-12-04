@@ -4,7 +4,7 @@ All maintained guides describe the 0.5.0 API. This page collects version-transit
 
 ## Select matching artifacts
 
-Use one exact `design.inherent:reform-<loader>-<game>:0.5.0` module and the matching combined runtime JAR. Update the dependency version and installed mod requirement together. Do not mix target variants or install a separate core beside the combined product. [Publishing](publishing.md#consumer-resolution) owns the repository patterns.
+Use one exact `design.inherent:reform-<loader>-<game>:0.5.0` build module and verify the selected combined runtime JAR. Reconcile the installed requirement with the APIs actually used; it need not be an exact-only copy of the build pin. Follow [runtime admission](development/runtime-admission.md) for a checked floor, bounded stable family, qualifier guards, and exclusions. Existing product predicates remain authoritative until changed and qualified. Do not mix target variants or install a separate core beside the combined product. [Publishing](publishing.md#consumer-resolution) owns the repository patterns.
 
 Development coordinates are immutable snapshots, not aliases for 0.5.0. Recompile against the selected artifact and compare its actual checksum. A remapped runtime and its original Maven input keep separate identities.
 

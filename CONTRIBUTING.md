@@ -22,6 +22,8 @@ Build an API over explicit value types, cached observations, and admitted comman
 
 Discuss changes to stored meaning, public contracts, supported targets, authority, or licensing before depending on them. A new public extension needs an independently compiled packaged example and tests for its actual failure and lifetime boundaries. Avoid unrelated refactors and speculative APIs.
 
+For dependency work, follow [runtime admission](docs/development/runtime-admission.md). Preserve exact build/test inputs while reviewing the independently declared minimum, stable attempt window, qualifiers, exclusions, mandatory/optional role, and safe failure boundary. Keep loader predicates, early selection, packaged metadata, and diagnostics coherent. A docs policy, synthetic version, or proposed UI does not prove runtime support; qualify the affected real artifacts and entry points without repeating unrelated matrices.
+
 ## Verify a change
 
 Format changed Java and Markdown with `mise run format`, then review the resulting diff. Choose checks by the changed boundary:

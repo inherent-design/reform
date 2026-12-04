@@ -27,6 +27,8 @@ Download one combined `reform-<version>-mc<game>-<loader>.jar` from [the publish
 
 The mod ID is `reform`. Maven modules are `design.inherent:reform-<loader>-<game>`. [Artifact resolution](docs/publishing.md#consumer-resolution) gives the exact repository and dependency patterns. Minecraft supplies DFU and Gson; re:form does not replace the host's copies.
 
+Keep the selected build artifact pinned. Installed compatibility is a separate, bounded contract: [runtime admission](docs/development/runtime-admission.md) explains stable update attempts, mandatory requirements, optional adapters, and failure guidance. An admitted version is not automatically a tested version.
+
 ## Build and author
 
 Declare the original value types and validation first, bind an admitted source and owner, then choose the UI host. Reuse the same draft and command path for fields, shortcuts, review, and saving. Layout describes authored relationships; measured constraints handle wrapping, stacking, and scrolling. Painting consumes prepared data and enters no owner command.

@@ -16,7 +16,7 @@ The separate development core JAR is for headless development. Minecraft supplie
 
 ## Consumer resolution
 
-The release assets supply an artifact-only Ivy repository for Gradle. Use an exact qualified version and install the same combined JAR with the dependent mod. NeoForge metadata must declare `reform` as a required dependency on both applicable installed sides. For a target-specific release, the Maven module identifies the lane while the asset pattern uses its actual filename. Substituting `[artifact]` for the fixed `reform` filename prefix would request a nonexistent file.
+The release assets supply an artifact-only Ivy repository for Gradle. Resolve an exact qualified build version and verify the selected installed combined JAR. An application's installed admission window is a separate contract under [runtime admission](development/runtime-admission.md): a checked API floor, bounded stable family, qualifier guards, and exclusions can admit compatible updates without changing the build pin. NeoForge metadata must still declare `reform` as required on the sides using its APIs. For a target-specific release, the Maven module identifies the lane while the asset pattern uses its actual filename. Substituting `[artifact]` for the fixed `reform` filename prefix would request a nonexistent file.
 
 ```groovy
 def reformVersion = providers.gradleProperty('reform_version').get()
@@ -46,6 +46,8 @@ For an unpublished trial, `./gradlew :<target>:publishMavenJavaPublicationToStag
 ## CI and release procedure
 
 A release-ready handoff may stop at an immutable unpublished development candidate when that is the selected delivery state. Complete local builds, staged artifact resolution, relevant native and consumer checks, source-archive reproduction, documentation, and security review first. Record the exact candidate and remaining limits. Do not create a stable coordinate, tag, draft release, or public upload merely to complete local readiness. Hosted CI and fresh public dependency resolution remain explicitly deferred until delivery is authorized; neither is claimed by local staging.
+
+For a dependency-maintenance candidate, record actual packaged predicates, qualifier/exclusion rules, mandatory/optional roles, coherent selection and recovery, exact tested inputs, and versions admitted only for an attempt. Changed build pins do not automatically change runtime floors. Carry justified implementation changes in the next appropriate patch or unreleased successor, preserving API/data/authority compatibility; policy documentation alone does not widen current binaries or authorize a version bump. Keep unavailable future UI/API work separate from that maintenance packet.
 
 The build workflow checks Linux, Windows and Intel macOS with the declared Java 21/25 toolchains, plus Markdown and workflow syntax. Its reusable Trivy workflow is a release dependency. Security scanning also runs weekly and on explicit dispatch. Every action is pinned to a commit. Only builds on main write Gradle caches; other refs read them. Only the release job receives write access to repository contents.
 

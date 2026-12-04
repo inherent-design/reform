@@ -1,4 +1,4 @@
-# Presentation integration and migration
+# Presentation integration boundaries
 
 This reference describes adopting the shared presentation contracts while preserving existing sources, drafts, commands, and effects. [Implemented guides](../development/README.md), [coverage](../development/coverage.md), and [verification](../development/verification.md) own current availability and evidence.
 

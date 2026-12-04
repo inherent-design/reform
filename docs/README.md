@@ -4,6 +4,8 @@ This reference describes the current library API. It separates the data model, e
 
 ## Author a feature
 
+For a first configuration menu, follow the [settings-menu quickstart](development/getting-started.md). For other integrations, choose the same value, source, and presentation boundaries below.
+
 1. Define complete values with the original codec, domains, defaults, and validation. Start with the [core API](development/api.md).
 2. Choose the [source binding](development/storage.md) and [owner](development/owners.md). State who may read, edit, save, and apply.
 3. Choose a [settings workflow](development/client-workflows.md) or [caller-owned component mount](development/components.md#caller-owned-native-screen).
@@ -25,4 +27,6 @@ This reference describes the current library API. It separates the data model, e
 
 The [headless](../examples/headless/README.md), [native addon](../examples/native/README.md), and [platform](../examples/platform/README.md) examples exercise packaged public APIs. Match their source tag and artifact version.
 
-The design guides explain the implemented architecture and its ownership decisions. API guides describe current construction and behavior; verification records measured evidence.
+## Document roles
+
+The development guides own construction and API behavior. The [design index](design/semantic-ui/README.md) explains architectural choices and invariants; it is not another setup manual. [Verification](development/verification.md) owns measured evidence and limits, [migration](migration.md) owns version transitions, and [publishing](publishing.md) owns delivery procedures.

@@ -2,7 +2,7 @@
 
 Keep reproducible build inputs while allowing compatible installed updates without a release solely to change a version number. This page owns re:form's dependency maintenance policy. [Targets](platform-targets.md) owns selected game/loader inputs and names; [verification](verification.md) owns actual qualification.
 
-Policy adoption does not establish that a published binary implements new version guards, preflight, fallback, recovery, or presentation. Inspect the selected artifact's descriptors and code. Additional UI proposals are not prerequisites for this policy and must not appear as available APIs before implementation and qualification.
+This policy does not change a published binary's descriptors, version guards, preflight, fallback, or recovery. Inspect the selected artifact before claiming support; a documented proposal is not an implemented API.
 
 ## Keep three contracts separate
 

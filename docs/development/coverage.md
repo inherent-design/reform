@@ -41,7 +41,7 @@ Generated forms use their declared `ValueShape` and original draft/codec. The li
 | Dedicated exact-type editors                     | Explicit factory over the original field type and guarded services                              | A matching caption or Java class alone does not establish type/owner compatibility                                               |
 | Opaque custom JSON                               | Explicit adapter over the original custom draft, codec, history, and Save path                  | 2–16 visible lines; command/native input allowance of 32,768 UTF-16 code units, subject to separately declared draft/JSON limits |
 
-Unsupported custom values retain their data and expose an unavailable editor until a suitable adapter or dedicated editor is supplied. [Editing](editing.md), [field composition](components.md#composed-form-fields), and [custom JSON](scoped-state.md#custom-json-input) own the detailed contracts. Finite examples do not prove every nesting, registry-specific codec, or inherited-policy combination.
+Unsupported custom values retain their data and expose an unavailable editor until a suitable adapter or dedicated editor is supplied. [Editing](editing.md), [field composition](field-components.md#composed-form-fields), and [custom JSON](scoped-state.md#custom-json-input) own the detailed contracts. Finite examples do not prove every nesting, registry-specific codec, or inherited-policy combination.
 
 ## Components and interaction
 

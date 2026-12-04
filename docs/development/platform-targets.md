@@ -6,18 +6,18 @@ The library identity remains re:form, with mod ID `reform` and package root `des
 
 ## Names and ownership
 
-| Concern                       | Convention                                       | Example                          |
-| ----------------------------- | ------------------------------------------------ | -------------------------------- |
-| Product project and directory | `<loader>-<minecraft with underscores>`          | `neoforge-1_21_1`                |
-| Game API source directory     | `minecraft-<minecraft with underscores>`         | `minecraft-26_3`                 |
-| Loader source directory       | `platform/<loader>`                              | `platform/fabric`                |
-| Loader and game API seam      | `platform/<loader>/minecraft-<version>`          | `platform/fabric/minecraft-26_3` |
-| Version-catalog pin           | `<dependency>-<minecraft with underscores>`      | `dfu-26_3`                       |
-| Additional qualification pin  | Explicit version plus its role                   | `neoforge-1_21_1-tested`         |
-| Codec runtime configuration   | Explicit game version                            | `minecraft26_3Runtime`           |
-| Codec check                   | Explicit game version and scope                  | `testMinecraft26_3Codecs`        |
-| Maven artifact ID             | `reform-<loader>-<minecraft>`                    | `reform-fabric-1.21.1`           |
-| Installable filename          | `reform-<library version>-mc<game>-<loader>.jar` | `reform-0.2.0-mc26.3-fabric.jar` |
+| Concern                       | Convention                                       | Example                              |
+| ----------------------------- | ------------------------------------------------ | ------------------------------------ |
+| Product project and directory | `<loader>-<minecraft with underscores>`          | `neoforge-1_21_1`                    |
+| Game API source directory     | `minecraft-<minecraft with underscores>`         | `minecraft-26_3`                     |
+| Loader source directory       | `platform/<loader>`                              | `platform/fabric`                    |
+| Loader and game API seam      | `platform/<loader>/minecraft-<version>`          | `platform/fabric/minecraft-26_3`     |
+| Version-catalog pin           | `<dependency>-<minecraft with underscores>`      | `dfu-26_3`                           |
+| Additional qualification pin  | Explicit version plus its role                   | `neoforge-1_21_1-tested`             |
+| Codec runtime configuration   | Explicit game version                            | `minecraft26_3Runtime`               |
+| Codec check                   | Explicit game version and scope                  | `testMinecraft26_3Codecs`            |
+| Maven artifact ID             | `reform-<loader>-<minecraft>`                    | `reform-fabric-1.21.1`               |
+| Installable filename          | `reform-<library version>-mc<game>-<loader>.jar` | `reform-<version>-mc26.3-fabric.jar` |
 
 The target matrix in `gradle/minecraft-targets.json` owns target selection, project/output directories, native task selection, remapping and mapping namespaces. `gradle/libs.versions.toml` owns the referenced pins. Shared tool or loader pins can remain shared when that exact version supports every referring target. Give them version-specific pins when their supported inputs diverge.
 

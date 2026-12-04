@@ -23,12 +23,14 @@ var decorated = form.withEntryFacts(Map.of(enabledPath, facts));
 
 For live status, use `FormEntryFacts.of(definition, paths, (path, editorView) -> facts)`. Attach it directly with `SettingsScreen.withEntryFacts(binding)` or alongside the existing owner Information provider:
 
+This fragment assumes an existing `ClientFormOptions<T>` named `existingOptions` and the owner's callbacks. Use the returned options when constructing the form.
+
 ```java
 var information = FormInformation.of(definition, this::describeInformation)
     .withEntryFacts(FormEntryFacts.of(
         definition, Set.of(enabledPath), this::describeSettingFacts));
 
-var options = options.withInformation(ignored -> Optional.of(information));
+var optionsWithFacts = existingOptions.withInformation(ignored -> Optional.of(information));
 ```
 
 The callback runs on the native owner thread during initialization or ticks, outside rendering, searching, tooltips, and narration. It receives the actual editor's immutable cached view. Read that view and already-published owner observations. Do not perform IO, validate the whole configuration, invoke application, or enter another writer. Keep work bounded; this is an observation callback, not an asynchronous task launcher. Equal facts do not request a new layout.

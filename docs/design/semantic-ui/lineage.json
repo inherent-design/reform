@@ -4,7 +4,7 @@
   "contracts": [
     {
       "document": "README.md",
-      "owns": "Design overview and status"
+      "owns": "Design overview and cross-reference index"
     },
     {
       "document": "kernel.md",
@@ -44,8 +44,24 @@
     }
   ],
   "implementedGuides": [
+    "../../development/getting-started.md",
     "../../development/components.md",
+    "../../development/component-layout.md",
+    "../../development/field-components.md",
+    "../../development/component-pickers.md",
+    "../../development/component-previews.md",
     "../../development/scoped-state.md",
+    "../../development/presentation-inspection.md",
+    "../../development/time-and-curves.md",
+    "../../development/time-lanes.md",
+    "../../development/client-workflows.md",
+    "../../development/workspace-navigation.md",
+    "../../development/workspace-tasks.md",
+    "../../development/presentation.md",
+    "../../development/form-fields.md",
+    "../../development/form-inspection.md",
+    "../../development/previews.md",
+    "../../development/preview-rendering.md",
     "../../development/composition.md",
     "../../development/coverage.md",
     "../../development/verification.md"

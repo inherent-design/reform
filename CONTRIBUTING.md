@@ -26,7 +26,7 @@ For dependency work, follow [runtime admission](docs/development/runtime-admissi
 
 ## Verify a change
 
-Format changed Java and Markdown with `mise run format`, then review the resulting diff. Choose checks by the changed boundary:
+For Markdown-only work, use `mise run format:markdown`; Java uses `./gradlew spotlessApply`. `mise run format` runs both. Review the resulting diff and choose checks by the changed boundary:
 
 | Change                                       | Checks                                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -46,6 +46,8 @@ Record the command, tested revision/artifact, outcome, and material limitations.
 Keep the change focused and describe the concrete problem, resulting behavior, checks, and remaining limits. Update the guide that owns the affected contract. Include screenshots for a visual change when they clarify the result, with target, GUI scale, and layout context. Keep run trees, generated reports, dependency binaries, decompiled sources, credentials, and private data out of Git. The checksum-verified wrapper JAR is intentionally tracked.
 
 Write maintained guides around current behavior and author workflows. Use explicit versions for meaningful compatibility boundaries, API floors, exact pins, migrations, and historical results; keep routine descriptions independent of the next release number. Link to the owner of a fact instead of repeating it across guides.
+
+Put the ordinary setup or usage path before specialized controls and failure cases. Keep guides, API contracts, design rationale, and exact verification records distinct. Mark snippets as complete examples or fragments, check names and coordinates against source, and update links when moving material. Link checks alone do not prove that a sample compiles or that a release status is current. Preserve published history and useful failed controls.
 
 Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. Types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Use `!` or a `BREAKING CHANGE:` footer for an incompatible contract. CI validates new commits with the pinned git-cliff configuration.
 

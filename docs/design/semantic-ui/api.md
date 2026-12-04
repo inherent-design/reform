@@ -44,7 +44,7 @@ Use explicit `ClientControlAdapter` declarations for admitted custom JSON, multi
 
 `UiOperations.observe` adapts cached operation snapshots to `UiAsyncState`. `Views.loading` declares result copying and previous-result policy. `Views.errored` supplies an explicit local failure boundary and guarded recovery. Private causes retain their captured admission rather than becoming public notification text.
 
-`UiInspectionSnapshot` and `ClientUiInspector` provide explicit bounded metadata capture. Opening or painting the inspector does not poll the source or run a command. [Inspection](../../development/scoped-state.md#read-only-developer-inspection) describes redaction, recursive-target refusal, retention, and closure.
+`UiInspectionSnapshot` and `ClientUiInspector` provide explicit bounded metadata capture. Opening or painting the inspector does not poll the source or run a command. [Inspection](../../development/presentation-inspection.md#read-only-developer-inspection) describes redaction, recursive-target refusal, retention, and closure.
 
 ## Host and author responsibilities
 

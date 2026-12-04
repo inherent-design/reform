@@ -28,7 +28,7 @@ See the independently built [headless example](../../examples/headless/src/main/
 
 Ordinary owned object decoding distinguishes an absent field from explicit null. A null is passed to the declared value decoder and cannot silently select a non-null fallback. Native compressed empty slots retain their omission meaning. The tests separately retain DFU's ordinary JSON lookup behavior, where null can appear missing to a native optional-field codec. Existing native serializers and callbacks keep their owners.
 
-The [public field-default example](../../examples/headless/src/main/java/example/FieldDefaults.java) persists both presence transitions through a real bare JSON file. Defaulted entry-list map keys/values obey those record-field rules too. Omission has no standalone, array-slot or dynamic object-map-value representation. [Editing](editing.md) owns inactive override retention, payload paths and acknowledgement behavior. The [generated form](presentation.md#generated-form) presents those presence and override states. Broader profile inheritance is deferred.
+The [public field-default example](../../examples/headless/src/main/java/example/FieldDefaults.java) persists both presence transitions through a real bare JSON file. Defaulted entry-list map keys/values obey those record-field rules too. Omission has no standalone, array-slot or dynamic object-map-value representation. [Editing](editing.md) owns inactive override retention, payload paths and acknowledgement behavior. The [generated form](form-fields.md#generated-form) presents those presence and override states. Broader profile inheritance is deferred.
 
 ## Optional membership
 
@@ -48,7 +48,7 @@ The owned format is an explicit discriminator/payload envelope, such as `{"kind"
 
 Payload decoding and snapshots retain the selected child type and exact class. A tagged view does not introduce a second object-identity visit for the same value, and real child cycles remain subject to snapshot accounting. `RecordType.decode` delegates compressed layout to native DFU `MapDecoder` while retaining the caller's structured child paths. Shared comparison descends into a matching variant's fields; a changed variant remains a complete alternative change.
 
-The [packaged tagged example](../../examples/headless/src/main/java/example/TaggedEditing.java) persists the selected variant while retaining invalid inactive work only in its draft. [Editing](editing.md) owns branch identity, raw repair and history. The [generated form](presentation.md#generated-form) uses the same branch and history services.
+The [packaged tagged example](../../examples/headless/src/main/java/example/TaggedEditing.java) persists the selected variant while retaining invalid inactive work only in its draft. [Editing](editing.md) owns branch identity, raw repair and history. The [generated form](form-fields.md#generated-form) uses the same branch and history services.
 
 ## Explicit map encodings
 
@@ -56,7 +56,7 @@ The [packaged tagged example](../../examples/headless/src/main/java/example/Tagg
 
 Keys use Java value equality and hash codes, which must survive both the declared codec roundtrip and owned copying. Object-key encoding must also be injective. Duplicate decoded keys, encoding collisions, partial child results and exceeded size bounds refuse a complete map. Values use their declared child snapshot/equality policy. Map equality ignores entry order; the retained iteration order is presentation/serialization order rather than a separate persisted setting. Ordered domain tables need an explicit list type instead.
 
-The [packaged map example](../../examples/headless/src/main/java/example/MapEditing.java) exercises role counts, delayed acknowledgements and explicit composite-key encoding. Raw duplicates and key edits are described in [editing](editing.md); the [generated form](presentation.md#generated-form) edits the same stable map rows.
+The [packaged map example](../../examples/headless/src/main/java/example/MapEditing.java) exercises role counts, delayed acknowledgements and explicit composite-key encoding. Raw duplicates and key edits are described in [editing](editing.md); the [generated form](form-fields.md#generated-form) edits the same stable map rows.
 
 ## Unordered membership
 

@@ -28,4 +28,4 @@ Published changelog entries and earlier artifacts retain their historical versio
 
 ## Additive setting facts
 
-The structured `ClientEntryFacts` and `FormEntryFacts` APIs require re:form 0.6.0. Existing metadata records and text-only declarations retain their source and binary shapes. The native quiet default changes presentation, not saved values. See [setting facts](development/setting-facts.md) for the optional labeled mode and same-owner Information binding. A private candidate build is an exact development exception, not evidence that public 0.5.0 supplies these methods or that every development qualifier is admitted.
+Later structured setting-fact APIs have a separate minimum. Follow the [current migration guide](migration.md#setting-facts-and-recovery) for that floor, compatibility, and recovery changes; public 0.5 artifacts do not acquire those APIs through a different compile pin.

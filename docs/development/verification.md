@@ -1,10 +1,27 @@
 # Verification
 
+## Current published coverage
+
+[Release 0.6.0](https://github.com/mannie-exe/reform/releases/tag/v0.6.0) was published on 2026-12-04 from tag source `34f9423de02702eea5179836e3404a0d254b9e6c`. Product bytes were first frozen at `c012067004b057b425c6c1cd1880881c6a19df76`; subsequent documentation and source-retention tooling changes did not replace them.
+
+| Boundary                     | Observed result                                                                                                                                       | Limit                                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Local checks                 | 3,506 JUnit case executions, no failures/errors, thirty existing skips; 257 tooling cases and six changelog integration checks pass                   | Includes 1,076 repeated cases on the second codec runtime; unchanged core inputs reuse prior matching results |
+| Hosted build                 | [Main checks](https://github.com/mannie-exe/reform/actions/runs/47343548372) pass on Linux, Windows, and Intel macOS, plus documentation and security | Hosted files match the frozen local products; this is not three-platform native GUI testing                   |
+| Publication                  | [Tag promotion](https://github.com/mannie-exe/reform/actions/runs/47346070035) succeeds without rebuilding the tagged products                        | Fifteen anonymous public asset downloads match their digests; both thirteen-entry checksum manifests agree    |
+| Public dependency resolution | A fresh Gradle home resolves all four combined target JARs from the public artifact-only repository                                                   | No staged Maven or local fallback; resolution alone does not exercise gameplay                                |
+| Native recovery              | Two NeoForge 1.21.1 JVMs each pass thirteen unchanged-caption Retry checks and exit normally                                                          | The other three targets have model, compilation, packaging, and reproduction coverage for this correction     |
+| Reproduction and security    | Seventeen frozen payloads and 9,454 ZIP members reproduce exactly; configured scans pass                                                              | Thirty reviewed host advisories remain visible; no whole-game security certification                          |
+
+Runtime dependency windows retain their existing predicates; this release does not widen them. [Coverage](coverage.md) defines the supported APIs. The records below explain their measured scope and historical controls; an older candidate's limitation does not supersede a later explicitly recorded result.
+
 ## Qualification scope
 
 This page records measured support at specific source and artifact identities. [Coverage](coverage.md) defines the API surface, and [the component catalog](component-catalog.md) maps controls to their bindings. A configured target, compiled example, native callback, actual process exit, screenshot, and application-effect receipt establish different facts.
 
 ## Stable release preparation
+
+This section records the local preparation stage for the published release above.
 
 Stable `0.6.0` product source is `c012067004b057b425c6c1cd1880881c6a19df76`. The offline, two-worker `check build` passes in 65.488 seconds and freezes 93 publication/distribution files. Current test tasks cover 3,506 JUnit case executions, including 1,076 repetitions against the second codec runtime, with no failures/errors and thirty existing skips. Core results reuse matching unchanged inputs; the four native test tasks execute. The 255 tooling tests pass, as do six changelog integration checks, Markdown, local links, generated icons, and workflow syntax.
 
@@ -22,15 +39,17 @@ Compared with the preceding layout candidate, each target changes only version m
 
 A fresh exact Git-archive assembly, offline with task-output caching disabled, reproduces all sixteen target runtime/source/POM/module payloads and the first-frozen core runtime byte for byte in 31.660 seconds, including 9,454 ordered ZIP members. This uses warm dependency/toolchain caches and does not repeat tests or native runs. A standalone core source archive was not part of this first-product comparison.
 
-The configured dependency and source-secret checks pass in 30.975 seconds with complete core/four-target inventories, no blocking findings, and no source secrets. Thirty reviewed host advisories remain visible under the existing policy. This does not certify the whole game's dependency security. Hosted agreement, publication, and fresh public resolution remain pending at this local preparation point.
+The configured dependency and source-secret checks pass in 30.975 seconds with complete core/four-target inventories, no blocking findings, and no source secrets. Thirty reviewed host advisories remain visible under the existing policy. This does not certify the whole game's dependency security. These local checks preceded the hosted agreement, publication, and public resolution recorded in the current summary.
 
 ### Portable source-witness retention
 
 The first hosted Windows check refuses a regular binary source witness during the path/open-file comparison. An added local control reproduces the unsupported assumption that both APIs give `ctime` the same meaning, consistent with the [upstream CPython report](https://github.com/python/cpython/issues/157671). Retention now compares device, inode, size, and modification time across the path and handle, while comparing each API's full timestamp metadata before and after the read. This preserves change detection rather than removing the timestamp guards.
 
-The new same-file control passes, and independent path-time and handle-time mutations still refuse without producing a witness. Existing binary fidelity, file replacement, link/reparse, ownership, size, and overwrite controls remain. All 257 tooling tests pass locally. This verification-tool change replaces no library artifact and adds no native feature; its hosted Windows result remains a separate release gate.
+The new same-file control passes, and independent path-time and handle-time mutations still refuse without producing a witness. Existing binary fidelity, file replacement, link/reparse, ownership, size, and overwrite controls remain. All 257 tooling tests pass locally. This verification-tool change replaces no library artifact and adds no native feature. The subsequent hosted Windows check passes in the main run linked above.
 
 ## Candidate qualification history
+
+These are development-stage records, retained for their exact artifacts, failed controls, and qualification limits. They do not describe current publication status.
 
 ### Setting facts
 

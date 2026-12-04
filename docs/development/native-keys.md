@@ -40,7 +40,7 @@ Native names `key.keyboard.0` through `.9` denote the ordinary digit keys, not r
 
 ## Capture and draft review
 
-Pass `KeyBindingEditors.forSession(session)` to the `SettingsScreen` constructor's [auxiliary-editor registry](presentation.md#auxiliary-field-editors). The registry retains the actual owner definition and registered mapping names. It does not infer another file, register preview mappings or replace the form's actor/services. The generated row retains a **Show fields** repair route.
+Pass `KeyBindingEditors.forSession(session)` to the `SettingsScreen` constructor's [auxiliary-editor registry](form-fields.md#auxiliary-field-editors). The registry retains the actual owner definition and registered mapping names. It does not infer another file, register preview mappings or replace the form's actor/services. The generated row retains a **Show fields** repair route.
 
 `KeyBindingScreen` holds a local prospective binding until **Apply draft**. Keyboard capture waits for the recorded key and modifier to be released. A modifier alone remains a valid primary key; repeated modifier events do not replace the primary. Native Control naming and Command/Super behavior on macOS use NeoForge's `KeyModifier`. Release-only macOS Fn/scancode 63 and unrelated releases do not finish capture. A mouse button can be the primary, including a modifier held within this capture. While capturing, Escape unbinds; **Cancel capture** preserves the earlier local selection. Losing window focus stops capture while retaining that selection.
 

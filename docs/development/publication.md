@@ -1,6 +1,6 @@
 # Effective publication
 
-`RuntimePolicy<T>` and its read-only `SettingsHandle<T>` extract the useful context/revision behavior from the existing runtime settings policy. They are low-level publication primitives, used by the [asynchronous JSON owner](owners.md). They perform no file IO, command registration, actor lookup or native configuration mutation. [Coverage](coverage.md) records the supported native and operation boundaries.
+`RuntimePolicy<T>` publishes immutable value observations tied to one runtime context. Its read-only `SettingsHandle<T>` exposes their availability and revision. These low-level primitives perform no file IO, command registration, actor lookup, or native configuration mutation. Ordinary file integrations use them through the [asynchronous owner](owners.md); [coverage](coverage.md) records native and operation boundaries.
 
 ## Bind values to a context
 

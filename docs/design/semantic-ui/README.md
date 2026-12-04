@@ -4,6 +4,8 @@ re:form's UI model keeps authored structure, values, commands, visual state, inp
 
 This directory explains the implemented re:form architecture and authoring decisions. [Implemented APIs](../../development/README.md), [the component catalog](../../development/component-catalog.md), [coverage](../../development/coverage.md), and [verification](../../development/verification.md) determine current availability and measured support. API names and construction guidance refer to the current implementation.
 
+For the wider presentation model, see [native host choices](../presentation.md), [construction and lifecycle](../presentation-api.md), [configuration tasks](../configuration-workflows.md), [workspace semantics](../settings-workspace.md), [integration boundaries](../integration.md), and [parameter/time contracts](../interaction-services.md). These design summaries explain relationships; follow the development guides for setup and exact API use.
+
 ## Core contracts
 
 - **Identity:** authored keys and original target/source stamps preserve the intended value and callback across updates.

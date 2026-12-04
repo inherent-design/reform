@@ -12,7 +12,7 @@ Source builds check four selected game/loader products and stage twelve files un
 
 Maven modules use `design.inherent:reform-<loader>-<game>:<version>`.
 
-The separate development core JAR is for headless development. Minecraft supplies its runtime serialization libraries. The Gradle wrapper is checksum-pinned and retains [Gradle's license](../LICENSE-GRADLE.txt). Archives normalize timestamps and entry order and omit empty directories. Producer main compilation processes the complete source set when it runs: javac can otherwise change anonymous-constructor debug parameter names depending on whether a superclass comes from source or a previous binary. Unchanged compilation tasks can still remain up to date; debug information is retained.
+The separate development core JAR is for headless development. Minecraft supplies its runtime serialization libraries. The Gradle wrapper is checksum-pinned and retains [Gradle's license](../LICENSE-GRADLE.txt). Archives normalize timestamps and entry order and omit empty directories.
 
 ## Consumer resolution
 
@@ -37,7 +37,7 @@ dependencies {
 }
 ```
 
-Set `reform_version` to the exact release selected for your project. This example selects NeoForge 1.21.1; use the chosen target's module and game/loader filename together for another lane. Fabric 1.21.1's remapping build uses `modImplementation`; unobfuscated Fabric 26.3 uses its ordinary `implementation` dependency. These are consumer build choices, separate from the library's installed mod identity. No target-specific public release is implied by this recipe.
+Set `reform_version` to an available release selected for your project. This example selects NeoForge 1.21.1; use the chosen target's module and game/loader filename together for another target. Fabric 1.21.1's remapping build uses `modImplementation`; unobfuscated Fabric 26.3 uses its ordinary `implementation` dependency. These build choices are separate from the installed mod identity. [Verification](development/verification.md#current-published-coverage) records public availability and checked resolution.
 
 Compare the resolved JAR against the release checksum. Native mods can use a nontransitive dependency because Minecraft supplies DFU and Gson. The artifact-only repository does not read the supplied POM. Headless consumers must also declare the selected game's exact DFU and Gson inputs from the [target pins](development/platform-targets.md), admitting `com.mojang` from `https://libraries.minecraft.net/` and other dependencies from Maven Central. `verifyPublicConsumer` exercises every target through both its staged Maven metadata and its release-shaped artifact-only repository. The latter has no staged-Maven fallback and declares those serialization dependencies explicitly. These local checks do not establish public upload availability.
 
@@ -60,10 +60,13 @@ The POM producer uses UTF-8 and LF endings on every platform. The tag job compar
 3. Commit the reviewed changes. Run `mise run check` and `mise run check:security`, then push the authorized source and inspect its hosted checks.
 4. Create and push `v<version>` on the qualified commit. The tag must match `gradle.properties` and identify the exact successful main commit. git-cliff generates only that tag's notes from its Conventional Commits; the full historical changelog is not the release body. Inspect the tag workflow and draft assets, verify their hashes and compare the downloaded JAR with the qualified candidate.
 5. Publish the inspected draft under the release authorization. Verify the public assets and a consumer resolution from the immutable release path.
+6. Record the completed hosted, publication, and public-resolution results in the verification summary. Keep preparation stages explicitly historical and retain unresolved limits. A documentation follow-up must not replace the tag's artifacts or rewrite published changelog entries.
 
 `python3 tools/release.py v<version> --stage-only` performs local staging from CI downloads under `build/ci/build-<runner>/`. It still requires a matching source tag and clean checkout. Keep downloaded runner artifacts and release staging in ignored build directories until verification is recorded. Repository publication and consumer/modpack rollout have separate scopes.
 
 ## Build and test reuse
+
+Producer main compilation processes the complete source set when it runs: javac can otherwise change anonymous-constructor debug parameter names depending on whether a superclass comes from source or a previous binary. Unchanged compilation tasks can remain up to date; debug information is retained.
 
 `org.gradle.caching=true` enables Gradle's native task-output cache. A cacheable `Test` task with matching declared inputs restores its results without launching the test JVM. This works across fresh checkouts, unlike workspace-only `UP-TO-DATE` checks. Test inputs explicitly include OS, architecture, and the selected Java runtime and vendor, in addition to Gradle's test classes, classpath, and task configuration. Different targets and codec runtimes retain separate tasks and classpaths. Native game journeys, external services, and undeclared custom task effects are not automatically reusable test results.
 

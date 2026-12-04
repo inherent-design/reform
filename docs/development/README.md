@@ -4,6 +4,7 @@ re:form provides a neutral configuration and interaction core, native Minecraft 
 
 ## Definitions and effects
 
+- [Settings-menu quickstart](getting-started.md): the minimal definition, client registration, menu, and recovery path.
 - [Core API](api.md): value types, codecs, domains, defaults, definitions, and decoding.
 - [Editing](editing.md): exact raw drafts, validation, stable rows, history, and submission.
 - [Storage](storage.md): explicit bindings, bounded files, JSON formats, and conflict detection.
@@ -14,20 +15,26 @@ re:form provides a neutral configuration and interaction core, native Minecraft 
 ## Native presentation and authoring
 
 - [Component and layout catalog](component-catalog.md): choose controls, primitives, hosts, and bindings.
-- [Components](components.md): immutable declarations, cached reads, commands, input, mounting, and retirement.
-- [Scoped state](scoped-state.md): lifetimes, bounded local state, gestures, controlled text, parameters, time, and lane services.
+- [Components](components.md): declarations, hosts, feedback, failure handling, and retirement.
+- [Component layout](component-layout.md), [field components](field-components.md), and [component pickers](component-pickers.md): measured placement, original field inputs, and source-backed selection.
+- [Scoped state](scoped-state.md): lifetimes, local state, cached reads, disclosure, gestures, and controlled JSON input.
+- [Time and curves](time-and-curves.md) and [time lanes](time-lanes.md): typed parameters, explicit coordinates, controlled selection, point editing, and transport observations.
+- [Presentation inspection](presentation-inspection.md): explicit guarded metadata capture and the opt-in native panel.
 - [Composition](composition.md): field parts, groups, responsive geometry, themes, and control offers.
-- [Client files](client-files.md), [workflows](client-workflows.md), and [custom views](custom-views.md): setup, navigation, retained editors, and custom bodies.
+- [Client files](client-files.md), [workflows](client-workflows.md), [workspace navigation](workspace-navigation.md), and [task views](workspace-tasks.md): setup, retained editors, destinations, and recovery.
+- [Custom views](custom-views.md): additional bodies within an existing workflow.
 - [Setting facts](setting-facts.md): owner-declared applicability, application requirements, persistent status, and presentation preferences.
 - [Pixel icons](icons.md): exact glyphs, native sizes, tintable assets, and accessible reuse.
-- [Presentation](presentation.md), [interface writing](interface-writing.md), and [numeric presentation](numbers.md): geometry, feedback, accessible labels, and exact numeric meaning.
-- [References](references.md), [dependencies](dependencies.md), [previews](previews.md), [recipe links](recipe-links.md), and [search reporting](search-reporting.md): cached selection and explicitly prepared work.
+- [Presentation](presentation.md), [form fields](form-fields.md), and [form inspection](form-inspection.md): generated controls, navigation, value inspection, and retained results.
+- [Interface writing](interface-writing.md) and [numeric presentation](numbers.md): accessible labels, feedback, units, and exact numeric meaning.
+- [References](references.md), [dependencies](dependencies.md), [recipe links](recipe-links.md), and [search reporting](search-reporting.md): cached selection and source-backed lookup.
+- [Preview preparation](previews.md), [rendering adapters](preview-rendering.md), and [mounted preview controls](component-previews.md): captured inputs, graphics work, resources, and interface wiring.
 
 The settings workspace owns its native shell and retained editing lifecycle. A caller-owned `ClientUiMount` instead borrows an explicitly supplied screen, thread, context, and lifetime. Neither path creates a second source, accepted-value cell, or application writer.
 
 ## Build and verify
 
-Launch the checksum-pinned wrapper with JDK 25 and keep JDK 21 installed for selected toolchains:
+Use [contributor setup](../../CONTRIBUTING.md#set-up-a-checkout) for prerequisites and the pinned tools. From the repository root, launch the checksum-pinned wrapper with JDK 25; keep JDK 21 installed for selected toolchains:
 
 ```sh
 ./gradlew --no-daemon check build

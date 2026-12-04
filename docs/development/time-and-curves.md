@@ -1,0 +1,43 @@
+# Declare parameters, time, and curves
+
+Use explicit parameter domains and immutable time data over application-owned values and commands. These neutral services create no clock, history, seek engine, or persistence path. [Time lanes](time-lanes.md) supplies optional native editing surfaces.
+
+## Shared typed parameters
+
+`Parameter<T>` in `design.inherent.reform.authoring` declares one logical parameter independently of a settings document or serialized field. Supply its exact owner-declared ID, original `ValueType<T>`, default value, and admitted `TimeCurve.Interpolation` modes. IDs retain case and accept at most 255 ASCII letters, digits, or `_.:/-`, beginning with a letter or digit. Native parameter keys and versioned serialized keyframe IDs retain their distinct meanings; do not normalize one into the other.
+
+Construction freezes the default and requires a complete encode/decode roundtrip through the original type, including its overridden decoding and semantic equality. Partial or lossy defaults refuse. `defaultValue()` returns an owned snapshot each time. The same type retains the original domain, codec, units, display mapping, precision, and complete validation; interval metadata cannot replace a discrete type's holes or integral-only rule. Construct declarations outside painting, and keep complete owner validation at command entry.
+
+`interpolation()` is an immutable, explicitly supplied capability set. An empty set admits no automation. These modes do not provide an evaluator for arbitrary `T`, convert native values, or change the original key codec. The packaged [headless example](../../examples/headless/README.md) passes the declaration's admitted modes to the existing numeric curve compiler while retaining the original numeric type and default.
+
+Share the declaration object across the inspector, control, lane, and observation bindings. Equal ID strings do not establish declaration equality, type compatibility, owner lifetime, READ disclosure, or edit authority. Authored values, local proposals, evaluated automation, and effective observations remain separate original-owner data. The declaration provides no accepted-value cell, source lookup, history, persistence, or observer publication; those bindings and their actual consumer qualification remain separate.
+
+## Immutable time curves
+
+The API provides `TimeCurve` in `design.inherent.reform.authoring`. Compile finite ordered `Key(time, value, interpolation)` data with an explicit `Domain` and set of admitted interpolation modes. Do this outside painting, after the original parameter's complete validation. Compilation copies at most 4,096 immutable keys; it refuses unordered or duplicate times, unsupported modes, nonfinite data, and nonpositive Log endpoints. It does not change authored data or supply a parameter, document, history, or persistence owner.
+
+`sample(new TimeCurve.Sample(domain, time))` returns an optional numeric result in that declared time domain. An empty curve or a sample before the first key is unavailable. Exact keys retain exact values; the last value holds afterward. Step uses the preceding key, Smooth is cubic ease `t * t * (3 - 2 * t)`, and explicitly admitted Log interpolates positive values in logarithmic space. Constant segments retain their original value exactly. Angles remain unwrapped numeric values; no modulo or shortest-path policy is inferred.
+
+Every sample must match the curve's domain identity, so equal-looking replay ticks, world ticks, seconds, and output-frame indices are not interchangeable. The library performs no conversion, seek, clock advancement, or sample-order mutation. The original owner remains responsible for integer key admission, exact rational frame conversions, source generations, transport completion, and preview/export policy. Domain identity is data, not authority. A program containing private owner data must remain behind that owner's original READ/context disclosure. The packaged [headless example](../../examples/headless/README.md) demonstrates the public evaluation API; native curves and actual consumer adoption remain separately qualified.
+
+## Exact time coordinates
+
+`ExactTime` adds immutable rational coordinates without changing `TimeCurve`'s existing double-sample API. Each `Domain` combines an explicit `Unit` with a bounded `TimeCurve.Domain` axis identity. Equal replay ticks, world ticks, seconds, output-frame coordinates, and UI monotonic nanoseconds remain distinct. Comparisons, addition, and subtraction require the same unit and axis. Scaling takes an explicit dimensionless rational factor and preserves that domain. No operation reads a clock or source, seeks, changes history, or performs IO.
+
+`of(domain, numerator, denominator)` normalizes signs and reduces the fraction. Arbitrary-integer inputs must each fit 128 magnitude bits before reduction, including a reducible fraction. Arithmetic uses fixed intermediate bounds and refuses a normalized result exceeding that budget. It does not round, clamp, wrap, or alter the earlier coordinate. `wholeUnitsExact()` refuses fractional and out-of-long values; the original owner still decides whether an integer time is admitted by its native key format.
+
+Invalid components, units, or axes throw `IllegalArgumentException`; oversized arithmetic results and inexact or out-of-range integer admission throw `ArithmeticException`. Callers translate those outcomes through their original command and validation boundary rather than depending on exception wording.
+
+For output frames, declare a positive `FrameRate(numerator, denominator)` in frames per second, such as `30000/1001`. `frameBoundary(secondsDomain, index, rate)` returns exact seconds on that explicit zero-origin seconds axis. It supports every nonnegative signed-long index and every positive signed-long rate component. `frameIndexExact(rate)` requires a seconds coordinate and refuses a fractional, negative, or out-of-long result. No nearest-frame rounding or clock-epoch mapping is inferred.
+
+These exact coordinates supply no implicit conversion to `TimeCurve.Sample`, native keyframes, transport completion, or an evaluator. Original source/epoch/seek generations and READ/context admission remain with the owner. The packaged headless example exercises exact frame boundaries separately from finite-double curve sampling; it does not demonstrate native seek or preview/export agreement.
+
+## Original transport observations and requests
+
+Unpublished development-31 source adds `UiTimeTransport<S>` over one cached `UiRead<Source<S>>` and the original `UiCommand<Seek<S>>`. It creates no settings document, playhead setter, clock, worker, evaluator, or export queue. Its constructor admits the command's declared dependencies and same-root source before allocating a child scope.
+
+`Source` retains the original source/authority stamp, exact time domain, optional current processed position, optional latest native request, and at most one tracked owned outcome. An observation names its optional caller UUID, source-scoped generation, exact target, explicit phase, optional position observed at settlement, and report. Foreign native requests may have no attributable caller. `request(expectedStamp, caller)` matches both the original source and caller identity, preferring the retained owned outcome. Matching target values do not prove identity or completion. Settlement requires its own exact processed-target witness; the current playhead may advance afterward. Pending, held, superseded, failed, and unknown outcomes retain their distinct meanings.
+
+`capture()` prepares an admitted immutable frame outside paint. Reading that frame performs no source refresh or seek. `Frame.seek(caller, target)` rechecks READ, original stamp, domain, and cached readiness before entering the original command. Position-only publications do not invalidate continuous scrubbing. The original service still atomically checks current source, authority, range, and request correlation at entry. An entered exception propagates unchanged; the presentation does not infer rollback or retry. Closing retires the presentation without cancelling original work. Required export samples remain on their original non-coalescing path.
+
+The actual transport backend remains application-owned. Without an actual admitted seek-observation capability, it must publish unavailable state rather than synthesize zero position or completion. Focused headless checks are recorded in [verification](verification.md#time-and-lane-components); neither source compilation nor these models qualify application seek/export behavior.

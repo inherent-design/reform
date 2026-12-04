@@ -2,12 +2,15 @@
 
 re:form supplies a shared component tree for framework bodies and caller-owned native screens. `design.inherent.reform.minecraft.client.ui` contains immutable declarations, measured layout, canonical field parts, choices, controlled text, loading, failure boundaries, inspection, previews, and lane/transport controls. [Scoped state](scoped-state.md) supplies the neutral data/lifetime layer. Use the original field bindings and commands; a custom layout creates no additional draft or writer.
 
+Start with the host lifecycle below. Then choose [layout](component-layout.md), [generated field composition](field-components.md), [a source-backed picker](component-pickers.md), or [preview controls](component-previews.md). The [catalog](component-catalog.md) maps the available primitives to these tasks. Java snippets are composition fragments; use the matching imports and previously declared service bindings from the linked examples.
+
 ## One declaration and two hosts
 
 `UiComponent<P>.build(scope, props)` runs once per admitted component identity. It returns an immutable `ViewSpec`, assembled with `Views`. Plain props are initialization constants or explicitly borrowed bindings; supply immutable values and preserve capability identity. There is no implicit tracking of arbitrary Java record fields or factory rerun on every frame. Changing data belongs in `UiRead`, `UiLocal`, or actual service-backed bindings. `UiText.from(read, projection)` declares the cached input for dynamic text, while `UiText.of(component)` defensively captures fixed native text.
 
 ```java
 UiComponent<String> body = (scope, purpose) -> {
+  var queryKey = new ViewStateKey<>(DocumentId.parse("example:query"), ValueTypes.text(256));
   var query = scope.local(queryKey, "");
   return Views.section("search", UiText.of(Component.literal(purpose)), List.of(
       Views.text("query", UiText.of(Component.literal("Search")),
@@ -109,151 +112,59 @@ Rendering/extraction uses the prepared native panel only. It does not invoke com
 
 ## List, query, and attached work
 
-`Views.choiceList(key, ChoiceListParts)` mounts one native focus target, rather than a button for every entry. Its bounded `ChoiceListData` window carries stable keys, titles, supplemental detail, enabled state, and an optional source-supplied total. Duplicate keys, more than 4096 admitted metadata entries, and a total smaller than the window refuse. The finite window allowance does not narrow the source domain. A missing total is unknown, and a current window index is not a global position.
-
-The controlled active key and the accepted key set are independent reads. Arrow, Home/End, and Page Up/Down navigation change only the active key and skip disabled entries. Enter/Space or click invokes the declared acceptance command; the list does not stage a document value itself. The native widget prepares at most its visible rows plus bounded overscan, retains a surviving first-visible key within the same data generation, and resets the viewport when the generation changes. Scrolling and scrollbar dragging do not accept an entry. Full active-row title and supplemental detail remain in narration; clipped list text is not a replacement for the inspection surface.
-
-`Views.queryInput(key, QueryInputParts)` uses the native EditBox for UI-local query text, caret, and selection. Its controlled query read and change command are separate from the Enter submission command. During current access, submission dependencies do not decide whether the local input remains mounted. Query help and a completed refusal retain their own disclosure admission; private submission diagnostics can withdraw without withdrawing the authorized edit buffer. A refused Enter remains available beside the control as “Search was refused.” with the typed policy reason. That blocked-search feedback retires when submission becomes available again; unrelated failures from an otherwise ready command are not cleared merely by an update. The mount samples the actual buffer before source observation and before hiding; rendering performs no query or source work. Enter flushes the current native buffer through the same live input even when that observation requires reflow. List/source callbacks still reject stale data. An overlong controlled query refuses instead of silently truncating that read. This control is not a document ID input or a second document draft; canonical field input and completion must use the actual `ClientTextInput` path.
-
-`Views.managed(key, lifecycle, content)` declares bounded attached work within that node's owned scope. `UiMountLifecycle.update()` runs on the owner update turn, after native query sampling and before cached source observation, only after actual attachment. Construction and paint never invoke it. `suspend()` runs when an entered subtree is hidden, withdrawn, or retired; retained Disclosure content keeps local state but suspends its work. The component must register final resource ownership with its scope and borrow, rather than close, unrelated document/source services. No timer, executor, actor, or global scheduler is created. Framework bodies drive this turn; a caller-owned host continues to call its mount's `update()`.
-
-The shared inline/task assembly below retains a finite paging window over the bounded source service and can use a canonical field control surface. Source-stamped manual-ID completion, retained picker return state, and preview orchestration are implemented through the same controller and original field/editor services. Existing standalone entry points retain their own navigation and lifetime; using the component does not create another source, editor, or writer.
+See [list, query, and attached work](component-pickers.md#list-query-and-attached-work).
 
 ### Source-backed picker assembly
 
-`ReferencePickerView.build(scope, picker, presentation, fixedRole)` assembles the same shared list, query, inspection, source details, and commands for an inline or task placement. Its `Presentation` supplies owner purpose, headings, search label, and exact authored role/action captions. A present fixed role accepts into that one field; an absent role pins inspection only and exposes separate explicit Use-for-role commands. The accepted markers come from actual role observations, not the active row or the pinned inspection. Resolved-empty profiles remain eligible; contribution facts are not gates.
-
-Construct the controller within the actual mount's kernel and borrow a ready existing editor. For a framework task, `ClientCustomView.documentComponent(key, initial, limits, route, definition, component)` declares that association. The callback receives `(scope, editor, state)`, with the exact loaded editor retained for that route. Metadata validation checks the route and document identity without opening factories; admission checks exact definition identity and actual inspection readiness. The route may be a form alias and is not inferred from a document ID. Navigation reuses the existing editor and `ensureLoaded` lane before invoking the component. Discard retires its component scopes; a fresh editor gets fresh component state. Home and reflow preserve the admitted lifetime.
-
-`ClientCustomView.component` stays independent of documents and remains appropriate for UI-only content. Selective library callers supply their own actual host/admission rather than creating a dummy document. `openEditor` alone does not load an actor: callers explicitly managing that boundary use the existing `DocumentActions.ensureLoaded` operation, not another actor or writer.
-
-For a mounted native field, the overload taking `parts.binding()` and the exact `DocumentDefinition` borrows that same owner after checking definition identity. `parts.frontend()` supplies its lifetime-fenced actual input/ack and edit restrictions. A task can borrow equivalent restrictions from `ClientFieldBindings.field(...).frontend()` for each actual native field. An empty frontend map is only for use without those buffers.
-
-```java
-// Inside the actual field component, with owner-declared keys, source, roles, and labels:
-var expanded = scope.local(choicesOpenKey, false);
-return Views.column("field", List.of(
-    parts.standard("canonical"),
-    Views.disclosure("choices", UiBindings.local(expanded),
-        DisclosureParts.retained(choiceLabel, noHelp, noSummary, content -> {
-          var picker = ReferencePicker.open(content, parts.binding(), definition,
-              sourceId, cachedSource, roles, Map.of(role.id(), parts.frontend()),
-              ReferencePicker.Policy.STANDARD, System::nanoTime);
-          return ReferencePickerView.build(content, picker, labels, Optional.of(role));
-        }))));
-```
-
-This example deliberately leaves the original canonical field family attached. It does not implement the final collapsed manual-ID/control-surface policy. The lazy content creates no controller/source before expansion. The managed assembly owns its visible driver, not the borrowed source or document. Field aliasing, additional editors, fake enum shapes, or another native input are unnecessary.
-
-List paging demand comes from actual navigation/scroll gestures, outside painting. A refresh may preserve a key event when the same generation and exact item remain present; keyboard activation additionally requires the same controlled active key. Removed, changed, disabled, or different-generation items refuse. This permits Enter during harmless page/status updates without allowing stale option callbacks.
+See [source-backed picker assembly](component-pickers.md#source-backed-picker-assembly).
 
 ## Measured blocks and action rows
 
-In the shared layout, shared choice lists and query inputs use labelled blocks: label/help above the control, with the single primary control filling the offered content width. They no longer borrow a generated setting row's side-by-side label/control tracks. The existing native control, source, selection, query buffer, caret, and focus identity are retained. A narrower offer changes geometry, not admitted results or the ID domain.
-
-`Views.actions(key, children)` declares a wrapping row of one to 32 explicitly ordered `ViewSpec.Action` or `ViewSpec.Disclosure` parts. Duplicate keys, empty rows, and other direct child kinds refuse at declaration. Each trigger keeps its own command, currentness, availability, logical control identity, focus key, and help. Controls keep their intrinsic caption widths and the semantic inline gap; remaining space stays trailing. Expanded disclosure content follows its trigger in reading order rather than being squeezed into that command row. Subsequent parts resume flow after that content. This is an action layout, not a generic grid or a combined operation.
-
-The API retains authored purpose help separately from a current blocked/refused reason. Adjacent actions with equal reason Components share one visible reason naming every affected action in order; their distinct purpose paragraphs follow in authored order. A ready action or different reason breaks that group. Translation identities and styles remain meaningful even when rendered text matches. Each control still retains its own combined purpose and reason for focused help and narration. This changes presentation only, not command admission or outcomes.
-
-Blocked/refused feedback remains visible with its action caption, while focused narration uses only that control's help. An unrelated kernel update preserves the exact current command offer when its declared reads are unchanged. A changed declared input, removed node, or replaced native attachment still retires the old offer. Grouping cannot invoke or merge handlers. Expanded disclosures leave a semantic section gap before following content; the same rule applies to the actual manual-ID disclosure.
-
-The standard reference picker uses separate selection-action and browser-action rows inside its existing named section. Source details retains its view-local disclosure state across a workflow return. The typed draft/audition preview boundary, explicit grids, canonical generated-section contribution, browser height offers, and environment/modifiers are described below. Smaller offers use scrolling and the declared layout fallback.
+See [measured blocks and action rows](component-layout.md#measured-blocks-and-action-rows).
 
 ### Nested rows and width frames
 
-The API provides `Views.row(key, new UiLayout.Row(minimumGap, maximumGap), children)` and `Views.frame(key, frame, content)`. `UiLayout` is neutral geometry: finite minimum/preferred/maximum width offers, bounded grow/shrink weights, and START/CENTER/END frame alignment with padding. Rows keep authored order, redistribute space when a child saturates its offer, and stack in reading order when their minima or unshrinkable preferred widths cannot fit. Gaps remain within declared bounds. An impossible tiny frame offer reduces decorative padding while reporting its unmet minimum and retaining positive content width.
-
-The native panel measures the existing child tree at those allotted widths. A row or frame creates no second scroll owner, widget, input, source, or command. Nested groups wrap and draw at their actual scoped content width, and focus uses the original child. The native body consistently reserves its scrollbar gutter so content extent cannot toggle the offered width. Structural depth remains bounded.
-
-Rows allocate width; height frames, grids, browsers, and explicit viewports provide their separate constraints below. Reflow retains the original widgets, draft, and camera state.
+See [nested rows and width frames](component-layout.md#nested-rows-and-width-frames).
 
 ### Height-aware browser rows
 
-`Views.browser(key, minimumGap, maximumGap, children)` uses the same mounted row, cells, and outer scroll owner as `Views.row`. Its adjacent width plan is measured with the actual wrapped native content. Adjacent content remains adjacent only when that measured height fits the panel's finite usable body height; otherwise the existing children stack in authored order and are measured at their wider fallback offers. Equality fits. Width minima still select stacking independently. Ordinary two-argument `UiLayout.Row` declarations retain vertical scrolling without this height test.
-
-The height offer excludes the panel border and shell outside the body, does not depend on the current scroll offset, and uses the same reserved scrollbar gutter as width measurement. The fallback discards tentative geometry only, including widget placements, artwork, decoration, and focus anchors. It neither creates an alternative branch nor remounts a scope, input, picker, preview, or source. Native controls are measured and placed at the final widths before drawing or focus reveal. The stacked result may still need scrolling; no required control is clipped or compressed to make it fit.
-
-Nested measurement has a finite limit of 65,536 row visits per panel pass, in addition to existing depth and component admission bounds. Exceeding it refuses layout with an explicit cause instead of continuing unbounded speculative measurement. Height-constrained frames, flexible viewport sizing, environment/modifier projections, and the standard picker/preview composition are separate declarations described below; a row alone does not provide their behavior. Its native qualification is recorded separately from inherited row/grid evidence.
+See [height-aware browser rows](component-layout.md#height-aware-browser-rows).
 
 ### Vertical frames and host observations
 
-Use `frame.withHeight(offer, alignment)`, producing a separate `UiLayout.HeightFrame` for `Views.frame`. The existing three-component `UiLayout.Frame` and two-component `UiLayout.Row` keep their constructors and record patterns. `Views.browser` now uses an explicit `UiLayout.Browser`/`ViewSpec.Browser` rather than adding a policy component to the old Row record. Review exhaustive switches over `ViewSpec` when updating an integration; [migration](../migration-0.5.0.md) collects those transition concerns.
-
-A height offer includes frame padding once. Its minimum/preferred/maximum and grow policy choose a finite outer proposal; START/CENTER/END place the measured content in spare height. Nested frames receive the parent's content-height offer after resolved padding, not the whole host window. If natural content needs more height than the proposal, the frame expands the existing scroll extent and reports overflow through `UiLayout.VerticalFrame`; required controls are neither clipped nor compressed. An unmet proposal is layout feedback, not a domain validation failure. These are flow-frame constraints: a list or preview still has its own intrinsic viewport offer. Choice-list and preview height allocation use explicit viewport declarations.
-
-`Views.hostEnvironment(key, (scope, observation) -> content)` retains one subtree and lends it `UiRead<Optional<UiHostEnvironment>>`. Absence means no current body attachment, including before first native attachment and while the host is explicitly hidden. Presence supplies the actual finite usable host body, default native font line height, selected language identifier, actual language direction, optional ready text-resource epoch, and resolved semantic theme values. It is the host body's offer, not an individual descendant's arranged bounds, visibility, foreground status, or input authority. Per-component native text styles and arbitrary font widths are not represented by the default line-height field.
-
-Native adapters capture cached facts at attachment/reflow and the existing host update boundary. They do not discover sources, reload resources, inspect operating-system variables, open owners, or prepare previews. Equal captures reuse their immutable value and do not advance the observation. Resource reloads publish the new actual resource epoch when ready; this is a text-resource generation observation, not proof that every font or rendered glyph changed. Theme snapshots are immutable through `ThemeValues.snapshot()`. Initial absence is an available observation and is distinct from an unavailable or failed read.
-
-The read grants no setter or service lookup. Its currently declared native capabilities identify text-input support and the system-narration request API, not complete IME support, enabled narration, or audible output. Native motion preference is unavailable and remains `Optional.empty()`; it is not invented as Normal. Hiding withdraws the observation while retaining local UI state; closing retires its read and clears host/geometry references. Previously obtained immutable snapshots cannot be recalled. These observations do not implement hierarchical environment overrides, modifier algebra, automatic RTL mirroring, or the remaining logical-focus/control-semantics contracts.
+See [vertical frames and host observations](component-layout.md#vertical-frames-and-host-observations).
 
 ### Flexible viewports and the standard browser
 
-Use `Views.viewport(key, heightOffer, leaf)` for one direct choice-list or preview leaf. It cannot wrap arbitrary fields, commands, containers, or another viewport. The explicitly flexible graphic fills its measured content width; a choice list retains its native full-width row layout. Existing `Views.choiceList` and `PreviewController.content()` keep their intrinsic sizing. `ReferencePickerView.build(..., fixedRole, heightOffer)` and `PreviewController.content(heightOffer)` opt into the same mechanism without making another picker, subject state, controller, or renderer. Mount the resulting preview content only once, as before.
-
-Within each measured column, native layout first measures required text, headings, controls, and section gaps with flexible leaves at their usable minimum. It distributes the remaining finite height by declared grow/shrink weights and bounded maxima, then commits geometry. A focused list row is pinned/revealed before its final viewport changes; tentative geometry does not dispatch navigation, acceptance, or top-anchor commands. List realization stays at no more than twelve visible whole rows plus declared overscan, independently of legal source size. A smaller caller offer cannot shrink a list below one native row or a graphic below its native usable floor. Required minimums overflow into the existing outer scroll rather than disappearing. Nested measured containers have their own explicit offers; this is not a global solver that redistributes height across arbitrary ancestor boundaries.
-
-`Browsers.withPreview(key, choices, preview)` places supplied parts in one adaptive retained browser. `Browsers.profileTask(scope, picker, presentation, roleActions, preview)` assembles the shared picker with owner-authored purpose, role captions, and commands alongside the same preview controller. Roles stay inside the measured choices column so their height participates in its minimum. The helper neither chooses an audition role nor stages a field: the owner must supply those bindings explicitly. Adjacent arrangement requires both columns' actual minima to fit the body; otherwise the same keyed content stacks. Camera and selection lifetimes do not change. Inline compact selectors can keep their four-row offer without adopting the task helper.
-
-Framework contributions obtain their graphics host from `ClientEditingWorkflow.graphics` or `ClientSectionParts.graphics`. Selective hosts use `ClientViewContext.borrow(actualLifetime).openGraphics(limits, maximumViews, editors)` without constructing a workflow. The factory copies a finite identity set of actual open editors; draft/audition views borrow those editors and their existing sources. Loaded-resource-only views can supply an empty editor list. Each host has its own explicit aggregate allowance and lane, so opening several hosts is not a shared-budget shortcut. Explicit host close retires its interests and unregisters its lifetime hook without closing borrowed editors; closing the actual lifetime also retires the host. The [version-attributed native checks](verification.md#preview-resources-and-inspection) cover admission, refusal, entered-work retirement, and explicit editor handoff; their scopes and omissions remain separate from complete consumer acceptance.
-
-Neither measurement nor window changes prepare a graphic, discover a source, accept a choice, or edit a draft. A real ready preview still resizes through its existing native-use coordination. The explicitly flexible widget keeps its logical allocation and input bounds. Its native draw region is centered and fitted to the admitted remaining color/depth image allowance after resident geometry/resources, accounting for actual raster scale. This does not change layout, camera, domain input, or preparation policy. Equal bounds/scale/allowance reuse the cached fitting record. The flexible preview declares this sizing policy in persistent text and adds an actual reduced-area explanation to focused native narration only after a rendered draw. The policy text is unconditional, so showing the explanation cannot change the sizing decision or create a layout-feedback loop. The complete prepared scene is drawn in the fitted region; neither domain geometry nor source data is approximated or replaced, and identical physical output is not claimed. The actual aggregate ledger and renderer limits still decide allocation; a fitted plan is not a reservation or proof against concurrent contention. Legacy direct/intrinsic viewports retain their existing explicit budget refusal.
+See [flexible viewports and the standard browser](component-layout.md#flexible-viewports-and-the-standard-browser).
 
 ### Explicit grid tracks and spans
 
-The API provides `Views.grid(key, grid, List.of(Views.cell(row, column, rowSpan, columnSpan, content), ...))`. `UiGrid.Grid` declares one to sixteen tracks per axis, one to sixty-four nonoverlapping cells, and bounded row/column gaps. Out-of-grid spans and overlap refuse before mounting. Cell declaration order remains the logical reading order, including in the narrow fallback; coordinates place content without reordering its commands or accessibility traversal.
-
-Fixed tracks reserve their exact width. Content tracks consume admitted intrinsic minimum/preferred widths up to their bound; fractional tracks distribute remaining width by declared positive weights. Spanned intrinsic deficits contribute only to flexible tracks. If minima cannot fit or a fixed/bounded track cannot admit its content, the cells stack in authored order rather than changing a domain or clipping the required controls. Row heights come from the actual rewrapped child content, including row spans; this is a bounded track solver, not a general constraint system.
-
-The native host measures each existing cell once at its allotted width and translates its original widgets, group decoration, artwork, and focus anchors to the final row positions. It retains the same outer scroll owner. Row and track counts are checked before copying caller collections; intrinsic prefixes and group insets use widened arithmetic before a finite presentation offer is selected. The opt-in browser row above adds a measured height decision. Height frames and explicit host observations are described above. Hierarchical environments/modifiers, flexible viewport allocation, and the complete standard browser composition remain separate work.
+See [explicit grid tracks and spans](component-layout.md#explicit-grid-tracks-and-spans).
 
 ## Cached reads and actual commands
 
+See [cached reads and actual commands](field-components.md#cached-reads-and-actual-commands).
+
 ### Actual field bindings
 
-`FieldBinding.bind(scope, actions, path, exactType)` borrows the existing `DocumentActions`, exact definition/type, owner context, and stable field path. It creates no document, editor, source read, or save action. Its `state()` is a bounded cached observation of the real draft revision/target, immutable raw draft node, optional typed field value, parse/validation facts, dirty/active state, and edit/submission feedback. Field-codec observation is separate from complete owner validation; a valid sibling remains readable/editable beside an invalid field. Missing rows, inactive values, absent typed values, and unavailable read authority are distinct.
-
-`ClientFieldBindings.field` adapts the same binding to an existing `ClientEditor`. Its frontend observes the actual mounted input's raw text, logical input epoch, caret, selection, acknowledgement, and pending-work state. It reuses existing `canStage`/`canSubmit` restrictions without treating them as owner authority. It does not mount or attach a widget, replace the input buffer, or erase rejected text. Intrinsic field parts and direct native input actions remain separate work.
-
-`edits()` is an actual `UiCommand<FieldEdit<V>>`. Raw/typed scalar edits and existing structural actions target only this binding's fresh exact draft target. Compound typed replacement is currently refused explicitly; use the owner's declared structural controls. No arbitrary JSON patch or alternate whole-document writer is introduced. Native input autocomplete must use the eventual shared raw-input action surface, rather than bypassing retained text with a direct actor edit.
-
-Invocation rechecks current source identity, actual READ/WRITE authority, field presence/activity, and frontend restrictions. A pending result carries the actual existing owner operation; it is not a fabricated successful edit or save. Effects still use the owner's normal operation admission. Calling an edit inside a pure scope frame refuses before operation submission. Closing a binding releases its observation scope and leaves the owner/editor open.
-
-Nonportable observations use `UiReadKey` with explicit owned snapshot, equality, depth/node, and measured payload contracts. `UiScope.observe`/`derive` admit those reads under the same aggregate budget. `ViewStateKey` retains its separate portable 16 KiB bookmark envelope; accepted field text is not clipped to make it a bookmark. `UiObservation.Available.data()` is therefore an owned `UiSnapshot`, whose `retainedBytes()` is declared payload accounting, not a JVM heap or transport measurement. A correctly qualified snapshot already captured by the exact admitted key can be shared without retaining a second copy. Arbitrary native producer policies remain trusted contracts, not a Java sandbox or permission grant.
-
-`UiScope.observe(key, source)` creates a bounded read-only projection of an existing `UiRead`, not another accepted draft or setter. `refreshObservations()` is explicit, on the host thread, and never a render callback. Source replacement requires a fresh declared binding; a retained key cannot silently change its source/type. Failed/closed sources become unavailable and clear their cached data. Source callbacks are trusted cached-observation contracts, not IO hooks or caller-supplied authorization overrides. Actual owner-backed adapters must retain their own permission/context checks.
-
-`UiCommand<I>` provides cached `UiAvailability`, declared read dependencies for that feedback, and actual invocation. `UiActionResult` distinguishes a local `Applied`, a `Pending` carrying the existing `OperationHandle`, and a durable `Refused` report/cause. None certifies saving or application. `UiBindings.local` adapts a local cell only; it cannot become a document field binding or persistence operation. Other commands must call the actual owner services, which retain their authority and currentness checks. Disabled feedback is not authorization.
-
-All text/readiness projection happens through a declared pure scope frame. Writes through these bindings/scope APIs during projection refuse. Ordinary trusted Java remains outside a sandbox; native extension qualification is still necessary. Runtime admission accounts for mounted node scopes, state/cached observations, declared dependencies, and hooks under `UiLimits`; domain values/catalogues retain their own legal limits.
+See [actual field bindings](field-components.md#actual-field-bindings).
 
 ## Actual text input commands
 
-`ClientTextInput.bind(scope, editor, path)` borrows the revealed field's existing native text buffer and acknowledgment pipeline. It creates no widget, alternate draft, writer, or save action. Its `state()` is a bounded, cached `UiRead` of actual raw text, caret/anchor, native character allowance, and edit feedback. Poll the parent scope outside paint. A hidden, replaced, unreadable, or closed input is unavailable; closing the binding retires only its observation and commands.
-
-`replacements()` accepts a `Replacement` with an opaque stamp from that same binding, a `[start,end)` range, replacement text, and the resulting caret/anchor. Offsets use Java UTF-16 units. The command rechecks the actual owner, current input identity, complete draft revision, native input epoch, raw text, and selection before changing anything. Stale or cross-binding stamps, invalid ranges/selections, surrogate-pair splits, and over-limit results refuse before native mutation or operation submission. Character limits never silently truncate completion text. The stamp is neither portable bookmark data nor a permission grant.
-
-An admitted text change goes through the same quantity mapping, retained input, version acknowledgment, and actual owner edit as native typing. `Pending` carries that actual operation handle; an admitted invalid value remains repairable in the original buffer and follows the original validation/submission guards. A selection-only change returns `Applied` without an actor edit. This is the input-command foundation for completion and intrinsic field parts, not an implementation of a completion catalogue, popup, inline picker, rejected-input/IME support, or the complete revised form API.
+See [actual text input commands](field-components.md#actual-text-input-commands).
 
 ### ID suggestion port
 
-The API provides `picker.suggestions(policy)` as a separate read-only query port on that same controller and admitted source. Construction opens no source. `request(prefix)` replaces only suggestion demand; host `update()` observes the declared debounce and enters existing source operations outside paint. A replacement waits for entered work to drain before the latest demand enters. Browse query/caret/inspection and actual draft values remain separate.
-
-The port prefers the source's explicitly supported key-prefix query. Text-only sources use a bounded empty-query listing and exact key-prefix filtering. Page/choice limits produce honest incomplete suggestions, without truncating the field's raw input or claiming that an unmatched ID is invalid. `complete` describes exhaustion of that suggestion query/listing, never reference validity. No inspection lookup or domain compilation runs for partial text. A source change, observed permission loss, or payload refusal withdraws old choices; restored permission cannot revive an old option without a new explicit demand.
-
-`requireField(binding)` checks the exact original actor and declared role before an input can use this port. `move` changes only the local active suggestion. `activeOption()` reads it authoritatively for consecutive native events; `requireChoice(option)` rechecks the exact source stamp, prefix generation, and current key. Neither method writes an input. Native acceptance must still capture and use the original `ClientTextInput.replacements()` command, with its own raw/selection/draft/epoch guards. The port alone does not establish native popup, focus, dismissal, or input acceptance; those are the separate host offer below.
+See [id suggestion port](field-components.md#id-suggestion-port).
 
 ### Native completion offer
 
-The API accepts an optional `CompletionParts(picker.suggestions(policy), label, visibleRows)`. The offer belongs to the same field family and appears only with that surface's original revealed native input. An orphan, duplicate, or foreign offer refuses before native attachment. The declaration does not admit its source while the input is collapsed.
-
-The native host prepares a bounded popup outside the scrolling body's clip, using the original input's measured position. `ClientTextInput.State.focused()` reports actual focus; the popup uses a local active descendant while the original EditBox retains native focus. Choosing a suggestion invokes that input's stamped replacement command. Source keys remain exact UTF-16 values, distinct from bounded native row identities. Popup snapshots, input captures, and row metadata share the admitted presentation budget. Rendering does not query or resolve the source. A partially cropped original-input anchor withdraws popup exposure without accepting a value or discarding its current suggestions. When geometry recovers, an already current popup may reappear; geometry alone does not start another search.
-
-A withdrawn suggestion source closes its offer. Restoring READ alone cannot reopen it; an explicit current demand and the original input admission are required. Entered work retains its actual lifecycle and drain observations.
+See [native completion offer](field-components.md#native-completion-offer).
 
 ### Owned list position
 
-`ChoiceListParts.withViewport(binding)` optionally declares a stable row anchor independently from active navigation and accepted values. Existing constructors retain their default local behavior. The native adapter restores that anchor within its current offer, and reports native wheel/drag or keyboard positioning through the declared command outside placement/paint. Placement can clamp within the available rows without selecting a value. The shared picker assembly binds the source-stamped controller anchor, and waits for a return window to finish reading before applying it. Suspending that assembly clears native row/callback payloads while the same controller retains only bounded return metadata. Native checks cover the shared picker’s actual workflow return/focus path on all four targets. Independent caller declarations still need their own mounting, authority, and native evidence. [Verification](verification.md) records the scoped results and remaining cases.
+See [owned list position](field-components.md#owned-list-position).
 
 ## Original transport ruler
 
@@ -265,66 +176,19 @@ The ruler joins existing native mount, disclosure, focus, and pointer-capture ro
 
 ## Composed form fields
 
-`ClientFormOptions.withComponent(path, component)` declares a scalar/reference field composition in the actual generated form. `SettingsScreen.withComponents` supplies the same boundary for a standalone form. The component runs once per admitted field/session lifetime and receives its scope and `ClientFieldParts`. `parts.binding()` is the actual owner/path/type binding; `parts.input()` lazily borrows the same text-input command path when the field uses text rather than a cycle. There is no second native input, actor, draft, or save action.
-
-A field family provides `label`, `description`, `control`, and `feedback` descriptions. `parts.standard(key)` assembles a vertical standard variant. Exactly one label, control, and feedback part is required; description is optional. Missing, duplicated, or foreign parts refuse before native attachment. A composition can add ordinary shared component text/actions/flow around those parts. Native controls keep their original caption semantics, quantities, validation, source actions, and responders; component declarations cannot inject an arbitrary widget into the description.
-
-`parts.controlSurface(key, replacement, nativeExpanded, nativeLabel)` replaces the default control presentation while retaining a field-owned native-control disclosure. It fills the required control role; label and feedback are still required. The opaque surface and original-input slot cannot authorize another field, and an orphan input or duplicate default/surface control refuses. The replacement is a shared `ViewSpec`, not another native widget or effect callback. Reference surfaces reveal the original raw input with its information/dependency actions, using the replacement picker instead of a second full-screen chooser. Other scalar controls retain their ordinary units and auxiliary controls. The original buffer, native responder, input acknowledgment, and owner edits stay authoritative.
-
-The controlled `nativeExpanded` binding uses the ordinary retained disclosure policy. A collapsed native input is unavailable through `ClientTextInput`, even while the field's guarded picker may still stage an explicit choice. Reopening retains the original buffer and control lifetime. Qualification of raw text, caret, focus, pending receipts, and actual closure is separate from the structural surface contract; this is not autocomplete or arbitrary field hosting.
-
-```java
-options.withComponent(FieldPath.ROOT.field("enabled"), (scope, parts) ->
-    Views.column("enabled", List.of(
-        parts.label("label"), parts.description("description"),
-        parts.control("control"), parts.feedback("feedback"))));
-```
-
-Field components share one form-owned `UiLimits.STANDARD` aggregate root, rather than multiplying the payload allowance for every field. Their local state survives native reflow and temporary hiding while the same owner/session/path remains. Hidden attachments cannot dispatch; removed paths, replaced sessions, and form closure retire their scopes. Cleanup closes the presentation root and leaves domain ownership to the existing editor lifecycle. A separately declared native adapter or dedicated editor cannot also declare this component for the same field. The API provides the explicit single-contribution option below; it preserves the original field parts and native input lifetime.
+See [composed form fields](field-components.md#composed-form-fields).
 
 ### Composing an adapted native control
 
-`ClientFieldComponent.withNativeControl(adapter, content)` declares one adapted field contribution, registered intact with the existing `withComponent`. The form mounts the adapter through its ordinary bounded native-control pipeline and supplies that root through `parts.control`. The content arranges the same field's required label, original control, and feedback, including measured frames or clips. Neither factory runs during declaration. It creates no second owner, draft, responder, or save action.
-
-```java
-options.withComponent(distancePath,
-    ClientFieldComponent.withNativeControl(nativeAdapter, (scope, parts) ->
-        Views.column("distance", List.of(
-            parts.label("label"), parts.control("control"), parts.feedback("feedback")))));
-```
-
-The adapter still owns native child input, narration, and consumed-event behavior; it cannot replace a borrowed input's responder. Existing native tree, geometry, currentness, synchronization, fallback, and disposal rules remain in force. `controlSurface` is a competing control strategy and refuses for an adapted contribution. Nested native contributions and delegating this registration marker from an unrelated component also refuse. Separate `withControl` plus field/section declarations remain conflicts in either order. Section-wide adapted composition is not added by this factory. [Verification](verification.md) records the actual qualified targets and limits.
-
-Generated field surfaces retain their original form host and bindings. Use the supported canonical parts for custom composition; an arbitrary widget factory is not a replacement for the field's input, validation, authority, or lifetime contract.
+See [composing an adapted native control](field-components.md#composing-an-adapted-native-control).
 
 ### Typed inline field editors
 
-The API provides `ClientFormOptions.withFieldEditor(path, exactType, factory)`. Its `ClientFieldEditor<V>` receives the existing `UiScope` and typed `ClientFieldParts<V>`. The path must identify an admitted scalar or reference field, and `exactType` must be that definition's actual `ValueType` instance. A matching codec or shape is insufficient. Type mismatch refuses before the factory runs. Registration runs no factory and retains the existing 256-contribution bound; duplicate paths and competing field components, native adapters, sections, or auxiliary editors refuse rather than select an implicit priority.
-
-Arrange the original label, control, and feedback exactly once, using the ordinary semantic declarations. `field.standard(key)` supplies those parts together. `field.binding()` borrows the same restricted raw/typed edit path and owner validation; it exposes no save or application action. The original codec, defaults, history, complete validation, and source remain authoritative. The optional `field.input()` reports whether that actual field has a native text buffer; a factory must not assume every scalar provides one. Native-control adapters and dedicated auxiliary `FieldEditors` remain separate supported escape paths.
-
-Register cleanup on the supplied scope before allocating resources. Failed field construction closes that partial scope and leaves the borrowed owner and draft alive. Closing the field retires its observations and commands without closing the document. Addon callbacks are trusted code; the host cannot recover an unregistered external allocation or sandbox arbitrary work.
-
-The independent platform example `PlatformTypedEditorExample` registers two explicit numeric presets beside the original input. Each command sends a `FieldEdit.Typed` through the existing binding; neither rendering nor declaration opens another owner or writes a file. The example project compiles against the packaged Maven input. Qualification and remaining native cases belong in [verification](verification.md); the exact native scope is recorded separately from packaged compilation.
-
-An explicit `FieldEdit.Typed` scalar choice uses `DraftEdit.SelectScalar` with the current exact draft target. Each accepted choice has its own Undo boundary; two preset choices undo to the previous choice, then the original value. Raw text and unit input retain their existing typing groups. Stale or foreign scalar selections refuse without changing the draft. The edit-request codec appends the bounded `scalar_selection` variant; callers must not send it to an older library, and exhaustive handling of the sealed `DraftEdit.Action` hierarchy must account for the new subtype. This changes no stored setting format and does not define continuous gesture commit/cancel behavior.
+See [typed inline field editors](field-components.md#typed-inline-field-editors).
 
 ### Canonical generated sections
 
-`ClientFormOptions.withSection(target, component)` composes the actual fields of a generated group or range under one retained component scope. `SettingsScreen.withSections` supplies the same declaration for a standalone form. The target is a `FormTarget.Section` from the form presentation, such as `group:profiles` for a declared `FormLayout.Group`, or `range:distance` for a declared range. A workflow navigation section ID is a different identity and cannot manufacture a group or field path.
-
-The component receives `ClientSectionParts<T>`. Its `fields()` preserves the generated section's declared order; `field(path, exactType)` returns that field's actual `ClientFieldParts`, requiring its exact declared type. Every field must contribute its own label, control, and feedback exactly once. A section admits one to sixty-four scalar/reference fields from one owner. Overlapping section declarations, dedicated editors, and competing field components or adapters refuse before attachment.
-
-```java
-options.withSection(new FormTarget.Section("group:profiles"), (scope, parts) ->
-    Views.column("profile-fields", List.of(
-        parts.field(MODELS_PATH, PROFILE_ID_TYPE).standard("models"),
-        parts.field(ARTWORK_PATH, PROFILE_ID_TYPE).standard("artwork"))));
-```
-
-This lets two field-owned picker surfaces and one complete-draft preview share their original form panel, scroll owner, aggregate UI budget, and editor. `parts.editor()` borrows the actual retained editor when the host has one; it never creates another wrapper. `parts.graphics(limits, maximumViews)` borrows that workflow's aggregate graphics service without preparing anything. A standalone form without that service refuses with `ui.preview_host_unavailable`; this API does not invent a standalone preview host.
-
-The section factory runs once per admitted owner/session. Native reflow updates the original controls while retaining the component tree, local cells, draft, and input buffers. When the generated body is no longer mounted, its managed contributions suspend before another body borrows preview admission. Returning retains local state but does not replay a preparation. Owner/session retirement closes the scope. Factory failures retain the original failure for inspection and use the ordinary generated controls; a successful compile alone does not qualify authority, fallback, input, or native lifecycle behavior. [Verification](verification.md) owns the version-attributed observations and omissions.
+See [canonical generated sections](field-components.md#canonical-generated-sections).
 
 ## Disclosure
 
@@ -338,39 +202,7 @@ An ordinary Disclosure does not replace a field's mandatory label/control/feedba
 
 ## Local subject controls and previews
 
-`UiBindings.lens(scope, local, partKey, lens)` projects one typed part of a complete local value. `UiLens` supplies pure get/replace functions. Replacement reads the latest complete state, preserves unrelated values through that declared function, and passes the result through the original local codec and aggregate budget before changing it. Pure callbacks cannot edit another local. A field-shaped local value is still presentation state, with no document writer or persistence capability.
-
-`SubjectForms.of(scope, id, subjectType, initial, controls)` owns one bounded complete subject. Its `Select` uses the shared scrollable choice list; its `Toggle` uses a native checkbox. List navigation changes active focus, while click/Enter deliberately accepts that control's typed value. Controls have stable keys, captions, help, and explicit lenses; no property is inferred from a container name. Choices are an offer, not a restriction on other values admitted by the subject type. In particular, a consumer's partial lid pose can remain valid while its Open gesture deliberately selects an endpoint. The provider and form must use the exact same subject type.
-
-`PreviewController.open(scope, editor, host, provider, subjects, title, policy)` borrows the actual editor, aggregate graphics host, and lightweight provider. Its `content()` assembles subject controls, requested basis, cached status, preparation actions, a measured native viewport, and camera actions. `Views.preview` accepts this capability, not arbitrary widgets or a second renderer. One controller has one native attachment. The provider remains borrowed; its owner retains any separate resource lifetime.
-
-Construction opens no graphic view or preparation. Actual attachment admits one host view. `Automatic.DISABLED` retains explicit preparation. With `ACCEPTED_CHANGES`, accepted subject changes coalesce for 120ms on native host updates before entering the existing latest-only lane. A later accepted draft change schedules an update only after explicit activation in that visit. Entry and return alone never prepare. Search, focus, camera movement, and viewport reflow do not change a preparation key. Resource changes or READ refusal cancel pending demand and require explicit preparation after recovery.
-
-Hiding or closing releases the original host view before attempting status publication. The API publishes only while the controller's scope and borrowed editor remain open. Descendant attachment cleanup can run after those lifetimes end and before the controller's own close hook; it must not reopen or inspect a closed editor to update retired UI status. This guard does not catch or hide genuine view-retirement failures, refund pending work, or grant a new READ admission. Exact native closure qualification is recorded separately in [verification](verification.md).
-
-`audition(token, description)` pins an actual resolved audition with an owner-supplied readable basis description, without staging. `follow(picker, role, roleTitle)` instead binds the existing shared picker’s resolved inspection to one of its declared roles. The shared binding derives “Trying <title> for <role>” from the admitted inspection and the owner’s role caption. It creates no source, writer, or second scheduler. A visible role switch is an explicit gesture; the picker separately exposes `inspectionGestures()` so that accepted inspect/list actions can request preparation while search, focus, and asynchronous navigation restoration cannot.
-
-The observed audition status rechecks the actual token before making its cached source-derived title and report available. Read or source refusal withdraws those facts and the old graphic; recovery requires explicit preparation after fresh admission. `ReferenceAudition.sameSelection` compares opaque inspection/role identity only and grants no authority. The actual capture and publication still repeat their currentness checks. Re-resolving the same ID or replacing a source with the same display revision is not the same admission.
-
-`draft()` deliberately returns to complete staged input. Requested AUDITION remains distinct when no resolved token is available; Prepare refuses instead of substituting DRAFT. The state exposes DRAFT/AUDITION separately from its readable basis caption. Inline field acceptance activation is available below; the browser and canonical section declarations compose these same controllers without another preparation lane.
-
-`PickerState.acceptance()` describes a pending selection request. Its separate `accepted()` metadata comes from the actual edit operation’s completed, accepted result: operation ID, declared role/path, before/after draft revisions, and source stamp. It contains no complete candidate, writer, or save receipt. Ordinary search, focus, and lookup completion do not mint it. Failed/stale edits do not mint it, while an accepted field edit can coexist with an invalid unrelated field. Source/READ withdrawal removes the disclosed metadata. Hiding consumes any old pending edit as a future activation source while leaving the actual owner operation to drain.
-
-`preview.activateAfterSelection(List.of(models, artwork))` declares which retained shared controllers may activate this complete-DRAFT preview. The binding creates no source, edit, or preparation. A fresh accepted result activates the existing 120ms lane only when its complete revision and source still match; the normal preview capture still guards native input and complete validation. A deliberate same-value choice remains an explicit gesture. Mount/return snapshots the existing selection baseline instead of replaying old success. `Automatic.DISABLED` keeps preparation explicit.
-
-These controllers are borrowed and should have the section’s retained lifetime, independently from the visible picker attachment. Collapsed lists can suspend their source interest without creating another editor, source binding, or preview. Multiple field pickers may borrow one source service and feed one section-owned complete-draft preview; they do not attach that same viewport widget twice. Closing an optional detached selector retires its acceptance observation rather than refusing an otherwise live draft preview. Owner/editor closure still follows the original guards. Live controller replacement remains a separate qualification case; canonical generated-section contribution is described above.
-
-Cancel follows pending demand or real queued/preparing work and is inactive at READY or while an entered cancellation drains without new demand. Camera actions redraw the current view and survive subject changes. There is no redundant Show preview action. Hiding closes the actual host interest, clears demand, and retains local subjects and an explicitly edited camera. Later attachment opens a fresh interest without preparation. Explicit controller closure also retires its own presentation scope; it does not close the borrowed editor, provider, or host. Entered work and native uses retain the host's existing ledger and retirement contracts.
-
-Cancelling automatic demand during its debounce window creates no backend operation. The controller acknowledges that local demand as `CANCELLED`, while `State.host()` still exposes the actual `IDLE` or `STALE` host state and `attempt()` remains the last real attempt. An unfinished current attempt retains draining feedback; acknowledgement does not refund earlier entered work or native uses. A new accepted subject or basis gesture, explicit preparation, changed draft/native input or resources, refusal, or hiding clears the local acknowledgement.
-
-The assembled controller keeps the complete current report above its preparation actions. Its empty viewport uses a neutral placeholder instead of repeating the same cause. The viewport retains its actual status/cause narration and renderer-specific empty/waiting feedback. Direct callers of `ClientGraphicHost.View.widget(title)` retain the original inline preparation status; they do not need to mount a separate controller status view.
-
-These APIs use the current source, accepted selection, and explicit preparation boundaries described above. [Verification](verification.md) records measured native behavior and limits.
-
-`UiDisclosureFailure` likewise guards component identity, report, and cause, while `summary()` keeps a nonprivate outcome and the independently public trigger remains usable. Framework components expose the same diagnostics through `componentRowFailures(destination)` and `componentDisclosureFailures(destination)`. These accessors, like `componentFailure` and `componentReadingContent`, inspect only an existing component; they do not open a view, editor, or source, or refresh observations. The older row/disclosure failure constructors are retained for explicitly authored nonprivate diagnostics and use an open admission. Service-derived packets must carry their actual `UiDisclosure`. Previously returned text or exceptions cannot be recalled; these checks guard subsequent access through the packet.
-
-A top-level `UiViewFailure` packet additionally binds the admission set of its own mutable primary cleanup cause. Unrelated current errors or different cleanup aggregates cannot replace its original READ admission. If library-owned cleanup attaches another contribution under a different admission, subsequent access through the old packet refuses with `ui.diagnostic_changed`; inspect the current result. The current completed aggregate remains useful while all of its actual source admissions hold. This check only invalidates older packets: it never grants an old cause whichever permissions the current aggregate happens to have. Nonprivate summaries remain available. Previously returned `Throwable` references and arbitrary trusted Java mutations are not revocable or sandboxed.
+See [local subject controls and previews](component-previews.md#local-subject-controls-and-previews).
 
 ## Verification
 

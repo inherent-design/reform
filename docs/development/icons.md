@@ -18,7 +18,7 @@ The action/source set contains `filters`, `favorites`, `favorite-off`, `favorite
 
 Keep the favorites collection distinct from one item's favorite toggle. Return all to inventory is distinct from Undo; preserve “all” in its label. A source glyph supplements words such as Tray or Tray + inventory, and a missing-item limit keeps its numeral. Item and fluid artwork remains the actual domain artwork rather than a generic setting symbol.
 
-These resource paths are newly packaged artwork. A library with the same fact API does not necessarily contain them. Bind a distributed resource reference to an artifact that includes it, or copy a reviewed asset into an application's own namespace with the applicable license and provenance. An asset-only copy requires no new Java API or library pin.
+An artifact with the fact API does not necessarily contain these resource paths. Bind a distributed resource reference to an artifact that includes the artwork, or copy a reviewed asset into an application's namespace with its license and provenance. An asset-only copy requires no new Java API or library pin.
 
 ## Maintaining the set
 

@@ -11,7 +11,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 
-/** An ordinary consumer: no Compat, Skyweave or modpack linkage. */
+/** Example mod using only packaged re:form APIs. */
 @Mod(NativeExample.ID)
 public final class NativeExample {
   public static final String ID = "reform_native_example";

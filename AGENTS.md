@@ -74,7 +74,11 @@ Keep verification probes, upstream binaries, and permission-pending inputs out o
 
 ## Documentation and commits
 
-Use direct prose, one owner per fact and unwrapped Markdown. README owns entry and current availability; architecture owns contracts; verification owns measured evidence; publishing owns delivery/update procedures. Keep implementation status explicit and update navigation when moving material.
+Use direct prose, one owner per fact, and unwrapped Markdown. README owns discovery and essential setup; topic/API guides own construction and normative contracts; architecture owns module boundaries; design guides explain rationale; verification owns measured evidence; publishing owns delivery/update procedures. Keep implementation status explicit and update navigation when moving material.
+
+Reorganize documentation around reader tasks before shortening sentences. Put ordinary setup and use before specialized controls, failure cases, and compiler workarounds. Keep current coverage ahead of historical stages; reconcile completed publication and checks rather than leaving stale pending gates in active guidance. Retain useful failed controls and exact historical identities without copying a second release diary into each guide.
+
+Check snippets, coordinates, commands, defaults, and public names against their actual source owners. Mark fragments and prerequisites, use returned immutable options, and distinguish a source-name check from compilation or native execution. Preserve authority, storage, concurrency, and failure semantics when condensing a contract. Link checks alone do not establish semantic accuracy. Descriptive metadata must agree with the same project identity; do not alter dependency predicates or executable behavior under an editorial task.
 
 Follow [interface writing](docs/development/interface-writing.md) for labels, help, feedback, commands, logs, and narration. Use familiar words, sentence case, and distinct names for editing, validating, saving, applying, reloading, and verifying. Prefer readable titles; keep exact IDs, paths, and source details available in tooltips or inspection. Keep routine outcomes brief without hiding actionable failures.
 

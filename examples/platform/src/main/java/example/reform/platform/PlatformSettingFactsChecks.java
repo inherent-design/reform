@@ -446,11 +446,13 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
         stage++;
       }
       case 10 -> {
-        var screen = (SettingsScreen<?>) editor.form();
-        if (screen.entryFactsFailure(PATHS.get(5)).isEmpty()) return false;
+        // A retained workflow exposes its actual SettingsView through SettingsForm. Observe the
+        // same original failure map without pretending that the borrowed view is a native screen.
+        var failures = (Map<?, ?>) observed(editor.form(), "entryFactFailures");
+        if (!failures.containsKey(PATHS.get(5))) return false;
         check(
             "failed fact provider retains its original cause without invalidating editing",
-            screen.entryFactsFailure(PATHS.get(5)).orElseThrow() == failure && editor.canSubmit());
+            failures.get(PATHS.get(5)) == failure && editor.canSubmit());
         check(
             "failed provider has one persistent local action line",
             factWidgets().stream()

@@ -8,6 +8,7 @@ import design.inherent.reform.definition.*;
 import design.inherent.reform.edit.*;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.owner.*;
+import design.inherent.reform.presentation.FormPresentation;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.storage.*;
 import design.inherent.reform.value.ValueTypes;

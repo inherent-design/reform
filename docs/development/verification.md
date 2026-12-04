@@ -4,7 +4,29 @@
 
 This page records measured support at specific source and artifact identities. [Coverage](coverage.md) defines the API surface, and [the component catalog](component-catalog.md) maps controls to their bindings. A configured target, compiled example, native callback, actual process exit, screenshot, and application-effect receipt establish different facts.
 
-## Setting-facts candidate
+## Stable release preparation
+
+Stable `0.6.0` product source is `c012067004b057b425c6c1cd1880881c6a19df76`. The offline, two-worker `check build` passes in 65.488 seconds and freezes 93 publication/distribution files. Current test tasks cover 3,506 JUnit case executions, including 1,076 repetitions against the second codec runtime, with no failures/errors and thirty existing skips. Core results reuse matching unchanged inputs; the four native test tasks execute. The 255 tooling tests pass, as do six changelog integration checks, Markdown, local links, generated icons, and workflow syntax.
+
+The consistency audit reconciles the documentation indexes, current API/author guidance, migration ownership, contribution instructions, project identity/licensing, target metadata, generated artwork, tool entry points, and release procedures. Maintained guides describe contracts; API floors, pins, migrations, and historical qualification retain relevant versions. The new migration index separates current additions from the historical component transition. Changelog generation uses an explicit previous-tag range; the published historical sections remain byte for byte unchanged. The native probe's CLI now admits its implemented recovery and setting-facts scenes, with failing-before/passing-after parser controls and unknown-scene refusal.
+
+### Recovery with an unchanged caption
+
+The original packaged predecessor reproduces a native failure after an explicit Retry: the same unavailable caption hides a changed recovery predicate, leaving the button disabled. The native process exits normally, while the assertion/report correctly fails. The private workflow refresh now observes recovery eligibility separately from the public document state and caption. Public records, constructors, and owner contracts are unchanged.
+
+At qualification source `0f8432d1db600c8d7c22e84c1aad18058b6c932d`, the exact stable NeoForge 1.21.1 JAR passes thirteen recovery checks in each of two JVMs. Both native exits and the supervising wrapper are zero. The constant-caption caller retains malformed bytes after failed Retry, admits another attempt, opens one original editor after explicit repair, preserves native input and Save/STAGED distinctions, and retires normally. Six captured image hashes match, and initial failed/recovered originals were inspected. The owned fixture/processes are gone, desktop access is released, and both the negative and corrected reports remain major witnesses. Each boot explicitly seeds malformed input; this is not a saved-value fresh-reopen claim.
+
+Compared with the preceding layout candidate, each target changes only version metadata and three private workflow class files; two of those retain the same instructions with changed source-line metadata. The source archives change only the workflow implementation. Public class bytes, the reviewed 21 PNGs, and the bitmap catalog are unchanged. The other three targets have compilation, model, packaged-API, and reproduction checks for this correction, not new native recovery runs.
+
+### Reproduction and security
+
+A fresh exact Git-archive assembly, offline with task-output caching disabled, reproduces all sixteen target runtime/source/POM/module payloads and the first-frozen core runtime byte for byte in 31.660 seconds, including 9,454 ordered ZIP members. This uses warm dependency/toolchain caches and does not repeat tests or native runs. A standalone core source archive was not part of this first-product comparison.
+
+The configured dependency and source-secret checks pass in 30.975 seconds with complete core/four-target inventories, no blocking findings, and no source secrets. Thirty reviewed host advisories remain visible under the existing policy. This does not certify the whole game's dependency security. Hosted agreement, publication, and fresh public resolution remain pending at this local preparation point.
+
+## Candidate qualification history
+
+### Setting facts
 
 Candidate `0.6.0-dev.1` is built from `6ed6b7741946139c668cea18f23bff1e603720de`. It adds [setting facts](setting-facts.md), the quiet and labeled presentations, owner-derived status, and a bounded client presentation preference. Later qualification changes affect example checks and documentation; the candidate artifacts remain unchanged. This is local candidate qualification, not hosted or public delivery.
 

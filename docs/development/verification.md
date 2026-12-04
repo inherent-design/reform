@@ -38,6 +38,16 @@ The offline, two-worker `check build` passes in 72.604 seconds: 2,418 JUnit case
 
 This qualification covers pixel fidelity, native-classpath execution, packaged examples, and artifact contents. It does not add an in-game visual run or action behavior for the reusable toolbar assets. Earlier native journeys retain their original artifact scope. The local candidate and asset handoff do not publish a release or modify application instances.
 
+### Aligned fact-footer successor
+
+Candidate `0.6.0-dev.5`, product and observer source `2ebef61a50ac077a2f71146868ce01de0fba4157`, corrects grouped-row alignment that moved ordinary controls without moving their separate fact and status widgets. Footer widgets now follow the full added row height; ordinary controls retain their previous centered or stacked alignment. The public API, fact contracts, and reviewed icon assets are unchanged.
+
+Before the fix, the production alignment regression fails both footer-placement cases while its no-facts control case passes. The corrected offline, two-worker `check build` passes in 88.844 seconds with 2,430 JUnit cases, no failures/errors, thirty existing skips, and 255 tooling tests. The regressions exercise wrapped fact/status lines, stacked controls, repeated alignment, widget identity, unrelated controls, and rows without facts on all four target classpaths.
+
+The exact packaged NeoForge 1.21.1 candidate passes the original retained-file settings journey in an initial and fresh JVM, with 29 checks in each. The updated fixture declares three related fields with unequal help heights. Its committed native geometry verifies fact/status baselines and control separation in wide, compact Information, narrow, and high-scale layouts. Wide captures show the actual three-column group. Draft/history, native focus and narration, presentation persistence, separate SAVED/STAGED outcomes, provider-failure retention, and retirement also pass. Both native processes and wrappers exit zero; the fixture and owned processes are gone, desktop access is released, and the original result and twelve image hashes are retained as major witnesses. Initial/fresh wide, narrow, and high-scale originals were inspected.
+
+All four installable archives pass CRC checks and retain the preceding 21 PNGs and bitmap catalog byte for byte. Production changes are confined to the private panel alignment and source-line metadata in its private measurement record; that record's instructions and descriptors are unchanged. No public API or caller rewrite is required. This scope does not repair the separate unchanged-caption Retry-eligibility invalidation finding, qualify every application's layout, or add new native runs on the other three targets. Clean-source assembly, configured security, publication, and application-instance rollout were not repeated for this local layout successor.
+
 ## Published release baseline
 
 The following sections record the completed 0.5.0 release and its original qualification. Candidate results above do not replace its artifacts or broaden its native evidence.

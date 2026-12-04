@@ -22,6 +22,8 @@ A development baseline and runtime minimum can differ. Do not raise the minimum 
 - A numeric range alone is not a stable-version filter. Keep explicit qualifier handling and known-bad exclusions; check the next family's prereleases as well as its final release. An unpublished development trial is an exact, hash-bound exception, not permission for every development build.
 - Report **tested** and **admitted for an attempt** separately. A future matching version or successful structural check is not verified behavior. Keep Minecraft target, loader ABI, provider API, and saved-data identity distinct; never widen a game target incidentally.
 
+Test each actual loader parser as well as the early guard. Qualifier ordering can differ from a simple semantic-version comparison: a numeric interval may already contain a selected development build. Appending an exact point interval can then produce an overlapping, invalid range. Keep the loader declaration valid and enforce the exact private exception and unselected-qualifier refusal in the early guard; do not assume a union is needed or that one encoding works across loaders.
+
 Required libraries remain required. Loader metadata, early checks, packaging, and documented windows must agree. Optional dependency metadata can still reject an installed version before an adapter runs; keep adapter-specific constraints out of unconditional requirements when the implementation can safely select the whole adapter before loading it.
 
 ## Decide activation before effects

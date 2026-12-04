@@ -123,7 +123,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
   private ClientEditingWorkflow workflow;
   private ClientEditor<?> editor;
   private CompletableFuture<NavigationAttempt.Result> navigation;
-  private int stage, calls, infoCalls, initialScale;
+  private int stage, calls, infoCalls, initialScale, informationScale;
   private int guiWidth;
   private final int[] width = {0}, height = {0};
   private boolean failProvider, complete;
@@ -374,7 +374,45 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
             "hover and focus preserve Information subject",
             workflow.inspectedField().orElseThrow().path().equals(PATHS.getFirst())
                 && infoCalls == 1);
-        driver.capture("setting-facts-information.png", () -> stage = 4);
+        driver.capture(
+            "setting-facts-information.png",
+            () -> {
+              check(
+                  "Information close action receives native focus",
+                  focus(workflow.screen(), button(workflow.screen(), "Close information")));
+              informationScale = client.options.guiScale().get();
+              client.options.guiScale().set(4);
+              NativeClientProbe.reflow(client);
+              stage = 30;
+            });
+        stage = 99;
+      }
+      case 30 -> {
+        if (workflow.screen().width >= 488) return false;
+        var close = button(workflow.screen(), "Close information");
+        var field = editor.form().fieldControl(PATHS.getFirst()).orElseThrow();
+        check(
+            "compact Information shares the original editing surface",
+            workflow.screen().children().stream()
+                .filter(
+                    net.minecraft.client.gui.components.events.ContainerEventHandler.class
+                        ::isInstance)
+                .map(net.minecraft.client.gui.components.events.ContainerEventHandler.class::cast)
+                .anyMatch(
+                    parent -> widgets(parent).contains(close) && widgets(parent).contains(field)));
+        check(
+            "compact Information keeps its subject, native focus, and original capture",
+            workflow.inspectedField().orElseThrow().path().equals(PATHS.getFirst())
+                && close.isFocused()
+                && infoCalls == 1);
+        geometry(workflow.screen());
+        driver.capture(
+            "setting-facts-information-compact.png",
+            () -> {
+              client.options.guiScale().set(informationScale);
+              NativeClientProbe.reflow(client);
+              stage = 4;
+            });
         stage = 99;
       }
       case 4 -> {

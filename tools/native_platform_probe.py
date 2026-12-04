@@ -2703,7 +2703,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             if isolated_scene == "setting-facts":
                 roles = {"platform-setting-facts-" + name + ".png" for name in
-                         ("wide", "information", "narrow", "scaled", "saved")}
+                         ("wide", "information", "information-compact", "narrow", "scaled", "saved")}
                 for key in ("settingFacts", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

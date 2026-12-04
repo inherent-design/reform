@@ -1251,8 +1251,9 @@ class OptionalAdmissionTests(unittest.TestCase):
                     platform.run(target, None, 1, minimum_recipe_viewer=True, **options)
                 resolve.assert_not_called()
 
-    def test_cli_accepts_field_gesture_mode_and_refuses_unknown_mode(self):
-        for scene, expected in [("gestures-field", 0), ("caller-gestures", 0), ("not-a-scene", 2)]:
+    def test_cli_accepts_recovery_facts_and_gesture_modes_and_refuses_unknown(self):
+        for scene, expected in [("workflow-recovery", 0), ("setting-facts", 0),
+                                ("gestures-field", 0), ("caller-gestures", 0), ("not-a-scene", 2)]:
             with self.subTest(scene=scene):
                 result = subprocess.run(
                     [sys.executable, str(Path(platform.__file__).resolve()),

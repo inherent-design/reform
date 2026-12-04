@@ -11,6 +11,7 @@ import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.owner.ApplicationEffects;
 import design.inherent.reform.owner.CommitReceipt;
 import design.inherent.reform.owner.FileOwner;
+import design.inherent.reform.presentation.DestinationId;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.storage.*;
 import java.nio.file.Files;
@@ -152,8 +153,11 @@ final class PlatformWorkflowRecoveryChecks implements PlatformFormProbe.Scene {
                 && !navigation.join().report().valid());
         check(
             "unavailable whole document mounts recovery in the same workflow without an editor",
-            workflow.navigation().current().orElseThrow() instanceof ClientDestination.Document d
-                && d.route().equals(ROUTE)
+            workflow
+                    .navigation()
+                    .current()
+                    .orElseThrow()
+                    .equals(new ClientDestination.Placement(new DestinationId(ROUTE)))
                 && workflow.documents().stream()
                     .noneMatch(ClientEditingWorkflow.DocumentState::opened));
         click(workflow.screen(), retryButton());

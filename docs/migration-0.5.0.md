@@ -1,6 +1,6 @@
 # Moving an integration to re:form 0.5.0
 
-All maintained guides describe the 0.5.0 API. This page collects version-transition concerns so ordinary authoring documentation can start from the current contracts.
+This page preserves the transition from earlier integrations to the 0.5 API. Maintained guides describe the current library contracts; the [current migration guide](migration.md) covers later additions. Historical artifact examples below retain their original version.
 
 ## Select matching artifacts
 

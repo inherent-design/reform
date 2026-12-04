@@ -2855,6 +2855,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     private net.minecraft.client.gui.components.CycleButton<Filter> viewFilter;
     private FormPanel panel;
     private List<DocumentState> displayed = List.of();
+    private List<Boolean> displayedRecovery = List.of();
     private List<ContributionState> displayedOperations = List.of();
     private Language language;
     private List<ClientWorkflowLayout.Category> categoryPath;
@@ -3535,6 +3536,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
         addRenderableWidget(viewFilter);
       }
       displayed = documents();
+      displayedRecovery = recoveryAvailability();
       displayedOperations = contributionStates();
       displayedKey = selectedKey;
       actionFocus.restore(widget -> children().contains(widget)).ifPresent(this::setFocused);
@@ -4486,8 +4488,15 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       if (closeNoticeChanged
           || language != Language.getInstance()
           || !displayed.equals(documents())
+          || !displayedRecovery.equals(recoveryAvailability())
           || !displayedOperations.equals(contributionStates())
           || focusRoute != null && !focusRoute.equals(actionRoute)) rebuildWidgets();
+    }
+
+    private List<Boolean> recoveryAvailability() {
+      return entries.values().stream()
+          .map(entry -> entry.editor == null && entry.opening == null && entry.form.canRetry())
+          .toList();
     }
 
     private List<ContributionState> contributionStates() {

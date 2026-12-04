@@ -41,4 +41,4 @@ Deliver exact immutable artifacts and API migration guidance. Keep wire identity
 
 ## Version transitions
 
-Use the [migration guide](../../migration-0.5.0.md) for artifact selection and transitions from earlier APIs. Keep ordinary construction against the current component and owner contracts.
+Use the [migration guide](../../migration.md) for artifact selection and transitions from earlier APIs. Keep ordinary construction against the current component and owner contracts.

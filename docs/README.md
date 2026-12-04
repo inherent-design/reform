@@ -1,6 +1,6 @@
 # Documentation
 
-This reference describes the current library API. It separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need. Use the matching source tag and artifact; [migration](migration-0.5.0.md) contains version-transition notes.
+This reference describes the current library API. It separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need. Use the matching source tag and artifact; [migration](migration.md) contains version-transition notes.
 
 ## Author a feature
 

@@ -49,4 +49,4 @@ Run root verification and a native launch sequentially when both compile the sam
 
 ## Design references
 
-[Semantic architecture](../design/semantic-ui/README.md) explains declaration, state, layout, and interaction rationale. [Authoring contracts](../design/interaction-services.md) describe parameters, local proposals, and time controls. [Presentation](../design/presentation.md), [construction](../design/presentation-api.md), and [integration](../design/integration.md) explain native workspace composition. These guides describe current contracts. Use the [migration guide](../migration-0.5.0.md) for version-transition concerns.
+[Semantic architecture](../design/semantic-ui/README.md) explains declaration, state, layout, and interaction rationale. [Authoring contracts](../design/interaction-services.md) describe parameters, local proposals, and time controls. [Presentation](../design/presentation.md), [construction](../design/presentation-api.md), and [integration](../design/integration.md) explain native workspace composition. These guides describe current contracts. Use the [migration guide](../migration.md) for version-transition concerns.

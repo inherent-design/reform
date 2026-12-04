@@ -20,6 +20,16 @@ The actual staged-file owner checks quiet/labeled facts, visible restrictions, f
 
 Side, world-policy, and missing-provider labels in the grouped example are illustrative declarations. They do not certify remote authority, an installed integration, or startup application. Native input callbacks and narration data do not establish physical keyboard delivery or audible speech. The other three targets have packaged compilation, public-API, compatibility, and reproducibility checks for this candidate; they have no new setting-facts native journey here. Older native evidence below retains its original artifact scope.
 
+### Workflow recovery successor
+
+Candidate `0.6.0-dev.3`, product source `d0b790befe74913359e4d73727ba1080e24f9ff9`, corrects unavailable-document recovery in the shared workflow. Selecting an unopened whole document can reveal diagnostics and the original binding's admitted Retry without opening an editor. Its navigation outcome remains `UNAVAILABLE`. A mounted recovery body owns the current diagnostics, so a successful repair does not leave an obsolete malformed-source navigation notice. Field and operation admission stay separate.
+
+The original malformed-source control on `0.6.0-dev.1` remains retained: it refused navigation on Home before Retry could mount. A dev.2 control reached actual recovery but exposed the stale notice; its observer also attempted Save before native text had settled. That refusal remains preserved. A separate unused allocation was cancelled through the supported not-started protocol after source review corrected the observer's destination-identity assumption; no boot was fabricated.
+
+The corrected NeoForge 1.21.1 journey passes thirteen checks in each of two JVMs, with both native exits and the wrapper zero. It checks malformed-source retention, failed Retry without defaults or writes, explicit external repair, one retained editor in the same workflow, removal of the stale notice, complete accepted native input before Save, separate SAVED/STAGED outcomes, a non-retryable binding, retirement, and closed navigation. Four image hashes match; the original failed-source and recovered/saved images were inspected. Each boot deliberately seeds its test-owned source with malformed JSON; these are independent recovery controls, not a claim that the saved value was reopened in a fresh JVM.
+
+Required checks pass with 2,414 JUnit cases, no failures/errors, and thirty existing skips. All four packaged targets compile. Changed workflow-family public descriptors remain exact, and other production classes retain their preceding bytes. Clean-source assembly reproduces eighteen files and 9,448 ordered ZIP entries in 33.789 seconds. Configured security passes with no blocking findings or source secrets and the same thirty reviewed host advisories. The new native recovery scope is NeoForge 1.21.1; other targets have compilation, API, and reproducibility checks. This remains a local candidate, with no public delivery or application-instance update.
+
 ## Published release baseline
 
 The following sections record the completed 0.5.0 release and its original qualification. Candidate results above do not replace its artifacts or broaden its native evidence.

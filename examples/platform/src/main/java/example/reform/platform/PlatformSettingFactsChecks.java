@@ -8,6 +8,7 @@ import design.inherent.reform.definition.*;
 import design.inherent.reform.edit.*;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.owner.*;
+import design.inherent.reform.presentation.FormLayout;
 import design.inherent.reform.presentation.FormPresentation;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.storage.*;
@@ -118,6 +119,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final JsonArray checks = new JsonArray();
+  private final JsonArray footerObservations = new JsonArray();
   private final RuntimeException failure =
       new IllegalStateException("controlled cached-facts failure");
   private ClientEditingWorkflow workflow;
@@ -240,6 +242,61 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
         .orElseThrow();
   }
 
+  private void observeFooters(String phase) {
+    var rows = new JsonArray();
+    observeFooters(workflow.screen(), rows);
+    check("fact and status footers follow committed row geometry at " + phase, !rows.isEmpty());
+    var observation = new JsonObject();
+    observation.addProperty("phase", phase);
+    observation.add("rows", rows);
+    footerObservations.add(observation);
+  }
+
+  @SuppressWarnings("unchecked")
+  private void observeFooters(
+      net.minecraft.client.gui.components.events.ContainerEventHandler root, JsonArray result) {
+    for (var child : root.children()) {
+      if (!(child
+          instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested))
+        continue;
+      if (child.getClass().getSimpleName().equals("FormPanel")) {
+        var layouts = (List<?>) observed(child, "layout");
+        var positions = (List<?>) observed(child, "positions");
+        var owned = (Map<String, List<AbstractWidget>>) observed(child, "entryFactWidgets");
+        for (var layout : layouts) {
+          var row = observed(layout, "row");
+          var key = (String) observed(row, "key");
+          var facts = owned.getOrDefault(key, List.of());
+          var placed =
+              positions.stream()
+                  .filter(position -> facts.contains(observed(position, "widget")))
+                  .toList();
+          if (placed.isEmpty()) continue;
+          int first = placed.stream().mapToInt(p -> (int) observed(p, "y")).min().orElseThrow();
+          int expected = (int) observed(layout, "y") + (int) observed(layout, "metadataY");
+          if (first != expected) throw new AssertionError("Fact footer detached from row: " + key);
+          var controls = (List<?>) observed(row, "controls");
+          for (var position : positions) {
+            var widget = (AbstractWidget) observed(position, "widget");
+            if (controls.contains(widget)
+                && (int) observed(position, "y") + widget.getHeight() > first)
+              throw new AssertionError("Fact footer overlaps original control: " + key);
+          }
+          var report = new JsonObject();
+          report.addProperty("key", key);
+          report.addProperty("rowX", (int) observed(layout, "x"));
+          report.addProperty("rowY", (int) observed(layout, "y"));
+          report.addProperty("footerY", first);
+          report.addProperty("metadataY", (int) observed(layout, "metadataY"));
+          report.addProperty("widgets", placed.size());
+          report.addProperty("stacked", (boolean) observed(layout, "stacked"));
+          result.add(report);
+        }
+      }
+      observeFooters(nested, result);
+    }
+  }
+
   private void choose(String label) {
     var control = ownerAction(workflow.screen(), label);
     click(actionHost(workflow.screen()), control);
@@ -276,8 +333,21 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
                           Optional.of(observed.path().toString()));
                     })
                 .withEntryFacts(FormEntryFacts.of(DEFINITION, Set.copyOf(PATHS), this::facts));
+        var presentation =
+            FormPresentation.EMPTY
+                .withLayout(
+                    new FormLayout(
+                        List.of(new FormLayout.Row("facts-alignment", PATHS.subList(0, 3))),
+                        List.of()))
+                .withFieldText(
+                    List.of(
+                        new FormPresentation.FieldText(
+                            PATHS.getFirst(),
+                            "example.setting_facts.label",
+                            "Label",
+                            "A deliberately longer explanation wraps above this original input, while the related fields retain short labels. Their independent facts and status must remain below the aligned controls.")));
         var options =
-            new ClientFormOptions<Preferences>(FormPresentation.EMPTY, Map.of())
+            new ClientFormOptions<Preferences>(presentation, Map.of())
                 .withInformation(definition -> Optional.of(information));
         workflow =
             ClientEditingWorkflow.open(
@@ -334,6 +404,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
             workflow.inspectedField().isEmpty()
                 && editor.view().snapshot().orElseThrow().version() == version);
         geometry(workflow.screen());
+        observeFooters("wide");
         driver.capture("setting-facts-wide.png", () -> stage = 2);
         stage = 99;
       }
@@ -406,6 +477,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
                 && close.isFocused()
                 && infoCalls == 1);
         geometry(workflow.screen());
+        observeFooters("compact-information");
         driver.capture(
             "setting-facts-information-compact.png",
             () -> {
@@ -448,6 +520,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
       case 7 -> {
         if (workflow.screen().width >= guiWidth) return false;
         geometry(workflow.screen());
+        observeFooters("narrow");
         check(
             "narrow labels retain the original draft and native input",
             raw().equals(reopen ? "Reopened edit" : "Edited draft")
@@ -463,6 +536,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
       }
       case 8 -> {
         geometry(workflow.screen());
+        observeFooters("high-scale");
         check(
             "high scale retains explicit restrictions and owner identity",
             factWidgets().stream()
@@ -541,6 +615,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
     report.addProperty("status", complete ? "PASS" : "RUNNING");
     report.addProperty("stage", stage);
     report.add("checks", checks);
+    report.add("footerObservations", footerObservations);
     report.addProperty("providerCalls", calls);
     report.addProperty("informationCalls", infoCalls);
     report.addProperty("reopen", reopen);

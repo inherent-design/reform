@@ -46,6 +46,8 @@ Related columns require an explicit relationship. Two or three fields share a ro
 
 The native panel preserves each widget's intrinsic offer separately from its assigned bounds. Shrinking and expanding the window must not progressively reduce a retained input's preferred size. Reflow keeps the draft, selection, caret, focus, and stable row identity. Content bounds drive measurement, wrapping, painting, hit testing, and focus scrolling together.
 
+Related-row alignment keeps supplemental facts and status beneath the entire aligned row. Footer widgets move by the full added row height, while ordinary controls retain their centered or stacked alignment. Wrapping and repeated reflow preserve each footer widget's identity and relative spacing.
+
 Parents own placement, controls own intrinsic measurement, and presentation derives from actual available space. Preview content remains inside a measured viewport; ordinary settings keep their two-dimensional layout.
 
 ## Stable location and history

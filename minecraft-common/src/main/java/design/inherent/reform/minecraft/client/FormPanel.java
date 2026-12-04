@@ -1877,15 +1877,21 @@ final class FormPanel extends ScrollFrame {
                 artwork.leadingWidth,
                 artwork.leadingHeight));
       int offset = at.stacked ? delta : delta / 2;
+      var facts = entryFactWidgets.getOrDefault(row.key, List.of());
       for (int j = 0; j < positions.size(); j++) {
         var position = positions.get(j);
-        if (row.controls.contains(position.widget))
+        // Footer widgets follow the full row growth, independently of control centering.
+        int shift =
+            row.controls.contains(position.widget)
+                ? offset
+                : facts.contains(position.widget) ? delta : 0;
+        if (shift != 0)
           positions.set(
               j,
               new Positioned(
                   position.widget,
                   position.x,
-                  position.y + offset,
+                  position.y + shift,
                   position.key,
                   position.width,
                   position.height));

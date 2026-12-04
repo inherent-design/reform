@@ -19,6 +19,9 @@
 - Retire recovered document navigation errors
 - Keep aligned fact footers below controls
 - Refresh workflow recovery independently of captions
+- **tooling:** Expose recovery and setting facts probe scenes
+- **tooling:** Report compared source witness identities
+- **tooling:** Compare source times through matching APIs
 
 ### Documentation
 
@@ -28,6 +31,9 @@
 - Qualify unavailable workflow recovery
 - Record reviewed icon qualification
 - Qualify aligned setting fact footers
+- Preserve published changelog history during preparation
+- Keep maintained guidance independent of release labels
+- Record release consistency audit and qualification
 
 ### Tests
 

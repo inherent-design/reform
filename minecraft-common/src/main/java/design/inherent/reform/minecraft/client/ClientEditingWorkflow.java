@@ -761,6 +761,21 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     return openDestination(target, null);
   }
 
+  /** Reveal diagnostics only; never turn an unavailable binding into an admitted editor. */
+  private boolean unavailableDocumentBody(
+      ClientDestination target, DestinationAvailability available) {
+    if (available.kind() != DestinationAvailability.Kind.UNAVAILABLE
+        || !(target instanceof ClientDestination.Document
+            || target instanceof ClientDestination.Placement)) return false;
+    var selected = resolveDestination(target);
+    if (selected.route().isEmpty() || selected.target().isPresent()) return false;
+    var bound = entry(selected.route().orElseThrow());
+    return !bound.retiring
+        && bound.editor == null
+        && bound.opening == null
+        && !bound.form.availability().ready();
+  }
+
   private NavigationAttempt openDestination(ClientDestination target, NavigationBookmark bookmark) {
     ClientSettingsRuntime.requireClientThread();
     var attempt = new NavigationAttempt(target);
@@ -804,8 +819,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
         return attempt;
       }
       var available = inspectDestination(target);
+      boolean recoveryBody = unavailableDocumentBody(target, available);
       if (available.kind() == DestinationAvailability.Kind.MISSING
-          || available.kind() == DestinationAvailability.Kind.UNAVAILABLE
+          || available.kind() == DestinationAvailability.Kind.UNAVAILABLE && !recoveryBody
           || available.kind() == DestinationAvailability.Kind.CLOSED) {
         var outcome =
             available.kind() == DestinationAvailability.Kind.MISSING
@@ -831,7 +847,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
       }
       var selected = resolveDestination(target);
       pendingNavigation = attempt;
-      if (selected.route().isEmpty()) {
+      if (selected.route().isEmpty() || recoveryBody) {
         finishReveal(attempt, selected, null, restoring, null);
       } else {
         var retained = entry(selected.route().orElseThrow()).editor;
@@ -970,13 +986,17 @@ public final class ClientEditingWorkflow implements AutoCloseable {
             "conflict.input_unaccepted",
             "Finish or repair the current field input before opening conflict review.");
       var available = inspectDestination(attempt.target());
+      boolean recoveryBody = unavailableDocumentBody(attempt.target(), available);
       if (available.kind() == DestinationAvailability.Kind.MISSING
-          || available.kind() == DestinationAvailability.Kind.UNAVAILABLE) {
+          || available.kind() == DestinationAvailability.Kind.UNAVAILABLE && !recoveryBody
+          || available.kind() == DestinationAvailability.Kind.CLOSED) {
         overview.navigation.cancelRestoration();
         attempt.finish(
             available.kind() == DestinationAvailability.Kind.MISSING
                 ? NavigationAttempt.Outcome.MISSING
-                : NavigationAttempt.Outcome.UNAVAILABLE,
+                : available.kind() == DestinationAvailability.Kind.CLOSED
+                    ? NavigationAttempt.Outcome.CLOSED
+                    : NavigationAttempt.Outcome.UNAVAILABLE,
             available.report(),
             null);
         return;
@@ -1013,7 +1033,10 @@ public final class ClientEditingWorkflow implements AutoCloseable {
               || !overview.operationInspection.view().isCurrent()))
         throw new IllegalStateException("Requested operation result was not mounted");
       if (bookmark != null) overview.restorePosition(bookmark);
-      attempt.finish(NavigationAttempt.Outcome.REVEALED, ValidationReport.VALID, null);
+      attempt.finish(
+          recoveryBody ? NavigationAttempt.Outcome.UNAVAILABLE : NavigationAttempt.Outcome.REVEALED,
+          recoveryBody ? available.report() : ValidationReport.VALID,
+          null);
     } catch (RuntimeException failed) {
       finishNavigationFailure(attempt, failed);
     }
@@ -3285,7 +3308,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
                       if (bound.form.canRetry()) bound.form.retry();
                       rebuildWidgets();
                     });
-            retry.active = bound.opening == null;
+            retry.active =
+                bound.opening == null
+                    && (openingFailures.containsKey(item.getKey()) || bound.form.canRetry());
             panel.row(
                 state.title(),
                 openingFailures.containsKey(item.getKey())

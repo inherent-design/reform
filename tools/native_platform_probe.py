@@ -207,8 +207,10 @@ def retain_structured_source(fixture, reports, reopen, token):
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     with os.fdopen(os.open(source, flags), "rb") as stream:
         before = os.fstat(stream.fileno())
-        if (identity(observed) != identity(before) or not stat.S_ISREG(before.st_mode)
-                or not 0 < before.st_size <= 1024 * 1024):
+        if identity(observed) != identity(before):
+            raise ValueError("Structured source changed before witness reading: "
+                             f"path identity {identity(observed)}, open identity {identity(before)}")
+        if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 1024 * 1024:
             raise ValueError("Structured source is not a bounded regular file")
         body = stream.read(1024 * 1024 + 1)
         after = os.fstat(stream.fileno())

@@ -264,6 +264,23 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
     return this;
   }
 
+  /** Structured static facts; an explicit declaration supersedes legacy text for that entry. */
+  public SettingsScreen<T> withEntryFacts(Map<FieldPath, ClientEntryFacts> facts) {
+    view.withEntryFacts(facts);
+    return this;
+  }
+
+  /** Cached observations over this screen's original editor, refreshed outside painting. */
+  public SettingsScreen<T> withEntryFacts(FormEntryFacts<T> facts) {
+    view.withEntryFacts(facts);
+    return this;
+  }
+
+  /** Explicit read-authorized inspection; a presentation failure does not invalidate the draft. */
+  public Optional<Throwable> entryFactsFailure(FieldPath path) {
+    return view.entryFactsFailure(path);
+  }
+
   void focusAfterLoad(FieldPath path) {
     view.focusAfterLoad(path);
   }

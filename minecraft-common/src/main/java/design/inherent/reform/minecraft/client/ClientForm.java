@@ -46,6 +46,7 @@ public final class ClientForm {
   private final Optional<Runnable> recovery;
   private final Optional<Function<Screen, PendingScreen>> pending;
   private final Map<FieldPath, ClientEntryMetadata> entryMetadata;
+  private final Map<FieldPath, ClientEntryFacts> entryFacts;
 
   private ClientForm(
       DocumentId document,
@@ -67,6 +68,19 @@ public final class ClientForm {
       Optional<Runnable> recovery,
       Optional<Function<Screen, PendingScreen>> pending,
       Map<FieldPath, ClientEntryMetadata> entryMetadata) {
+    this(document, route, title, availability, opener, recovery, pending, entryMetadata, Map.of());
+  }
+
+  private ClientForm(
+      DocumentId document,
+      DocumentId route,
+      Component title,
+      Supplier<Availability> availability,
+      Function<Screen, ? extends Screen> opener,
+      Optional<Runnable> recovery,
+      Optional<Function<Screen, PendingScreen>> pending,
+      Map<FieldPath, ClientEntryMetadata> entryMetadata,
+      Map<FieldPath, ClientEntryFacts> entryFacts) {
     this.document = Objects.requireNonNull(document);
     this.route = Objects.requireNonNull(route);
     this.title = Objects.requireNonNull(title).copy();
@@ -75,8 +89,11 @@ public final class ClientForm {
     this.recovery = Objects.requireNonNull(recovery);
     this.pending = Objects.requireNonNull(pending);
     this.entryMetadata = Map.copyOf(entryMetadata);
+    this.entryFacts = Map.copyOf(entryFacts);
     if (this.entryMetadata.size() > 256)
       throw new IllegalArgumentException("Too many entry metadata declarations");
+    if (this.entryFacts.size() > 256)
+      throw new IllegalArgumentException("Too many setting fact declarations");
   }
 
   /** Advanced views still return an actual shared form, whose real document identity is checked. */
@@ -136,7 +153,7 @@ public final class ClientForm {
   /** A navigation alias leaves the checked owner identity and actual source unchanged. */
   public ClientForm atRoute(DocumentId route) {
     return new ClientForm(
-        document, route, title, availability, opener, recovery, pending, entryMetadata);
+        document, route, title, availability, opener, recovery, pending, entryMetadata, entryFacts);
   }
 
   /** Declare entry facts without opening this form or changing its original owner. */
@@ -149,7 +166,25 @@ public final class ClientForm {
             throw new IllegalArgumentException(
                 "Entry metadata may be declared only once per field");
         });
-    return new ClientForm(document, route, title, availability, opener, recovery, pending, merged);
+    return new ClientForm(
+        document, route, title, availability, opener, recovery, pending, merged, entryFacts);
+  }
+
+  /** Static, bounded owner declarations. Dynamic observations belong to FormEntryFacts. */
+  public ClientForm withEntryFacts(Map<FieldPath, ClientEntryFacts> declarations) {
+    var merged = new java.util.LinkedHashMap<>(entryFacts);
+    declarations.forEach(
+        (path, facts) -> {
+          if (merged.putIfAbsent(Objects.requireNonNull(path), Objects.requireNonNull(facts))
+              != null)
+            throw new IllegalArgumentException("Setting facts may be declared only once per field");
+        });
+    return new ClientForm(
+        document, route, title, availability, opener, recovery, pending, entryMetadata, merged);
+  }
+
+  public Map<FieldPath, ClientEntryFacts> entryFacts() {
+    return entryFacts;
   }
 
   public Map<FieldPath, ClientEntryMetadata> entryMetadata() {
@@ -215,6 +250,7 @@ public final class ClientForm {
     }
     try {
       if (!entryMetadata.isEmpty()) screen.withEntryMetadata(entryMetadata);
+      if (!entryFacts.isEmpty()) screen.withEntryFacts(entryFacts);
     } catch (RuntimeException invalid) {
       try {
         screen.editingActions().close();

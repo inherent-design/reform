@@ -613,6 +613,12 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private boolean prepareMetadata(FieldPath path, String rowKey) {
+    panel.entryFactsMode(EntryFactsPreferences.current().mode());
+    if (entryFactsSnapshot.containsKey(path)) {
+      var facts = entryFactsSnapshot.get(path);
+      panel.entryFacts(rowKey, facts);
+      return !facts.facts().isEmpty() || facts.status().isPresent();
+    }
     var metadata = entryMetadata.get(path);
     if (metadata == null || metadata.facts().isEmpty()) return false;
     panel.entryMetadata(rowKey, metadata);
@@ -986,6 +992,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       throw new IllegalStateException("Information must be declared before activation");
     if (Objects.requireNonNull(information).definition() != definition)
       throw new IllegalArgumentException("Information requires this form's actual definition");
+    if (information.entryFacts() != null) withEntryFacts(information.entryFacts());
     this.information = information;
   }
 
@@ -1098,6 +1105,84 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     entryMetadata = Map.copyOf(declared);
   }
 
+  private Map<FieldPath, ClientEntryFacts> staticEntryFacts = Map.of();
+  private Map<FieldPath, ClientEntryFacts> entryFactsSnapshot = Map.of();
+  private FormEntryFacts<T> entryFactsObserver;
+  private EditorActor.View<T> entryFactsView;
+  private final Map<FieldPath, RuntimeException> entryFactFailures = new LinkedHashMap<>();
+  private EntryFactsPreferences.State factPreference;
+
+  Optional<Throwable> entryFactsFailure(FieldPath path) {
+    return mayInspect() ? Optional.ofNullable(entryFactFailures.get(path)) : Optional.empty();
+  }
+
+  void withEntryFacts(Map<FieldPath, ClientEntryFacts> facts) {
+    if (activated || requested || closed)
+      throw new IllegalStateException("Entry facts must be declared before activation");
+    var next = new LinkedHashMap<>(staticEntryFacts);
+    facts.forEach(
+        (path, value) -> {
+          if (entryFactsObserver != null && entryFactsObserver.paths().contains(path)
+              || next.putIfAbsent(Objects.requireNonNull(path), Objects.requireNonNull(value))
+                  != null)
+            throw new IllegalArgumentException(
+                "Entry facts have one structured declaration per field");
+        });
+    ClientEntryMetadata.validatePaths(definition, next.keySet());
+    staticEntryFacts = Map.copyOf(next);
+    entryFactsSnapshot = staticEntryFacts;
+  }
+
+  void withEntryFacts(FormEntryFacts<T> facts) {
+    if (activated || requested || closed || entryFactsObserver != null)
+      throw new IllegalStateException("Entry observations must be declared before activation");
+    if (Objects.requireNonNull(facts).definition() != definition)
+      throw new IllegalArgumentException("Entry observations require this actual definition");
+    if (facts.paths().stream().anyMatch(staticEntryFacts::containsKey))
+      throw new IllegalArgumentException("Entry facts have one structured declaration per field");
+    entryFactsObserver = facts;
+  }
+
+  private boolean refreshEntryFacts() {
+    var current = actions.view();
+    var next = new LinkedHashMap<FieldPath, ClientEntryFacts>();
+    if (mayInspect()) next.putAll(staticEntryFacts);
+    else entryFactFailures.clear();
+    if (entryFactsObserver != null && mayInspect() && current.snapshot().isPresent()) {
+      for (var path : entryFactsObserver.paths()) {
+        if (entryFactsView == current && entryFactFailures.containsKey(path)) {
+          var earlier = entryFactsSnapshot.get(path);
+          if (earlier != null) next.put(path, earlier);
+          continue;
+        }
+        try {
+          next.put(path, entryFactsObserver.capture(path, current));
+          entryFactFailures.remove(path);
+        } catch (RuntimeException unavailable) {
+          entryFactFailures.put(path, unavailable);
+          next.put(
+              path,
+              new ClientEntryFacts(
+                  List.of(),
+                  Optional.of(
+                      new ClientEntryFacts.Status(
+                          ClientEntryFacts.State.FAILED,
+                          text(
+                              "entry_facts_unavailable",
+                              "Setting information could not be updated."),
+                          text(
+                              "entry_facts_recovery",
+                              "The value keeps its original owner and editing permissions. Reopen after correcting its fact provider.")))));
+        }
+      }
+    }
+    entryFactsView = current;
+    var snapshot = Map.copyOf(next);
+    if (snapshot.equals(entryFactsSnapshot)) return false;
+    entryFactsSnapshot = snapshot;
+    return true;
+  }
+
   private void validateEntryPaths(Set<FieldPath> paths) {
     if (paths.size() > 256) throw new IllegalArgumentException("Too many field slot declarations");
     for (var path : paths) {
@@ -1132,9 +1217,21 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   FormInformation.Subject describeInformation(
       design.inherent.reform.operation.FieldInformation captured) {
-    return information == null
-        ? FormInformation.Subject.EMPTY
-        : information.capture(captured, actions.view());
+    var subject =
+        information == null
+            ? FormInformation.Subject.EMPTY
+            : information.capture(captured, actions.view());
+    var facts = entryFactsSnapshot.get(captured.path());
+    if (facts == null) return subject;
+    if (entryFactsObserver != null
+        && entryFactsObserver.paths().contains(captured.path())
+        && entryFactsView != actions.view())
+      throw new PolicyRefusal(
+          "entry_facts.stale", "Refresh Information for the current setting facts");
+    var combined = new ArrayList<>(subject.facts());
+    combined.addAll(facts.informationFacts());
+    return new FormInformation.Subject(
+        subject.purpose(), combined, subject.related(), subject.key(), subject.technicalDetails());
   }
 
   Optional<Component> numericBounds(design.inherent.reform.operation.FieldInformation captured) {
@@ -1982,6 +2079,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   @Override
   protected void init() {
+    EntryFactsPreferences.initialize();
+    refreshEntryFacts();
     documentTheme = super.theme().child(presentation.theme().root());
     fieldTheme = null;
     activated = true;
@@ -2413,6 +2512,27 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     groups.add(
         new DocumentActionsScreen.Group(
             text("document_results", "Inspection and results"), results));
+    var factModes = new ArrayList<DocumentActionsScreen.Action>();
+    for (var mode : ClientEntryFacts.Mode.values())
+      factModes.add(
+          new DocumentActionsScreen.Action(
+              mode.label(),
+              EntryFactsPreferences.help(),
+              () -> !closed && EntryFactsPreferences.canSelect(),
+              () -> {
+                if (!closed && isCurrent()) EntryFactsPreferences.select(mode);
+              }));
+    factModes.add(
+        new DocumentActionsScreen.Action(
+            text("reload_fact_preference", "Reload presentation preference"),
+            EntryFactsPreferences.help(),
+            () -> !closed && !EntryFactsPreferences.current().busy(),
+            () -> {
+              if (!closed && isCurrent()) EntryFactsPreferences.reload();
+            }));
+    groups.add(
+        new DocumentActionsScreen.Group(
+            text("fact_presentation", "Setting fact labels"), factModes));
     if (discardDocument != null)
       groups.add(
           new DocumentActionsScreen.Group(
@@ -4759,6 +4879,17 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   @Override
   public void tick() {
+    var preference = EntryFactsPreferences.current();
+    if (factPreference != preference) {
+      if (factPreference != null && factPreference.mode() != preference.mode())
+        customRebuild = true;
+      if (preference.problem() != null) notice = preference.problem().copy();
+      else if (factPreference != null
+          && factPreference.problem() != null
+          && java.util.Objects.equals(notice, factPreference.problem())) notice = null;
+      factPreference = preference;
+    }
+    if (refreshEntryFacts()) customRebuild = true;
     if (displayedLanguage != Language.getInstance()) {
       rebuildWidgets();
       return;
@@ -5029,6 +5160,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     entryArtwork.clear();
     entryPresentations = Map.of();
     entryMetadata = Map.of();
+    staticEntryFacts = Map.of();
+    entryFactsSnapshot = Map.of();
+    entryFactsObserver = null;
+    entryFactsView = null;
+    entryFactFailures.clear();
     adaptedControls.values().forEach(AdaptedControl::rememberSelection);
     adaptedControls.values().forEach(AdaptedControl::retire);
     adaptedControls.clear();

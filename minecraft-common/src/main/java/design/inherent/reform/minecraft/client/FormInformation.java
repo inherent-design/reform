@@ -103,12 +103,33 @@ public final class FormInformation<T> {
 
   private final DocumentDefinition<T> definition;
   private final BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe;
+  private final FormEntryFacts<T> entryFacts;
 
   private FormInformation(
       DocumentDefinition<T> definition,
       BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe) {
+    this(definition, describe, null);
+  }
+
+  private FormInformation(
+      DocumentDefinition<T> definition,
+      BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe,
+      FormEntryFacts<T> entryFacts) {
     this.definition = Objects.requireNonNull(definition);
     this.describe = Objects.requireNonNull(describe);
+    if (entryFacts != null && entryFacts.definition() != definition)
+      throw new IllegalArgumentException("Entry facts require the same actual definition");
+    this.entryFacts = entryFacts;
+  }
+
+  /** Attach read-only entry observations without changing this Information subject or its owner. */
+  public FormInformation<T> withEntryFacts(FormEntryFacts<T> facts) {
+    if (entryFacts != null) throw new IllegalStateException("Entry facts are already declared");
+    return new FormInformation<>(definition, describe, Objects.requireNonNull(facts));
+  }
+
+  FormEntryFacts<T> entryFacts() {
+    return entryFacts;
   }
 
   /**

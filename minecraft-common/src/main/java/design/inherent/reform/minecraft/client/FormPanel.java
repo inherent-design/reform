@@ -395,6 +395,91 @@ final class FormPanel extends ScrollFrame {
 
   void entryMetadata(String key, ClientEntryMetadata value) {
     entryMetadata.put(key, java.util.Objects.requireNonNull(value));
+    entryFacts(key, ClientEntryFacts.fromMetadata(value));
+  }
+
+  private final java.util.Map<String, ClientEntryFacts> entryFacts = new java.util.HashMap<>();
+  private final java.util.Map<String, List<EntryFactWidget>> entryFactWidgets =
+      new java.util.HashMap<>();
+  private ClientEntryFacts.Mode entryFactsMode = ClientEntryFacts.Mode.QUIET_LABELS;
+
+  void entryFactsMode(ClientEntryFacts.Mode mode) {
+    entryFactsMode = java.util.Objects.requireNonNull(mode);
+  }
+
+  void entryFacts(String key, ClientEntryFacts value) {
+    entryFacts.put(key, java.util.Objects.requireNonNull(value));
+    int count = value.facts().size() + (value.status().isPresent() ? 1 : 0);
+    var widgets = entryFactWidgets.computeIfAbsent(key, ignored -> new ArrayList<>());
+    while (widgets.size() > count) widgets.removeLast();
+    while (widgets.size() < count) widgets.add(new EntryFactWidget());
+  }
+
+  private Component entryFactsCaption(String key) {
+    var value = entryFacts.get(key);
+    var caption = Component.empty();
+    if (value == null) return caption;
+    for (var fact : value.facts()) {
+      if (!caption.getString().isEmpty()) caption.append(" · ");
+      caption.append(fact.caption(entryFactsMode));
+    }
+    value
+        .status()
+        .ifPresent(
+            status -> {
+              if (!caption.getString().isEmpty()) caption.append("\n");
+              caption.append(status.text());
+            });
+    return caption;
+  }
+
+  private int measureEntryFacts(Row row, int left, int y, int wrap) {
+    var value = entryFacts.get(row.key);
+    if (value == null || !row.summaryDisclosure.allowed()) return 0;
+    var widgets = entryFactWidgets.get(row.key);
+    int x = 0, lineY = 0, lineHeight = 0;
+    int gap = row.theme.values().value(ThemeValues.Role.SPACE_INLINE);
+    int lineGap = row.theme.values().value(ThemeValues.Role.SPACE_TEXT);
+    for (int index = 0; index < value.facts().size(); index++) {
+      var widget = widgets.get(index);
+      widget.fact(row.label, value.facts().get(index), entryFactsMode, row.theme);
+      int width = Math.min(wrap, widget.preferredWidth());
+      if (x > 0 && x + width > wrap) {
+        lineY += lineHeight + lineGap;
+        x = 0;
+        lineHeight = 0;
+      }
+      widget.measure(width);
+      widgetDisclosures.put(widget, row.summaryDisclosure);
+      positions.add(
+          new Positioned(
+              widget,
+              left + x,
+              y + lineY,
+              row.key + "/facts/" + index,
+              widget.getWidth(),
+              widget.getHeight()));
+      x += width + gap;
+      lineHeight = Math.max(lineHeight, widget.getHeight());
+    }
+    int height = lineY + lineHeight;
+    if (value.status().isPresent()) {
+      if (height > 0) height += lineGap;
+      var widget = widgets.getLast();
+      widget.status(row.label, value.status().orElseThrow(), row.theme);
+      widget.measure(wrap);
+      widgetDisclosures.put(widget, row.summaryDisclosure);
+      positions.add(
+          new Positioned(
+              widget,
+              left,
+              y + height,
+              row.key + "/facts/status",
+              widget.getWidth(),
+              widget.getHeight()));
+      height += widget.getHeight();
+    }
+    return height;
   }
 
   record EntryArtwork(
@@ -2015,17 +2100,13 @@ final class FormPanel extends ScrollFrame {
               at.width(),
               at.height()));
     }
-    var metadata = entryMetadata.getOrDefault(row.key, ClientEntryMetadata.EMPTY).caption();
+    var metadata = entryFactsCaption(row.key);
     int metadataY =
         height
             + (metadata.getString().isEmpty()
                 ? 0
                 : row.theme.values().value(ThemeValues.Role.SPACE_TEXT));
-    int totalHeight =
-        metadataY
-            + (metadata.getString().isEmpty()
-                ? 0
-                : client.font.split(metadata, wrap).size() * client.font.lineHeight);
+    int totalHeight = metadataY + measureEntryFacts(row, left, y + metadataY, wrap);
     layout.add(
         new Layout(
             row,
@@ -2211,15 +2292,11 @@ final class FormPanel extends ScrollFrame {
                 left + border + at.x,
                 y + at.textY + at.summaryY,
                 at.textWidth);
-          if (row.summaryDisclosure.allowed() && !at.metadata.getString().isEmpty())
-            theme.wrap(
-                graphics,
-                client.font,
-                ClientTheme.TextRole.INFORMATION,
-                at.metadata,
-                left + border + at.x,
-                y + at.metadataY,
-                at.width);
+          if (row.summaryDisclosure.allowed())
+            for (var widget : entryFactWidgets.getOrDefault(row.key, List.of()))
+              if (allowed(widget)
+                  && widget.getY() + widget.getHeight() > top
+                  && widget.getY() < bottom) drawWidget(graphics, widget, mx, my);
           for (var widget : row.controls)
             if (allowed(widget)
                 && widget.getY() + widget.getHeight() > top
@@ -2378,6 +2455,7 @@ final class FormPanel extends ScrollFrame {
     if (getFocused() instanceof AbstractWidget widget) {
       // Keep native value, usage and error narration at its own depth.
       widget.updateNarration(output.nest());
+      if (widget instanceof EntryFactWidget) return;
       var row =
           rows.stream()
               .filter(candidate -> candidate.controls.contains(widget))
@@ -2408,7 +2486,7 @@ final class FormPanel extends ScrollFrame {
           if (parent != null) help = parent.summary;
         }
         if (row.summaryDisclosure.allowed()) {
-          var metadata = entryMetadata.getOrDefault(row.key, ClientEntryMetadata.EMPTY).caption();
+          var metadata = entryFactsCaption(row.key);
           if (!metadata.getString().isEmpty())
             help =
                 help.getString().isEmpty() ? metadata : help.copy().append("\n").append(metadata);

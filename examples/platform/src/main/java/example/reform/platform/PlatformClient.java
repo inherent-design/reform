@@ -178,6 +178,7 @@ public final class PlatformClient {
           || "clip-controls".equals(isolatedScene)
           || "captions".equals(isolatedScene)
           || "entries".equals(isolatedScene)
+          || "setting-facts".equals(isolatedScene)
           || "components".equals(isolatedScene)
           || "unavailable".equals(isolatedScene)
           || "queued-status".equals(isolatedScene)
@@ -214,6 +215,7 @@ public final class PlatformClient {
       if ("field-text".equals(isolatedScene)) PlatformFieldTextChecks.register(registration);
       if ("field-disclosure".equals(isolatedScene)) PlatformReferenceExample.register(registration);
       if ("entries".equals(isolatedScene)) PlatformEntryPresentationChecks.register(registration);
+      if ("setting-facts".equals(isolatedScene)) PlatformSettingFactsChecks.register(registration);
       if ("references".equals(isolatedScene)) {
         PlatformTaskChecks.register(registration);
         PlatformReferenceExample.register(registration);
@@ -753,6 +755,12 @@ public final class PlatformClient {
             stage = 36;
             return;
           }
+          if ("setting-facts".equals(isolatedScene)) {
+            pending =
+                PlatformSettingFactsChecks.run(clientRegistration, reopen).toCompletableFuture();
+            stage = 35;
+            return;
+          }
           if ("entries".equals(isolatedScene)) {
             pending = PlatformEntryPresentationChecks.run(clientRegistration).toCompletableFuture();
             stage = 35;
@@ -984,7 +992,9 @@ public final class PlatformClient {
         }
         case 35 -> {
           if (!pending.isDone()) return;
-          report.add("entrySlots", (JsonObject) pending.join());
+          report.add(
+              "setting-facts".equals(isolatedScene) ? "settingFacts" : "entrySlots",
+              (JsonObject) pending.join());
           beginShutdown();
         }
         case 36 -> {

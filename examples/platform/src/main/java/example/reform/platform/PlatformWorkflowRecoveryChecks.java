@@ -124,11 +124,23 @@ final class PlatformWorkflowRecoveryChecks implements PlatformFormProbe.Scene {
                   throw new AssertionError("Unavailable source opener entered");
                 },
                 Optional.empty());
+        var original = settings.form(Component.literal("Broken preferences"));
+        var constantCaption =
+            ClientForm.of(
+                original.document(),
+                original.title(),
+                () -> {
+                  var availability = original.availability();
+                  return new ClientForm.Availability(
+                      availability.ready(),
+                      availability.canRetry(),
+                      Component.literal("Settings unavailable"));
+                },
+                parent -> settings.screen(parent, original.title()),
+                Optional.of(original::retry));
         workflow =
             ClientEditingWorkflow.open(
-                parent,
-                Component.literal("Workflow recovery"),
-                List.of(settings.form(Component.literal("Broken preferences")), absent));
+                parent, Component.literal("Workflow recovery"), List.of(constantCaption, absent));
         NativeScreens.open(client, workflow.screen());
         var field = workflow.navigation().open(new ClientDestination.Field(ROUTE, LABEL));
         check(

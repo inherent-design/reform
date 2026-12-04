@@ -50,6 +50,8 @@ Use concrete outcomes such as “Saved Off; still running On. Restart Minecraft 
 
 **Quiet labels** is the default. Facts appear beneath the purpose/control row, with small native icons and visible words. **Labeled facts** adds short captions such as “Applies to” and “Takes effect” to those same observations. Both retain authored order, native font size, supporting contrast, and measured wrapping. Icons supplement text and may be omitted at very narrow widths. Facts are read-only focus targets, not toggles.
 
+The [pixel icon catalog](icons.md) keeps setting symbols within an 8×8 box and provides separately sized action/source artwork. Fact glyphs retain their existing gutter and never replace the application's actual item or fluid artwork.
+
 Hover and keyboard focus expose the same explanation used by narration and Information. Neither action selects or refreshes an Information subject. Explicit Information keeps its existing sidebar, compact-screen presentation, focus return, and retirement behavior. Routine facts do not create a second expanded inspector beneath the field.
 
 Choose a mode under **Document actions… → Setting fact labels**. This is a physical-client library preference, separate from every application's configuration. Opening settings reads the bounded file on the existing worker pool and does not create it. An explicit selection saves `config/reform-client-presentation.txt` under the actual loader's configuration directory. The file records only its format and the fact-label mode.

@@ -84,57 +84,13 @@ final class EntryFactWidget extends NativeChoiceWidget {
   }
 
   private void drawIcon(FormCanvas canvas, int x, int y, int color) {
-    // Small native strokes, never an icon-only meaning or a dependence on a Unicode glyph/font.
-    switch (icon) {
-      case CLIENT -> {
-        outline(canvas, x, y, 7, 5, color);
-        canvas.fill(x + 3, y + 5, x + 4, y + 7, color);
-        canvas.fill(x + 1, y + 7, x + 6, y + 8, color);
-      }
-      case SERVER, DEDICATED_SERVER -> {
-        outline(canvas, x + 1, y, 5, 8, color);
-        canvas.fill(x + 2, y + 2, x + 5, y + 3, color);
-        canvas.fill(x + 2, y + 5, x + 5, y + 6, color);
-      }
-      case CLIENT_AND_SERVER -> {
-        outline(canvas, x, y + 1, 5, 5, color);
-        outline(canvas, x + 5, y, 3, 8, color);
-        canvas.fill(x + 1, y + 7, x + 4, y + 8, color);
-      }
-      case NEW_WORLDS -> {
-        outline(canvas, x, y + 1, 7, 7, color);
-        canvas.fill(x + 2, y + 4, x + 5, y + 5, color);
-        canvas.fill(x + 3, y + 3, x + 4, y + 6, color);
-      }
-      case RESTART, RELOAD -> {
-        outline(canvas, x + 1, y + 1, 6, 6, color);
-        canvas.fill(x, y, x + 4, y + 1, color);
-        canvas.fill(x, y, x + 1, y + 4, color);
-      }
-      case REOPEN, JOIN -> {
-        outline(canvas, x + 2, y, 5, 8, color);
-        canvas.fill(x, y + 3, x + 5, y + 4, color);
-        canvas.fill(x + 4, y + 2, x + 5, y + 5, color);
-      }
-      case IMMEDIATE -> {
-        canvas.fill(x + 1, y + 4, x + 3, y + 6, color);
-        canvas.fill(x + 3, y + 2, x + 5, y + 5, color);
-        canvas.fill(x + 5, y, x + 7, y + 3, color);
-      }
-      case UNKNOWN -> {
-        outline(canvas, x + 1, y, 5, 4, color);
-        canvas.fill(x + 3, y + 3, x + 4, y + 6, color);
-        canvas.fill(x + 3, y + 7, x + 4, y + 8, color);
-      }
-      case NONE -> {}
-    }
-  }
-
-  private static void outline(FormCanvas canvas, int x, int y, int width, int height, int color) {
-    canvas.fill(x, y, x + width, y + 1, color);
-    canvas.fill(x, y + height - 1, x + width, y + height, color);
-    canvas.fill(x, y, x + 1, y + height, color);
-    canvas.fill(x + width - 1, y, x + width, y + height, color);
+    for (var stroke : EntryFactIcons.strokes(icon))
+      canvas.fill(
+          x + stroke.x(),
+          y + stroke.y(),
+          x + stroke.x() + stroke.width(),
+          y + stroke.y() + 1,
+          color);
   }
 
   @Override

@@ -19,6 +19,7 @@ re:form provides a neutral configuration and interaction core, native Minecraft 
 - [Composition](composition.md): field parts, groups, responsive geometry, themes, and control offers.
 - [Client files](client-files.md), [workflows](client-workflows.md), and [custom views](custom-views.md): setup, navigation, retained editors, and custom bodies.
 - [Setting facts](setting-facts.md): owner-declared applicability, application requirements, persistent status, and presentation preferences.
+- [Pixel icons](icons.md): exact glyphs, native sizes, tintable assets, and accessible reuse.
 - [Presentation](presentation.md), [interface writing](interface-writing.md), and [numeric presentation](numbers.md): geometry, feedback, accessible labels, and exact numeric meaning.
 - [References](references.md), [dependencies](dependencies.md), [previews](previews.md), [recipe links](recipe-links.md), and [search reporting](search-reporting.md): cached selection and explicitly prepared work.
 

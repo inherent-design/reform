@@ -94,6 +94,16 @@ tasks.register('checkDocs', Exec) {
     inputs.file 'tools/check_docs.py'
 }
 
+tasks.register('checkIcons', Exec) {
+    group = 'verification'
+    description = 'Verify reviewed icon bitmaps, PNGs and native setting strokes agree.'
+    commandLine 'python3', 'tools/icons.py', '--check'
+    inputs.file 'tools/icons.py'
+    inputs.dir 'minecraft-common/src/main/resources/assets/reform/icons'
+    inputs.dir 'minecraft-common/src/main/resources/assets/reform/textures/gui/icons'
+    inputs.file 'minecraft-common/src/main/java/design/inherent/reform/minecraft/client/EntryFactIcons.java'
+}
+
 tasks.register('verifyDistribution', Exec) {
     group = 'verification'
     description = 'Check mod identity, Java baseline, bundled code and publication metadata.'
@@ -215,7 +225,7 @@ rootProject.nativeTargets.each { lane ->
 }
 
 tasks.named('check') {
-    dependsOn ':core:check', 'checkDocs', 'verifyDistribution', 'toolTests', 'verifyPublicConsumer', 'verifyNativeConsumer', 'verifyNativePlatformConsumers'
+    dependsOn ':core:check', 'checkDocs', 'checkIcons', 'verifyDistribution', 'toolTests', 'verifyPublicConsumer', 'verifyNativeConsumer', 'verifyNativePlatformConsumers'
     rootProject.nativeTargets.each { lane -> dependsOn ":${lane.project}:check" }
 }
 tasks.named('assemble') {

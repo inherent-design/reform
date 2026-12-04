@@ -44,6 +44,8 @@ Use the host task store for adopted personal intents and one current checkpoint.
 
 Maintained guides describe the current contracts. Keep version-transition notes in the migration guide and attribution in research/legal records. New API proposals need an explicit problem, owner boundary, finite contract, and independently testable acceptance before implementation.
 
+Avoid dating ordinary guides, headings, and copy with repeated release or dependency versions. Retain exact versions where they define an API minimum, compatibility range, reproducible pin, migration boundary, or historical verification result. Link to the owning target/version policy rather than repeating its pins throughout the docs.
+
 Coordinate only sustained desktop focus for GUI work. Headless builds/tests need no reservations. Use native agent messaging when available; when using tmux, send literal text, send Enter separately and verify delivery. Do not use Tab to queue it. Do not send unrelated status messages.
 
 ## Checks and artifacts

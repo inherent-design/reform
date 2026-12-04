@@ -45,6 +45,8 @@ Record the command, tested revision/artifact, outcome, and material limitations.
 
 Keep the change focused and describe the concrete problem, resulting behavior, checks, and remaining limits. Update the guide that owns the affected contract. Include screenshots for a visual change when they clarify the result, with target, GUI scale, and layout context. Keep run trees, generated reports, dependency binaries, decompiled sources, credentials, and private data out of Git. The checksum-verified wrapper JAR is intentionally tracked.
 
+Write maintained guides around current behavior and author workflows. Use explicit versions for meaningful compatibility boundaries, API floors, exact pins, migrations, and historical results; keep routine descriptions independent of the next release number. Link to the owner of a fact instead of repeating it across guides.
+
 Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. Types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Use `!` or a `BREAKING CHANGE:` footer for an incompatible contract. CI validates new commits with the pinned git-cliff configuration.
 
 Maintainers generate release entries through [publishing](docs/publishing.md#ci-and-release-procedure), then review them for accurate user-facing scope. Preserve published changelog entries. Release preparation uses `chore(release): ...`; it is excluded from user-facing notes. A coordinate is immutable from its first local publication, so changed product bytes need a new coordinate.

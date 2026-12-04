@@ -24,6 +24,12 @@ A fresh exact Git-archive assembly, offline with task-output caching disabled, r
 
 The configured dependency and source-secret checks pass in 30.975 seconds with complete core/four-target inventories, no blocking findings, and no source secrets. Thirty reviewed host advisories remain visible under the existing policy. This does not certify the whole game's dependency security. Hosted agreement, publication, and fresh public resolution remain pending at this local preparation point.
 
+### Portable source-witness retention
+
+The first hosted Windows check refuses a regular binary source witness during the path/open-file comparison. An added local control reproduces the unsupported assumption that both APIs give `ctime` the same meaning, consistent with the [upstream CPython report](https://github.com/python/cpython/issues/157671). Retention now compares device, inode, size, and modification time across the path and handle, while comparing each API's full timestamp metadata before and after the read. This preserves change detection rather than removing the timestamp guards.
+
+The new same-file control passes, and independent path-time and handle-time mutations still refuse without producing a witness. Existing binary fidelity, file replacement, link/reparse, ownership, size, and overwrite controls remain. All 257 tooling tests pass locally. This verification-tool change replaces no library artifact and adds no native feature; its hosted Windows result remains a separate release gate.
+
 ## Candidate qualification history
 
 ### Setting facts

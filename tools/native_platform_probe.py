@@ -197,9 +197,9 @@ def retain_structured_source(fixture, reports, reopen, token):
             raise ValueError("Structured source parent must not be a symbolic link")
     if not source.exists() and not source.is_symlink():
         return None
-    identity = lambda value: (value.st_dev, value.st_ino, value.st_size,
-                              value.st_mtime_ns, value.st_ctime_ns)
-    observed = source.lstat()
+    identity = lambda value: (value.st_dev, value.st_ino, value.st_size, value.st_mtime_ns)
+    metadata = lambda value: (*identity(value), value.st_ctime_ns)
+    observed = source.stat(follow_symlinks=False)
     if (not stat.S_ISREG(observed.st_mode)
             or getattr(observed, "st_file_attributes", 0)
             & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
@@ -214,8 +214,12 @@ def retain_structured_source(fixture, reports, reopen, token):
             raise ValueError("Structured source is not a bounded regular file")
         body = stream.read(1024 * 1024 + 1)
         after = os.fstat(stream.fileno())
-    if (len(body) != before.st_size or identity(before) != identity(after)
-            or identity(after) != identity(source.stat(follow_symlinks=False))
+    final_path = source.stat(follow_symlinks=False)
+    # Windows path stat and fstat can report different meanings for ctime. Keep both
+    # timestamp guards, comparing each API to itself rather than dropping that check.
+    if (len(body) != before.st_size or metadata(before) != metadata(after)
+            or metadata(observed) != metadata(final_path)
+            or identity(after) != identity(final_path)
             or json.loads(marker.read_text()) != expected):
         raise ValueError("Structured source changed during witness retention")
     saved = reports / (("reopen-" if reopen else "first-") + "structured-source.json")

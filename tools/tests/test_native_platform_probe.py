@@ -157,6 +157,56 @@ class StructuredSourceRetentionTests(unittest.TestCase):
                     platform.retain_structured_source(fixture, reports, True, "original")
                 self.assertEqual([held["file"]], [p.name for p in reports.iterdir()])
 
+    def test_same_file_can_have_different_path_and_handle_change_times(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture, reports, source = self.fixture(directory)
+            payload = b'{"text":"exact"}\r\n\x1a'
+            source.write_bytes(payload)
+            original = platform.os.fstat
+
+            def handle_stat(fd):
+                row = original(fd)
+                values = {name: getattr(row, name) for name in dir(row) if name.startswith("st_")}
+                values["st_ctime_ns"] += 1000
+                return SimpleNamespace(**values)
+
+            with patch.object(platform.os, "fstat", side_effect=handle_stat):
+                held = platform.retain_structured_source(fixture, reports, False, "original")
+            self.assertEqual(payload, (reports / held["file"]).read_bytes())
+            self.assertEqual(source.stat().st_ino, held["sourceInode"])
+
+    def test_each_api_still_refuses_a_change_during_retention(self):
+        for api in ("handle", "path"):
+            with self.subTest(api=api), tempfile.TemporaryDirectory() as directory:
+                fixture, reports, source = self.fixture(directory)
+                source.write_bytes(b"original")
+                calls = 0
+
+                def changed(row):
+                    nonlocal calls
+                    calls += 1
+                    values = {name: getattr(row, name) for name in dir(row) if name.startswith("st_")}
+                    values["st_ctime_ns"] += calls * 1000
+                    return SimpleNamespace(**values)
+
+                original_handle = platform.os.fstat
+                original_path = Path.stat
+
+                def handle_stat(fd):
+                    return changed(original_handle(fd))
+
+                def path_stat(path, *args, **kwargs):
+                    row = original_path(path, *args, **kwargs)
+                    return changed(row) if path == source and kwargs.get("follow_symlinks") is False else row
+
+                owner, method, observer = ((platform.os, "fstat", handle_stat) if api == "handle"
+                                           else (Path, "stat", path_stat))
+                with patch.object(owner, method, side_effect=observer, autospec=True):
+                    with self.assertRaises(ValueError):
+                        platform.retain_structured_source(fixture, reports, False, "original")
+                self.assertEqual(2, calls, "The same API must be checked before and after reading")
+                self.assertEqual([], list(reports.iterdir()))
+
     def test_retention_without_unix_nofollow_refuses_replacement_before_read(self):
         with patch.dict(platform.os.__dict__):
             platform.os.__dict__.pop("O_NOFOLLOW", None)

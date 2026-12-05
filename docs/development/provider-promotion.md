@@ -64,7 +64,7 @@ GitHub Actions serializes promotion runs for this repository and does not cancel
 
 Each invocation writes `result.json` beside the plan and emits one JSON result on stdout. Diagnostics do not include credentials or raw provider error bodies. Actions retains the plan/results even after failure and includes a summary.
 
-States distinguish held operations, accepted IDs, pending visibility, and verified public downloads. Upload acceptance is not moderation approval. Public verification compares metadata and downloads the actual provider file to check SHA-256 and SHA-512. Modrinth additionally requires anonymous project/version visibility. CurseForge uses its official catalog for status/metadata and an unauthenticated download; catalog access itself uses the separate read key.
+States distinguish held operations, accepted IDs, pending visibility, provider rejection or withdrawal, and verified public downloads. A rejected or withdrawn file retains its original ID and does not select another upload. Upload acceptance is not moderation approval. Public verification compares metadata and downloads the actual provider file to check SHA-256 and SHA-512. Modrinth additionally requires anonymous project/version visibility. CurseForge uses its official catalog for status/metadata and an unauthenticated download; catalog access itself uses the separate read key.
 
 A held target returns a nonzero exit. Publication can return success with explicit pending states, meaning submissions are accounted for but public availability is unconfirmed. `verify` returns nonzero until every selected target is public. Inspect `result.json` and the original state receipt before retrying an uncertain effect.
 

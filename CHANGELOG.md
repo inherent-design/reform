@@ -12,6 +12,7 @@
 
 - Show the reviewed logo in Fabric and NeoForge mod lists.
 - **release:** Resolve provider tag categories explicitly
+- **release:** Distinguish rejection from pending moderation
 
 ### Documentation
 

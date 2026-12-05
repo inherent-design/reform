@@ -226,7 +226,7 @@ def main(argv=None):
                     results.append({**result, "state": "ready", "readFacts": facts})
                     continue
                 receipt = promote(entry, adapters[entry["provider"]], state, output, args.mode)
-                result.update({k: receipt[k] for k in ("state", "providerId", "providerStatus", "url", "reason") if k in receipt})
+                result.update({k: receipt[k] for k in ("state", "providerId", "providerStatus", "providerStatusName", "url", "reason") if k in receipt})
             except (Refused, HttpFailure, UnknownWrite, KeyError, TypeError, OSError) as error:
                 # Never include raw provider bodies, tokens, headers or unexpected exception messages.
                 result.update(state="held", reason=str(error) if isinstance(error, (Refused, HttpFailure, UnknownWrite))
@@ -242,7 +242,7 @@ def main(argv=None):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
             stream.write("## Provider promotion\n\n```json\n" + json.dumps(summary, indent=2) + "\n```\n")
     print(json.dumps(summary, indent=2))
-    return 1 if any(r["state"] == "held" for r in results) else (2 if args.mode == "verify" and any(
+    return 1 if any(r["state"] in {"held", "rejected", "withdrawn"} for r in results) else (2 if args.mode == "verify" and any(
         r["state"] != "public" for r in results) else 0)
 
 

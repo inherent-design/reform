@@ -381,6 +381,32 @@ class Boundaries(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'uniquely'):
             provider.prepare({'gameVersionTypes': [('1.21.1', 'Minecraft 1.21')], 'relations': []})
 
+    def test_provider_rejection_is_distinct_from_pending_review(self):
+        provider = Curseforge(Mock(), 'author', 'catalog')
+        for status in (2, 5, 6, 15):
+            self.assertEqual(provider.verify_public({}, {'fileStatus': status})['state'], 'rejected')
+        for status in (7, 8, 12):
+            self.assertEqual(provider.verify_public({}, {'fileStatus': status})['state'], 'withdrawn')
+        self.assertEqual(provider.verify_public({}, {'fileStatus': 3})['state'], 'pending')
+        provider.http.download.assert_not_called()
+
+    def test_approved_and_released_files_both_require_exact_public_download(self):
+        provider = Curseforge(Mock(), 'author', 'catalog')
+        entry = {'sha256': 'a' * 64, 'sha512': 'b' * 128}
+        for status in (4, 10):
+            value = {'fileStatus': status, 'isAvailable': True, 'downloadUrl': 'https://edge.forgecdn.net/exact.jar'}
+            self.assertEqual(provider.verify_public(entry, value)['state'], 'public')
+        self.assertEqual(provider.http.download.call_count, 2)
+        provider.http.download.assert_called_with('https://edge.forgecdn.net/exact.jar',
+                                                 {'sha256': 'a' * 64, 'sha512': 'b' * 128})
+
+    def test_approved_record_with_unavailable_download_is_not_public(self):
+        http = Mock()
+        http.download.side_effect = HttpFailure(404, 'GET')
+        provider = Curseforge(http, 'author', 'catalog')
+        self.assertEqual(provider.verify_public({'sha256': 'a', 'sha512': 'b'},
+                         {'fileStatus': 4, 'isAvailable': True, 'downloadUrl': 'https://edge.forgecdn.net/exact.jar'})['state'], 'pending')
+
     def test_ledger_cas_conflict_refuses_without_forcing_branch(self):
         github = Mock()
         github.api.side_effect = HttpFailure(409, 'PUT')

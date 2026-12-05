@@ -224,10 +224,24 @@ class Curseforge:
 
     def verify_public(self, entry, value):
         status = value["fileStatus"]
-        if status != 4 or not value.get("isAvailable") or not value.get("downloadUrl"):
+        terminal = {2: ("rejected", "changes_required"), 5: ("rejected", "rejected"),
+                    6: ("rejected", "malware_detected"), 7: ("withdrawn", "deleted"),
+                    8: ("withdrawn", "archived"), 12: ("withdrawn", "deprecated"),
+                    15: ("rejected", "failed_publishing")}
+        if status in terminal:
+            state, label = terminal[status]
+            return {"state": state, "providerStatus": status, "providerStatusName": label,
+                    "reason": "Inspect the original provider file; another upload is not selected"}
+        if status not in {4, 10} or not value.get("isAvailable") or not value.get("downloadUrl"):
             return {"state": "pending", "providerStatus": status,
-                    "reason": "File is processing, moderated, rejected, or not downloadable; inspect its status before retry"}
-        self.http.download(value["downloadUrl"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
+                    "reason": "File is processing, moderated, or not yet downloadable; do not upload again"}
+        try:
+            self.http.download(value["downloadUrl"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
+        except HttpFailure as error:
+            if error.status in {403, 404}:
+                return {"state": "pending", "providerStatus": status,
+                        "reason": "Approved file is not yet anonymously downloadable; retain its original ID"}
+            raise
         return {"state": "public", "providerStatus": status, "url": value["downloadUrl"]}
 
 

@@ -2,6 +2,29 @@
 
 <!-- git-cliff: end of header -->
 
+## 0.6.1
+
+### Features
+
+- **release:** Promote verified assets to mod providers
+
+### Fixes
+
+- Show the reviewed logo in Fabric and NeoForge mod lists.
+- **release:** Resolve provider tag categories explicitly
+
+### Documentation
+
+- Reorganize guides around authoring tasks
+- Add branding and portable README links
+- Update dragon logo export
+- Preserve updated header artwork source
+- Refine header artwork and export
+- Clarify library description and refresh logo
+- Restore relative links and record provider projects
+- Add default header artwork
+- Refine header artwork pixels
+
 ## 0.6.0
 
 ### Maintenance

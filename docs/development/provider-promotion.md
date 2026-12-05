@@ -10,12 +10,12 @@ Fabric API is required for Fabric targets. Mod Menu, JEI, and selected EMI integ
 
 The selected environment is optional on both client and server, with installation on both preferred. Modrinth records that distinction directly. CurseForge records Client and Server tags; these do not express optionality or promise networking between the two sides.
 
-| Credential                                         | Purpose                                                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GH_TOKEN` locally, or the workflow's GitHub token | Read release/source data and maintain the dedicated publication-state branch.                          |
-| `MODRINTH_TOKEN`                                   | Authenticated project/version reconciliation and creation.                                             |
-| `CURSEFORGE_TOKEN`                                 | Author upload API and game-version tag discovery.                                                      |
-| `CURSEFORGE_API_KEY`                               | Separate CurseForge catalog API read access for project, file, dependency, and changelog verification. |
+| Credential                                         | Purpose                                                                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GH_TOKEN` locally, or the workflow's GitHub token | Read release/source data and maintain the dedicated publication-state branch.                                                                                                         |
+| `MODRINTH_TOKEN`                                   | Authenticated project/version reconciliation and creation.                                                                                                                            |
+| `CURSEFORGE_TOKEN`                                 | Author upload API and game-version tag discovery.                                                                                                                                     |
+| `CURSEFORGE_API_TOKEN`                             | Separate CurseForge catalog API read access for project, file, dependency, and changelog verification. `CURSEFORGE_API_KEY` is also accepted when that is the configured secret name. |
 
 Keep credentials in local secret injection or scoped Actions secrets. The project IDs are public configuration, not environment variables. Planning needs no provider credentials. A CurseForge upload token does not substitute for a catalog key. Catalog results may omit pending/private files; absence alone never resolves an earlier uncertain submission. Actual read access and moderation visibility require live qualification.
 
@@ -28,6 +28,8 @@ python3 -m tools.publish_providers plan 'v0.6.0'
 ```
 
 Planning checks the published release identity, original source version, complete target-derived asset set, and both checksum manifests. It downloads and verifies every binary, source JAR, POM, and source archive. It then writes `build/provider-promotion/<tag>/plan.json` and prints that plan as JSON. It changes no provider or publication-state branch. Retained files must still match their expected hashes; conflicting files are not overwritten.
+
+Use `preflight` instead of `plan` to check authenticated read access and resolve declared target/dependency metadata without creating uploads or state-branch records. It requires the provider credentials.
 
 Review the exact notes, channel, per-target relationships, and intended environment before selecting publication:
 

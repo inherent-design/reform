@@ -112,7 +112,7 @@ class Curseforge:
         self.http, self.token, self.read_key = http, token, read_key
 
     def catalog(self, path, public=False):
-        require(bool(self.read_key), "CurseForge reconciliation needs CURSEFORGE_API_KEY; upload-token access is separate")
+        require(bool(self.read_key), "CurseForge reconciliation needs CURSEFORGE_API_TOKEN; upload-token access is separate")
         return self.http.json("GET", "https://api.curseforge.com/v1/" + path,
                               {"x-api-key": self.read_key})
 
@@ -186,9 +186,12 @@ class Curseforge:
 
     def prepare(self, entry):
         tags = self.author("game/versions")
+        types = self.author("game/version-types")
         ids = []
         for name, kind in entry["gameVersionTypes"]:
-            matches = [tag["id"] for tag in tags if tag["name"] == name and tag["gameVersionTypeID"] == kind]
+            categories = [t["id"] for t in types if t["name"] == kind]
+            require(len(categories) == 1, "CurseForge version category is ambiguous or unavailable: " + kind)
+            matches = [tag["id"] for tag in tags if tag["name"] == name and tag["gameVersionTypeID"] == categories[0]]
             require(len(matches) == 1, "CurseForge target tag could not be resolved uniquely: " + name)
             ids.extend(matches)
         for dep in entry["relations"]:

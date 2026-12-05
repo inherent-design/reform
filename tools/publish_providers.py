@@ -122,8 +122,10 @@ def plan(github, settings, tag, directory):
             "environment": settings["publication"]["environment"], "file_parts": ["file"], "primary_file": "file",
             "dependencies": [{"project_id": d["modrinth"], "dependency_type": d["type"]} for d in deps]}}
         loader = {"fabric": "Fabric", "neoforge": "NeoForge"}[target["loader"]]
-        types = [(target["minecraftVersion"], 1), (loader, 68441), (f"Java {target['java']}", 2),
-                 ("Client", 75208), ("Server", 75208)]
+        game = target["minecraftVersion"]
+        family = "Minecraft " + ".".join(game.split(".")[:2]) if game.startswith("1.") else game
+        types = [(game, family), (loader, "Modloader"), (f"Java {target['java']}", "Java"),
+                 ("Client", "Environment"), ("Server", "Environment")]
         relations = [{"slug": d["curseforge"]["slug"], "projectID": d["curseforge"]["projectId"],
                       "kind": d["type"]} for d in deps]
         cf = {"provider": "curseforge", **common, "projectId": settings["curseforge"]["projectId"],
@@ -186,7 +188,7 @@ def promote(entry, adapter, state, directory, mode):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["plan", "publish", "reconcile", "verify"])
+    parser.add_argument("mode", choices=["plan", "preflight", "publish", "reconcile", "verify"])
     parser.add_argument("tag")
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", "inherent-design/reform"))
     parser.add_argument("--provider", choices=["all", "modrinth", "curseforge"], default="all")
@@ -207,13 +209,22 @@ def main(argv=None):
         if args.mode == "plan":
             print(json.dumps(publication, indent=2))
             return 0
-        state = GithubState(github)
-        state.initialize()
         adapters = {"modrinth": Modrinth(http, os.environ.get("MODRINTH_TOKEN")),
-                    "curseforge": Curseforge(http, os.environ.get("CURSEFORGE_TOKEN"), os.environ.get("CURSEFORGE_API_KEY"))}
+                    "curseforge": Curseforge(http, os.environ.get("CURSEFORGE_TOKEN"),
+                                              os.environ.get("CURSEFORGE_API_TOKEN") or os.environ.get("CURSEFORGE_API_KEY"))}
+        state = GithubState(github)
+        if args.mode != "preflight":
+            state.initialize()
         for entry in selected:
             result = {"provider": entry["provider"], "target": entry["target"], "intentDigest": entry["intentDigest"]}
             try:
+                if args.mode == "preflight":
+                    adapter = adapters[entry["provider"]]
+                    project = entry.get("projectId", entry.get("metadata", {}).get("project_id"))
+                    facts = adapter.preflight(project)
+                    adapter.prepare(entry)
+                    results.append({**result, "state": "ready", "readFacts": facts})
+                    continue
                 receipt = promote(entry, adapters[entry["provider"]], state, output, args.mode)
                 result.update({k: receipt[k] for k in ("state", "providerId", "providerStatus", "url", "reason") if k in receipt})
             except (Refused, HttpFailure, UnknownWrite, KeyError, TypeError, OSError) as error:

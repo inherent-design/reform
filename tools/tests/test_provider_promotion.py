@@ -344,7 +344,7 @@ class Boundaries(unittest.TestCase):
 
     def test_missing_catalog_key_is_not_replaced_by_upload_token(self):
         provider = Curseforge(Mock(), 'upload-token', None)
-        with self.assertRaisesRegex(Refused, 'CURSEFORGE_API_KEY'):
+        with self.assertRaisesRegex(Refused, 'CURSEFORGE_API_TOKEN'):
             provider.preflight(12)
 
     def test_incomplete_curseforge_pagination_is_not_absence(self):
@@ -355,10 +355,11 @@ class Boundaries(unittest.TestCase):
 
     def test_curseforge_duplicate_target_tags_are_not_guessed(self):
         provider = Curseforge(Mock(), 'upload-token', 'read-key')
-        provider.author = Mock(return_value=[{'id': 1, 'name': '1.21.1', 'gameVersionTypeID': 1},
-                                            {'id': 2, 'name': '1.21.1', 'gameVersionTypeID': 1}])
+        provider.author = Mock(side_effect=lambda path: ([{'id': 1, 'name': '1.21.1', 'gameVersionTypeID': 7},
+                                                         {'id': 2, 'name': '1.21.1', 'gameVersionTypeID': 7}]
+                                                         if path == 'game/versions' else [{'id': 7, 'name': 'Minecraft 1.21'}]))
         with self.assertRaisesRegex(Refused, 'uniquely'):
-            provider.prepare({'gameVersionTypes': [('1.21.1', 1)], 'relations': []})
+            provider.prepare({'gameVersionTypes': [('1.21.1', 'Minecraft 1.21')], 'relations': []})
 
     def test_ledger_cas_conflict_refuses_without_forcing_branch(self):
         github = Mock()

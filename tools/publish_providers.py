@@ -238,6 +238,14 @@ def main(argv=None):
                 # Never include raw provider bodies, tokens, headers or unexpected exception messages.
                 result.update(state="held", reason=str(error) if isinstance(error, (Refused, HttpFailure, UnknownWrite))
                               else "Provider response/local state is incomplete; inspect the retained receipt")
+                if isinstance(error, Refused) and error.details is not None:
+                    result["details"] = error.details
+                try:
+                    known, _ = state.read(entry["key"])
+                    if known and known["intentDigest"] == entry["intentDigest"] and known.get("providerId"):
+                        result.update(providerId=known["providerId"], lastRecordedState=known["state"])
+                except (Refused, HttpFailure, UnknownWrite, KeyError, TypeError, OSError, ValueError):
+                    pass  # Do not replace the original failure or imply absence from a failed read.
             results.append(result)
     except (Refused, HttpFailure, UnknownWrite, KeyError, TypeError, OSError, ValueError) as error:
         results.append({"state": "held", "reason": str(error) if isinstance(error, (Refused, HttpFailure, UnknownWrite))

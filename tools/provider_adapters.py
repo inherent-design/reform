@@ -6,9 +6,9 @@ from html.parser import HTMLParser
 from .provider_http import HttpFailure, Refused, UnknownWrite, multipart
 
 
-def require(condition, message):
+def require(condition, message, details=None):
     if not condition:
-        raise Refused(message)
+        raise Refused(message, details)
 
 
 def candidate(value, entry):
@@ -183,7 +183,13 @@ class Curseforge:
         require(value["releaseType"] == {"release": 1, "beta": 2, "alpha": 3}[expected["releaseType"]],
                 "CurseForge release channel differs")
         wanted = set(entry["gameVersionNames"])
-        require(set(value["gameVersions"]) == wanted, "CurseForge game/loader/Java/environment tags differ")
+        require(set(value["gameVersions"]) == wanted, "CurseForge game/loader/Java/environment tags differ",
+                {"providerId": value["id"], "fileStatus": value.get("fileStatus"),
+                 "expectedGameVersionNames": sorted(wanted),
+                 "observedGameVersionNames": sorted(value["gameVersions"])[:32],
+                 "observedCount": len(value["gameVersions"]),
+                 "observedSortableGameVersions": [{k: v.get(k) for k in ("gameVersionName", "gameVersion", "gameVersionTypeId")}
+                                                  for v in value.get("sortableGameVersions", [])[:16]]})
         observed = sorted((d["modId"], d["relationType"]) for d in value["dependencies"])
         required = sorted((d["projectID"], self.RELATIONS[d["kind"]]) for d in entry["relations"])
         require(observed == required, "CurseForge dependency relationships differ")

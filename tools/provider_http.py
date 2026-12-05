@@ -10,7 +10,9 @@ import urllib.request
 
 
 class Refused(ValueError):
-    pass
+    def __init__(self, message, details=None):
+        super().__init__(message)
+        self.details = details
 
 
 class HttpFailure(Exception):

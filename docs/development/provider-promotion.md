@@ -80,6 +80,8 @@ States distinguish held operations, accepted IDs, pending visibility, provider r
 
 A held target returns a nonzero exit. Publication can return success with explicit pending states, meaning submissions are accounted for but public availability is unconfirmed. `verify` returns nonzero until every selected target is public. Inspect `result.json` and the original state receipt before retrying an uncertain effect.
 
+If submitted tags disappear from provider read-back, retain the accepted ID and the exact submitted metadata. Do not weaken comparison or create another file to clear the hold. Distinguish delayed visibility, a read API limitation, and failed persistence through an authoritative observation before selecting a repair. An accepted metadata-update response alone does not establish that the intended tags persisted. [Verification](verification.md#provider-promotion-and-menu-logo-candidate) records the observed Java-tag discrepancy.
+
 ## Qualification
 
 Run `python3 -m unittest tools.tests.test_provider_promotion -v` for the transport, intent, race, partial-result, and recovery controls. Required repository checks also include these tests. They simulate faults and do not establish live provider permissions or moderation behavior. Record actual workflow runs, provider IDs, metadata, download hashes, and any remaining pending states with each release's verification evidence.

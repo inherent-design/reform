@@ -2,7 +2,7 @@
 
 # re:form
 
-Native configuration, components, and interaction services for Minecraft mods.
+A configuration and UI component library for Minecraft mods.
 
 Build a settings menu with validation, Undo/Redo, review, and explicit saving, or mount selected components in your own Minecraft screen. re:form keeps the editable draft, saved data, and running values distinct, so a successful save does not imply that a runtime change has been applied.
 

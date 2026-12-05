@@ -49,6 +49,8 @@ Write maintained guides around current behavior and author workflows. Use explic
 
 Put the ordinary setup or usage path before specialized controls and failure cases. Keep guides, API contracts, design rationale, and exact verification records distinct. Mark snippets as complete examples or fragments, check names and coordinates against source, and update links when moving material. Link checks alone do not prove that a sample compiles or that a release status is current. Preserve published history and useful failed controls.
 
+Link repository documents and images with relative paths. For a separately hosted copy, qualify those destinations against the public repository without changing the repository original. Keep genuine external references and artifact URLs fully qualified.
+
 Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. Types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Use `!` or a `BREAKING CHANGE:` footer for an incompatible contract. CI validates new commits with the pinned git-cliff configuration.
 
 Maintainers generate release entries through [publishing](docs/publishing.md#ci-and-release-procedure), then review them for accurate user-facing scope. Preserve published changelog entries. Release preparation uses `chore(release): ...`; it is excluded from user-facing notes. A coordinate is immutable from its first local publication, so changed product bytes need a new coordinate.

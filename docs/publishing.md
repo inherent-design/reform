@@ -64,6 +64,12 @@ The POM producer uses UTF-8 and LF endings on every platform. The tag job compar
 
 `python3 tools/release.py v<version> --stage-only` performs local staging from CI downloads under `build/ci/build-<runner>/`. It still requires a matching source tag and clean checkout. Keep downloaded runner artifacts and release staging in ignored build directories until verification is recorded. Repository publication and consumer/modpack rollout have separate scopes.
 
+## Provider projects
+
+[release-providers.json](../release-providers.json) owns the public Modrinth and CurseForge project IDs. Scripts can import this JSON directly; these identifiers do not require an environment file or mise environment settings. Upload credentials belong in the organization-provided Actions secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN`.
+
+The current release workflow prepares GitHub drafts only. A provider promotion workflow has not been installed or exercised. Provider promotion should consume the inspected release assets and checksum manifests, using the existing target matrix for filenames and compatibility tags. An upload acknowledgement, moderation approval, and verified public download are separate observations.
+
 ## Build and test reuse
 
 Producer main compilation processes the complete source set when it runs: javac can otherwise change anonymous-constructor debug parameter names depending on whether a superclass comes from source or a previous binary. Unchanged compilation tasks can remain up to date; debug information is retained.

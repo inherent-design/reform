@@ -13,7 +13,7 @@ import urllib.error
 from tools import publish_providers as publish
 from tools.provider_adapters import Modrinth, Curseforge
 from tools.provider_http import Http, HttpFailure, Refused, UnknownWrite, multipart
-from tools.provider_state import GithubState
+from tools.provider_state import Github, GithubState
 from tools.targets import artifact_names, load_targets
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -307,6 +307,14 @@ class Planning(unittest.TestCase):
 
 
 class Boundaries(unittest.TestCase):
+    def test_github_repository_root_has_no_empty_path_suffix(self):
+        http = Mock()
+        github = Github(http, 'owner/repo', 'token')
+        github.api('')
+        self.assertEqual(http.json.call_args.args[1], 'https://api.github.com/repos/owner/repo')
+        github.api('git/ref/heads/main')
+        self.assertEqual(http.json.call_args.args[1], 'https://api.github.com/repos/owner/repo/git/ref/heads/main')
+
     def test_non_idempotent_timeout_is_never_retried(self):
         http = Http(sleep=lambda _: None)
         http.opener = Mock()

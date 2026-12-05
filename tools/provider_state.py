@@ -22,7 +22,8 @@ class Github:
             self.headers["Authorization"] = "Bearer " + token
 
     def api(self, path, method="GET", value=None):
-        return self.http.json(method, f"https://api.github.com/repos/{self.repository}/{path}",
+        url = f"https://api.github.com/repos/{self.repository}" + ("/" + path if path else "")
+        return self.http.json(method, url,
                               self.headers, value)
 
     def source(self, path, revision):

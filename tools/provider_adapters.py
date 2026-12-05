@@ -13,7 +13,8 @@ def require(condition, message):
 
 def candidate(value, entry):
     return (value.get("version_number") == entry["metadata"]["version_number"]
-            or any(f.get("filename") == entry["filename"] for f in value.get("files", [])))
+            or any(f.get("filename") == entry["filename"] or f.get("hashes", {}).get("sha512") == entry["sha512"]
+                   for f in value.get("files", [])))
 
 
 class Modrinth:
@@ -45,8 +46,11 @@ class Modrinth:
             matches = [self.api("version/" + str(receipt["providerId"]))]
         require(len(matches) <= 1, "Multiple Modrinth entries claim this publication identity")
         if matches:
-            self.compare(matches[0], entry)
-            return matches[0]
+            require(not receipt.get("providerId") or matches[0]["id"] == receipt["providerId"],
+                    "Modrinth entry differs from the original acknowledged ID")
+            current = self.api("version/" + matches[0]["id"])
+            self.compare(current, entry)
+            return current
         return None
 
     def compare(self, value, entry):
@@ -125,7 +129,10 @@ class Curseforge:
         require(bool(self.token), "CurseForge needs CURSEFORGE_TOKEN")
         current = self.catalog("mods/" + str(project))["data"]
         require(current["id"] == project, "CurseForge project identity differs")
-        return {"project": project, "projectStatus": current.get("status"),
+        files = self.inventory(project)
+        if files:
+            self.catalog(f"mods/{project}/files/{files[0]['id']}/changelog")
+        return {"project": project, "projectStatus": current.get("status"), "readableFiles": len(files),
                 "limit": "Catalog absence does not establish absence of moderated/private uploads"}
 
     def inventory(self, project):
@@ -150,7 +157,8 @@ class Curseforge:
         self.preflight(entry["projectId"])
         values = self.inventory(entry["projectId"])
         matches = [v for v in values if v["fileName"] == entry["filename"]
-                   or v["displayName"] == entry["metadata"]["displayName"]]
+                   or v["displayName"] == entry["metadata"]["displayName"]
+                   or any(h["algo"] == 1 and h["value"] == entry["sha1"] for h in v.get("hashes", []))]
         if receipt.get("providerId") and not matches:
             try:
                 matches = [self.catalog(f"mods/{entry['projectId']}/files/{receipt['providerId']}")["data"]]
@@ -160,8 +168,11 @@ class Curseforge:
                 raise
         require(len(matches) <= 1, "Multiple CurseForge entries claim this publication identity")
         if matches:
-            self.compare(matches[0], entry)
-            return matches[0]
+            require(not receipt.get("providerId") or matches[0]["id"] == receipt["providerId"],
+                    "CurseForge entry differs from the original acknowledged ID")
+            current = self.catalog(f"mods/{entry['projectId']}/files/{matches[0]['id']}")["data"]
+            self.compare(current, entry)
+            return current
         return None
 
     def compare(self, value, entry):

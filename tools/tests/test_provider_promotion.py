@@ -279,6 +279,26 @@ class Planning(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'changed during verification'):
             self.plan()
 
+    def test_matching_bytes_under_another_name_are_a_conflict_not_absence(self):
+        entry = next(e for e in self.plan()['entries'] if e['provider'] == 'modrinth')
+        value = {**entry['metadata'], 'id': 'existing', 'version_number': 'renamed',
+                 'files': [{'filename': 'renamed.jar', 'primary': True,
+                            'size': entry['size'], 'hashes': {'sha512': entry['sha512']}}]}
+        adapter = Modrinth(Mock(), 'token')
+        adapter.preflight = Mock()
+        adapter.api = Mock(side_effect=lambda path: [value] if path.startswith('project/') else value)
+        with self.assertRaisesRegex(Refused, 'metadata conflict'):
+            adapter.reconcile(entry, {})
+
+    def test_known_provider_id_cannot_silently_adopt_another_identical_entry(self):
+        entry = next(e for e in self.plan()['entries'] if e['provider'] == 'modrinth')
+        value = {**entry['metadata'], 'id': 'another', 'files': []}
+        adapter = Modrinth(Mock(), 'token')
+        adapter.preflight = Mock()
+        adapter.api = Mock(return_value=[value])
+        with self.assertRaisesRegex(Refused, 'original acknowledged ID'):
+            adapter.reconcile(entry, {'providerId': 'original'})
+
     def test_checksums_reject_duplicate_entries_and_path_escape(self):
         for data in [(b'a' * 64 + b'  ../outside.jar\n'),
                      (b'a' * 64 + b'  file.jar\n') * 2]:

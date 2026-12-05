@@ -1,0 +1,71 @@
+# Promote a release to mod providers
+
+Provider promotion copies inspected GitHub release files to the configured services. It does not build the project, replace an asset, install an update, or edit project pages. [Publishing](../publishing.md) owns the checks and GitHub draft that precede this operation.
+
+## Configuration and access
+
+[release-providers.json](../../release-providers.json) owns destination project IDs, the environment policy, and explicit dependency identities. The release tag's target matrix and version catalog supply game, loader, Java, and filename selection. Current operational tools read those files as data from the tagged commit; they do not execute historical release code.
+
+Fabric API is required for Fabric targets. Mod Menu, JEI, and selected EMI integrations are optional relationships. Provider relationships cannot express every loader version predicate; the packaged metadata remains authoritative. A missing or rejected relationship stops publication. The uploader never removes it or widens target tags to make a request succeed.
+
+The selected environment is optional on both client and server, with installation on both preferred. Modrinth records that distinction directly. CurseForge records Client and Server tags; these do not express optionality or promise networking between the two sides.
+
+| Credential                                         | Purpose                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GH_TOKEN` locally, or the workflow's GitHub token | Read release/source data and maintain the dedicated publication-state branch.                          |
+| `MODRINTH_TOKEN`                                   | Authenticated project/version reconciliation and creation.                                             |
+| `CURSEFORGE_TOKEN`                                 | Author upload API and game-version tag discovery.                                                      |
+| `CURSEFORGE_API_KEY`                               | Separate CurseForge catalog API read access for project, file, dependency, and changelog verification. |
+
+Keep credentials in local secret injection or scoped Actions secrets. The project IDs are public configuration, not environment variables. Planning needs no provider credentials. A CurseForge upload token does not substitute for a catalog key. Catalog results may omit pending/private files; absence alone never resolves an earlier uncertain submission. Actual read access and moderation visibility require live qualification.
+
+## Plan and publish
+
+From the repository root, select an existing published GitHub release. Replace the quoted tag below with its actual tag:
+
+```sh
+python3 -m tools.publish_providers plan 'v0.6.0'
+```
+
+Planning checks the published release identity, original source version, complete target-derived asset set, and both checksum manifests. It downloads and verifies every binary, source JAR, POM, and source archive. It then writes `build/provider-promotion/<tag>/plan.json` and prints that plan as JSON. It changes no provider or publication-state branch. Retained files must still match their expected hashes; conflicting files are not overwritten.
+
+Review the exact notes, channel, per-target relationships, and intended environment before selecting publication:
+
+```sh
+python3 -m tools.publish_providers publish "$TAG"
+```
+
+`TAG` must contain the reviewed tag. The **Promote release to providers** Actions workflow provides the same operation. Publishing a GitHub release starts it automatically; manual dispatch accepts an existing tag and defaults to planning. A GitHub release published using `GITHUB_TOKEN` may not generate another workflow run. The normal inspected draft-publication operation must use an authorized user/app token, or explicitly dispatch promotion. Verify the resulting run rather than inferring it from the release page.
+
+The workflow runs the reviewed tools/configuration from one main commit, then reads product selection from the release's own source revision. It pins that operational commit across its plan and promotion jobs. Provider tokens are supplied only to the promotion step. Release notes and manual inputs enter commands as data, not shell source.
+
+## Durable state and recovery
+
+The dedicated `provider-publications` Git branch stores publication intent and receipts under `publications/<identity>.json`. The publisher creates that branch when first needed. It never force-updates it. Each file update uses GitHub's content SHA as a compare-and-swap condition and confirms read-back.
+
+An identity names repository, provider, project, release tag, and target. Its intent digest also binds release/source identity, exact file hashes, notes, and meaningful metadata. A changed intent under an existing identity refuses instead of starting a fresh upload.
+
+Before a non-idempotent upload, the publisher durably records `submitting`. A timeout, server error, malformed acknowledgement, or interrupted runner leaves that original attempt uncertain. An accepted response retains its provider ID before further verification. The state branch survives runner loss and Actions artifact expiry; its commit history preserves earlier observations. Do not delete/reset it to retry an upload.
+
+A matching provider entry is compared and reused. Conflicting contents or metadata stop that target. An unresolved `submitting`, `unknown`, or accepted-but-invisible attempt cannot create another entry merely because a listing is empty. Reconcile it:
+
+```sh
+python3 -m tools.publish_providers reconcile "$TAG" --provider modrinth
+python3 -m tools.publish_providers verify "$TAG" --provider curseforge
+```
+
+Use `--target` with the exact project from the target matrix to narrow an operation. A later `publish` resumes missing targets and reuses confirmed matches; it retains successes when another provider fails. Rejected metadata is reported unchanged. There is no automatic rollback or deletion across services.
+
+GitHub Actions serializes promotion runs for this repository and does not cancel an active upload. Compare-and-swap state also rejects overlapping submissions from cooperating terminal runs. Neither mechanism coordinates unrelated manual publishers or supplies a provider-side idempotency transaction. Avoid simultaneous manual uploads. Listing delays, credential changes, or unavailable moderation records can require operator/provider investigation; never erase the original receipt to bypass that uncertainty.
+
+## Results and public verification
+
+Each invocation writes `result.json` beside the plan and emits one JSON result on stdout. Diagnostics do not include credentials or raw provider error bodies. Actions retains the plan/results even after failure and includes a summary.
+
+States distinguish held operations, accepted IDs, pending visibility, and verified public downloads. Upload acceptance is not moderation approval. Public verification compares metadata and downloads the actual provider file to check SHA-256 and SHA-512. Modrinth additionally requires anonymous project/version visibility. CurseForge uses its official catalog for status/metadata and an unauthenticated download; catalog access itself uses the separate read key.
+
+A held target returns a nonzero exit. Publication can return success with explicit pending states, meaning submissions are accounted for but public availability is unconfirmed. `verify` returns nonzero until every selected target is public. Inspect `result.json` and the original state receipt before retrying an uncertain effect.
+
+## Qualification
+
+Run `python3 -m unittest tools.tests.test_provider_promotion -v` for the transport, intent, race, partial-result, and recovery controls. Required repository checks also include these tests. They simulate faults and do not establish live provider permissions or moderation behavior. Record actual workflow runs, provider IDs, metadata, download hashes, and any remaining pending states with each release's verification evidence.

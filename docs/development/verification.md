@@ -47,6 +47,16 @@ The first hosted Windows check refuses a regular binary source witness during th
 
 The new same-file control passes, and independent path-time and handle-time mutations still refuse without producing a witness. Existing binary fidelity, file replacement, link/reparse, ownership, size, and overwrite controls remain. All 257 tooling tests pass locally. This verification-tool change replaces no library artifact and adds no native feature. The subsequent hosted Windows check passes in the main run linked above.
 
+## Provider-promotion and menu-logo candidate
+
+The maintenance candidate `0.6.1-dev.2` packages the reviewed `branding/logo.png` unchanged in all four products. Fabric declares its icon path; NeoForge 1.21.1 declares the legacy logo path without linear filtering, while NeoForge 26.3 declares the square list-icon path without the deprecated banner fallback. The PNG is 24 × 24, SHA-256 `1e37af8e51d56bbe103d093e744ccc2146ad5945c1ac43fb9989189daf58df25`. No resized copy or production Java change is introduced.
+
+The initial negative checks find missing menu declarations in all four preceding products. The first maintenance candidate is retained separately: upstream source/documentation review identifies its NeoForge 26.3 declaration as a banner fallback rather than the intended list icon. The corrected candidate passes root `check build`, including packaging/logo integrity and four native classpath suites. Eight dedicated JVM boots, initial and reopened on every target, exit normally and remove their fixtures. These runs qualify packaged bootstrap, not visual menu rendering or gameplay.
+
+The provider workflow has local fault controls for intent/content conflicts, lost acknowledgement, incomplete listings, concurrent state changes, exact partial-success reuse, metadata preservation, and non-idempotent retry refusal. A live read-only plan for the existing release verifies all thirteen payloads against both manifests using the original tag's source matrix. Authenticated Modrinth game/loader and declared dependency resolution pass for all four targets. No test result here establishes an upload or public availability.
+
+At this checkpoint, the actual Modrinth project is still processing and its anonymous endpoint returns 404. The CurseForge author token can read game-version tags but the attempted project-file lookup returns 403; separate catalog read capability remains unqualified. Provider submission and public-download evidence must be added after the selected live release, keeping accepted, pending, held, and public results distinct. The configured dependency/source scan reports zero blocking findings, thirty retained host advisories, and no secrets.
+
 ## Candidate qualification history
 
 These are development-stage records, retained for their exact artifacts, failed controls, and qualification limits. They do not describe current publication status.

@@ -7,6 +7,7 @@ issueTrackerURL="https://github.com/mannie-exe/reform/issues"
 modId="reform"
 version="${version}"
 displayName="re:form"
+${menuLogo}
 authors="inherent.design contributors"
 displayURL="https://github.com/mannie-exe/reform"
 description='''Native configuration, components, and interaction services for Minecraft mods.'''

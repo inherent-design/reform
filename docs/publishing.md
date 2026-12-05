@@ -49,7 +49,7 @@ A release-ready handoff may stop at an immutable unpublished development candida
 
 For a dependency-maintenance candidate, record actual packaged predicates, qualifier/exclusion rules, mandatory/optional roles, coherent selection and recovery, exact tested inputs, and versions admitted only for an attempt. Changed build pins do not automatically change runtime floors. Carry justified implementation changes in the next appropriate patch or unreleased successor, preserving API/data/authority compatibility; policy documentation alone does not widen current binaries or authorize a version bump. Keep unavailable future UI/API work separate from that maintenance packet.
 
-The build workflow checks Linux, Windows and Intel macOS with the declared Java 21/25 toolchains, plus Markdown and workflow syntax. Its reusable Trivy workflow is a release dependency. Security scanning also runs weekly and on explicit dispatch. Every action is pinned to a commit. Only builds on main write Gradle caches; other refs read them. Only the release job receives write access to repository contents.
+The build workflow checks Linux, Windows and Intel macOS with the declared Java 21/25 toolchains, plus Markdown and workflow syntax. Its reusable Trivy workflow is a release dependency. Security scanning also runs weekly and on explicit dispatch. Every action is pinned to a commit. Only builds on main write Gradle caches; other refs read them. The release job can create drafts; the separate provider-promotion job can maintain publication receipts. Other jobs retain read-only repository access.
 
 A tag does not rerun the three-platform build. The release workflow selects a successful `build.yml` main push run for the exact tagged commit, verifies its origin and unexpired artifact set, and downloads those immutable outputs with GitHub's cross-run artifact support. A missing successful run or expired artifact refuses preparation; finish or rerun the main checks, then rerun the release workflow. A fresh security scan uses that build's resolved dependency inventory and the current advisory database before draft preparation. Changes in public dependency availability belong to fresh consumer resolution checks.
 
@@ -68,7 +68,7 @@ The POM producer uses UTF-8 and LF endings on every platform. The tag job compar
 
 [release-providers.json](../release-providers.json) owns the public Modrinth and CurseForge project IDs. Scripts can import this JSON directly; these identifiers do not require an environment file or mise environment settings. Upload credentials belong in the organization-provided Actions secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN`.
 
-The current release workflow prepares GitHub drafts only. A provider promotion workflow has not been installed or exercised. Provider promotion should consume the inspected release assets and checksum manifests, using the existing target matrix for filenames and compatibility tags. An upload acknowledgement, moderation approval, and verified public download are separate observations.
+The provider-only workflow promotes existing published release assets without rebuilding. It starts on GitHub release publication or manual tag selection and retains durable per-target receipts. [Provider promotion](development/provider-promotion.md) owns configuration, credentials, planning, safe resumption, and public verification. Upload acceptance, moderation approval, and verified public availability remain separate observations; current live qualification belongs in verification.
 
 ## Build and test reuse
 

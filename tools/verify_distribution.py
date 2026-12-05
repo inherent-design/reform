@@ -10,6 +10,7 @@ import sys
 import tomllib
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 if __package__:
     from .targets import artifact_names, load_targets
@@ -24,6 +25,41 @@ APACHE_LICENSE_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb00341
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def menu_logo(archive, target, original):
+    """Both loaders must point to the exact reviewed, valid square PNG in their own JAR."""
+    path = "assets/reform/logo.png"
+    if target["loader"] == "fabric":
+        declared = json.loads(archive.read("fabric.mod.json")).get("icon")
+    else:
+        mod = tomllib.loads(archive.read("META-INF/neoforge.mods.toml").decode())["mods"][0]
+        key = "logoFile" if target["minecraftVersion"] == "1.21.1" else "iconFile"
+        declared = mod.get(key)
+        require(mod.get("logoBlur" if key == "logoFile" else "iconBlur") is False,
+                "Pixel menu logo must retain nearest-neighbour rendering")
+        if key == "iconFile":
+            require("logoFile" not in mod, "Modern menu icon cannot use deprecated banner fallback")
+    require(declared == path, "Loader menu logo declaration differs")
+    require(archive.read(path) == original, "Packaged menu logo differs from branding/logo.png")
+    require(original[:8] == b"\x89PNG\r\n\x1a\n", "Menu logo is not PNG")
+    offset, size, ended = 8, None, False
+    while offset < len(original):
+        require(offset + 12 <= len(original), "Truncated menu PNG")
+        count, = struct.unpack_from(">I", original, offset)
+        chunk = original[offset + 4:offset + 8]
+        data = original[offset + 8:offset + 8 + count]
+        require(offset + 12 + count <= len(original), "Truncated menu PNG chunk")
+        crc, = struct.unpack_from(">I", original, offset + 8 + count)
+        require(zlib.crc32(chunk + data) & 0xffffffff == crc, "Menu PNG checksum differs")
+        if chunk == b"IHDR":
+            size = struct.unpack_from(">II", data)
+        offset += count + 12
+        if chunk == b"IEND":
+            ended = True
+            break
+    require(ended and offset == len(original) and size is not None and 0 < size[0] == size[1] <= 1024,
+            "Menu logo must be a complete square PNG")
 
 
 def inspect_jar(path, native_major=65):
@@ -137,6 +173,7 @@ def verify(root, version):
                     f"Wrong native Java baseline: {name}")
         with zipfile.ZipFile(binary) as archive:
             entry = metadata(archive, target, version)
+            menu_logo(archive, target, (root / "branding/logo.png").read_bytes())
             mixins = json.loads(archive.read("reform.client.mixins.json"))
         require(mixins == {"required": True, "minVersion": "0.8",
                            "package": "design.inherent.reform.minecraft.mixin",

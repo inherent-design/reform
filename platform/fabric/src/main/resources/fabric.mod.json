@@ -3,6 +3,7 @@
   "id": "reform",
   "version": "${version}",
   "name": "re:form",
+  "icon": "assets/reform/logo.png",
   "description": "Native configuration, components, and interaction services for Minecraft mods.",
   "authors": [
     "inherent.design contributors"

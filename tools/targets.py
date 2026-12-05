@@ -8,10 +8,15 @@ import tomllib
 
 def load_targets(root):
     matrix = json.loads((root / "gradle/minecraft-targets.json").read_text(encoding="utf-8"))
-    if set(matrix) != {"schemaVersion", "targets"} or matrix["schemaVersion"] != 1:
-        raise ValueError("Unsupported Minecraft target matrix")
     with (root / "gradle/libs.versions.toml").open("rb") as stream:
         pins = tomllib.load(stream)["versions"]
+    return resolve_targets(matrix, pins)
+
+
+def resolve_targets(matrix, pins):
+    """Resolve data from a selected source revision without executing that revision's tools."""
+    if set(matrix) != {"schemaVersion", "targets"} or matrix["schemaVersion"] != 1:
+        raise ValueError("Unsupported Minecraft target matrix")
     result = []
     projects, directories, pairs = set(), set(), set()
     for raw in matrix["targets"]:

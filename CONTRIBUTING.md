@@ -53,6 +53,8 @@ Link repository documents and images with relative paths. For a separately hoste
 
 Use `type(scope): summary`, for example `fix(editor): retain the draft after navigation`. Types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `style`, `chore`, and `revert`. Use `!` or a `BREAKING CHANGE:` footer for an incompatible contract. CI validates new commits with the pinned git-cliff configuration.
 
+Provider-promotion changes must exercise identity conflicts, lost acknowledgements, incomplete visibility, and partial-success recovery through the [focused checks and procedures](docs/development/provider-promotion.md). A simulated pass does not establish live provider permissions or public availability.
+
 Maintainers generate release entries through [publishing](docs/publishing.md#ci-and-release-procedure), then review them for accurate user-facing scope. Preserve published changelog entries. Release preparation uses `chore(release): ...`; it is excluded from user-facing notes. A coordinate is immutable from its first local publication, so changed product bytes need a new coordinate.
 
 Contributions use Apache-2.0. Preserve copyright and third-party notices; immutable 0.1.0 artifacts retain their original MIT terms. Report vulnerabilities through [private security reporting](SECURITY.md), not a public issue or pull request.

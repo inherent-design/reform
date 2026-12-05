@@ -1,9 +1,50 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "modrinth": {
     "projectId": "QXr35MoX"
   },
   "curseforge": {
     "projectId": 1853080
+  },
+  "publication": {
+    "environment": "client_or_server_prefers_both",
+    "dependencies": [
+      {
+        "targetKey": "fabricApiVersion",
+        "type": "required",
+        "modrinth": "P7dR8mSH",
+        "curseforge": {
+          "projectId": 306612,
+          "slug": "fabric-api"
+        }
+      },
+      {
+        "targetKey": "modMenuVersion",
+        "type": "optional",
+        "modrinth": "mOgUt4GM",
+        "curseforge": {
+          "projectId": 308702,
+          "slug": "modmenu"
+        }
+      },
+      {
+        "targetKey": "jeiVersion",
+        "type": "optional",
+        "modrinth": "u6dRKJwZ",
+        "curseforge": {
+          "projectId": 238222,
+          "slug": "jei"
+        }
+      },
+      {
+        "targetKey": "emiVersion",
+        "type": "optional",
+        "modrinth": "fRiHVvU7",
+        "curseforge": {
+          "projectId": 580555,
+          "slug": "emi"
+        }
+      }
+    ]
   }
 }

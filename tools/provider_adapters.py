@@ -1,0 +1,232 @@
+"""Provider-specific metadata and authoritative read-back; never repair rejected metadata."""
+
+import json
+from html.parser import HTMLParser
+
+from .provider_http import HttpFailure, Refused, UnknownWrite, multipart
+
+
+def require(condition, message):
+    if not condition:
+        raise Refused(message)
+
+
+def candidate(value, entry):
+    return (value.get("version_number") == entry["metadata"]["version_number"]
+            or any(f.get("filename") == entry["filename"] for f in value.get("files", [])))
+
+
+class Modrinth:
+    name = "modrinth"
+
+    def __init__(self, http, token):
+        self.http = http
+        self.headers = {"Authorization": token} if token else {}
+        self.authenticated = bool(token)
+
+    def api(self, path, public=False):
+        return self.http.json("GET", "https://api.modrinth.com/v2/" + path,
+                              {} if public else self.headers)
+
+    def preflight(self, project):
+        require(self.authenticated, "Modrinth needs MODRINTH_TOKEN for authenticated reconciliation")
+        value = self.api("project/" + project)
+        require(value["id"] == project, "Modrinth project identity differs")
+        return {"project": project, "projectStatus": value["status"]}
+
+    def reconcile(self, entry, receipt):
+        project = entry["metadata"]["project_id"]
+        self.preflight(project)
+        values = self.api("project/" + project + "/version")
+        require(isinstance(values, list) and len({v["id"] for v in values}) == len(values),
+                "Modrinth version inventory is malformed or incomplete")
+        matches = [v for v in values if candidate(v, entry)]
+        if receipt.get("providerId") and not matches:
+            matches = [self.api("version/" + str(receipt["providerId"]))]
+        require(len(matches) <= 1, "Multiple Modrinth entries claim this publication identity")
+        if matches:
+            self.compare(matches[0], entry)
+            return matches[0]
+        return None
+
+    def compare(self, value, entry):
+        expected = entry["metadata"]
+        for key in ("project_id", "version_number", "name", "version_type", "changelog", "environment", "featured"):
+            require(value.get(key) == expected[key], "Modrinth metadata conflict: " + key)
+        for key in ("game_versions", "loaders"):
+            require(sorted(value.get(key, [])) == sorted(expected[key]), "Modrinth target conflict: " + key)
+        observed = sorted((d.get("project_id"), d.get("version_id"), d["dependency_type"])
+                          for d in value.get("dependencies", []))
+        wanted = sorted((d["project_id"], None, d["dependency_type"]) for d in expected["dependencies"])
+        require(observed == wanted, "Modrinth dependency relationships differ")
+        require(len(value["files"]) == 1, "Modrinth publication has unexpected attachments")
+        file = value["files"][0]
+        require(file["filename"] == entry["filename"] and file["primary"]
+                and file["size"] == entry["size"] and file["hashes"]["sha512"] == entry["sha512"],
+                "Modrinth file identity/hash conflict")
+
+    def prepare(self, entry):
+        games = self.api("tag/game_version")
+        loaders = self.api("tag/loader")
+        require(all(any(g["version"] == name for g in games) for name in entry["metadata"]["game_versions"]),
+                "Modrinth does not admit the declared game version")
+        require(all(any(l["name"] == name for l in loaders) for name in entry["metadata"]["loaders"]),
+                "Modrinth does not admit the declared loader")
+        # Resolve all required and optional declared relationships before entering any upload.
+        for dep in entry["metadata"]["dependencies"]:
+            require(self.api("project/" + dep["project_id"])["id"] == dep["project_id"],
+                    "Modrinth dependency identity could not be resolved")
+        return entry["metadata"]
+
+    def create(self, entry, data, metadata):
+        headers, body = multipart("data", metadata, entry["filename"], data)
+        raw = self.http.request("POST", "https://api.modrinth.com/v2/version",
+                                {**self.headers, **headers}, body)
+        try:
+            result = json.loads(raw)
+            require(isinstance(result.get("id"), str), "Missing Modrinth version ID")
+            return result["id"]
+        except (ValueError, KeyError, TypeError):
+            raise UnknownWrite("Modrinth creation response omitted a usable ID") from None
+
+    def verify_public(self, entry, value):
+        try:
+            self.api("project/" + entry["metadata"]["project_id"], public=True)
+            current = self.api("version/" + value["id"], public=True)
+        except HttpFailure as error:
+            if error.status in {403, 404}:
+                return {"state": "pending", "providerStatus": value.get("status"),
+                        "reason": "Project or version is not anonymously visible"}
+            raise
+        self.compare(current, entry)
+        require(current["status"] == "listed", "Modrinth version is not listed")
+        self.http.download(current["files"][0]["url"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
+        return {"state": "public", "url": current["files"][0]["url"], "providerStatus": "listed"}
+
+
+class Curseforge:
+    name = "curseforge"
+    RELATIONS = {"required": 3, "optional": 2, "incompatible": 5, "embedded": 1}
+
+    def __init__(self, http, token, read_key):
+        self.http, self.token, self.read_key = http, token, read_key
+
+    def catalog(self, path, public=False):
+        require(bool(self.read_key), "CurseForge reconciliation needs CURSEFORGE_API_KEY; upload-token access is separate")
+        return self.http.json("GET", "https://api.curseforge.com/v1/" + path,
+                              {"x-api-key": self.read_key})
+
+    def author(self, path):
+        require(bool(self.token), "CurseForge upload/tag lookup needs CURSEFORGE_TOKEN")
+        return self.http.json("GET", "https://minecraft.curseforge.com/api/" + path,
+                              {"X-Api-Token": self.token})
+
+    def preflight(self, project):
+        require(bool(self.token), "CurseForge needs CURSEFORGE_TOKEN")
+        current = self.catalog("mods/" + str(project))["data"]
+        require(current["id"] == project, "CurseForge project identity differs")
+        return {"project": project, "projectStatus": current.get("status"),
+                "limit": "Catalog absence does not establish absence of moderated/private uploads"}
+
+    def inventory(self, project):
+        values, index, total = [], 0, None
+        while True:
+            page = self.catalog(f"mods/{project}/files?index={index}&pageSize=50")
+            pagination = page["pagination"]
+            require(pagination["index"] == index and pagination["resultCount"] == len(page["data"]),
+                    "CurseForge inventory page is incomplete")
+            if total is None:
+                total = pagination["totalCount"]
+            require(total == pagination["totalCount"] and total <= 10000, "CurseForge inventory changed or exceeds bounds")
+            values.extend(page["data"])
+            index += len(page["data"])
+            if index == total:
+                break
+            require(bool(page["data"]) and index < total, "CurseForge pagination ended early")
+        require(len({v["id"] for v in values}) == total, "CurseForge inventory duplicated a page")
+        return values
+
+    def reconcile(self, entry, receipt):
+        self.preflight(entry["projectId"])
+        values = self.inventory(entry["projectId"])
+        matches = [v for v in values if v["fileName"] == entry["filename"]
+                   or v["displayName"] == entry["metadata"]["displayName"]]
+        if receipt.get("providerId") and not matches:
+            try:
+                matches = [self.catalog(f"mods/{entry['projectId']}/files/{receipt['providerId']}")["data"]]
+            except HttpFailure as error:
+                if error.status == 404:
+                    return None  # Keep the original accepted/unknown receipt; do not create again.
+                raise
+        require(len(matches) <= 1, "Multiple CurseForge entries claim this publication identity")
+        if matches:
+            self.compare(matches[0], entry)
+            return matches[0]
+        return None
+
+    def compare(self, value, entry):
+        expected = entry["metadata"]
+        require(value["modId"] == entry["projectId"] and value["fileName"] == entry["filename"]
+                and value["displayName"] == expected["displayName"] and value["fileLength"] == entry["size"],
+                "CurseForge file identity conflict")
+        require(value["releaseType"] == {"release": 1, "beta": 2, "alpha": 3}[expected["releaseType"]],
+                "CurseForge release channel differs")
+        wanted = set(entry["gameVersionNames"])
+        require(set(value["gameVersions"]) == wanted, "CurseForge game/loader/Java/environment tags differ")
+        observed = sorted((d["modId"], d["relationType"]) for d in value["dependencies"])
+        required = sorted((d["projectID"], self.RELATIONS[d["kind"]]) for d in entry["relations"])
+        require(observed == required, "CurseForge dependency relationships differ")
+        hashes = {h["algo"]: h["value"] for h in value["hashes"]}
+        require(hashes.get(1) == entry["sha1"], "CurseForge content hash differs")
+        # Changelog is a separate endpoint; a file listing cannot verify it.
+        changelog = self.catalog(f"mods/{entry['projectId']}/files/{value['id']}/changelog")["data"]
+        parser = ChangelogText()
+        parser.feed(changelog)
+        require("".join(parser.text) == entry["notes"], "CurseForge changelog differs from the reviewed notes")
+
+    def prepare(self, entry):
+        tags = self.author("game/versions")
+        ids = []
+        for name, kind in entry["gameVersionTypes"]:
+            matches = [tag["id"] for tag in tags if tag["name"] == name and tag["gameVersionTypeID"] == kind]
+            require(len(matches) == 1, "CurseForge target tag could not be resolved uniquely: " + name)
+            ids.extend(matches)
+        for dep in entry["relations"]:
+            value = self.catalog("mods/" + str(dep["projectID"]))["data"]
+            require(value["id"] == dep["projectID"] and value["slug"] == dep["slug"],
+                    "CurseForge dependency identity could not be resolved")
+        return {**entry["metadata"], "gameVersions": ids}
+
+    def create(self, entry, data, metadata):
+        headers, body = multipart("metadata", metadata, entry["filename"], data)
+        raw = self.http.request("POST", f"https://minecraft.curseforge.com/api/projects/{entry['projectId']}/upload-file",
+                                {"X-Api-Token": self.token, **headers}, body)
+        try:
+            result = json.loads(raw)
+            require(type(result.get("id")) is int and result["id"] > 0, "Missing CurseForge file ID")
+            return result["id"]
+        except (ValueError, KeyError, TypeError):
+            raise UnknownWrite("CurseForge creation response omitted a usable ID") from None
+
+    def verify_public(self, entry, value):
+        status = value["fileStatus"]
+        if status != 4 or not value.get("isAvailable") or not value.get("downloadUrl"):
+            return {"state": "pending", "providerStatus": status,
+                    "reason": "File is processing, moderated, rejected, or not downloadable; inspect its status before retry"}
+        self.http.download(value["downloadUrl"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
+        return {"state": "public", "providerStatus": status, "url": value["downloadUrl"]}
+
+
+class ChangelogText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.text = []
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        require(tag == "pre" and not attrs, "CurseForge changelog markup changed; review before reuse")
+
+    def handle_endtag(self, tag):
+        require(tag == "pre", "CurseForge changelog markup changed; review before reuse")

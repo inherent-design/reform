@@ -72,6 +72,8 @@ Keep runs, worlds, logs, downloads and generated artifacts disposable and ignore
 
 Keep verification probes, upstream binaries, and permission-pending inputs out of installable and source artifacts. Retain provenance and applicable notices for reused material; the library's license does not relicense foreign inputs.
 
+Provider publishing must promote the inspected GitHub release bytes through [provider promotion](docs/development/provider-promotion.md). Reuse `release-providers.json` and the tagged target/version owners. Never rebuild for upload, drop rejected dependency metadata, reset durable submission receipts, or repeat an uncertain creation without reconciliation. Preserve partial successes and distinguish acceptance, moderation, and verified public downloads.
+
 ## Documentation and commits
 
 Use direct prose, one owner per fact, and unwrapped Markdown. README owns discovery and essential setup; topic/API guides own construction and normative contracts; architecture owns module boundaries; design guides explain rationale; verification owns measured evidence; publishing owns delivery/update procedures. Keep implementation status explicit and update navigation when moving material.

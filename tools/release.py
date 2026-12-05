@@ -86,7 +86,7 @@ def main():
         notes = release_notes(args.tag) if not args.stage_only else None
         directory = stage(args.tag)
         if not args.stage_only:
-            subprocess.run(["gh", "release", "create", args.tag, "--repo", "mannie-exe/reform",
+            subprocess.run(["gh", "release", "create", args.tag, "--repo", "inherent-design/reform",
                             "--verify-tag", "--draft", "--title", f"re:form {args.tag[1:]}",
                             "--notes-file", str(notes),
                             *map(str, sorted(directory.iterdir()))], check=True)

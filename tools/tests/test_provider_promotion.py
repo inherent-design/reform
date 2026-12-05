@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 import urllib.error
+import zipfile
+from tools import provider_recovery as recovery
 
 from tools import publish_providers as publish
 from tools.provider_adapters import Modrinth, Curseforge
@@ -307,6 +309,19 @@ class Planning(unittest.TestCase):
 
 
 class Boundaries(unittest.TestCase):
+    def test_json_roundtrip_readback_accepts_equal_tuple_and_array_encodings(self):
+        value = {'intent': {'gameVersionTypes': [('1.21.1', 'Minecraft 1.21')]}, 'state': 'submitting'}
+        github = Mock()
+        state = GithubState(github)
+        state.read = Mock(return_value=(json.loads(json.dumps(value)), 'confirmed-blob-sha'))
+        self.assertEqual(state.write('a' * 64, value, None), 'confirmed-blob-sha')
+
+    def test_json_readback_still_rejects_changed_metadata(self):
+        state = GithubState(Mock())
+        state.read = Mock(return_value=({'gameVersions': [1, 3]}, 'changed'))
+        with self.assertRaisesRegex(Refused, 'read-back differs'):
+            state.write('a' * 64, {'gameVersions': [1, 2]}, None)
+
     def test_github_repository_root_has_no_empty_path_suffix(self):
         http = Mock()
         github = Github(http, 'owner/repo', 'token')
@@ -421,6 +436,78 @@ class Boundaries(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'Another attempt'):
             GithubState(github).write('a' * 64, {'state': 'submitting'}, 'previous-file-sha')
         self.assertEqual(github.api.call_args.args[1], 'PUT')
+
+
+class ProvenPreEntryRecovery(unittest.TestCase):
+    def setUp(self):
+        self.entry = {'provider': 'curseforge', 'target': 'neoforge-1_21_1', 'key': 'a' * 64,
+                      'intentDigest': 'b' * 64}
+        self.publication = {'tag': 'v1.2.3', 'releaseId': 99, 'sourceRevision': 'product'}
+        self.record = {'state': 'submitting', 'intentDigest': self.entry['intentDigest'],
+                       'observedAt': '2026-12-05T10:00:10Z'}
+        self.state = State()
+        self.state.path = lambda key: 'publications/' + key + '.json'
+        self.state.write(self.entry['key'], self.record, None)
+        self.run = {'status': 'completed', 'conclusion': 'failure', 'run_attempt': 1,
+                    'head_sha': recovery.SOURCE, 'path': '.github/workflows/providers.yml',
+                    'head_repository': {'full_name': 'owner/repo'},
+                    'run_started_at': '2026-12-05T10:00:00Z', 'updated_at': '2026-12-05T10:00:20Z'}
+        self.finding = {**self.entry, 'state': 'held', 'reason': recovery.REASON}
+        self.history = [{'commit': {'committer': {'date': '2026-12-05T10:00:11Z'}}}]
+        self.github = Mock()
+        self.github.repository = 'owner/repo'
+        self.github.source.return_value = b'reviewed source'
+        witnesses = {'reviewed.py': hashlib.sha256(b'reviewed source').hexdigest()}
+        self.addCleanup(patch.stopall)
+        patch.object(recovery, 'WITNESSES', witnesses).start()
+
+    def invoke(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            z.writestr('v1.2.3/result.json', json.dumps({'tag': 'v1.2.3', 'mode': 'publish', 'results': [self.finding]}))
+            z.writestr('v1.2.3/plan.json', json.dumps({**self.publication, 'entries': [self.entry]}))
+        raw = buf.getvalue()
+        def api(path):
+            if path.startswith('commits?'):
+                return self.history
+            if '/artifacts?' in path:
+                return {'total_count': 1, 'artifacts': [{'name': 'provider-results-123-1', 'id': 55,
+                        'expired': False, 'digest': 'sha256:' + hashlib.sha256(raw).hexdigest()}]}
+            return self.run
+        self.github.api.side_effect = api
+        with patch.object(recovery.subprocess, 'check_output', return_value=raw):
+            return recovery.recover_pre_entry(self.github, self.state, self.publication, [self.entry], 123)
+
+    def test_proven_pre_entry_refusal_is_recovered_without_provider_calls(self):
+        result = self.invoke()
+        self.assertEqual(result[0]['state'], 'not_entered')
+        self.assertEqual(self.state.records[self.entry['key']]['recovery']['originalBlobSha'], 1)
+        self.assertEqual(self.state.revisions[self.entry['key']], 2)
+        self.invoke()
+        self.assertEqual(self.state.revisions[self.entry['key']], 2)
+
+    def test_accepted_id_cannot_be_reset(self):
+        self.state.records[self.entry['key']]['providerId'] = 456
+        with self.assertRaises(Refused): self.invoke()
+        self.assertEqual(self.state.revisions[self.entry['key']], 1)
+
+    def test_a_later_attempt_or_state_write_blocks_recovery(self):
+        self.history *= 2
+        with self.assertRaises(Refused): self.invoke()
+        self.assertEqual(self.state.revisions[self.entry['key']], 1)
+
+    def test_unknown_upload_failure_cannot_masquerade_as_pre_entry(self):
+        self.finding['reason'] = 'POST response lost'
+        with self.assertRaises(Refused): self.invoke()
+        self.assertEqual(self.state.revisions[self.entry['key']], 1)
+
+    def test_other_source_or_rerun_is_not_admitted(self):
+        self.run['head_sha'] = 'unqualified'
+        with self.assertRaises(Refused): self.invoke()
+        self.run['head_sha'] = recovery.SOURCE
+        self.run['run_attempt'] = 2
+        with self.assertRaises(Refused): self.invoke()
+        self.assertEqual(self.state.revisions[self.entry['key']], 1)
 
 
 if __name__ == '__main__':

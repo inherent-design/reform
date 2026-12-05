@@ -88,6 +88,6 @@ class GithubState:
                 raise Refused("Another attempt changed publication state; reconcile without uploading") from None
             raise
         observed, revision = self.read(key)
-        if observed != value:
+        if canonical(observed) != canonical(value):
             raise Refused("Publication receipt read-back differs; no further upload is permitted")
         return revision

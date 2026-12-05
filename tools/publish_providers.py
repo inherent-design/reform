@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from .provider_http import Http, HttpFailure, Refused, UnknownWrite
 from .provider_adapters import Modrinth, Curseforge, require
 from .provider_state import Github, GithubState, canonical
+from .provider_recovery import recover_pre_entry
 from .targets import artifact_names, resolve_targets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -188,11 +189,12 @@ def promote(entry, adapter, state, directory, mode):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["plan", "preflight", "publish", "reconcile", "verify"])
+    parser.add_argument("mode", choices=["plan", "preflight", "publish", "reconcile", "verify", "recover-pre-entry"])
     parser.add_argument("tag")
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", "inherent-design/reform"))
     parser.add_argument("--provider", choices=["all", "modrinth", "curseforge"], default="all")
     parser.add_argument("--target", help="One exact matrix project; omit for all targets")
+    parser.add_argument("--failed-run", type=int, help="Exact terminal run for qualified pre-entry recovery; never an unknown upload reset")
     parser.add_argument("--directory", type=Path, default=ROOT / "build/provider-promotion")
     args = parser.parse_args(argv)
     http = Http()
@@ -215,6 +217,11 @@ def main(argv=None):
         state = GithubState(github)
         if args.mode != "preflight":
             state.initialize()
+        if args.mode == "recover-pre-entry":
+            require(args.provider == "curseforge" and args.failed_run is not None,
+                    "Pre-entry recovery requires --provider curseforge and --failed-run")
+            results.extend(recover_pre_entry(github, state, publication, selected, args.failed_run))
+            selected = []
         for entry in selected:
             result = {"provider": entry["provider"], "target": entry["target"], "intentDigest": entry["intentDigest"]}
             try:

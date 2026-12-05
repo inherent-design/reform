@@ -60,6 +60,18 @@ Use `--target` with the exact project from the target matrix to narrow an operat
 
 GitHub Actions serializes promotion runs for this repository and does not cancel an active upload. Compare-and-swap state also rejects overlapping submissions from cooperating terminal runs. Neither mechanism coordinates unrelated manual publishers or supplies a provider-side idempotency transaction. Avoid simultaneous manual uploads. Listing delays, credential changes, or unavailable moderation records can require operator/provider investigation; never erase the original receipt to bypass that uncertainty.
 
+## Qualified pre-entry recovery
+
+A retained `submitting` marker normally remains uncertain until provider reconciliation finds its outcome. Do not reset it merely because no public file is visible.
+
+The original tuple/JSON-array read-back failure has one qualified exception. Its source raises the unique receipt refusal before entering the provider call. The local operator command below admits only that known source, a terminal first-attempt run, the original checksummed result artifact, identical release/intent, no accepted ID, and a single unchanged marker history:
+
+```sh
+python3 -m tools.publish_providers recover-pre-entry "$TAG" --provider curseforge --failed-run "$RUN_ID"
+```
+
+It requires GitHub Actions read access as well as receipt write access. It verifies every selected target before recording `not_entered`, retains the original receipt and proof, and performs no provider upload. Repeating the same proved recovery is a no-op. An accepted ID, later attempt, changed source/history, lost-response failure, or expired evidence refuses. This is not a generic unknown-upload reset. Publish can subsequently resume only those proved-unentered targets. [Verification](verification.md#provider-promotion-and-menu-logo-candidate) owns the observed failure and recovery scope.
+
 ## Results and public verification
 
 Each invocation writes `result.json` beside the plan and emits one JSON result on stdout. Diagnostics do not include credentials or raw provider error bodies. Actions retains the plan/results even after failure and includes a summary.

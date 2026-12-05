@@ -1,4 +1,4 @@
-![re:form logo](branding/header-on-black.png)
+![re:form logo](branding/header-default.png)
 
 # re:form
 

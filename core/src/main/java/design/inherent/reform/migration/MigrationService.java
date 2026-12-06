@@ -701,6 +701,28 @@ public final class MigrationService<T> implements MigrationActions<T> {
                               var relation = relation(inspection, entry);
                               Optional<MigrationResumePlan<T>> plan = Optional.empty();
                               ValidationReport report = inspection.report();
+                              if (relation == SourceRelation.OTHER
+                                  || relation == SourceRelation.MISSING)
+                                report =
+                                    report.and(
+                                        new ValidationReport(
+                                            List.of(
+                                                new Issue(
+                                                    "migration.source_conflict",
+                                                    Issue.Severity.ERROR,
+                                                    FieldPath.ROOT,
+                                                    List.of(),
+                                                    Map.of(
+                                                        "document",
+                                                        source.schema().id().toString(),
+                                                        "operation",
+                                                        operation.toString(),
+                                                        "relation",
+                                                        relation.name()),
+                                                    relation == SourceRelation.MISSING
+                                                        ? "The source is missing; preserve its recovery material and resolve the absence before resuming."
+                                                        : "The source matches neither retained revision; preserve the current file before selecting recovery.")),
+                                            true));
                               if (!entry.declarationsMatch())
                                 report =
                                     report.and(
@@ -725,6 +747,18 @@ public final class MigrationService<T> implements MigrationActions<T> {
                             () -> {
                               checkpoint(execution);
                               owner.require(OwnerContext.Right.READ);
+                              var before = status;
+                              status =
+                                  new MigrationStatus(
+                                      before.source(),
+                                      before.activeOperation(),
+                                      before.canPreview(),
+                                      false,
+                                      before.canReconcile(),
+                                      before.canRestore(),
+                                      before.lastReceipt(),
+                                      before.recoveryPoints(),
+                                      result.report());
                               return result;
                             })));
   }
@@ -874,9 +908,13 @@ public final class MigrationService<T> implements MigrationActions<T> {
       SettingsHandle.Revision expected,
       boolean resuming) {
     var observedEntry = new java.util.concurrent.atomic.AtomicReference<>(initial);
-    var observedPersistence =
-        new java.util.concurrent.atomic.AtomicReference<>(
-            initial.persistence().orElse(OwnedFile.Persistence.REFUSED));
+    var initiallyObserved =
+        relation(inspection, initial) == SourceRelation.TARGET
+            ? (initial.originalHash().equals(initial.targetHash())
+                ? OwnedFile.Persistence.UNCHANGED
+                : OwnedFile.Persistence.SAVED)
+            : initial.persistence().orElse(OwnedFile.Persistence.REFUSED);
+    var observedPersistence = new java.util.concurrent.atomic.AtomicReference<>(initiallyObserved);
     var originalReceipt = new java.util.concurrent.atomic.AtomicReference<CommitReceipt<T>>();
     return context
         .onOwner(

@@ -570,4 +570,61 @@ class RecoveryJournalTest {
         Files.readString(h.directory(first.operationId()).resolve("original.bin")));
     assertEquals(second.targetText(), Files.readString(directory.resolve("target.bin")));
   }
+
+  @Test
+  void cancelledUnknownOutcomeCannotBeRetiredMerelyBecauseEntryMarkersAreAbsent() throws Exception {
+    var h = new Fixture(root);
+    var prepared = h.preview();
+    var entry = h.journal.begin(UUID.randomUUID(), h.context, prepared, () -> {});
+    entry =
+        h.append(
+            entry,
+            MigrationPhase.HELD,
+            Optional.of(OwnedFile.Persistence.UNKNOWN),
+            Optional.of(CommitReceipt.Application.UNAVAILABLE));
+    entry = h.append(entry, MigrationPhase.CANCELLED, entry.persistence(), entry.application());
+    assertFalse(entry.writeEntered());
+    assertFalse(entry.publicationMayHaveEntered());
+    assertFalse(entry.settled());
+    assertEquals(Optional.of(OwnedFile.Persistence.UNKNOWN), entry.persistence());
+  }
+
+  @Test
+  void recordedSourceChangeCannotBeRetiredFromAbsenceOfAPublicationMarker() throws Exception {
+    var h = new Fixture(root);
+    var prepared = h.preview();
+    var entry = h.journal.begin(UUID.randomUUID(), h.context, prepared, () -> {});
+    h.source.write(prepared, () -> {});
+    entry =
+        h.append(
+            entry,
+            MigrationPhase.SOURCE_CONFIRMED,
+            Optional.of(OwnedFile.Persistence.SAVED),
+            Optional.empty());
+    entry = h.append(entry, MigrationPhase.CANCELLED, entry.persistence(), entry.application());
+    assertTrue(entry.confirmedSourceRecorded());
+    assertFalse(entry.writeEntered());
+    assertFalse(entry.publicationMayHaveEntered());
+    assertFalse(entry.settled());
+  }
+
+  @Test
+  void actualPreEntryRefusalCanSettleCancellationAfterTheConservativeWriteMarker()
+      throws Exception {
+    var h = new Fixture(root);
+    var prepared = h.preview();
+    var entry = h.journal.begin(UUID.randomUUID(), h.context, prepared, () -> {});
+    entry = h.append(entry, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    entry =
+        h.append(
+            entry,
+            MigrationPhase.CANCELLED,
+            Optional.of(OwnedFile.Persistence.REFUSED),
+            Optional.of(CommitReceipt.Application.NOT_ATTEMPTED));
+    assertEquals(
+        prepared.original().text().orElseThrow(), Files.readString(h.store.binding().path()));
+    assertTrue(entry.writeEntered());
+    assertFalse(entry.confirmedSourceRecorded());
+    assertTrue(entry.settled());
+  }
 }

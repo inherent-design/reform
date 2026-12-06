@@ -173,7 +173,20 @@ public final class RecoveryJournal<T> {
     }
 
     public boolean settled() {
-      if (phase() == MigrationPhase.CANCELLED && !writeEntered && !publicationPending) return true;
+      if (phase() == MigrationPhase.CANCELLED) {
+        if (publicationPending
+            || application()
+                .filter(value -> value != CommitReceipt.Application.NOT_ATTEMPTED)
+                .isPresent()) return false;
+        if (persistence().isEmpty()) return !writeEntered && !confirmedSourceRecorded;
+        if (persistence().orElseThrow() == OwnedFile.Persistence.REFUSED)
+          return !confirmedSourceRecorded;
+        return persistence().orElseThrow() == OwnedFile.Persistence.UNCHANGED
+            && originalHash().equals(targetHash())
+            && application()
+                .filter(value -> value == CommitReceipt.Application.NOT_ATTEMPTED)
+                .isPresent();
+      }
       return phase() == MigrationPhase.SETTLED
           && persistence().isPresent()
           && persistence().orElseThrow() != OwnedFile.Persistence.UNKNOWN

@@ -734,4 +734,191 @@ class FileOwnerMigrationBoundaryTest {
       assertEquals(2, h.applications.get());
     }
   }
+
+  private static String fileIdentity(Path path) throws Exception {
+    var attributes = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class);
+    var digest =
+        java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path));
+    return java.util.HexFormat.of().formatHex(digest)
+        + ":"
+        + attributes.fileKey()
+        + ":"
+        + attributes.lastModifiedTime()
+        + ":"
+        + attributes.size();
+  }
+
+  private static java.util.Map<String, String> fileTree(Path root) throws Exception {
+    var result = new java.util.TreeMap<String, String>();
+    try (var paths = Files.walk(root, 4)) {
+      for (var path : paths.filter(Files::isRegularFile).toList())
+        result.put(root.relativize(path).toString(), fileIdentity(path));
+    }
+    return java.util.Map.copyOf(result);
+  }
+
+  @Test
+  void retainedOriginalResumeAndOriginalApplicationOnlyRecoveryDoNotRepeatPersistenceOrTransforms()
+      throws Exception {
+    try (var h = new Fixture()) {
+      // Controlled retained boundary, not a claim that this test killed a JVM.
+      var prepared = historicalPreparation(h);
+      var journal = new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed());
+      var retained = journal.begin(java.util.UUID.randomUUID(), h.context.id(), prepared, () -> {});
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var before = fileTree(root);
+      var inspection =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.reconcile(
+                          OperationDescriptor.EntryPoint.GUI, retained.operationId())));
+      assertEquals(SourceRelation.ORIGINAL, inspection.relation());
+      assertEquals(before, fileTree(root));
+      assertEquals(1, h.transforms.get());
+      var resumed =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.resume(
+                          OperationDescriptor.EntryPoint.GUI,
+                          inspection.resumePlan().orElseThrow())));
+      assertEquals(retained.operationId(), resumed.operationId());
+      assertEquals(OwnedFile.Persistence.SAVED, resumed.persistence());
+      assertEquals(MigrationPhase.HELD, resumed.phase());
+      assertEquals(
+          CommitReceipt.Application.UNAVAILABLE,
+          resumed.originalReceipt().orElseThrow().application());
+      assertEquals(1, h.applications.get());
+      assertEquals(1, h.transforms.get());
+      assertEquals(prepared.targetText(), Files.readString(h.store.binding().path()));
+      var currentIdentity = fileIdentity(h.store.binding().path());
+      var session = h.nativeCall(() -> h.owner.open(h.access));
+      var blockedEditing = await(session.readForEditing());
+      assertTrue(blockedEditing.document().draft().isEmpty());
+      assertTrue(
+          blockedEditing.document().report().issues().stream()
+              .anyMatch(issue -> issue.code().equals("migration.recovery_pending")));
+      var actual = await(session.read());
+      var beforeApplication = fileTree(root);
+      var application = await(session.applySaved(actual));
+      assertEquals(CommitReceipt.Persistence.NOT_ATTEMPTED, application.persistence());
+      assertEquals(CommitReceipt.Application.APPLIED, application.application());
+      assertEquals(2, h.applications.get());
+      assertEquals(beforeApplication, fileTree(root));
+      var reconcileBefore = fileTree(root);
+      var reconciled =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.reconcile(
+                          OperationDescriptor.EntryPoint.COMMAND, retained.operationId())));
+      assertEquals(SourceRelation.TARGET, reconciled.relation());
+      assertEquals(reconcileBefore, fileTree(root));
+      var settled =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.resume(
+                          OperationDescriptor.EntryPoint.COMMAND,
+                          reconciled.resumePlan().orElseThrow())));
+      assertEquals(MigrationPhase.SETTLED, settled.phase());
+      assertEquals(retained.operationId(), settled.operationId());
+      assertEquals(OwnedFile.Persistence.SAVED, settled.persistence());
+      assertEquals(
+          CommitReceipt.Application.APPLIED, settled.originalReceipt().orElseThrow().application());
+      assertEquals(currentIdentity, fileIdentity(h.store.binding().path()));
+      assertEquals(2, h.applications.get());
+      assertEquals(1, h.transforms.get());
+      assertTrue(actions.status().activeOperation().isEmpty());
+    }
+  }
+
+  @Test
+  void targetReadbackAfterUnacknowledgedWriteSkipsReplacementAndVerifiesActualApplication()
+      throws Exception {
+    try (var h = new Fixture()) {
+      var prepared = historicalPreparation(h);
+      var journal = new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed());
+      var retained = journal.begin(java.util.UUID.randomUUID(), h.context.id(), prepared, () -> {});
+      retained =
+          journal.append(
+              retained,
+              h.context.id(),
+              MigrationPhase.WRITE_ENTERED,
+              Optional.empty(),
+              Optional.empty(),
+              () -> {});
+      h.source.write(prepared, () -> {});
+      h.effective.set(5); // independent native readback fixture; cached owner value is still2
+      var operation = retained.operationId();
+      var identity = fileIdentity(h.store.binding().path());
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var reconciled =
+          result(
+              h.nativeCall(
+                  () -> actions.reconcile(OperationDescriptor.EntryPoint.INTERNAL, operation)));
+      assertEquals(SourceRelation.TARGET, reconciled.relation());
+      var resumed =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.resume(
+                          OperationDescriptor.EntryPoint.INTERNAL,
+                          reconciled.resumePlan().orElseThrow())));
+      assertEquals(operation, resumed.operationId());
+      assertEquals(MigrationPhase.SETTLED, resumed.phase());
+      assertEquals(OwnedFile.Persistence.SAVED, resumed.persistence());
+      assertEquals(
+          CommitReceipt.Application.APPLIED, resumed.originalReceipt().orElseThrow().application());
+      assertEquals(identity, fileIdentity(h.store.binding().path()));
+      assertEquals(1, h.applications.get());
+      assertEquals(1, h.transforms.get());
+      assertEquals(5, h.owner.handle().view().value().orElseThrow());
+    }
+  }
+
+  @Test
+  void conflictingOrMissingSourceReconciliationIsReadOnlyAndHasAnActionableConflict()
+      throws Exception {
+    try (var h = new Fixture()) {
+      var prepared = historicalPreparation(h);
+      var journal = new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed());
+      var retained = journal.begin(java.util.UUID.randomUUID(), h.context.id(), prepared, () -> {});
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      Files.writeString(h.store.binding().path(), "{\"schemaVersion\":2,\"values\":99}");
+      var before = fileTree(root);
+      var other =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.reconcile(
+                          OperationDescriptor.EntryPoint.GUI, retained.operationId())));
+      assertEquals(SourceRelation.OTHER, other.relation());
+      assertTrue(other.resumePlan().isEmpty());
+      assertTrue(
+          other.report().issues().stream()
+              .anyMatch(issue -> issue.code().equals("migration.source_conflict")));
+      assertEquals(before, fileTree(root));
+      Files.delete(h.store.binding().path());
+      var missingBefore = fileTree(root);
+      var missing =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.reconcile(
+                          OperationDescriptor.EntryPoint.GUI, retained.operationId())));
+      assertEquals(SourceRelation.MISSING, missing.relation());
+      assertTrue(missing.resumePlan().isEmpty());
+      assertTrue(
+          missing.report().issues().stream()
+              .anyMatch(issue -> issue.code().equals("migration.source_conflict")));
+      assertEquals(missingBefore, fileTree(root));
+      assertEquals(1, h.transforms.get());
+      assertEquals(1, h.applications.get());
+    }
+  }
 }

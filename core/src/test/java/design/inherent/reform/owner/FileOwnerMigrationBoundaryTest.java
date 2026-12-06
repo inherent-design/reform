@@ -142,6 +142,49 @@ class FileOwnerMigrationBoundaryTest {
   }
 
   @Test
+  void failedRecoveryPreparationReturnsItsOperationAndPreservesSourceWithoutPublication()
+      throws Exception {
+    try (var h = new Fixture()) {
+      String original = "{\"schemaVersion\":1,\"values\":4}";
+      Files.writeString(h.store.binding().path(), original);
+      var limits = new MigrationLimits(32, 31, 128, 64, 128, 8);
+      var actions =
+          h.nativeCall(
+              () ->
+                  h.owner.migrations(
+                      h.source,
+                      new MigrationOptions(
+                          MigrationPolicy.REQUIRE_CONFIRMATION,
+                          limits,
+                          RecoveryRetention.standard()),
+                      h.access));
+      var preview =
+          result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.COMMAND)));
+      int effects = h.applications.get();
+      var receipt =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.commit(
+                          OperationDescriptor.EntryPoint.COMMAND, preview.plan().orElseThrow())));
+      assertEquals(OwnedFile.Persistence.REFUSED, receipt.persistence());
+      assertFalse(receipt.recoveryCreated());
+      assertTrue(receipt.recoveryPoint().isEmpty());
+      assertTrue(receipt.originalReceipt().isEmpty());
+      assertEquals(MigrationPhase.HELD, receipt.phase());
+      assertTrue(
+          receipt.report().issues().stream().anyMatch(i -> i.code().equals("migration.capacity")));
+      assertEquals(
+          receipt.operationId(), actions.status().lastReceipt().orElseThrow().operationId());
+      assertTrue(actions.status().activeOperation().isEmpty());
+      assertFalse(actions.status().canReconcile());
+      assertEquals(original, Files.readString(h.store.binding().path()));
+      assertEquals(effects, h.applications.get());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+    }
+  }
+
+  @Test
   void dirtyOriginalEditorBlocksEvolutionAndAnAdmittedTurnBlocksNewEdits() throws Exception {
     try (var h = new Fixture()) {
       var original = Files.readString(h.store.binding().path());

@@ -486,7 +486,10 @@ public final class MigrationService<T> implements MigrationActions<T> {
             source.schema().id(),
             source.schema().schemaVersion(),
             value.read(),
-            value.classification(),
+            new SchemaHistory.Classification(
+                value.classification().state(),
+                value.classification().observedVersion(),
+                bounded(value.report())),
             value.restoreHold());
     boolean write = false;
     try {
@@ -517,7 +520,9 @@ public final class MigrationService<T> implements MigrationActions<T> {
                 .filter(point -> !point.settled())
                 .map(RecoveryJournal.Entry::operationId)
                 .findFirst(),
-            enabled && inspection.state() == SourceSchemaState.UPGRADE_AVAILABLE,
+            enabled
+                && inspection.report().valid()
+                && inspection.state() == SourceSchemaState.UPGRADE_AVAILABLE,
             enabled && write && hasPlan && !unresolved,
             !value.points().isEmpty(),
             enabled
@@ -552,6 +557,7 @@ public final class MigrationService<T> implements MigrationActions<T> {
                             () -> {
                               checkpoint(execution);
                               if (inspection.state() != SourceSchemaState.UPGRADE_AVAILABLE
+                                  || !inspection.report().valid()
                                   || options.policy() == MigrationPolicy.DISABLED)
                                 return new MigrationPreview<T>(
                                     inspection,
@@ -803,26 +809,106 @@ public final class MigrationService<T> implements MigrationActions<T> {
         plan.inspection,
         plan.ownerRevision,
         turn ->
-            context
-                .onWorker(
-                    () -> {
-                      checkpoint(execution);
-                      return journal.beginReviewed(
-                          operation,
-                          context.id(),
-                          plan.prepared,
-                          plan.inspection.restoreHold,
-                          () -> checkpoint(execution));
-                    })
-                .thenCompose(
-                    entry ->
-                        persist(
-                            execution,
-                            entry,
-                            plan.inspection,
-                            ignored -> source.write(plan.prepared, owner::current),
-                            turn.revision(),
-                            false)));
+            prepareOperation(
+                operation,
+                MigrationKind.UPGRADE,
+                () -> {
+                  checkpoint(execution);
+                  return journal.beginReviewed(
+                      operation,
+                      context.id(),
+                      plan.prepared,
+                      plan.inspection.restoreHold,
+                      () -> checkpoint(execution));
+                },
+                entry ->
+                    persist(
+                        execution,
+                        entry,
+                        plan.inspection,
+                        ignored -> source.write(plan.prepared, owner::current),
+                        turn.revision(),
+                        false)));
+  }
+
+  private CompletionStage<MigrationReceipt<T>> prepareOperation(
+      UUID operation,
+      MigrationKind kind,
+      Callable<RecoveryJournal.Entry> preparation,
+      Function<RecoveryJournal.Entry, CompletionStage<MigrationReceipt<T>>> continuation) {
+    return context
+        .onWorker(
+            () -> {
+              try {
+                return new Preparation<T>(preparation.call(), null);
+              } catch (RecoveryJournal.PreparationFailure failed) {
+                if (!failed.operationId().equals(operation)) throw foreign();
+                return new Preparation<T>(
+                    null, failedPreparation(operation, kind, failed.getCause()));
+              }
+            })
+        .thenCompose(
+            prepared ->
+                prepared.failure() == null
+                    ? continuation.apply(prepared.entry())
+                    : refreshAfterMutation(prepared.failure()));
+  }
+
+  private record Preparation<T>(RecoveryJournal.Entry entry, MigrationReceipt<T> failure) {}
+
+  private MigrationReceipt<T> failedPreparation(
+      UUID operation, MigrationKind kind, Throwable failed) {
+    String material = "UNAVAILABLE";
+    try {
+      owner.current();
+      if (!journal.containsOperation(operation)) material = "ABSENT";
+      else {
+        try {
+          return receipt(
+              journal.read(operation),
+              OwnedFile.Persistence.REFUSED,
+              Optional.empty(),
+              report(failed));
+        } catch (PolicyRefusal | IOException incomplete) {
+          material = "INCOMPLETE";
+        }
+      }
+    } catch (PolicyRefusal | IOException unavailable) {
+      /* keep unknown material explicit */
+    }
+    var detail =
+        new ValidationReport(
+            List.of(
+                new Issue(
+                    "migration.recovery_preparation",
+                    Issue.Severity.ERROR,
+                    FieldPath.ROOT,
+                    List.of(),
+                    Map.of(
+                        "document",
+                        source.schema().id().toString(),
+                        "operation",
+                        operation.toString(),
+                        "material",
+                        material),
+                    switch (material) {
+                      case "ABSENT" ->
+                          "Recovery preparation failed before a recovery operation was created; the source writer was not entered.";
+                      case "INCOMPLETE" ->
+                          "Recovery preparation is incomplete; preserve its existing files and inspect them before retrying. The source writer was not entered.";
+                      default ->
+                          "Recovery preparation could not be verified; preserve any existing material and inspect it before retrying. The source writer was not entered.";
+                    })),
+            !material.equals("UNAVAILABLE"));
+    return new MigrationReceipt<>(
+        operation,
+        kind,
+        MigrationPhase.HELD,
+        OwnedFile.Persistence.REFUSED,
+        Optional.empty(),
+        false,
+        Optional.empty(),
+        bounded(report(failed).and(detail)));
   }
 
   private CompletionStage<MigrationReceipt<T>> resumeOperation(
@@ -863,6 +949,7 @@ public final class MigrationService<T> implements MigrationActions<T> {
   private CompletionStage<MigrationReceipt<T>> restoreOperation(
       OperationScope.Execution execution, Restore selection) {
     own(selection.inspection());
+    UUID operation = UUID.randomUUID();
     return context
         .onOwner(owner::revision)
         .thenCompose(
@@ -872,32 +959,31 @@ public final class MigrationService<T> implements MigrationActions<T> {
                     selection.inspection(),
                     expected,
                     turn ->
-                        context
-                            .onWorker(
-                                () -> {
-                                  checkpoint(execution);
-                                  return journal.beginRestore(
-                                      UUID.randomUUID(),
-                                      context.id(),
-                                      selection.point(),
-                                      checkedRead(selection.inspection()),
-                                      () -> checkpoint(execution));
-                                })
-                            .thenCompose(
-                                entry ->
-                                    persist(
-                                        execution,
-                                        entry,
-                                        selection.inspection(),
-                                        currentEntry -> {
-                                          var prepared =
-                                              journal.prepareWrite(
-                                                  currentEntry,
-                                                  checkedRead(selection.inspection()));
-                                          return source.write(prepared, owner::current);
-                                        },
-                                        turn.revision(),
-                                        false))));
+                        prepareOperation(
+                            operation,
+                            MigrationKind.RESTORE,
+                            () -> {
+                              checkpoint(execution);
+                              return journal.beginRestore(
+                                  operation,
+                                  context.id(),
+                                  selection.point(),
+                                  checkedRead(selection.inspection()),
+                                  () -> checkpoint(execution));
+                            },
+                            entry ->
+                                persist(
+                                    execution,
+                                    entry,
+                                    selection.inspection(),
+                                    currentEntry -> {
+                                      var prepared =
+                                          journal.prepareWrite(
+                                              currentEntry, checkedRead(selection.inspection()));
+                                      return source.write(prepared, owner::current);
+                                    },
+                                    turn.revision(),
+                                    false))));
   }
 
   private CompletionStage<MigrationReceipt<T>> persist(
@@ -959,14 +1045,15 @@ public final class MigrationService<T> implements MigrationActions<T> {
                                   : OwnedFile.Persistence.SAVED;
                         else {
                           if (relation != SourceRelation.ORIGINAL) throw stale();
-                          entry =
-                              journal.append(
-                                  entry,
-                                  context.id(),
-                                  MigrationPhase.WRITE_ENTERED,
-                                  entry.persistence(),
-                                  entry.application(),
-                                  () -> checkpoint(execution));
+                          if (entry.phase() != MigrationPhase.WRITE_ENTERED)
+                            entry =
+                                journal.append(
+                                    entry,
+                                    context.id(),
+                                    MigrationPhase.WRITE_ENTERED,
+                                    entry.persistence(),
+                                    entry.application(),
+                                    () -> checkpoint(execution));
                           observedEntry.set(entry);
                           checkpoint(execution);
                           observedPersistence.set(OwnedFile.Persistence.UNKNOWN);
@@ -1173,8 +1260,14 @@ public final class MigrationService<T> implements MigrationActions<T> {
   private void cacheReceipt(MigrationReceipt<T> receipt) {
     if (closed) return;
     var before = status;
+    boolean absent =
+        receipt.report().issues().stream()
+            .anyMatch(
+                issue ->
+                    issue.code().equals("migration.recovery_preparation")
+                        && "ABSENT".equals(issue.arguments().get("material")));
     var active =
-        receipt.phase() == MigrationPhase.SETTLED
+        receipt.phase() == MigrationPhase.SETTLED || absent
             ? before.activeOperation().filter(id -> !id.equals(receipt.operationId()))
             : Optional.of(receipt.operationId());
     status =
@@ -1183,7 +1276,7 @@ public final class MigrationService<T> implements MigrationActions<T> {
             active,
             before.canPreview() && active.isEmpty(),
             false,
-            before.canReconcile() || active.isPresent(),
+            !absent && (before.canReconcile() || active.isPresent()),
             before.canRestore() && active.isEmpty(),
             Optional.of(receipt),
             before.recoveryPoints(),

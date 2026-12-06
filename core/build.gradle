@@ -44,3 +44,11 @@ tasks.register('testMinecraft1_21_1Codecs') {
     description = 'Run the Minecraft 1.21.1 codec baseline.'
     dependsOn test
 }
+
+// Child-JVM qualification uses the exact selected test runtime, not the Gradle worker bootstrap.
+tasks.withType(Test).configureEach {
+    doFirst {
+        systemProperty "reform.test.classpath", classpath.asPath
+        systemProperty "reform.test.evidence", layout.buildDirectory.dir("reports/migration-process/${name}").get().asFile.absolutePath
+    }
+}

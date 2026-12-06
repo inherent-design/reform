@@ -107,6 +107,18 @@ record RecoveryRecord(
     if ((sequence == 0) != previousHash.isEmpty()
         || (sequence == 0) != (phase == MigrationPhase.PREPARING))
       throw new IllegalArgumentException("Recovery sequence and predecessor disagree");
+    if (phase == MigrationPhase.SETTLED
+        && (persistence
+                .filter(
+                    value ->
+                        value == OwnedFile.Persistence.SAVED
+                            || value == OwnedFile.Persistence.UNCHANGED)
+                .isEmpty()
+            || application
+                .filter(value -> value != CommitReceipt.Application.UNAVAILABLE)
+                .isEmpty()))
+      throw new IllegalArgumentException(
+          "A settled operation needs known source and publication outcomes");
     if (fromState == SourceSchemaState.MISSING || toState == SourceSchemaState.MISSING)
       throw new IllegalArgumentException("A recovery operation retains existing source bytes");
     if (fromState == SourceSchemaState.UNVERSIONED && fromVersion.isPresent()
@@ -424,6 +436,9 @@ record RecoveryRecord(
     var checked = SCHEMA.validate(this);
     if (!checked.report().valid()) throw corrupt("value.encode");
     String json = SCHEMA.encode(this).getOrThrow().toString();
+    if (json.getBytes(StandardCharsets.UTF_8).length > limits.maximumMetadataBytes())
+      throw new PolicyRefusal(
+          "migration.capacity", "Recovery metadata exceeds its admitted byte limit.");
     try {
       JsonInput.read(json, jsonLimits(limits));
     } catch (JsonInputException invalid) {

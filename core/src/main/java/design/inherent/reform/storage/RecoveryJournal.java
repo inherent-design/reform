@@ -17,6 +17,21 @@ import java.util.*;
  */
 public final class RecoveryJournal<T> {
   /** Verified retained material, not a write, resume, or confirmation capability. */
+  /** Internal boundary evidence: recovery preparation was admitted, but did not finish. */
+  public static final class PreparationFailure extends IOException {
+    private static final long serialVersionUID = 1L;
+    private final UUID operation;
+
+    private PreparationFailure(UUID operation, Exception cause) {
+      super("Recovery preparation did not complete", cause);
+      this.operation = operation;
+    }
+
+    public UUID operationId() {
+      return operation;
+    }
+  }
+
   public static final class Entry {
     private final Object journal;
     private final RecoveryRecord intent, last;
@@ -239,6 +254,11 @@ public final class RecoveryJournal<T> {
     return List.copyOf(result);
   }
 
+  /** Bounded identity observation only; presence does not certify complete recovery material. */
+  public boolean containsOperation(UUID operation) throws IOException {
+    return files.operations().contains(Objects.requireNonNull(operation));
+  }
+
   /**
    * Read-only strict chain/material validation. An unknown or partial entry is preserved and
    * refused.
@@ -385,13 +405,18 @@ public final class RecoveryJournal<T> {
             options,
             reserved,
             hold.map(RecoveryPointRef::operationId));
-    var bytes = intent.encode(options.limits()); // refuse metadata capacity before any file effect
-    current.run();
-    files.writeMaterial(operation, prepared, confidentiality, current);
-    files.writeMetadata(operation, 0, bytes, confidentiality, current);
-    var first = read(operation);
-    return append(
-        first, context, MigrationPhase.PREPARED, Optional.empty(), Optional.empty(), current);
+    try {
+      var bytes =
+          intent.encode(options.limits()); // refuse metadata capacity before any file effect
+      current.run();
+      files.writeMaterial(operation, prepared, confidentiality, current);
+      files.writeMetadata(operation, 0, bytes, confidentiality, current);
+      var first = read(operation);
+      return append(
+          first, context, MigrationPhase.PREPARED, Optional.empty(), Optional.empty(), current);
+    } catch (IOException | RuntimeException failed) {
+      throw new PreparationFailure(operation, failed);
+    }
   }
 
   /**
@@ -479,17 +504,21 @@ public final class RecoveryJournal<T> {
             confidentiality.digest(),
             options,
             reserved);
-    var bytes = intent.encode(options.limits());
-    current.run();
-    files.writeMaterial(operation, original, target, confidentiality, current);
-    files.writeMetadata(operation, 0, bytes, confidentiality, current);
-    return append(
-        read(operation),
-        context,
-        MigrationPhase.PREPARED,
-        Optional.empty(),
-        Optional.empty(),
-        current);
+    try {
+      var bytes = intent.encode(options.limits());
+      current.run();
+      files.writeMaterial(operation, original, target, confidentiality, current);
+      files.writeMetadata(operation, 0, bytes, confidentiality, current);
+      return append(
+          read(operation),
+          context,
+          MigrationPhase.PREPARED,
+          Optional.empty(),
+          Optional.empty(),
+          current);
+    } catch (IOException | RuntimeException failed) {
+      throw new PreparationFailure(operation, failed);
+    }
   }
 
   /** Pure projection of this binding's verified captured history and source snapshot. */

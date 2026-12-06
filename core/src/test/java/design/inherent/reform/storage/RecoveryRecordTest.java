@@ -25,6 +25,53 @@ class RecoveryRecordTest {
   }
 
   @Test
+  void settledMetadataRequiresActualKnownSourceAndPublicationOutcomes() {
+    var record = example();
+    for (var persistence :
+        List.of(
+            Optional.<OwnedFile.Persistence>empty(),
+            Optional.of(OwnedFile.Persistence.UNKNOWN),
+            Optional.of(OwnedFile.Persistence.REFUSED)))
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              record.observed(
+                  UUID.randomUUID(),
+                  "1".repeat(64),
+                  MigrationPhase.SETTLED,
+                  persistence,
+                  Optional.of(CommitReceipt.Application.APPLIED)));
+    for (var application :
+        List.of(
+            Optional.<CommitReceipt.Application>empty(),
+            Optional.of(CommitReceipt.Application.UNAVAILABLE)))
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              record.observed(
+                  UUID.randomUUID(),
+                  "1".repeat(64),
+                  MigrationPhase.SETTLED,
+                  Optional.of(OwnedFile.Persistence.SAVED),
+                  application));
+  }
+
+  @Test
+  void explicitNoApplicationIsKnownAndDoesNotInventPublication() {
+    var record =
+        example()
+            .observed(
+                UUID.randomUUID(),
+                "1".repeat(64),
+                MigrationPhase.SETTLED,
+                Optional.of(OwnedFile.Persistence.SAVED),
+                Optional.of(CommitReceipt.Application.NOT_ATTEMPTED));
+    assertEquals(
+        Optional.of(CommitReceipt.Application.NOT_ATTEMPTED),
+        RecoveryRecord.decode(record.encode(LIMITS), LIMITS).application());
+  }
+
+  @Test
   void actualSchemaRoundTripRetainsTypedIdentityWithoutAuthorityOrFileIo() {
     var record = example();
     var bytes = record.encode(LIMITS);

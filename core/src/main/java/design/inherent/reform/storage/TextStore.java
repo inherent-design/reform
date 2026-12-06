@@ -248,7 +248,8 @@ public abstract class TextStore<T> {
     var candidate = checked.candidate().orElseThrow(() -> new PolicyRefusal(checked.report()));
     try {
       if (baseline.state() == State.READY
-          && baseline.draft().orElseThrow().sameValue(candidate.draft()))
+          && baseline.draft().orElseThrow().sameValue(candidate.draft())
+          && preserveUnchangedSource(baseline, candidate))
         return new PreparedWrite<>(
             baseline, file.prepareOutput(baseline.source().text().orElseThrow()));
       var serialized = encode(baseline, candidate);
@@ -278,6 +279,15 @@ public abstract class TextStore<T> {
   protected abstract String encode(Read<T> baseline, Candidate<T> candidate);
 
   protected abstract void validateEncoded(String text) throws IOException;
+
+  /**
+   * Preserve unchanged authored text by default. An adapter may return false for an explicitly
+   * recognized legacy representation on Save; the original encoder and conditional writer still
+   * run. Reading and initialization of an existing source never invoke this hook.
+   */
+  protected boolean preserveUnchangedSource(Read<T> baseline, Candidate<T> candidate) {
+    return true;
+  }
 
   private Read<T> inspect(OwnedFile.Snapshot source) {
     if (!source.present())

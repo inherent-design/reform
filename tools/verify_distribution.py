@@ -41,7 +41,7 @@ def menu_logo(archive, target, original):
         if key == "iconFile":
             require("logoFile" not in mod, "Modern menu icon cannot use deprecated banner fallback")
     require(declared == path, "Loader menu logo declaration differs")
-    require(archive.read(path) == original, "Packaged menu logo differs from branding/logo.png")
+    require(archive.read(path) == original, "Packaged menu logo differs from assets/logo.png")
     require(original[:8] == b"\x89PNG\r\n\x1a\n", "Menu logo is not PNG")
     offset, size, ended = 8, None, False
     while offset < len(original):
@@ -60,6 +60,17 @@ def menu_logo(archive, target, original):
             break
     require(ended and offset == len(original) and size is not None and 0 < size[0] == size[1] <= 1024,
             "Menu logo must be a complete square PNG")
+
+
+def menu_banner(archive, target, original):
+    """NeoForge's separate information-panel banner uses the default header artwork."""
+    if target["loader"] != "neoforge" or target["minecraftVersion"] == "1.21.1":
+        return
+    mod = tomllib.loads(archive.read("META-INF/neoforge.mods.toml").decode())["mods"][0]
+    path = "assets/reform/header-default.png"
+    require(mod.get("bannerFile") == path, "Loader menu banner declaration differs")
+    require(path in archive.namelist(), "Missing packaged menu banner")
+    require(archive.read(path) == original, "Packaged menu banner differs from assets/header-default.png")
 
 
 def inspect_jar(path, native_major=65):
@@ -173,7 +184,8 @@ def verify(root, version):
                     f"Wrong native Java baseline: {name}")
         with zipfile.ZipFile(binary) as archive:
             entry = metadata(archive, target, version)
-            menu_logo(archive, target, (root / "branding/logo.png").read_bytes())
+            menu_logo(archive, target, (root / "assets/logo.png").read_bytes())
+            menu_banner(archive, target, (root / "assets/header-default.png").read_bytes())
             mixins = json.loads(archive.read("reform.client.mixins.json"))
         require(mixins == {"required": True, "minVersion": "0.8",
                            "package": "design.inherent.reform.minecraft.mixin",

@@ -88,6 +88,14 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.run_entry()['state'], 'public')
         self.assertEqual(self.adapter.writes, 1)
 
+    def test_verified_private_delivery_reuses_original_id_without_another_upload(self):
+        self.adapter.verify_public = Mock(return_value={'state': 'verified', 'anonymousVisible': False})
+        first = self.run_entry()
+        second = self.run_entry(mode='verify')
+        self.assertEqual(first['providerId'], second['providerId'])
+        self.assertEqual(second['state'], 'verified')
+        self.assertEqual(self.adapter.writes, 1)
+
     def test_matching_success_is_reused_without_second_upload(self):
         self.run_entry()
         self.run_entry()
@@ -262,12 +270,67 @@ class Planning(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'hash conflict'):
             adapter.compare(changed, entry)
 
-    def test_modrinth_accepted_but_project_not_public_is_pending(self):
+    def test_modrinth_private_project_still_requires_exact_download(self):
         entry = next(e for e in self.plan()['entries'] if e['provider'] == 'modrinth')
         adapter = Modrinth(Mock(), 'token')
         adapter.api = Mock(side_effect=HttpFailure(404, 'GET'))
-        self.assertEqual(adapter.verify_public(entry, {'id': 'one', 'status': 'listed'})['state'], 'pending')
+        value = {'id': 'one', 'status': 'listed', 'files': [{'url': 'https://cdn.modrinth.com/exact.jar'}]}
+        result = adapter.verify_public(entry, value)
+        self.assertEqual(result['state'], 'verified')
+        self.assertFalse(result['anonymousVisible'])
+        adapter.http.download.assert_called_once_with(value['files'][0]['url'],
+                                                     {'sha256': entry['sha256'], 'sha512': entry['sha512']})
+        adapter.http.download.side_effect = Refused('Downloaded file hash differs')
+        with self.assertRaisesRegex(Refused, 'hash differs'):
+            adapter.verify_public(entry, value)
+
+    def test_modrinth_unreleased_version_is_not_verified_through_private_access(self):
+        entry = next(e for e in self.plan()['entries'] if e['provider'] == 'modrinth')
+        adapter = Modrinth(Mock(), 'token')
+        for status in ('draft', 'scheduled', 'archived', 'unknown'):
+            with self.subTest(status=status), self.assertRaisesRegex(Refused, 'not released'):
+                adapter.verify_public(entry, {'status': status})
         adapter.http.download.assert_not_called()
+
+    def test_modrinth_changed_public_url_requires_its_own_download(self):
+        entry = next(e for e in self.plan()['entries'] if e['provider'] == 'modrinth')
+        adapter = Modrinth(Mock(), 'token')
+        original = {'id': 'one', 'status': 'listed', 'files': [{'url': 'https://cdn.modrinth.com/original.jar'}]}
+        public = {**original, 'files': [{'url': 'https://cdn.modrinth.com/public.jar'}]}
+        adapter.api = Mock(side_effect=[{}, public])
+        adapter.compare = Mock()
+        adapter.http.download.side_effect = [b'exact', Refused('Downloaded file hash differs')]
+        with self.assertRaisesRegex(Refused, 'hash differs'):
+            adapter.verify_public(entry, original)
+        self.assertEqual(adapter.http.download.call_count, 2)
+
+    def test_modrinth_project_rejection_is_not_private_verification_success(self):
+        adapter = Modrinth(Mock(), 'token')
+        for status in ('rejected', 'withheld'):
+            adapter.api = Mock(return_value={'id': 'project', 'status': status})
+            with self.subTest(status=status), self.assertRaisesRegex(Refused, 'rejected or withheld'):
+                adapter.preflight('project')
+
+    def test_curseforge_java_readback_is_excluded_without_relaxing_other_metadata(self):
+        entry = next(e for e in self.plan()['entries'] if e['provider'] == 'curseforge')
+        adapter = Curseforge(Mock(), 'author', 'catalog')
+        adapter.catalog = Mock(return_value={'data': entry['metadata']['changelog']})
+        value = {'id': 42, 'modId': entry['projectId'], 'fileName': entry['filename'],
+                 'displayName': entry['metadata']['displayName'], 'fileLength': entry['size'],
+                 'releaseType': {'release': 1, 'beta': 2, 'alpha': 3}[entry['metadata']['releaseType']],
+                 'gameVersions': [n for n in entry['gameVersionNames'] if not n.startswith('Java ')],
+                 'dependencies': [{'modId': d['projectID'], 'relationType': adapter.RELATIONS[d['kind']]}
+                                  for d in entry['relations']],
+                 'hashes': [{'algo': 1, 'value': entry['sha1']}]}
+        original = copy.deepcopy(entry)
+        adapter.compare(value, entry)
+        adapter.compare({**value, 'gameVersions': value['gameVersions'] + ['Java 21']}, entry)
+        self.assertEqual(entry, original)
+        self.assertTrue(any(kind == 'Java' for _, kind in entry['gameVersionTypes']))
+        for tags in (value['gameVersions'][:-1], value['gameVersions'] + ['Forge']):
+            with self.subTest(tags=tags), self.assertRaisesRegex(Refused, 'game/loader/environment') as caught:
+                adapter.compare({**value, 'gameVersions': tags}, entry)
+            self.assertFalse(any(n.startswith('Java ') for n in caught.exception.details['expectedGameVersionNames']))
 
     def test_tag_moving_during_plan_is_refused(self):
         count = 0

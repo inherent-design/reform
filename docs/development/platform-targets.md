@@ -27,6 +27,12 @@ Optional viewer inputs distinguish the selected runtime (`jeiVersionRef`) from a
 
 Remapping is an explicit target capability. The build does not infer it from Java versions or relative game age. Fabric 1.21.1 uses named development inputs and an intermediary installable artifact; Fabric 26.3 uses official unobfuscated names. Java requirements independently select compilation and runtime toolchains.
 
+## Mod-menu artwork
+
+Editable artwork and exported PNGs live in `assets/`. Every native product packages `assets/logo.png` as `assets/reform/logo.png`. Fabric declares it through `icon`; NeoForge 1.21.1 uses `logoFile` for the selected mod's information panel, while NeoForge 26.3 uses `iconFile` for the square list-entry icon.
+
+NeoForge 26.3 also packages `assets/header-default.png` as `assets/reform/header-default.png` and declares it through `bannerFile` for the selected mod's information panel. The header retains its aspect ratio within the panel width and a maximum height of 50 GUI pixels. Fabric and NeoForge 1.21.1 continue to use the square logo without a separate banner declaration.
+
 ## Build pins and installed versions
 
 Build and qualification inputs stay exact and reproducible. Installed runtime admission and pack selection are separate contracts under the [runtime dependency policy](runtime-admission.md). Prefer bounded stable patch attempts, and broader minor families only where the provider contract justifies them. Retain qualifier guards, known-bad exclusions, mandatory prerequisites, and exact development exceptions. Qualify the declared minimum and selected newer input independently; attempted support is not a tested result.

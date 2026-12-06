@@ -52,11 +52,16 @@ tasks.named('test', Test) {
 
 tasks.named('processResources') {
     // Package the reviewed source artwork once, at the path both loader menus read.
-    from(rootProject.file('branding/logo.png')) { into 'assets/reform' }
+    from(rootProject.file('assets/logo.png')) { into 'assets/reform' }
+    if (target.loader == 'neoforge' && target.minecraftVersion != '1.21.1') {
+        from(rootProject.file('assets/header-default.png')) {
+            into 'assets/reform'
+        }
+    }
     def metadata = [version: project.version.toString(), minecraft: target.minecraftVersion,
                     menuLogo: target.minecraftVersion == '1.21.1' ?
                         'logoFile="assets/reform/logo.png"\nlogoBlur=false' :
-                        'iconFile="assets/reform/logo.png"\niconBlur=false',
+                        'iconFile="assets/reform/logo.png"\niconBlur=false\nbannerFile="assets/reform/header-default.png"',
                     loader: target.loaderVersion, javaVersion: target.java,
                     loaderUpperBound: target.loaderUpperBound ?: '', fabricApi: target.fabricApiVersion ?: '',
                     fmlVersionRange: target.fmlVersionRange ?: '', jei: target.jeiMinimumVersion ?: target.jeiVersion,

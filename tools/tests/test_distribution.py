@@ -40,8 +40,9 @@ class DistributionRefusals(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, destination)
         shutil.copytree(ROOT / "gradle", self.root / "gradle")
-        (self.root / "branding").mkdir()
-        shutil.copy2(ROOT / "branding/logo.png", self.root / "branding/logo.png")
+        (self.root / "assets").mkdir()
+        shutil.copy2(ROOT / "assets/logo.png", self.root / "assets/logo.png")
+        shutil.copy2(ROOT / "assets/header-default.png", self.root / "assets/header-default.png")
         self.binary = self.root / f"neoforge-1_21_1/build/libs/reform-{self.version}-mc1.21.1-neoforge.jar"
 
     def test_real_distribution_accepted(self):
@@ -57,6 +58,31 @@ class DistributionRefusals(unittest.TestCase):
                     archive.writestr(entry, b"not the reviewed PNG" if entry.filename == "assets/reform/logo.png" else data)
             with self.assertRaisesRegex(ValueError, "menu logo differs"):
                 VERIFY.verify(self.root, self.version)
+            with zipfile.ZipFile(path, "w") as archive:
+                for entry, data in entries:
+                    archive.writestr(entry, data)
+
+    def test_menu_banner_requires_declared_and_exact_packaged_header(self):
+        for target in self.targets:
+            if target["loader"] != "neoforge" or target["minecraftVersion"] == "1.21.1":
+                continue
+            path = self.root / target["directory"] / "build/libs" / VERIFY.artifact_names(target, self.version)["binary"]
+            with zipfile.ZipFile(path) as archive:
+                entries = [(entry, archive.read(entry)) for entry in archive.infolist()]
+            for failure in ("declaration", "missing", "artwork"):
+                with self.subTest(target=target["directory"], failure=failure):
+                    with zipfile.ZipFile(path, "w") as archive:
+                        for entry, data in entries:
+                            if failure == "declaration" and entry.filename == "META-INF/neoforge.mods.toml":
+                                data = data.replace(b'bannerFile="assets/reform/header-default.png"', b'bannerFile="missing.png"')
+                            if entry.filename == "assets/reform/header-default.png":
+                                if failure == "missing":
+                                    continue
+                                if failure == "artwork":
+                                    data = b"not the reviewed header"
+                            archive.writestr(entry, data)
+                    with self.assertRaisesRegex(ValueError, "menu banner"):
+                        VERIFY.verify(self.root, self.version)
             with zipfile.ZipFile(path, "w") as archive:
                 for entry, data in entries:
                     archive.writestr(entry, data)

@@ -1,6 +1,7 @@
 """Provider-specific metadata and authoritative read-back; never repair rejected metadata."""
 
 import json
+import re
 from html.parser import HTMLParser
 
 from .provider_http import HttpFailure, Refused, UnknownWrite, multipart
@@ -33,6 +34,7 @@ class Modrinth:
         require(self.authenticated, "Modrinth needs MODRINTH_TOKEN for authenticated reconciliation")
         value = self.api("project/" + project)
         require(value["id"] == project, "Modrinth project identity differs")
+        require(value["status"] not in {"rejected", "withheld"}, "Modrinth project is rejected or withheld")
         return {"project": project, "projectStatus": value["status"]}
 
     def reconcile(self, entry, receipt):
@@ -94,18 +96,26 @@ class Modrinth:
             raise UnknownWrite("Modrinth creation response omitted a usable ID") from None
 
     def verify_public(self, entry, value):
+        """Verify delivery, then observe anonymous visibility separately."""
+        require(value.get("status") in {"listed", "unlisted"}, "Modrinth version is not released")
+        # Authenticated read-back establishes identity; verify its exact bytes even
+        # when project privacy/moderation prevents an anonymous API lookup.
+        self.http.download(value["files"][0]["url"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
         try:
             self.api("project/" + entry["metadata"]["project_id"], public=True)
             current = self.api("version/" + value["id"], public=True)
         except HttpFailure as error:
             if error.status in {403, 404}:
-                return {"state": "pending", "providerStatus": value.get("status"),
-                        "reason": "Project or version is not anonymously visible"}
+                return {"state": "verified", "providerStatus": value.get("status"),
+                        "anonymousVisible": False,
+                        "reason": "Files verified; anonymous project/version visibility is unavailable"}
             raise
         self.compare(current, entry)
-        require(current["status"] == "listed", "Modrinth version is not listed")
-        self.http.download(current["files"][0]["url"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
-        return {"state": "public", "url": current["files"][0]["url"], "providerStatus": "listed"}
+        require(current["status"] in {"listed", "unlisted"}, "Modrinth version is not released")
+        if current["files"][0]["url"] != value["files"][0]["url"]:
+            self.http.download(current["files"][0]["url"], {"sha256": entry["sha256"], "sha512": entry["sha512"]})
+        return {"state": "public", "url": current["files"][0]["url"],
+                "providerStatus": current["status"], "anonymousVisible": True}
 
 
 class Curseforge:
@@ -182,14 +192,21 @@ class Curseforge:
                 "CurseForge file identity conflict")
         require(value["releaseType"] == {"release": 1, "beta": 2, "alpha": 3}[expected["releaseType"]],
                 "CurseForge release channel differs")
-        wanted = set(entry["gameVersionNames"])
-        require(set(value["gameVersions"]) == wanted, "CurseForge game/loader/Java/environment tags differ",
+        # CurseForge accepts Java tags but omits them from file read-back. USER
+        # confirmed the saved UI values; submit Java IDs unchanged and compare
+        # only the game/loader/environment tags exposed by this read route.
+        def readable(names):
+            return {n for n in names if not re.fullmatch(r"Java [0-9]+", n)}
+        wanted = readable(entry["gameVersionNames"])
+        reported = readable(value["gameVersions"])
+        require(reported == wanted, "CurseForge game/loader/environment tags differ",
                 {"providerId": value["id"], "fileStatus": value.get("fileStatus"),
                  "expectedGameVersionNames": sorted(wanted),
-                 "observedGameVersionNames": sorted(value["gameVersions"])[:32],
-                 "observedCount": len(value["gameVersions"]),
+                 "observedGameVersionNames": sorted(reported)[:32],
+                 "observedCount": len(reported),
                  "observedSortableGameVersions": [{k: v.get(k) for k in ("gameVersionName", "gameVersion", "gameVersionTypeId")}
-                                                  for v in value.get("sortableGameVersions", [])[:16]]})
+                                                  for v in value.get("sortableGameVersions", [])[:16]
+                                                  if not re.fullmatch(r"Java [0-9]+", v.get("gameVersionName") or "")]})
         observed = sorted((d["modId"], d["relationType"]) for d in value["dependencies"])
         required = sorted((d["projectID"], self.RELATIONS[d["kind"]]) for d in entry["relations"])
         require(observed == required, "CurseForge dependency relationships differ")

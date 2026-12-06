@@ -198,6 +198,70 @@ class FileOwnerTest {
   }
 
   @Test
+  void cachedSourceRevisionsKeepTheQualifiedValueSeparateFromFailedReads() throws Exception {
+    try (var h = new Harness()) {
+      assertTrue(h.owner.savedObservation().value().isEmpty());
+      assertTrue(h.owner.savedObservation().sourceRevision().isEmpty());
+      assertTrue(h.owner.savedObservation().observedSourceRevision().isEmpty());
+      var first = await(h.session.initialize());
+      assertSame(first, h.owner.lastReceipt().orElseThrow());
+      var qualified = h.owner.savedObservation();
+      assertEquals(TextStore.State.READY, qualified.state());
+      assertEquals(new Profile(1), qualified.value().orElseThrow());
+      assertEquals(qualified.sourceRevision(), qualified.observedSourceRevision());
+      Files.writeString(h.path, "{broken");
+      var invalid = await(h.session.read());
+      var after = h.owner.savedObservation();
+      assertEquals(TextStore.State.INVALID, after.state());
+      assertEquals(new Profile(1), after.value().orElseThrow());
+      assertEquals(qualified.sourceRevision(), after.sourceRevision());
+      assertEquals(
+          java.util.Optional.of(invalid.saved().revision()), after.observedSourceRevision());
+      assertNotEquals(after.sourceRevision(), after.observedSourceRevision());
+      assertFalse(after.observationReport().valid());
+      assertEquals(TextStore.State.READY, qualified.state()); // previous snapshot remains coherent
+      Files.delete(h.path);
+      Files.createDirectory(h.path);
+      assertThrows(ExecutionException.class, () -> await(h.session.read()));
+      var unreadable = h.owner.savedObservation();
+      assertEquals(TextStore.State.UNAVAILABLE, unreadable.state());
+      assertEquals(new Profile(1), unreadable.value().orElseThrow());
+      assertEquals(qualified.sourceRevision(), unreadable.sourceRevision());
+      assertTrue(unreadable.observedSourceRevision().isEmpty());
+      assertFalse(unreadable.observationReport().complete());
+    }
+  }
+
+  @Test
+  void valueProjectionHasNoFabricatedPublicationIdentity() throws Exception {
+    try (var h = new Harness()) {
+      var before =
+          design.inherent.reform.owner.ValueObservation.capture(
+              java.util.Optional.of(h.owner.handle().view()));
+      assertEquals(SettingsHandle.Availability.UNINITIALIZED, before.availability());
+      assertTrue(before.value().isEmpty());
+      assertTrue(before.context().isEmpty());
+      assertTrue(before.effectiveRevision().isEmpty());
+      h.initialize();
+      var original = h.owner.handle().view();
+      var after =
+          design.inherent.reform.owner.ValueObservation.capture(java.util.Optional.of(original));
+      assertEquals(new Profile(1), after.value().orElseThrow());
+      assertEquals(java.util.Optional.of(original.context()), after.context());
+      assertSame(original.revision(), after.effectiveRevision().orElseThrow());
+      assertTrue(before.value().isEmpty());
+      Files.writeString(h.path, "{broken");
+      await(h.session.initialize());
+      var retained =
+          design.inherent.reform.owner.ValueObservation.capture(
+              java.util.Optional.of(h.owner.handle().view()));
+      assertEquals(new Profile(1), retained.value().orElseThrow());
+      assertFalse(retained.observationReport().valid());
+      assertSame(original.revision(), retained.effectiveRevision().orElseThrow());
+    }
+  }
+
+  @Test
   void jsonPublicationRunsEveryPureValidatorSnapshotAndEqualityCallbackOffTheNativeThread()
       throws Exception {
     var nativeThread = new AtomicLong(-1);

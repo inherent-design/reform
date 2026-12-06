@@ -274,21 +274,25 @@ public final class FileOwner<T> {
     /** No default initialization or effective publication occurs when browsing saved data. */
     public CompletionStage<Observation<T>> read() {
       return lane.submit(
-          () ->
-              context
-                  .onOwner(
-                      () -> {
-                        require(OwnerContext.Right.READ);
-                        return storage;
-                      })
-                  .thenCompose(source -> context.onWorker(() -> readForEditor(source)))
-                  .thenCompose(
-                      saved ->
-                          context.onOwner(
-                              () -> {
-                                require(OwnerContext.Right.READ);
-                                return observation(saved);
-                              })));
+              () ->
+                  context
+                      .onOwner(
+                          () -> {
+                            require(OwnerContext.Right.READ);
+                            return storage;
+                          })
+                      .thenCompose(source -> context.onWorker(() -> readForEditor(source)))
+                      .thenCompose(
+                          saved ->
+                              context.onOwner(
+                                  () -> {
+                                    require(OwnerContext.Right.READ);
+                                    return observation(saved);
+                                  })))
+          .whenComplete(
+              (ignored, failure) -> {
+                if (failure != null) sourceFailure(failure);
+              });
     }
 
     /** Complete pure preparation runs on the explicit worker, not on the widget/native thread. */
@@ -466,6 +470,7 @@ public final class FileOwner<T> {
               })
           .<CompletionStage<Receipt<T>>>handle(
               (written, failure) -> {
+                if (failure != null) sourceFailure(failure);
                 if (failure != null)
                   return CompletableFuture.completedStage(
                       started.get()
@@ -589,6 +594,7 @@ public final class FileOwner<T> {
     }
 
     private Observation<T> observation(TextStore.Read<T> saved) {
+      sourceObservation.updateAndGet(before -> before.observed(saved));
       return new Observation<>(
           identity,
           context.id(),
@@ -606,6 +612,7 @@ public final class FileOwner<T> {
     }
 
     private Receipt<T> unattempted(Throwable failure) {
+      sourceFailure(failure);
       return receipt(
           Persistence.NOT_ATTEMPTED,
           Application.NOT_ATTEMPTED,
@@ -615,6 +622,17 @@ public final class FileOwner<T> {
           ValidationReport.VALID);
     }
 
+    private void sourceFailure(Throwable failure) {
+      Throwable actual = failure;
+      while (actual instanceof CompletionException && actual.getCause() != null)
+        actual = actual.getCause();
+      if (actual instanceof java.io.IOException && context.isOpen() && access.isOpen())
+        sourceObservation.updateAndGet(
+            before ->
+                before.failed(
+                    problem("storage.unavailable", "The saved source could not be read.", false)));
+    }
+
     @Override
     public void close() {
       open.set(false);
@@ -622,6 +640,10 @@ public final class FileOwner<T> {
   }
 
   private final Object identity = new Object();
+  private final java.util.concurrent.atomic.AtomicReference<SavedObservation<T>> sourceObservation =
+      new java.util.concurrent.atomic.AtomicReference<>(SavedObservation.unobserved());
+  private final java.util.concurrent.atomic.AtomicReference<CommitReceipt<T>> lastReceipt =
+      new java.util.concurrent.atomic.AtomicReference<>();
   private final OwnerContext context;
   private final RuntimePolicy<T> runtime;
   private final SerialLane lane;
@@ -813,6 +835,16 @@ public final class FileOwner<T> {
     return runtime.handle();
   }
 
+  /** Trusted cached source facts; no read or default initialization occurs here. */
+  public SavedObservation<T> savedObservation() {
+    return sourceObservation.get();
+  }
+
+  /** The original latest receipt, including partial persistence/application observations. */
+  public Optional<CommitReceipt<T>> lastReceipt() {
+    return Optional.ofNullable(lastReceipt.get());
+  }
+
   public Session open(OwnerContext.Access access) {
     context.requireOwner();
     if (!Objects.requireNonNull(access).context().equals(context.id()))
@@ -858,13 +890,16 @@ public final class FileOwner<T> {
       Optional<Observation<T>> observation,
       ValidationReport persistenceReport,
       ValidationReport applicationReport) {
-    return new Receipt<>(
-        persistence,
-        application,
-        savedRevision,
-        observation,
-        persistenceReport,
-        applicationReport,
-        application == Application.STAGED ? stagedRequirements : List.of());
+    var receipt =
+        new Receipt<T>(
+            persistence,
+            application,
+            savedRevision,
+            observation,
+            persistenceReport,
+            applicationReport,
+            application == Application.STAGED ? stagedRequirements : List.of());
+    if (context.isOpen()) lastReceipt.set(receipt);
+    return receipt;
   }
 }

@@ -187,6 +187,10 @@ class WorldDefaultsOwnerTest {
       assertEquals(TextStore.State.MISSING, observed.saved().state());
       assertFalse(observed.saved().source().present());
       assertEquals("unsaved-defaults", observed.provenance().kind());
+      assertEquals(TextStore.State.MISSING, h.owner.savedObservation().state());
+      assertTrue(h.owner.savedObservation().value().isEmpty());
+      assertTrue(h.owner.savedObservation().sourceRevision().isEmpty());
+      assertEquals(Optional.of("missing"), h.owner.savedObservation().observedSourceRevision());
       assertEquals(new Recipe(3), observed.saved().candidate().orElseThrow().value());
       assertTrue(observed.saved().report().valid());
       assertEquals(

@@ -10,6 +10,7 @@ import design.inherent.reform.importing.ImportFormat;
 import design.inherent.reform.importing.ImportInput;
 import design.inherent.reform.importing.ImportSource;
 import design.inherent.reform.importing.JsonImportFormat;
+import design.inherent.reform.migration.*;
 import design.inherent.reform.minecraft.command.SettingsCommands;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.operation.DocumentActions;
@@ -29,6 +30,7 @@ import design.inherent.reform.storage.OwnedFile;
 import design.inherent.reform.storage.PropertiesStore;
 import design.inherent.reform.storage.StorageBinding;
 import design.inherent.reform.storage.TextStore;
+import design.inherent.reform.storage.VersionedSource;
 import design.inherent.reform.validation.Issue;
 import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.SnapshotPolicy;
@@ -65,7 +67,20 @@ public final class ClientFileSettings<T> {
       Lifecycle lifecycle,
       Optional<SettingsHandle.View<T>> effective,
       ValidationReport report,
-      Optional<FileOwner.Receipt<T>> initializationReceipt) {}
+      Optional<FileOwner.Receipt<T>> initializationReceipt,
+      Optional<MigrationStatus> migration) {
+    public Status(
+        Lifecycle lifecycle,
+        Optional<SettingsHandle.View<T>> effective,
+        ValidationReport report,
+        Optional<FileOwner.Receipt<T>> receipt) {
+      this(lifecycle, effective, report, receipt, Optional.empty());
+    }
+
+    public Status {
+      Objects.requireNonNull(migration);
+    }
+  }
 
   private record State<T>(
       Lifecycle lifecycle,
@@ -74,6 +89,13 @@ public final class ClientFileSettings<T> {
       OwnerContext.Access access,
       ValidationReport report,
       FileOwner.Receipt<T> receipt) {}
+
+  private record Versioned<T>(VersionedSource<T> source, MigrationOptions options) {
+    private Versioned {
+      Objects.requireNonNull(source);
+      Objects.requireNonNull(options);
+    }
+  }
 
   private record Startup<T>(Optional<Candidate<T>> selected) {}
 
@@ -95,6 +117,8 @@ public final class ClientFileSettings<T> {
   private final Optional<LiveApplication<T>> liveApplication;
   private final Optional<Startup<T>> startup;
   private final Optional<Deferred> deferred;
+  private final Optional<Versioned<T>> versioned;
+  private volatile MigrationActions<T> migrationActions;
   private final AtomicReference<State<T>> state =
       new AtomicReference<>(
           new State<>(Lifecycle.REGISTERED, null, null, null, ValidationReport.VALID, null));
@@ -110,7 +134,9 @@ public final class ClientFileSettings<T> {
       ApplicationEffects applicationEffects,
       Optional<LiveApplication<T>> liveApplication,
       Optional<Startup<T>> startup,
-      Optional<Deferred> deferred) {
+      Optional<Deferred> deferred,
+      Optional<Versioned<T>> versioned) {
+    this.versioned = Objects.requireNonNull(versioned);
     this.container = container;
     this.definition = store.schema();
     this.store = store;
@@ -272,6 +298,72 @@ public final class ClientFileSettings<T> {
       Optional<LiveApplication<T>> liveApplication,
       Optional<Startup<T>> startup,
       Optional<Deferred> deferred) {
+    return register(
+        container, store, applicationEffects, liveApplication, startup, deferred, Optional.empty());
+  }
+
+  static <T> ClientFileSettings<T> versionedPreferences(
+      ClientRegistration container,
+      VersionedSource<T> source,
+      MigrationOptions options,
+      ApplicationEffects requirements,
+      Optional<LiveApplication<T>> effect) {
+    return register(
+        container,
+        source.store(),
+        requirements,
+        effect,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(new Versioned<>(source, options)));
+  }
+
+  static <T> ClientFileSettings<T> versionedStartup(
+      ClientRegistration container,
+      VersionedSource<T> source,
+      Optional<Candidate<T>> selected,
+      MigrationOptions options) {
+    Objects.requireNonNull(selected);
+    if (selected.isPresent() && selected.orElseThrow().schema() != source.schema())
+      throw new IllegalArgumentException("Selected startup inputs require the actual schema");
+    return register(
+        container,
+        source.store(),
+        ApplicationEffects.UNDECLARED,
+        Optional.empty(),
+        Optional.of(new Startup<>(selected)),
+        Optional.empty(),
+        Optional.of(new Versioned<>(source, options)));
+  }
+
+  static <T> ClientFileSettings<T> versionedDeferred(
+      ClientRegistration container,
+      VersionedSource<T> source,
+      FileOwner.Initialization initialization,
+      Optional<ApplicationEffects> staged,
+      MigrationOptions options) {
+    Objects.requireNonNull(initialization);
+    Objects.requireNonNull(staged);
+    if (staged.isPresent() && staged.orElseThrow().rules().isEmpty())
+      throw new IllegalArgumentException("A staged source needs an owner application declaration");
+    return register(
+        container,
+        source.store(),
+        staged.orElse(ApplicationEffects.UNDECLARED),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(new Deferred(initialization, staged)),
+        Optional.of(new Versioned<>(source, options)));
+  }
+
+  private static <T> ClientFileSettings<T> register(
+      ClientRegistration container,
+      TextStore<T> store,
+      ApplicationEffects applicationEffects,
+      Optional<LiveApplication<T>> liveApplication,
+      Optional<Startup<T>> startup,
+      Optional<Deferred> deferred,
+      Optional<Versioned<T>> versioned) {
     Objects.requireNonNull(container);
     Objects.requireNonNull(store);
     var definition = store.schema();
@@ -280,7 +372,7 @@ public final class ClientFileSettings<T> {
           "Client files must belong to their declaring mod namespace");
     var registration =
         new ClientFileSettings<>(
-            container, store, applicationEffects, liveApplication, startup, deferred);
+            container, store, applicationEffects, liveApplication, startup, deferred, versioned);
     ClientSettingsRuntime.registerFile(
         definition.id(), registration, store.binding(), registration::close);
     try {
@@ -307,7 +399,15 @@ public final class ClientFileSettings<T> {
         current.lifecycle(),
         effective(current).map(SettingsHandle::view),
         current.report(),
-        Optional.ofNullable(current.receipt()));
+        Optional.ofNullable(current.receipt()),
+        migrations().map(MigrationActions::status));
+  }
+
+  /** Cached original service, retained while source initialization or editing is unavailable. */
+  public Optional<MigrationActions<T>> migrations() {
+    return state.get().lifecycle() == Lifecycle.CLOSED
+        ? Optional.empty()
+        : Optional.ofNullable(migrationActions);
   }
 
   SettingsStatus<T> settingsStatus() {
@@ -317,7 +417,8 @@ public final class ClientFileSettings<T> {
             current.lifecycle(),
             effective(current).map(SettingsHandle::view),
             current.report(),
-            Optional.ofNullable(current.receipt()));
+            Optional.ofNullable(current.receipt()),
+            migrations().map(MigrationActions::status));
     var latest =
         current.owner() == null
             ? Optional.<CommitReceipt<T>>empty()
@@ -772,6 +873,11 @@ public final class ClientFileSettings<T> {
                               ValidationReport.VALID,
                               null));
                       try {
+                        versioned.ifPresent(
+                            binding ->
+                                migrationActions =
+                                    admitted.migrations(
+                                        binding.source(), binding.options(), access));
                         initializeSource(context, result, admitted, access);
                       } catch (RuntimeException refused) {
                         finishAttempt(

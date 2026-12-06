@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import design.inherent.reform.definition.*;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
-import design.inherent.reform.migration.SourceSchemaState;
+import design.inherent.reform.migration.*;
 import design.inherent.reform.owner.*;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.storage.*;
@@ -190,5 +190,95 @@ class ClientReformRegistrationTest {
     assertEquals(SourceSchemaState.INVALID, source.classify("{\"enabled\":false}").state());
     assertTrue(registration.setups.isEmpty());
     assertFalse(Files.exists(root.resolve(registration.modId())));
+  }
+
+  @Test
+  void versionedFacetsRetainFixedRolesAndConstructionHasNoEffects() throws Exception {
+    var registration = new Registration();
+    var client = ClientReform.using(registration);
+    java.util.function.Function<String, SchemaHistory<Options>> history =
+        path -> {
+          var current = schema(registration.modId(), path);
+          return SchemaHistory.current(
+                  current, new DocumentId(registration.modId(), path + "-history"), 1)
+              .build();
+        };
+    var reviewed = MigrationOptions.reviewed();
+    var preferences = client.preferences(history.apply("versioned-preferences"), reviewed);
+    var defaults = client.worldDefaults(history.apply("versioned-defaults"), reviewed);
+    var startup =
+        client.startupChoices(
+            client.sources().versionedJson(history.apply("versioned-startup")),
+            Optional.empty(),
+            reviewed);
+    var staged =
+        client.stagedSettings(
+            client.sources().versionedJson(history.apply("versioned-staged")),
+            FileOwner.Initialization.DEFER_MISSING,
+            ApplicationEffects.root(
+                ApplicationEffects.Timing.EXPLICIT_RELOAD, "Applied by its original owner."),
+            reviewed);
+    var callbackCount = new AtomicInteger();
+    var live =
+        client.preferences(
+            client.sources().versionedJson(history.apply("versioned-live")),
+            reviewed,
+            ApplicationEffects.OWNER_PUBLICATION,
+            new LiveApplication<>(value -> false, value -> callbackCount.incrementAndGet()));
+    var metadata =
+        client.preferences(
+            client.sources().versionedJson(history.apply("versioned-metadata")),
+            reviewed,
+            ApplicationEffects.root(
+                ApplicationEffects.Timing.REOPEN_VIEW, "Consumed when this view reopens."));
+    for (var facet : List.of(preferences, defaults, startup, staged, live, metadata)) {
+      assertEquals(ClientFileSettings.Lifecycle.REGISTERED, facet.status().lifecycle());
+      assertTrue(facet.migrations().isEmpty());
+      assertTrue(facet.status().migration().isEmpty());
+      assertFalse(facet.initialization().toCompletableFuture().isDone());
+    }
+    assertFalse(defaults instanceof ClientPreferences<?>);
+    assertFalse(staged instanceof ClientPreferences<?>);
+    assertFalse(startup instanceof ClientPreferences<?>);
+    assertTrue(startup.selectedAtStartup().value().isEmpty());
+    assertEquals(0, callbackCount.get());
+    assertEquals(6, registration.setups.size());
+    try (var files = Files.list(root)) {
+      assertEquals(0, files.count());
+    }
+  }
+
+  @Test
+  void versionedRegistrationCannotBypassDuplicateOwnerPathOrBootstrapChecks() {
+    var registration = new Registration();
+    var client = ClientReform.using(registration);
+    var current = schema(registration.modId(), "owned");
+    var history =
+        SchemaHistory.current(current, new DocumentId(registration.modId(), "history"), 1).build();
+    var source = client.sources().versionedJson(history, "owned.json");
+    client.preferences(source, MigrationOptions.reviewed());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client.preferences(source, MigrationOptions.automatic()));
+    var other = schema(registration.modId(), "other");
+    var otherHistory =
+        SchemaHistory.current(other, new DocumentId(registration.modId(), "other-history"), 1)
+            .build();
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            client.worldDefaults(
+                client.sources().versionedJson(otherHistory, "owned.json"),
+                FileOwner.Initialization.CREATE_DEFAULTS,
+                MigrationOptions.reviewed()));
+    var foreign =
+        DraftTree.from(other.type(), other.defaults(), DraftLimits.CONFIGURATION)
+            .inspect(other, new JsonLimits(4096, 16, 64, 128, 32, 32))
+            .candidate()
+            .orElseThrow();
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client.startupChoices(source, Optional.of(foreign), MigrationOptions.reviewed()));
+    assertEquals(1, registration.setups.size());
   }
 }

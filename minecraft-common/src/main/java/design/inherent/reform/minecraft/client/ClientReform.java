@@ -3,15 +3,18 @@ package design.inherent.reform.minecraft.client;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.Schema;
+import design.inherent.reform.definition.SchemaHistory;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.importing.ImportCatalog;
 import design.inherent.reform.importing.ImportSource;
+import design.inherent.reform.migration.*;
 import design.inherent.reform.minecraft.command.SettingsCommands;
 import design.inherent.reform.owner.*;
 import design.inherent.reform.presentation.FormPresentation;
 import design.inherent.reform.reference.ReferenceActions;
 import design.inherent.reform.reference.ReferenceLimits;
 import design.inherent.reform.storage.TextStore;
+import design.inherent.reform.storage.VersionedSource;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueType;
 import java.util.List;
@@ -83,6 +86,61 @@ public final class ClientReform {
         ClientFileSettings.newWorldDefaultsFile(registration, store, initialization));
   }
 
+  public <T> ClientPreferences<T> preferences(SchemaHistory<T> history, MigrationOptions options) {
+    return preferences(sources.versionedJson(history), options);
+  }
+
+  public <T> ClientPreferences<T> preferences(VersionedSource<T> source, MigrationOptions options) {
+    return preferences(source, options, ApplicationEffects.OWNER_PUBLICATION);
+  }
+
+  public <T> ClientPreferences<T> preferences(
+      VersionedSource<T> source, MigrationOptions options, ApplicationEffects requirements) {
+    return new Preferences<>(
+        ClientFileSettings.versionedPreferences(
+            registration, source, options, requirements, Optional.empty()));
+  }
+
+  public <T> ClientPreferences<T> preferences(
+      VersionedSource<T> source,
+      MigrationOptions options,
+      ApplicationEffects requirements,
+      LiveApplication<T> application) {
+    return new Preferences<>(
+        ClientFileSettings.versionedPreferences(
+            registration, source, options, requirements, Optional.of(application)));
+  }
+
+  public <T> StartupChoices<T> startupChoices(
+      VersionedSource<T> source, Optional<Candidate<T>> actualSelection, MigrationOptions options) {
+    return new Startup<>(
+        ClientFileSettings.versionedStartup(registration, source, actualSelection, options));
+  }
+
+  public <T> StagedSettings<T> stagedSettings(
+      VersionedSource<T> source,
+      FileOwner.Initialization initialization,
+      ApplicationEffects requirements,
+      MigrationOptions options) {
+    return new Staged<>(
+        ClientFileSettings.versionedDeferred(
+            registration, source, initialization, Optional.of(requirements), options));
+  }
+
+  public <T> WorldDefaults<T> worldDefaults(SchemaHistory<T> history, MigrationOptions options) {
+    return worldDefaults(
+        sources.versionedJson(history), FileOwner.Initialization.CREATE_DEFAULTS, options);
+  }
+
+  public <T> WorldDefaults<T> worldDefaults(
+      VersionedSource<T> source,
+      FileOwner.Initialization initialization,
+      MigrationOptions options) {
+    return new Defaults<>(
+        ClientFileSettings.versionedDeferred(
+            registration, source, initialization, Optional.empty(), options));
+  }
+
   private abstract static class Editing<T> implements EditableSettings<T> {
     final ClientFileSettings<T> original;
     private final CompletionStage<SettingsStatus<T>> firstAttempt;
@@ -103,6 +161,10 @@ public final class ClientReform {
 
     public final SettingsStatus<T> status() {
       return original.settingsStatus();
+    }
+
+    public final Optional<MigrationActions<T>> migrations() {
+      return original.migrations();
     }
 
     public final CompletionStage<SettingsStatus<T>> initialization() {

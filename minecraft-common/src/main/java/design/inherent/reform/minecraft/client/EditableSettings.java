@@ -5,6 +5,7 @@ import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.Schema;
 import design.inherent.reform.importing.ImportCatalog;
 import design.inherent.reform.importing.ImportSource;
+import design.inherent.reform.migration.MigrationActions;
 import design.inherent.reform.minecraft.command.SettingsCommands;
 import design.inherent.reform.presentation.FormPresentation;
 import design.inherent.reform.reference.ReferenceActions;
@@ -12,6 +13,7 @@ import design.inherent.reform.reference.ReferenceLimits;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueType;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,6 +24,8 @@ public interface EditableSettings<T> {
   Schema<T> schema();
 
   SettingsStatus<T> status();
+
+  Optional<MigrationActions<T>> migrations();
 
   CompletionStage<SettingsStatus<T>> initialization();
 

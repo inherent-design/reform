@@ -19,20 +19,9 @@ public final class MigrationStep<A, B> {
     VALUE_ONLY
   }
 
-  public record Descriptor(DocumentId id, int revision, int fromVersion, int toVersion, Kind kind) {
-    public Descriptor {
-      Objects.requireNonNull(id);
-      Objects.requireNonNull(kind);
-      if (revision < 1 || fromVersion < 1 || toVersion <= fromVersion)
-        throw new SchemaException(
-            "migration.step_declaration",
-            "A migration needs a positive revision and a forward version edge.");
-    }
-  }
-
   private final Schema<A> from;
   private final Schema<B> to;
-  private final Descriptor descriptor;
+  private final MigrationStepDescriptor descriptor;
   private final MigrationTransform<A, B> transform;
 
   private MigrationStep(
@@ -47,7 +36,8 @@ public final class MigrationStep<A, B> {
     if (!from.id().equals(to.id()))
       throw new SchemaException(
           "migration.foreign_document", "A migration step must retain the document identity.");
-    descriptor = new Descriptor(id, revision, from.schemaVersion(), to.schemaVersion(), kind);
+    descriptor =
+        new MigrationStepDescriptor(id, revision, from.schemaVersion(), to.schemaVersion(), kind);
     this.transform = Objects.requireNonNull(transform);
   }
 
@@ -87,7 +77,7 @@ public final class MigrationStep<A, B> {
     return to;
   }
 
-  public Descriptor descriptor() {
+  public MigrationStepDescriptor descriptor() {
     return descriptor;
   }
 

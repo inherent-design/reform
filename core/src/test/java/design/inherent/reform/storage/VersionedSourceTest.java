@@ -198,6 +198,162 @@ class VersionedSourceTest {
   }
 
   @Test
+  void preparedUpgradeRendersEqualValuesAndWritesExactBytesWithoutReserializing() throws Exception {
+    var encodes = new AtomicInteger();
+    var store =
+        encoding(
+            "prepared.json",
+            candidate -> {
+              encodes.incrementAndGet();
+              return "{\"schemaVersion\":3,\"values\":" + candidate.authoredJson() + "}";
+            });
+    var source = VersionedSource.bind(store, HISTORY, SchemaSourceFormat.envelope());
+    var old = "{\"schemaVersion\":1,\"values\":4}";
+    Files.writeString(store.binding().path(), old);
+    var baseline = store.read();
+    assertEquals(TextStore.State.READY, baseline.state());
+    var candidate =
+        DraftTree.from(CURRENT.type(), 4, DRAFT).inspect(CURRENT, JSON).candidate().orElseThrow();
+    var prepared = source.prepare(baseline, candidate);
+    assertEquals(1, encodes.get());
+    assertEquals(old, Files.readString(store.binding().path()));
+    assertEquals(baseline.source().revision(), prepared.original().revision());
+    assertEquals("{\"schemaVersion\":3,\"values\":4}", prepared.targetText());
+    assertEquals(
+        OwnedFile.Persistence.SAVED, source.write(prepared, () -> {}).persistence().state());
+    assertEquals(prepared.targetText(), Files.readString(store.binding().path()));
+    assertEquals(1, encodes.get());
+    assertThrows(
+        design.inherent.reform.owner.PolicyRefusal.class,
+        () ->
+            VersionedSource.bind(store, HISTORY, SchemaSourceFormat.envelope())
+                .write(prepared, () -> {}));
+    Files.writeString(store.binding().path(), "{\"schemaVersion\":3,\"values\":5}");
+    assertEquals(
+        OwnedFile.Persistence.REFUSED, source.write(prepared, () -> {}).persistence().state());
+    assertTrue(Files.readString(store.binding().path()).endsWith("5}"));
+    assertEquals(1, encodes.get());
+  }
+
+  @Test
+  void encodedTargetsMustSelectTheCurrentVersionAndExactReviewedValue() throws Exception {
+    var candidate =
+        DraftTree.from(CURRENT.type(), 4, DRAFT).inspect(CURRENT, JSON).candidate().orElseThrow();
+    for (String output :
+        List.of(
+            "{\"schemaVersion\":1,\"values\":4}",
+            "{\"schemaVersion\":3,\"values\":5}",
+            "{\"schemaVersion\":3,\"values\":101}")) {
+      var store = encoding("bad.json", ignored -> output);
+      Files.writeString(store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+      var source = VersionedSource.bind(store, HISTORY, SchemaSourceFormat.envelope());
+      assertThrows(
+          design.inherent.reform.owner.PolicyRefusal.class,
+          () -> source.prepare(store.read(), candidate));
+      assertEquals("{\"schemaVersion\":1,\"values\":4}", Files.readString(store.binding().path()));
+    }
+    var store = encoding("exact.json", value -> "{\"schemaVersion\":3,\"values\":4}");
+    var source = VersionedSource.bind(store, HISTORY, SchemaSourceFormat.envelope());
+    var foreignStore = encoding("foreign.json", value -> "{\"schemaVersion\":3,\"values\":4}");
+    assertThrows(
+        IllegalArgumentException.class, () -> source.prepare(foreignStore.read(), candidate));
+    var equalSchema = Schema.of(ID, 3, CURRENT.type(), CURRENT::defaults);
+    var foreignCandidate =
+        DraftTree.from(equalSchema.type(), 4, DRAFT)
+            .inspect(equalSchema, JSON)
+            .candidate()
+            .orElseThrow();
+    assertThrows(
+        IllegalArgumentException.class, () -> source.prepare(store.read(), foreignCandidate));
+  }
+
+  @Test
+  void equalDecodedValuesDoNotAllowAnEncoderToEraseExplicitPresence() throws Exception {
+    var enabled = FieldKey.of("enabled", ValueTypes.defaultedField(ValueTypes.bool(), true));
+    record Flag(boolean enabled) {}
+    var type =
+        RecordType.<Flag>builder(values -> new Flag(values.get(enabled)))
+            .field(enabled, Flag::enabled)
+            .build();
+    var schema = Schema.of(ID, 3, type, () -> new Flag(true));
+    var history = SchemaHistory.current(schema, DocumentId.parse("test:presence"), 1).build();
+    var store =
+        new TextStore<Flag>(
+            schema,
+            new OwnedFile(StorageBinding.relative(root, "presence.json"), 8192),
+            JSON,
+            DRAFT,
+            "test",
+            "Explicit presence") {
+          @Override
+          protected DraftTree decode(String text) {
+            try {
+              var parsed = JsonInput.read(text, JSON);
+              return DraftTree.fromParsed(type, parsed, JsonEnvelope.values(parsed, 3), DRAFT);
+            } catch (JsonInputException invalid) {
+              throw new IllegalArgumentException(invalid);
+            }
+          }
+
+          @Override
+          protected String encode(Read<Flag> baseline, Candidate<Flag> candidate) {
+            return "{\"schemaVersion\":3,\"values\":{}}";
+          }
+
+          @Override
+          protected void validateEncoded(String text) throws JsonInputException {
+            JsonInput.read(text, JSON);
+          }
+        };
+    var explicit =
+        DraftTree.fromParsed(type, JsonInput.read("{\"enabled\":true}", JSON), DRAFT)
+            .inspect(schema, JSON)
+            .candidate()
+            .orElseThrow();
+    var source = VersionedSource.bind(store, history, SchemaSourceFormat.envelope());
+    var failure =
+        assertThrows(
+            design.inherent.reform.owner.PolicyRefusal.class,
+            () -> source.prepare(store.read(), explicit));
+    assertEquals("migration.target_changed", failure.report().issues().getFirst().code());
+    assertFalse(Files.exists(store.binding().path()));
+  }
+
+  private TextStore<Integer> encoding(
+      String file, java.util.function.Function<Candidate<Integer>, String> encode) {
+    return new TextStore<Integer>(
+        CURRENT,
+        new OwnedFile(StorageBinding.relative(root, file), 8192),
+        JSON,
+        DRAFT,
+        "test-versioned",
+        "Explicit versioned fixture") {
+      @Override
+      protected DraftTree decode(String text) {
+        try {
+          var parsed = JsonInput.read(text, JSON);
+          // This existing text adapter can read both envelopes; version selection remains explicit.
+          JsonEnvelope.schemaVersion(parsed);
+          return DraftTree.fromParsed(
+              CURRENT.type(), parsed, SourcePath.ROOT.property("values"), DRAFT);
+        } catch (JsonInputException invalid) {
+          throw new IllegalArgumentException(invalid);
+        }
+      }
+
+      @Override
+      protected String encode(Read<Integer> baseline, Candidate<Integer> candidate) {
+        return encode.apply(candidate);
+      }
+
+      @Override
+      protected void validateEncoded(String text) throws JsonInputException {
+        JsonInput.read(text, JSON);
+      }
+    };
+  }
+
+  @Test
   void policiesAreExplicitAndRetentionCannotDisableFiniteAdmission() {
     assertEquals(MigrationPolicy.REQUIRE_CONFIRMATION, MigrationOptions.reviewed().policy());
     assertEquals(MigrationPolicy.AUTO_DECLARED, MigrationOptions.automatic().policy());

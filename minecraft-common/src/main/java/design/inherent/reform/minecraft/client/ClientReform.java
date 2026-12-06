@@ -85,9 +85,16 @@ public final class ClientReform {
 
   private abstract static class Editing<T> implements EditableSettings<T> {
     final ClientFileSettings<T> original;
+    private final CompletionStage<SettingsStatus<T>> firstAttempt;
 
     Editing(ClientFileSettings<T> original) {
       this.original = original;
+      firstAttempt =
+          original
+              .initialization()
+              .thenApply(this::attemptStatus)
+              .toCompletableFuture()
+              .minimalCompletionStage();
     }
 
     public final Schema<T> schema() {
@@ -99,7 +106,7 @@ public final class ClientReform {
     }
 
     public final CompletionStage<SettingsStatus<T>> initialization() {
-      return original.initialization().thenApply(this::attemptStatus);
+      return firstAttempt;
     }
 
     public final CompletionStage<SettingsStatus<T>> retryInitialization() {

@@ -246,8 +246,31 @@ public abstract class TextStore<T> {
       throw new IllegalArgumentException("Observation belongs to another store");
     var checked = inspectDraft(draft);
     var candidate = checked.candidate().orElseThrow(() -> new PolicyRefusal(checked.report()));
+    return prepareOutput(baseline, candidate, true);
+  }
+
+  /** Migration renders a selected representation even when its resolved value is unchanged. */
+  final PreparedWrite<T> prepareRepresentation(Read<T> baseline, Candidate<T> candidate) {
+    if (baseline.store != identity || candidate.schema() != definition)
+      throw new IllegalArgumentException("The baseline and candidate must belong to this store");
+    var checked = inspectDraft(candidate.draft());
+    return prepareOutput(
+        baseline,
+        checked.candidate().orElseThrow(() -> new PolicyRefusal(checked.report())),
+        false);
+  }
+
+  final String preparedText(PreparedWrite<T> prepared) {
+    if (prepared.baseline.store != identity)
+      throw new IllegalArgumentException("Prepared output belongs to another store");
+    return prepared.output.text();
+  }
+
+  private PreparedWrite<T> prepareOutput(
+      Read<T> baseline, Candidate<T> candidate, boolean preserve) {
     try {
-      if (baseline.state() == State.READY
+      if (preserve
+          && baseline.state() == State.READY
           && baseline.draft().orElseThrow().sameValue(candidate.draft())
           && preserveUnchangedSource(baseline, candidate))
         return new PreparedWrite<>(

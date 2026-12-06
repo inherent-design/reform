@@ -4,6 +4,7 @@ import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.Schema;
 import design.inherent.reform.definition.SchemaHistory;
+import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.migration.SourceSchemaState;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -18,6 +19,41 @@ import java.util.OptionalInt;
 
 /** Pure binding of one actual source and its explicit history/format; no new owner or writer. */
 public final class VersionedSource<T> {
+  /** Exact admitted output, sealed to this binding and its original conditional writer. */
+  public static final class Prepared<T> {
+    private final VersionedSource<T> source;
+    private final TextStore.Read<T> baseline;
+    private final TextStore.PreparedWrite<T> output;
+    private final Candidate<T> candidate;
+    private final String text;
+
+    private Prepared(
+        VersionedSource<T> source,
+        TextStore.Read<T> baseline,
+        TextStore.PreparedWrite<T> output,
+        Candidate<T> candidate,
+        String text) {
+      this.source = source;
+      this.baseline = baseline;
+      this.output = output;
+      this.candidate = candidate;
+      this.text = text;
+    }
+
+    public OwnedFile.Snapshot original() {
+      return baseline.source();
+    }
+
+    public Candidate<T> candidate() {
+      return candidate;
+    }
+
+    /** Private source data for the admitted recovery service, never a public diagnostic summary. */
+    public String targetText() {
+      return text;
+    }
+  }
+
   private final TextStore<T> store;
   private final SchemaHistory<T> history;
   private final SchemaSourceFormat format;
@@ -63,6 +99,53 @@ public final class VersionedSource<T> {
 
   public int formatRevision() {
     return formatRevision;
+  }
+
+  /**
+   * Pure preparation through the original encoder, followed by independent format/schema/draft
+   * readback. This creates no recovery material, file, publication, or confirmation authority.
+   */
+  public Prepared<T> prepare(TextStore.Read<T> baseline, Candidate<T> candidate) {
+    Objects.requireNonNull(baseline);
+    Objects.requireNonNull(candidate);
+    var output = store.prepareRepresentation(baseline, candidate);
+    var text = store.preparedText(output);
+    final SourceSchemaValue selected;
+    try {
+      selected = select(text);
+    } catch (JsonInputException invalid) {
+      throw new PolicyRefusal(failure(invalid.code(), invalid.getMessage(), true));
+    }
+    if (selected.schemaVersion().isEmpty()
+        || selected.schemaVersion().getAsInt() != schema().schemaVersion())
+      throw new PolicyRefusal(
+          "migration.target_version",
+          "The encoded target does not select the current schema version.");
+    var readback =
+        DraftTree.fromParsed(
+                schema().type(), selected.parsed(), selected.values(), store.draftLimits())
+            .inspect(schema(), store.valueLimits());
+    if (!readback.report().valid()) throw new PolicyRefusal(readback.report());
+    var actual = readback.candidate().orElseThrow();
+    var expectedDraft = new DraftTree(candidate.draft().root(), store.draftLimits());
+    var actualDraft = new DraftTree(actual.draft().root(), store.draftLimits());
+    if (!schema().type().equivalent(candidate.value(), actual.value())
+        || !expectedDraft.sameValue(actualDraft))
+      throw new PolicyRefusal(
+          "migration.target_changed",
+          "The encoded target does not retain the reviewed value and authored presence.");
+    return new Prepared<>(this, baseline, output, actual, text);
+  }
+
+  /** The caller must perform fresh owner/WRITE admission before entering this original writer. */
+  public TextStore.Write<T> write(Prepared<T> prepared, Runnable currentLifetime) {
+    Objects.requireNonNull(prepared);
+    if (prepared.source != this)
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "The preparation belongs to another source binding.");
+    if (!formatId.equals(format.id()) || formatRevision != format.revision())
+      throw new PolicyRefusal("migration.format_changed", "The source format declaration changed.");
+    return store.write(prepared.output, currentLifetime);
   }
 
   /** Re-admit the adapter's returned representation under this store's actual finite limits. */

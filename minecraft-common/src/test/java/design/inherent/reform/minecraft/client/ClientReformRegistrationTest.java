@@ -104,6 +104,10 @@ class ClientReformRegistrationTest {
     assertTrue(handle.active().value().isEmpty());
     assertTrue(handle.active().effectiveRevision().isEmpty());
     assertFalse(handle.initialization().toCompletableFuture().isDone());
+    assertSame(handle.initialization(), handle.initialization());
+    var callerFuture = handle.initialization().toCompletableFuture();
+    assertTrue(callerFuture.complete(null));
+    assertFalse(handle.initialization().toCompletableFuture().isDone());
     assertThrows(
         IllegalArgumentException.class, () -> ClientReform.using(registration).preferences(schema));
     assertThrows(

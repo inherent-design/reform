@@ -6,6 +6,7 @@ import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.migration.MigrationLimits;
 import design.inherent.reform.migration.MigrationStep;
+import design.inherent.reform.migration.MigrationStepDescriptor;
 import design.inherent.reform.migration.MigrationTransform;
 import design.inherent.reform.migration.SourceSchemaState;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -88,7 +89,7 @@ public final class SchemaHistory<T> {
   private final int revision;
   private final Map<Integer, Schema<?>> schemas;
   private final Map<Integer, MigrationStep<?, ?>> edges;
-  private final List<MigrationStep.Descriptor> authoredSteps;
+  private final List<MigrationStepDescriptor> authoredSteps;
   private final Set<Integer> supportedVersions;
   private final MigrationLimits limits;
   private final String digest;
@@ -214,7 +215,7 @@ public final class SchemaHistory<T> {
     return limits;
   }
 
-  public List<MigrationStep.Descriptor> steps() {
+  public List<MigrationStepDescriptor> steps() {
     return authoredSteps;
   }
 

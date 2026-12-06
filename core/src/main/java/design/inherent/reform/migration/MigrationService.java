@@ -119,6 +119,63 @@ public final class MigrationService<T> implements MigrationActions<T> {
         });
   }
 
+  /** Internal worker-side source admission. The original caller still checks actual READ/WRITE. */
+  public void admitOrdinarySource(TextStore.Read<T> observed) throws IOException {
+    owner.current();
+    var pending = journal.inventory().stream().filter(entry -> !entry.settled()).findFirst();
+    if (pending.isPresent())
+      throw new PolicyRefusal(
+          new ValidationReport(
+              List.of(
+                  new Issue(
+                      "migration.recovery_pending",
+                      Issue.Severity.ERROR,
+                      FieldPath.ROOT,
+                      List.of(),
+                      Map.of(
+                          "document",
+                          source.schema().id().toString(),
+                          "operation",
+                          pending.orElseThrow().operationId().toString()),
+                      "Reconcile the previous source operation before editing or saving this document.")),
+              true));
+    if (!observed.source().present()) return;
+    final java.util.OptionalInt version;
+    try {
+      version = source.select(observed.source().text().orElseThrow()).schemaVersion();
+    } catch (design.inherent.reform.serialization.JsonInputException invalid) {
+      throw new PolicyRefusal(
+          failure(
+              invalid.code(),
+              "The source version could not be admitted for ordinary editing; inspect its retained data.",
+              true));
+    }
+    if (version.isPresent() && version.getAsInt() == source.schema().schemaVersion()) return;
+    String code =
+        version.isEmpty()
+            ? "migration.unversioned"
+            : version.getAsInt() > source.schema().schemaVersion()
+                ? "migration.too_new"
+                : source.history().supportedVersions().contains(version.getAsInt())
+                    ? "migration.requires_confirmation"
+                    : "migration.unsupported_version";
+    var arguments = new LinkedHashMap<String, String>();
+    arguments.put("document", source.schema().id().toString());
+    arguments.put("expectedVersion", Integer.toString(source.schema().schemaVersion()));
+    if (version.isPresent()) arguments.put("observedVersion", Integer.toString(version.getAsInt()));
+    throw new PolicyRefusal(
+        new ValidationReport(
+            List.of(
+                new Issue(
+                    code,
+                    Issue.Severity.ERROR,
+                    FieldPath.ROOT,
+                    List.of(),
+                    arguments,
+                    "Inspect and resolve this source version before ordinary editing or saving.")),
+            true));
+  }
+
   /** Only a real FileOwner initializer can supply this one-shot turn. */
   public CompletionStage<FileOwner.Receipt<T>> initialize(FileOwner<T>.InitializationTurn turn) {
     Objects.requireNonNull(turn);
@@ -139,6 +196,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
   private CompletionStage<FileOwner.Receipt<T>> initializeInspected(
       FileOwner<T>.InitializationTurn turn, MigrationInspection inspection) {
     turn.require(owner, OwnerContext.Right.READ);
+    if (!status.report().valid())
+      return CompletableFuture.completedStage(turn.refused(status.report()));
     if (status.activeOperation().isPresent())
       return CompletableFuture.completedStage(
           turn.refused(
@@ -146,6 +205,9 @@ public final class MigrationService<T> implements MigrationActions<T> {
                   "migration.recovery_pending",
                   "A previous source operation needs inspection and reconciliation before initialization.",
                   false)));
+    if (inspection.state() == SourceSchemaState.CURRENT
+        || inspection.state() == SourceSchemaState.MISSING)
+      return turn.exact(owner).thenCompose(this::refreshAfterExact);
     if (inspection.restoreHold.isPresent())
       return CompletableFuture.completedStage(
           turn.refused(
@@ -153,9 +215,6 @@ public final class MigrationService<T> implements MigrationActions<T> {
                   "migration.restore_hold",
                   "The restored source is retained; review and explicitly upgrade it when ready.",
                   true)));
-    if (inspection.state() == SourceSchemaState.CURRENT
-        || inspection.state() == SourceSchemaState.MISSING)
-      return turn.exact(owner).thenCompose(this::refreshAfterExact);
     if (inspection.state() != SourceSchemaState.UPGRADE_AVAILABLE)
       return CompletableFuture.completedStage(turn.refused(inspection.report()));
     if (options.policy() != MigrationPolicy.AUTO_DECLARED)
@@ -177,7 +236,13 @@ public final class MigrationService<T> implements MigrationActions<T> {
                     () -> {
                       turn.require(owner, OwnerContext.Right.WRITE);
                       var plan =
-                          review.plan().orElseThrow(() -> new PolicyRefusal(review.report()));
+                          review
+                              .plan()
+                              .orElseThrow(
+                                  () ->
+                                      review.report().valid()
+                                          ? stale()
+                                          : new PolicyRefusal(review.report()));
                       if (plan.inspection.restoreHold.isPresent())
                         throw new PolicyRefusal(
                             "migration.restore_hold",
@@ -398,7 +463,7 @@ public final class MigrationService<T> implements MigrationActions<T> {
                                 FieldPath.ROOT,
                                 List.of(),
                                 Map.of("operation", hold.orElseThrow().operationId().toString()),
-                                "This restored source is retained until you explicitly upgrade it.")),
+                                "Automatic schema upgrades are held for these restored source bytes.")),
                         true));
           return new Observed(read, classification, points, report, historyReady, hold);
         });
@@ -1072,7 +1137,7 @@ public final class MigrationService<T> implements MigrationActions<T> {
     var before = status;
     var active =
         receipt.phase() == MigrationPhase.SETTLED
-            ? before.activeOperation()
+            ? before.activeOperation().filter(id -> !id.equals(receipt.operationId()))
             : Optional.of(receipt.operationId());
     status =
         new MigrationStatus(

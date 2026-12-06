@@ -541,4 +541,197 @@ class FileOwnerMigrationBoundaryTest {
       assertFalse(Files.exists(root.resolve(".reform-recovery")));
     }
   }
+
+  private static VersionedSource.Prepared<Integer> historicalPreparation(Fixture h)
+      throws Exception {
+    Files.writeString(h.store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+    var selected = h.source.select(Files.readString(h.store.binding().path()));
+    var historical =
+        DraftTree.fromParsed(
+            h.old.type(), selected.parsed(), selected.values(), DraftLimits.CONFIGURATION);
+    var candidate = h.history.upgrade(1, historical, JSON, DraftLimits.CONFIGURATION, () -> {});
+    return h.source.prepare(h.store.read(), candidate);
+  }
+
+  @Test
+  void ordinarySaveCannotReplaceAFileWhosePreviousMigrationIsUnresolved() throws Exception {
+    try (var h = new Fixture()) {
+      var prepared = historicalPreparation(h);
+      var journal = new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed());
+      var entry = journal.begin(java.util.UUID.randomUUID(), h.context.id(), prepared, () -> {});
+      journal.append(
+          entry,
+          h.context.id(),
+          MigrationPhase.WRITE_ENTERED,
+          Optional.empty(),
+          Optional.empty(),
+          () -> {});
+      assertEquals(
+          OwnedFile.Persistence.SAVED, h.source.write(prepared, () -> {}).persistence().state());
+      h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var session = h.nativeCall(() -> h.owner.open(h.access));
+      var observation = await(session.read());
+      var draft = DraftTree.from(h.schema.type(), 6, DraftLimits.CONFIGURATION);
+      try {
+        var ordinary = await(session.prepare(observation, draft));
+        var receipt = await(session.commit(ordinary));
+        assertEquals(CommitReceipt.Persistence.NOT_ATTEMPTED, receipt.persistence());
+        assertTrue(
+            receipt.persistenceReport().issues().stream()
+                .anyMatch(issue -> issue.code().equals("migration.recovery_pending")));
+      } catch (ExecutionException refused) {
+        var policy = assertInstanceOf(PolicyRefusal.class, refused.getCause());
+        assertTrue(
+            policy.report().issues().stream()
+                .anyMatch(issue -> issue.code().equals("migration.recovery_pending")));
+      }
+      assertEquals(prepared.targetText(), Files.readString(h.store.binding().path()));
+      assertEquals(1, h.applications.get());
+    }
+  }
+
+  @Test
+  void ordinaryPreparationCannotSilentlyReplaceAHistoricalSourceWithACurrentDraft()
+      throws Exception {
+    try (var h = new Fixture()) {
+      String historical = "{\"schemaVersion\":1,\"values\":4}";
+      Files.writeString(h.store.binding().path(), historical);
+      h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var observation = await(h.session.read());
+      var draft = DraftTree.from(h.schema.type(), 6, DraftLimits.CONFIGURATION);
+      var failed =
+          assertThrows(
+              ExecutionException.class, () -> await(h.session.prepare(observation, draft)));
+      assertInstanceOf(PolicyRefusal.class, failed.getCause());
+      assertEquals(historical, Files.readString(h.store.binding().path()));
+      assertEquals(0, h.transforms.get());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+    }
+  }
+
+  @Test
+  void explicitCurrentSchemaRepairStillUsesTheOriginalOrdinaryWriter() throws Exception {
+    try (var h = new Fixture()) {
+      Files.writeString(
+          h.store.binding().path(), "{\"schemaVersion\":2,\"values\":\"wrong integer\"}");
+      h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var observation = await(h.session.read());
+      var prepared =
+          await(
+              h.session.prepare(
+                  observation, DraftTree.from(h.schema.type(), 6, DraftLimits.CONFIGURATION)));
+      var receipt = await(h.session.commit(prepared));
+      assertEquals(CommitReceipt.Persistence.SAVED, receipt.persistence());
+      assertEquals(CommitReceipt.Application.APPLIED, receipt.application());
+      assertEquals(6, h.owner.handle().view().value().orElseThrow());
+      assertEquals(0, h.transforms.get());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+    }
+  }
+
+  @Test
+  void deferredDefaultsCannotPublishValuesWhenRecoveryMaterialIsIncomplete() throws Exception {
+    // Synchronous core fixture; this does not claim native thread or world behavior.
+    var context =
+        new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+    try {
+      var old =
+          Schema.of(
+              DocumentId.parse("test:deferred-defaults"), 1, ValueTypes.integer(0, 100), () -> 1);
+      var current = Schema.of(old.id(), 2, ValueTypes.integer(0, 100), () -> 2);
+      var history =
+          SchemaHistory.current(current, DocumentId.parse("test:defaults-history"), 1)
+              .stepValues(
+                  old, current, DocumentId.parse("test:defaults-step"), 1, value -> value + 1)
+              .build();
+      var store =
+          new JsonStore<>(
+              current,
+              new OwnedFile(StorageBinding.relative(root, "defaults.json"), 8192),
+              JsonStore.Format.NEW_ENVELOPE,
+              JSON,
+              DraftLimits.CONFIGURATION);
+      var source = VersionedSource.bind(store, history, SchemaSourceFormat.envelope());
+      Files.writeString(store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+      var parsed = source.select(Files.readString(store.binding().path()));
+      var candidate =
+          history.upgrade(
+              1,
+              DraftTree.fromParsed(
+                  old.type(), parsed.parsed(), parsed.values(), DraftLimits.CONFIGURATION),
+              JSON,
+              DraftLimits.CONFIGURATION,
+              () -> {});
+      var prepared = source.prepare(store.read(), candidate);
+      var journal = new RecoveryJournal<>(source, "world-defaults", MigrationOptions.reviewed());
+      var entry = journal.begin(java.util.UUID.randomUUID(), context.id(), prepared, () -> {});
+      assertEquals(
+          OwnedFile.Persistence.SAVED, source.write(prepared, () -> {}).persistence().state());
+      try (var paths = Files.walk(root.resolve(".reform-recovery"), 3)) {
+        var intent =
+            paths
+                .filter(
+                    path ->
+                        path.getFileName().toString().equals("intent.json")
+                            && path.getParent()
+                                .getFileName()
+                                .toString()
+                                .equals(entry.operationId().toString()))
+                .findFirst()
+                .orElseThrow();
+        Files.delete(intent);
+      }
+      var owner =
+          FileOwner.newWorldDefaults(context, store, 8, FileOwner.Initialization.DEFER_MISSING);
+      var access = context.access(() -> true, () -> true);
+      owner.migrations(source, MigrationOptions.reviewed(), access);
+      var receipt = await(owner.open(access).initialize());
+      assertEquals(SettingsHandle.Availability.UNINITIALIZED, owner.handle().view().availability());
+      assertEquals(CommitReceipt.Persistence.NOT_ATTEMPTED, receipt.persistence());
+      assertEquals(CommitReceipt.Application.NOT_ATTEMPTED, receipt.application());
+      assertFalse(receipt.persistenceReport().valid());
+      assertEquals(prepared.targetText(), Files.readString(store.binding().path()));
+    } finally {
+      context.close();
+    }
+  }
+
+  @Test
+  void restoringCurrentSchemaBytesDoesNotBlockOrdinaryCurrentVersionInitialization()
+      throws Exception {
+    try (var h = new Fixture()) {
+      Files.writeString(h.store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.automatic(), h.access));
+      await(h.session.initialize());
+      var upgrade = actions.status().lastReceipt().orElseThrow();
+      var current = result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.GUI)));
+      var historical =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.restore(
+                          OperationDescriptor.EntryPoint.GUI,
+                          upgrade.recoveryPoint().orElseThrow(),
+                          current)));
+      var old = result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.GUI)));
+      var restoredCurrent =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.restore(
+                          OperationDescriptor.EntryPoint.GUI,
+                          historical.recoveryPoint().orElseThrow(),
+                          old)));
+      assertEquals(MigrationPhase.SETTLED, restoredCurrent.phase());
+      assertEquals(SourceSchemaState.CURRENT, actions.status().source().orElseThrow().state());
+      var freshSession = h.nativeCall(() -> h.owner.open(h.access));
+      var initialized = await(freshSession.initialize());
+      assertEquals(CommitReceipt.Persistence.UNCHANGED, initialized.persistence());
+      assertEquals(CommitReceipt.Application.APPLIED, initialized.application());
+      assertEquals(5, h.owner.handle().view().value().orElseThrow());
+      assertEquals(1, h.transforms.get());
+      assertEquals(2, h.applications.get());
+    }
+  }
 }

@@ -496,7 +496,7 @@ public final class EditorActor<T> implements AutoCloseable {
 
   private CompletionStage<? extends OwnerObservation<T>> readAtRevision(String expected) {
     return source
-        .read()
+        .readForEditing()
         .thenApply(
             observed -> {
               current();
@@ -675,7 +675,7 @@ public final class EditorActor<T> implements AutoCloseable {
         .thenCompose(
             expected ->
                 source
-                    .read()
+                    .readForEditing()
                     .thenCompose(
                         observed ->
                             act(

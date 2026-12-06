@@ -58,6 +58,7 @@ public final class FileOwner<T> {
     private final Object owner;
     private final UUID context, session;
     private final TextStore.Read<T> saved;
+    private final DocumentRead<T> document;
     private final SettingsHandle.View<T> effective;
     private final SourceInfo provenance;
     private final ApplicationEffects applicationEffects;
@@ -71,11 +72,16 @@ public final class FileOwner<T> {
         SettingsHandle.View<T> effective,
         SourceInfo provenance,
         ApplicationEffects applicationEffects,
-        boolean hasEffectiveView) {
+        boolean hasEffectiveView,
+        Optional<ValidationReport> editingRefusal) {
       this.owner = owner;
       this.context = context;
       this.session = session;
       this.saved = saved;
+      this.document =
+          editingRefusal
+              .<DocumentRead<T>>map(report -> new UnavailableRead<T>(saved.revision(), report))
+              .orElse(saved);
       this.effective = effective;
       this.provenance = provenance;
       this.applicationEffects = applicationEffects;
@@ -92,7 +98,7 @@ public final class FileOwner<T> {
 
     @Override
     public DocumentRead<T> document() {
-      return saved;
+      return document;
     }
 
     public TextStore.Read<T> saved() {
@@ -118,6 +124,22 @@ public final class FileOwner<T> {
       return hasEffectiveView ? Optional.of(effective) : Optional.empty();
     }
   }
+
+  private record UnavailableRead<T>(String revision, ValidationReport report)
+      implements DocumentRead<T> {
+    @Override
+    public Optional<DraftTree> draft() {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<Candidate<T>> candidate() {
+      return Optional.empty();
+    }
+  }
+
+  private record ReadAdmission<T>(
+      TextStore.Read<T> saved, Optional<ValidationReport> editingRefusal) {}
 
   private record Proposal<T>(Observation<T> baseline, TextStore.PreparedWrite<T> output) {}
 
@@ -273,6 +295,15 @@ public final class FileOwner<T> {
 
     /** No default initialization or effective publication occurs when browsing saved data. */
     public CompletionStage<Observation<T>> read() {
+      return read(false);
+    }
+
+    @Override
+    public CompletionStage<Observation<T>> readForEditing() {
+      return read(true);
+    }
+
+    private CompletionStage<Observation<T>> read(boolean editing) {
       return lane.submit(
               () ->
                   context
@@ -281,13 +312,35 @@ public final class FileOwner<T> {
                             require(OwnerContext.Right.READ);
                             return storage;
                           })
-                      .thenCompose(source -> context.onWorker(() -> readForEditor(source)))
+                      .thenCompose(
+                          source ->
+                              context.onWorker(
+                                  () -> {
+                                    var observed = readForEditor(source);
+                                    var service = migrationActions;
+                                    Optional<ValidationReport> refusal = Optional.empty();
+                                    if (editing && service != null) {
+                                      try {
+                                        service.admitOrdinarySource(observed);
+                                      } catch (PolicyRefusal blocked) {
+                                        refusal = Optional.of(blocked.report());
+                                      } catch (java.io.IOException unavailable) {
+                                        refusal =
+                                            Optional.of(
+                                                problem(
+                                                    "migration.recovery_unavailable",
+                                                    "Recovery history could not be inspected; preserve it before editing.",
+                                                    false));
+                                      }
+                                    }
+                                    return new ReadAdmission<T>(observed, refusal);
+                                  }))
                       .thenCompose(
                           saved ->
                               context.onOwner(
                                   () -> {
                                     require(OwnerContext.Right.READ);
-                                    return observation(saved);
+                                    return observation(saved.saved(), saved.editingRefusal());
                                   })))
           .whenComplete(
               (ignored, failure) -> {
@@ -316,6 +369,8 @@ public final class FileOwner<T> {
                   context.onWorker(
                       () -> {
                         current();
+                        var service = migrationActions;
+                        if (service != null) service.admitOrdinarySource(observed.saved);
                         return source.prepareWrite(observed.saved, draft);
                       }))
           .thenCompose(
@@ -391,7 +446,13 @@ public final class FileOwner<T> {
                     .thenCompose(
                         admitted ->
                             context
-                                .onWorker(() -> readForEditor(admitted.storage()))
+                                .onWorker(
+                                    () -> {
+                                      var observed = readForEditor(admitted.storage());
+                                      var service = migrationActions;
+                                      if (service != null) service.admitOrdinarySource(observed);
+                                      return observed;
+                                    })
                                 .thenCompose(
                                     saved ->
                                         finish(
@@ -479,6 +540,9 @@ public final class FileOwner<T> {
       return context
           .onWorker(
               () -> {
+                current();
+                var service = migrationActions;
+                if (service != null) service.admitOrdinarySource(storage.read());
                 current();
                 started.set(true);
                 return writer.call();
@@ -609,6 +673,11 @@ public final class FileOwner<T> {
     }
 
     private Observation<T> observation(TextStore.Read<T> saved) {
+      return observation(saved, Optional.empty());
+    }
+
+    private Observation<T> observation(
+        TextStore.Read<T> saved, Optional<ValidationReport> editingRefusal) {
       sourceObservation.updateAndGet(before -> before.observed(saved));
       return new Observation<>(
           identity,
@@ -623,7 +692,8 @@ public final class FileOwner<T> {
                   storage.provenance().location())
               : storage.provenance(),
           applicationEffects,
-          mode != Mode.STAGED_FILE);
+          mode != Mode.STAGED_FILE,
+          editingRefusal);
     }
 
     private Receipt<T> unattempted(Throwable failure) {

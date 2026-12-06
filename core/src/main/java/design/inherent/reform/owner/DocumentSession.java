@@ -71,6 +71,11 @@ public interface DocumentSession<T> extends AutoCloseable {
 
   CompletionStage<? extends OwnerObservation<T>> read();
 
+  /** Editing admission may be unavailable while administrative recovery reads remain permitted. */
+  default CompletionStage<? extends OwnerObservation<T>> readForEditing() {
+    return read();
+  }
+
   /** Read explicit owner defaults for the observed source, to replace a draft only. */
   default CompletionStage<DraftTree> loadDefaults(String sourceRevision, Runnable checkpoint) {
     return CompletableFuture.<DraftTree>failedFuture(

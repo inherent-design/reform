@@ -256,7 +256,7 @@ public final class ClientRegisteredSettings {
   }
 
   public Optional<Schema<Map<String, Object>>> schema() {
-    return Optional.ofNullable(state.get().owner()).map(RegisteredConfig::definition);
+    return Optional.ofNullable(state.get().owner()).map(RegisteredConfig::schema);
   }
 
   public void registerMenu(Component title) {

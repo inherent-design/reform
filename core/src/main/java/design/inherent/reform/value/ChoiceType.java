@@ -27,6 +27,10 @@ final class ChoiceType<T> implements ValueType<T> {
             Optional.of(Objects.requireNonNull(display)));
   }
 
+  ValueType<T> element() {
+    return element;
+  }
+
   @Override
   public java.util.Optional<java.lang.reflect.Type> javaType() {
     return element.javaType();

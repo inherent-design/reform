@@ -9,17 +9,24 @@ public final class JsonEnvelope {
       throws JsonInputException {
     if (expectedSchemaVersion < 1)
       throw new IllegalArgumentException("Expected a positive schema version");
+    if (schemaVersion(source) != expectedSchemaVersion)
+      throw new JsonInputException(
+          "json.schema", "$.schemaVersion", "Unsupported document schema version");
+    return SourcePath.ROOT.property("values");
+  }
+
+  /** Admit a positive version without accepting any particular historical schema. */
+  public static int schemaVersion(JsonInput.Parsed source) throws JsonInputException {
     var root = source.copyTree();
     if (!root.isJsonObject()
         || !root.getAsJsonObject().keySet().equals(Set.of("schemaVersion", "values")))
       throw new JsonInputException("json.envelope", "$", "Expected schemaVersion and values only");
     var version =
         ExactCodecs.INT.parse(JsonOps.INSTANCE, root.getAsJsonObject().get("schemaVersion"));
-    if (version.error().isPresent()
-        || version.result().filter(value -> value == expectedSchemaVersion).isEmpty())
+    if (version.error().isPresent() || version.result().filter(value -> value > 0).isEmpty())
       throw new JsonInputException(
           "json.schema", "$.schemaVersion", "Unsupported document schema version");
-    return SourcePath.ROOT.property("values");
+    return version.result().orElseThrow();
   }
 
   private JsonEnvelope() {}

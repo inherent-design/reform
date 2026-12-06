@@ -123,7 +123,7 @@ public final class ClientKeyBindings {
    * Actual admitted definition only, never a default record invented before native registration.
    */
   public Optional<Schema<Map<String, KeyBindingOptions.Binding>>> schema() {
-    return Optional.ofNullable(state.get().owner()).map(KeyBindingOptions::definition);
+    return Optional.ofNullable(state.get().owner()).map(KeyBindingOptions::schema);
   }
 
   public void registerMenu(Component title) {

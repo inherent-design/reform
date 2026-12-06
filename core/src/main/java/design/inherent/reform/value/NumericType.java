@@ -26,6 +26,10 @@ final class NumericType<N extends Number> implements ValueType<N> {
             Optional.of(Objects.requireNonNull(display)));
   }
 
+  ValueType<N> element() {
+    return element;
+  }
+
   @Override
   public java.util.Optional<java.lang.reflect.Type> javaType() {
     return element.javaType();

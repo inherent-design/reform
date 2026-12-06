@@ -17,6 +17,51 @@ import java.util.UUID;
  * Common codec/snapshot/editor definitions. No consumer implements a writer or snapshot for these.
  */
 public final class ValueTypes {
+  /**
+   * Whether a complete value retains all migration-relevant state for these known declarations.
+   * Opaque codecs and presence-sensitive wrappers require a draft-aware migration instead.
+   */
+  public static boolean supportsValueOnlyMigration(ValueType<?> type) {
+    return supportsValueOnlyMigration(
+        Objects.requireNonNull(type), new java.util.IdentityHashMap<>(), new int[] {0}, 0);
+  }
+
+  private static boolean supportsValueOnlyMigration(
+      ValueType<?> type,
+      java.util.IdentityHashMap<ValueType<?>, Boolean> active,
+      int[] visited,
+      int depth) {
+    if (depth > 128 || ++visited[0] > 65_536 || active.put(type, true) != null) return false;
+    try {
+      if (type instanceof NumericType<?> number)
+        return supportsValueOnlyMigration(number.element(), active, visited, depth + 1);
+      if (type instanceof ChoiceType<?> choice)
+        return supportsValueOnlyMigration(choice.element(), active, visited, depth + 1);
+      if (!(type instanceof DeclaredValueType<?>
+          || type instanceof SetType<?>
+          || type instanceof MappingType<?, ?>
+          || type instanceof ReferenceType<?>
+          || type instanceof design.inherent.reform.definition.RecordType<?>)) return false;
+      return switch (type.shape()) {
+        case ValueShape.Scalar ignored -> true;
+        case ValueShape.Sequence sequence ->
+            supportsValueOnlyMigration(sequence.element(), active, visited, depth + 1);
+        case ValueShape.Mapping mapping ->
+            supportsValueOnlyMigration(mapping.key(), active, visited, depth + 1)
+                && supportsValueOnlyMigration(mapping.value(), active, visited, depth + 1);
+        case ValueShape.ObjectValue object ->
+            object.fields().stream()
+                .allMatch(
+                    field -> supportsValueOnlyMigration(field.type(), active, visited, depth + 1));
+        case ValueShape.Reference<?> reference ->
+            supportsValueOnlyMigration(reference.element(), active, visited, depth + 1);
+        default -> false;
+      };
+    } finally {
+      active.remove(type);
+    }
+  }
+
   /** Exact UUID text, suitable for owned identities rather than abbreviated native parsing. */
   public static ValueType<UUID> uuid() {
     return new DeclaredValueType<>(

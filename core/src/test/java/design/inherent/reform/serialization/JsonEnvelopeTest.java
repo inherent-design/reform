@@ -16,6 +16,7 @@ class JsonEnvelopeTest {
         "1.00e2", input.scalarText().get(SourcePath.ROOT.property("values").property("n")));
     var nullable = JsonInput.read("{\"schemaVersion\":1.0,\"values\":null}", LIMITS);
     assertEquals(SourcePath.ROOT.property("values"), JsonEnvelope.values(nullable, 1));
+    assertEquals(1, JsonEnvelope.schemaVersion(nullable));
     assertTrue(nullable.copyTree().getAsJsonObject().get("values").isJsonNull());
   }
 
@@ -42,5 +43,10 @@ class JsonEnvelopeTest {
     }
     var valid = JsonInput.read("{\"schemaVersion\":1,\"values\":1}", LIMITS);
     assertThrows(IllegalArgumentException.class, () -> JsonEnvelope.values(valid, 0));
+    var historical = JsonInput.read("{\"schemaVersion\":3e0,\"values\":false}", LIMITS);
+    assertEquals(3, JsonEnvelope.schemaVersion(historical));
+    assertEquals(
+        "json.schema",
+        assertThrows(JsonInputException.class, () -> JsonEnvelope.values(historical, 1)).code());
   }
 }

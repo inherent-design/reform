@@ -64,6 +64,49 @@ class SchemaCompilerTest {
     }
   }
 
+  @Test
+  void historyCallerUsesTypedStepTargetsWithoutUncheckedFactories() throws Exception {
+    assertTrue(
+        compile(
+            "HistoryGood",
+            HEADER
+                + "import design.inherent.reform.migration.*;\n"
+                + "public final class HistoryGood {\n"
+                + "public record Before(int amount) {} public record After(int count) {}\n"
+                + "SchemaHistory<After> history(Schema<Before> before, Schema<After> after) {\n"
+                + "return SchemaHistory.current(after,DocumentId.parse(\"caller:history\"),1)"
+                + ".stepValues(before,after,DocumentId.parse(\"caller:upgrade\"),1,"
+                + "value -> new After(value.amount())).build();\n}\n}\n"));
+  }
+
+  @Test
+  void wrongTransformCarriersAndForgedMigrationValuesDoNotCompile() throws Exception {
+    String[] bad = {
+      "SchemaHistory.current(after,id,1).stepValues(before,after,id,1,value -> new Before(value.amount()));",
+      "SchemaHistory.current(after,id,1).step(before,after,id,1,(input,target) -> input.value());",
+      "MigrationTransform<After,Before> reversed = (input,target) -> target.decodeValues(\"{}\"); SchemaHistory.current(after,id,1).step(before,after,id,1,reversed);",
+      "Object forged = new MigrationInput<Before>();",
+      "Object forged = new MigrationTarget<After>();",
+      "Object forged = new MigratedValue<After>();"
+    };
+    for (int i = 0; i < bad.length; i++) {
+      var name = "BadHistory" + i;
+      assertFalse(
+          compile(
+              name,
+              HEADER
+                  + "import design.inherent.reform.migration.*;\n"
+                  + "public final class "
+                  + name
+                  + " {\n"
+                  + "public record Before(int amount) {} public record After(int count) {}\n"
+                  + "void check(Schema<Before> before, Schema<After> after, DocumentId id) {"
+                  + bad[i]
+                  + "}\n}\n"),
+          bad[i]);
+    }
+  }
+
   private boolean compile(String name, String source) throws Exception {
     var compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "Core verification uses the configured JDK, not a JRE");
@@ -104,7 +147,8 @@ class SchemaCompilerTest {
                   null,
                   List.of(unit))
               .call();
-      if (name.equals("Good")) assertTrue(compiled, () -> diagnostics.getDiagnostics().toString());
+      if (name.endsWith("Good"))
+        assertTrue(compiled, () -> diagnostics.getDiagnostics().toString());
       if (!compiled)
         assertTrue(
             diagnostics.getDiagnostics().stream()

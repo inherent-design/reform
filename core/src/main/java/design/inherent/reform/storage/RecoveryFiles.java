@@ -140,7 +140,7 @@ final class RecoveryFiles {
     // Re-admit each actual source parent through the original binding rules.
     source
         .binding()
-        .parent(false, 4096)
+        .parent(false, source.store().sourceDirectoryEntryLimit())
         .orElseThrow(() -> new IOException("Source parent is absent"));
     var path = source.binding().path();
     var attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
@@ -282,6 +282,7 @@ final class RecoveryFiles {
     Objects.requireNonNull(current).run();
     var directory = operationDirectory(operation, true, confidentiality, current).orElseThrow();
     Path destination = directory.resolve(name);
+    portableCollision(directory, name, options.limits().maximumStateRecords() + 3, true);
     if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
       if (!Arrays.equals(read(operation, name, Math.max(1, bytes.length)), bytes))
         throw corrupt("Conflicting immutable recovery publication");
@@ -320,7 +321,13 @@ final class RecoveryFiles {
     Path parent = source.binding().root();
     for (String name : List.of(".reform-recovery", sourceKey)) {
       var next = parent.resolve(name);
-      portableCollision(parent, name);
+      portableCollision(
+          parent,
+          name,
+          parent.equals(source.binding().root())
+              ? Math.min(4096, source.store().sourceDirectoryEntryLimit())
+              : 4096,
+          create);
       if (create && Files.notExists(next, LinkOption.NOFOLLOW_LINKS)) {
         current.run();
         try {
@@ -343,6 +350,7 @@ final class RecoveryFiles {
     var sourceRoot = sourceDirectory(create, confidentiality, current);
     if (sourceRoot.isEmpty()) return Optional.empty();
     var result = sourceRoot.orElseThrow().resolve(operation.toString());
+    portableCollision(sourceRoot.orElseThrow(), operation.toString(), 9, create);
     if (create && Files.notExists(result, LinkOption.NOFOLLOW_LINKS)) {
       current.run();
       try {
@@ -361,16 +369,24 @@ final class RecoveryFiles {
       throw new IOException("Recovery requires regular admitted directories");
   }
 
-  private static void portableCollision(Path directory, String expected) throws IOException {
+  private static void portableCollision(Path directory, String expected, int limit, boolean create)
+      throws IOException {
     int count = 0;
+    boolean present = false;
     try (var entries = Files.newDirectoryStream(directory)) {
       for (var entry : entries) {
-        if (++count > 4096) throw new IOException("Recovery parent exceeds its entry limit");
+        if (++count > limit)
+          throw new PolicyRefusal(
+              "migration.capacity", "Recovery parent exceeds its entry admission.");
         var name = entry.getFileName().toString();
+        if (name.equals(expected)) present = true;
         if (!name.equals(expected) && name.equalsIgnoreCase(expected))
           throw new IOException("Recovery names collide on a case-insensitive filesystem");
       }
     }
+    if (create && !present && count >= limit)
+      throw new PolicyRefusal(
+          "migration.capacity", "The recovery parent has no room for another entry.");
   }
 
   static String hash(byte[] bytes) {

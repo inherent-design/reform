@@ -235,6 +235,30 @@ class RecoveryFilesTest {
   }
 
   @Test
+  void recoveryRootCannotExceedTheOriginalSourceDirectoryAdmission() throws Exception {
+    var store =
+        new JsonStore<>(
+            SCHEMA,
+            new OwnedFile(StorageBinding.relative(root, "settings.json"), 8192, 1),
+            JsonStore.Format.NEW_ENVELOPE,
+            JSON,
+            DraftLimits.CONFIGURATION);
+    var source = VersionedSource.bind(store, HISTORY, SchemaSourceFormat.envelope());
+    var prepared = prepared(source);
+    var files = new RecoveryFiles(source, "live-settings", OPTIONS);
+    var failed =
+        assertThrows(
+            PolicyRefusal.class,
+            () ->
+                files.writeMaterial(
+                    UUID.randomUUID(), prepared, files.confidentiality(), () -> {}));
+    assertEquals("migration.capacity", failed.report().issues().getFirst().code());
+    assertFalse(Files.exists(root.resolve(".reform-recovery")));
+    assertEquals("{\"schemaVersion\":2,\"values\":1}", Files.readString(store.binding().path()));
+    assertEquals(TextStore.State.READY, store.read().state());
+  }
+
+  @Test
   void unknownOrNonregularMembershipIsHeldAndNotRemoved() throws Exception {
     var source = source();
     var prepared = prepared(source);

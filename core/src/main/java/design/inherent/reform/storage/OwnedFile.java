@@ -109,6 +109,10 @@ public final class OwnedFile {
     return maximumBytes;
   }
 
+  int directoryEntryLimit() {
+    return maximumDirectoryEntries;
+  }
+
   public Snapshot read() throws IOException {
     return LOCKS.withLock(binding.lockKey(), this::readLocked);
   }

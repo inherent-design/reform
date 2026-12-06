@@ -52,6 +52,87 @@ class ClientSectionPartsTest {
                       "choices", "test.choices", "Choices", "", List.of(FIRST, SECOND)))));
 
   @Test
+  void authoredLayoutAcceptsOnlyTheAdmittedActiveSubsetWithoutInventingAnotherField() {
+    var spec =
+        FormSpec.forSchema(DEFINITION)
+            .title(Component.literal("Preferences"))
+            .section(
+                "choices",
+                Component.literal("Choices"),
+                FieldViews.text(DEFINITION.field(FIRST_KEY)),
+                FieldViews.toggle(DEFINITION.field(SECOND_KEY)))
+            .row("inline", DEFINITION.field(FIRST_KEY), DEFINITION.field(SECOND_KEY))
+            .build();
+    try (var h = new Host(directory)) {
+      var usage = h.scope.usage();
+      try (var tree =
+          MountedUiTree.section(
+              h.scope,
+              spec.options().sections().get(GROUP),
+              scope ->
+                  new ClientSectionParts<>(
+                      scope,
+                      GROUP,
+                      Map.of(FIRST, h.field(scope, FIRST, TEXT, "First")),
+                      Optional.empty(),
+                      null))) {
+        assertTrue(tree.failure().isEmpty());
+        assertEquals(
+            1,
+            tree.snapshot().stream()
+                .filter(
+                    r ->
+                        r.node().spec instanceof ViewSpec.FieldPart p
+                            && p.role() == ClientFieldParts.Role.CONTROL)
+                .count());
+      }
+      assertEquals(usage, h.scope.usage());
+    }
+  }
+
+  @Test
+  void conditionsReadTheirCompleteFieldDespiteAnUnrelatedInvalidDraftAndWithdrawOnReadLoss()
+      throws Exception {
+    try (var h = new Host(directory)) {
+      var bytes = java.nio.file.Files.readAllBytes(directory.resolve("section.json"));
+      var condition = FieldConditions.equalTo(DEFINITION.field(FIRST_KEY), "first");
+      var evaluation = condition.observe(h.scope, h.actions);
+      assertTrue(evaluation.available().snapshot().value());
+      assertTrue(evaluation.matches().snapshot().value());
+      DocumentActions.result(
+              h.actions.edit(
+                  OperationDescriptor.EntryPoint.GUI,
+                  new DraftEdit(
+                      h.actions.view().snapshot().orElseThrow().target(SECOND).typing(),
+                      new DraftEdit.SetRaw("invalid boolean"))))
+          .toCompletableFuture()
+          .join();
+      h.scope.refreshObservations();
+      assertFalse(h.actions.view().validation().valid());
+      assertTrue(evaluation.available().snapshot().value());
+      assertTrue(evaluation.matches().snapshot().value());
+      DocumentActions.result(
+              h.actions.edit(
+                  OperationDescriptor.EntryPoint.GUI,
+                  new DraftEdit(
+                      h.actions.view().snapshot().orElseThrow().target(FIRST).typing(),
+                      new DraftEdit.SetRaw("x".repeat(65)))))
+          .toCompletableFuture()
+          .join();
+      h.scope.refreshObservations();
+      assertFalse(evaluation.available().snapshot().value());
+      assertInstanceOf(UiObservation.Unavailable.class, evaluation.matches().snapshot());
+      assertFalse(evaluation.feedback().snapshot().value().getString().isBlank());
+      h.read.set(false);
+      h.scope.refreshObservations();
+      assertInstanceOf(UiObservation.Unavailable.class, evaluation.available().snapshot());
+      assertInstanceOf(UiObservation.Unavailable.class, evaluation.feedback().snapshot());
+      assertArrayEquals(bytes, java.nio.file.Files.readAllBytes(directory.resolve("section.json")));
+      assertEquals(0, FieldCondition.class.getConstructors().length);
+    }
+  }
+
+  @Test
   void authoredGroupsAndRowsMountTheOriginalFamiliesAndReturnTheirBudget() throws Exception {
     var spec =
         FormSpec.forSchema(DEFINITION)
@@ -277,6 +358,7 @@ class ClientSectionPartsTest {
     final OwnerContext context =
         new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
     final DocumentActions<Values> actions;
+    final AtomicBoolean read = new AtomicBoolean(true);
     final UiScope scope;
 
     Host(Path directory) {
@@ -289,7 +371,7 @@ class ClientSectionPartsTest {
               json,
               DraftLimits.CONFIGURATION);
       var owner = new FileOwner<>(context, store, 16);
-      var access = context.access(() -> true, () -> true);
+      var access = context.access(read::get, () -> true);
       var session = owner.open(access);
       session.initialize().toCompletableFuture().join();
       var actor =

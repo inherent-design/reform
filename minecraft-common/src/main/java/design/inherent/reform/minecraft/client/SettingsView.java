@@ -323,11 +323,30 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     actions.requireInspection();
     if (ref.schema() != definition)
       throw new IllegalArgumentException("Use a field from the actual editor schema");
-    var field = composedFields.get(ref.path());
-    if (closed || !bodyVisible || !visibleFields.contains(ref.path()) || field == null)
-      throw new design.inherent.reform.owner.PolicyRefusal(
+    if (closed) throw new PolicyRefusal("editor.closed", "This editor is closed");
+    return new ClientFieldParts<>(
+        scope,
+        bindField(scope, ref.path(), ref.type()),
+        design.inherent.reform.minecraft.client.ui.UiText.of(inputLabel(ref.path())),
+        design.inherent.reform.minecraft.client.ui.UiText.of(fieldHelp(ref.path())),
+        () -> fieldWidgets(ref.path(), false),
+        () -> fieldWidgets(ref.path(), true),
+        () -> {
+          var control = controls.get(ref.path());
+          return control != null && control.widget() instanceof FormEditBox
+              ? Optional.of(ClientTextInput.bind(scope, this, ref.path()))
+              : Optional.empty();
+        },
+        key(ref.path()),
+        nativeAdapter(ref.path()));
+  }
+
+  private List<AbstractWidget> fieldWidgets(FieldPath path, boolean nativeOnly) {
+    var field = composedFields.get(path);
+    if (closed || !bodyVisible || !visibleFields.contains(path) || field == null)
+      throw new PolicyRefusal(
           "field.unavailable", "This field has no admitted current native surface.");
-    return field.bindParts(scope, inputLabel(ref.path()), ref.type());
+    return nativeOnly ? field.nativeWidgets : field.widgets;
   }
 
   private final Map<FieldPath, ComposedField> composedFields = new LinkedHashMap<>();
@@ -526,6 +545,64 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   private Throwable controlFailure;
   private boolean customRebuild;
+
+  private enum ConditionState {
+    MATCHED,
+    UNMATCHED,
+    INCOMPLETE,
+    UNAVAILABLE
+  }
+
+  private final Map<
+          design.inherent.reform.minecraft.client.ui.FieldCondition<T>,
+          design.inherent.reform.minecraft.client.ui.FieldCondition.Evaluation>
+      conditions = new java.util.IdentityHashMap<>();
+  private final Map<design.inherent.reform.minecraft.client.ui.FieldCondition<T>, ConditionState>
+      conditionStates = new java.util.IdentityHashMap<>();
+
+  private ConditionState conditionState(
+      design.inherent.reform.minecraft.client.ui.FieldCondition<T> condition) {
+    ensureComponentScope();
+    var observation =
+        conditions.computeIfAbsent(
+            condition,
+            key ->
+                retainedEditor == null
+                    ? key.observe(componentScope, actions)
+                    : key.observe(componentScope, retainedEditor));
+    ConditionState state;
+    try {
+      state =
+          componentScope.project(
+              List.of(observation.available(), observation.matches()),
+              () -> {
+                if (!observation.available().snapshot().value()) return ConditionState.INCOMPLETE;
+                return observation.matches().snapshot().value()
+                    ? ConditionState.MATCHED
+                    : ConditionState.UNMATCHED;
+              });
+    } catch (PolicyRefusal unavailable) {
+      state = ConditionState.UNAVAILABLE;
+    }
+    conditionStates.put(condition, state);
+    return state;
+  }
+
+  private ConditionState declaredCondition(FieldPath path, boolean visible) {
+    var field = fieldViews.get(path);
+    if (field == null) return ConditionState.MATCHED;
+    var declared = visible ? field.visibility() : field.enablement();
+    var result = ConditionState.MATCHED;
+    for (var condition : declared) {
+      var state = conditionState(condition);
+      if (state == ConditionState.UNAVAILABLE) return state;
+      if (state == ConditionState.INCOMPLETE) result = state;
+      else if (state == ConditionState.UNMATCHED && result == ConditionState.MATCHED)
+        result = state;
+    }
+    return result;
+  }
+
   private Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fieldViews =
       Map.of();
 
@@ -2639,6 +2716,21 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private void fields(FormModel.Node field, Component proposedLabel) {
+    var visibility = declaredCondition(field.path(), true);
+    if (visibility != ConditionState.MATCHED) {
+      var retired = composedFields.remove(field.path());
+      if (retired != null) retired.close();
+      var control = controls.get(field.path());
+      if (control != null && control.quantity() != null && control.quantity().slider != null)
+        control.quantity().slider.suspend();
+      if (visibility == ConditionState.INCOMPLETE || visibility == ConditionState.UNAVAILABLE)
+        panel.row(
+            Component.empty(),
+            text(
+                "condition_unavailable",
+                "Some controls need a complete, available condition value."));
+      return;
+    }
     var previous = fieldTheme;
     var metadata = presentation.theme().field(field.path());
     var next = panel.theme();
@@ -2933,7 +3025,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         || (control.quantity() != null)
             != (node instanceof DraftNode.Scalar
                 && shape instanceof ValueShape.Scalar scalar
-                && scalar.numericDisplay().isPresent())
+                && (scalar.numericDisplay().isPresent()
+                    || (fieldViews.get(path)
+                            instanceof
+                            design.inherent.reform.minecraft.client.ui.NumberFieldView<?, ?> number
+                        && number.step().isPresent())))
         || !control.target().session().equals(formSession)) {
       local.put(path, raw);
       versions.put(path, 0L);
@@ -3363,14 +3459,28 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   private boolean locallyAvailable(FieldPath path) {
     return presentation.unavailableAt(path).isEmpty()
-        && dependency(path).state() == FormDependencies.State.AVAILABLE;
+        && dependency(path).state() == FormDependencies.State.AVAILABLE
+        && declaredCondition(path, true) == ConditionState.MATCHED
+        && declaredCondition(path, false) == ConditionState.MATCHED;
   }
 
   private boolean hasAvailability(FieldPath path) {
-    return presentation.unavailableAt(path).isPresent() || dependencies.affects(path);
+    return presentation.unavailableAt(path).isPresent()
+        || dependencies.affects(path)
+        || (fieldViews.containsKey(path)
+            && (!fieldViews.get(path).enablement().isEmpty()
+                || !fieldViews.get(path).visibility().isEmpty()));
   }
 
   private Component dependencyText(FieldPath path) {
+    var visibility = declaredCondition(path, true);
+    var enablement = declaredCondition(path, false);
+    if (visibility != ConditionState.MATCHED || enablement != ConditionState.MATCHED) {
+      if (visibility == ConditionState.UNMATCHED || enablement == ConditionState.UNMATCHED)
+        return text("condition_inactive", "This control is inactive while its condition is unmet.");
+      return text(
+          "condition_unavailable", "This control needs a complete, available condition value.");
+    }
     var unavailable = presentation.unavailableAt(path);
     if (unavailable.isPresent()) {
       var reason = unavailable.orElseThrow();
@@ -3808,6 +3918,16 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private boolean appendSection(design.inherent.reform.presentation.FormComposition.Box box) {
     var target = new FormTarget.Section(box.id());
     if (!sectionComponents.containsKey(target)) return false;
+    try {
+      actions.requireInspection();
+    } catch (PolicyRefusal unavailable) {
+      var previous = composedSections.remove(target);
+      if (previous != null) previous.tree.close();
+      panel.row(
+          Component.empty(),
+          text("condition_unavailable", "This section is unavailable in the current context."));
+      return true;
+    }
     var nodes = new ArrayList<FormModel.Node>();
     sectionNodes(box.children(), nodes);
     if (!nodes.stream()
@@ -3823,9 +3943,20 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     } finally {
       collectingSection = null;
     }
-    if (captured.size() != nodes.size())
-      throw new IllegalStateException("A section did not retain each canonical native field");
+    var expected =
+        nodes.stream()
+            .filter(node -> declaredCondition(node.path(), true) == ConditionState.MATCHED)
+            .map(FormModel.Node::path)
+            .toList();
+    if (!List.copyOf(captured.keySet()).equals(expected))
+      throw new IllegalStateException(
+          "A section did not retain each admitted canonical native field");
     var section = composedSections.get(target);
+    if (section != null && !List.copyOf(section.fields.keySet()).equals(expected)) {
+      section.tree.close();
+      composedSections.remove(target);
+      section = null;
+    }
     if (section == null) {
       try {
         if (sectionFailures.containsKey(target)) throw sectionFailures.get(target);
@@ -3837,6 +3968,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           controlProblem(path, "presentation.section_factory_failed", failed);
         for (var node : nodes) {
           var field = captured.get(node.path());
+          if (field == null) continue;
           panel.relatedField(
               key(node.path()),
               relationship(node.path()),
@@ -5025,8 +5157,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           entry.getValue().tree.prepareRefresh();
       for (var section : composedSections.values())
         if (visibleSections.contains(section.target)) section.tree.prepareRefresh();
+      var previousConditions = Map.copyOf(conditionStates);
       componentScope.refreshObservations();
-      boolean changed = false;
+      for (var condition : List.copyOf(conditions.keySet())) conditionState(condition);
+      boolean changed = !previousConditions.equals(conditionStates);
       for (var entry : composedFields.entrySet())
         if (visibleFields.contains(entry.getKey()) && entry.getValue().tree != null)
           changed |= entry.getValue().tree.refreshCached(false);
@@ -5257,6 +5391,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     entryArtwork.clear();
     entryPresentations = Map.of();
     fieldViews = Map.of();
+    conditions.clear();
+    conditionStates.clear();
     entryMetadata = Map.of();
     staticEntryFacts = Map.of();
     entryFactsSnapshot = Map.of();

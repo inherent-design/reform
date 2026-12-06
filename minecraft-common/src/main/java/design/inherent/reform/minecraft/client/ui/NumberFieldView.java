@@ -17,7 +17,18 @@ public final class NumberFieldView<T, N extends Number> extends FieldView<T, N> 
       Optional<Component> help,
       Optional<N> step,
       NumberControlMode presentation) {
-    super(field, Kind.NUMBER, label, help, List.of());
+    this(field, label, help, step, presentation, List.of(), List.of());
+  }
+
+  NumberFieldView(
+      FieldRef<T, N> field,
+      Optional<Component> label,
+      Optional<Component> help,
+      Optional<N> step,
+      NumberControlMode presentation,
+      List<FieldCondition<T>> visibility,
+      List<FieldCondition<T>> enablement) {
+    super(field, Kind.NUMBER, label, help, List.of(), visibility, enablement);
     this.step = step.map(field.type()::freeze);
     this.presentation = Objects.requireNonNull(presentation);
     this.step.ifPresent(
@@ -94,19 +105,46 @@ public final class NumberFieldView<T, N extends Number> extends FieldView<T, N> 
 
   @Override
   public NumberFieldView<T, N> label(Component value) {
-    return new NumberFieldView<>(field(), Optional.of(value), help(), step, presentation);
+    return new NumberFieldView<>(
+        field(), Optional.of(value), help(), step, presentation, visibility(), enablement());
   }
 
   @Override
   public NumberFieldView<T, N> help(Component value) {
-    return new NumberFieldView<>(field(), label(), Optional.of(value), step, presentation);
+    return new NumberFieldView<>(
+        field(), label(), Optional.of(value), step, presentation, visibility(), enablement());
   }
 
   public NumberFieldView<T, N> step(N value) {
-    return new NumberFieldView<>(field(), label(), help(), Optional.of(value), presentation);
+    return new NumberFieldView<>(
+        field(), label(), help(), Optional.of(value), presentation, visibility(), enablement());
   }
 
   public NumberFieldView<T, N> presentation(NumberControlMode mode) {
-    return new NumberFieldView<>(field(), label(), help(), step, mode);
+    return new NumberFieldView<>(field(), label(), help(), step, mode, visibility(), enablement());
+  }
+
+  @Override
+  public NumberFieldView<T, N> when(FieldCondition<T> condition) {
+    return new NumberFieldView<>(
+        field(),
+        label(),
+        help(),
+        step,
+        presentation,
+        adding(visibility(), condition),
+        enablement());
+  }
+
+  @Override
+  public NumberFieldView<T, N> enabledWhen(FieldCondition<T> condition) {
+    return new NumberFieldView<>(
+        field(),
+        label(),
+        help(),
+        step,
+        presentation,
+        visibility(),
+        adding(enablement(), condition));
   }
 }

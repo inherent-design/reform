@@ -29,13 +29,16 @@ public final class ClientSectionParts<T> {
       BiFunction<GraphicLimits, Integer, ClientGraphicHost> graphics) {
     this.scope = Objects.requireNonNull(scope);
     this.target = Objects.requireNonNull(target);
-    if (fields.isEmpty() || fields.size() > 64)
-      throw new IllegalArgumentException("A section needs one to 64 actual fields");
+    Objects.requireNonNull(editor);
+    if (fields.size() > 64 || (fields.isEmpty() && editor.isEmpty()))
+      throw new IllegalArgumentException(
+          "An empty conditional section needs its actual retained editor");
+    if (fields.isEmpty()) editor.orElseThrow().actions().requireInspection();
     this.order = List.copyOf(fields.keySet());
     this.fields = Map.copyOf(fields);
     if (fields.values().stream().anyMatch(parts -> !parts.belongsTo(scope)))
       throw new IllegalArgumentException("Section parts need the exact admitted field scope");
-    var original = fields.values().iterator().next().binding().identity();
+    var original = fields.isEmpty() ? null : fields.values().iterator().next().binding().identity();
     for (var entry : fields.entrySet()) {
       var identity = entry.getValue().binding().identity();
       if (!identity.path().equals(entry.getKey())
@@ -44,7 +47,12 @@ public final class ClientSectionParts<T> {
         throw new IllegalArgumentException(
             "Section fields must belong to one actual owner and their declared paths");
     }
-    this.editor = Objects.requireNonNull(editor);
+    if (original != null
+        && editor.isPresent()
+        && (editor.orElseThrow().actions().schema() != original.schema()
+            || !editor.orElseThrow().actions().context().equals(original.context())))
+      throw new IllegalArgumentException("A section must retain its original editor");
+    this.editor = editor;
     this.graphics = graphics;
     scope.onRetire(
         () -> {

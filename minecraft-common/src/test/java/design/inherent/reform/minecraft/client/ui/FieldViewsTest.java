@@ -90,4 +90,25 @@ class FieldViewsTest {
             FieldViews.choice(
                 schema.field(amount), List.of(new ControlChoice<>("outside", first.label(), 2.0))));
   }
+
+  @Test
+  void conditionsAreSchemaBoundAndNumericFluentCallsKeepEveryRestriction() {
+    var condition = FieldConditions.equalTo(schema.field(enabled), true);
+    var original = FieldViews.number(schema.field(amount));
+    var declared =
+        original
+            .when(condition)
+            .enabledWhen(condition)
+            .label(Component.literal("Amount"))
+            .help(Component.literal("Fraction"))
+            .step(0.1);
+    assertTrue(original.visibility().isEmpty());
+    assertEquals(List.of(condition), declared.visibility());
+    assertEquals(List.of(condition), declared.enablement());
+    assertEquals(0.1, declared.step().orElseThrow());
+    var other = Schema.of(schema.id(), 1, schema.type(), () -> new Values(true, "", 0.5));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> original.when(FieldConditions.equalTo(other.field(enabled), true)));
+  }
 }

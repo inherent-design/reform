@@ -226,21 +226,29 @@ public final class FormBuilder<T> {
       ClientSectionParts<T> parts) {
     var fields = new LinkedHashMap<FieldPath, ViewSpec>();
     int index = 0;
-    for (var field : section.fields())
-      fields.put(field.field().path(), standard(parts, field.field(), "field-" + index++));
-    for (var row : rows)
+    for (var field : section.fields()) {
+      if (parts.fields().contains(field.field().path()))
+        fields.put(field.field().path(), standard(parts, field.field(), "field-" + index));
+      index++;
+    }
+    for (var row : rows) {
+      var active = row.fields().stream().filter(fields::containsKey).toList();
+      if (active.isEmpty()) continue;
       replace(
           fields,
-          row.fields(),
+          active,
           Views.row(
               "row-" + row.id(),
               new UiLayout.Row(FormTokens.Space.RELATED, FormTokens.Space.RELATED),
-              row.fields().stream().map(fields::get).toList()));
+              active.stream().map(fields::get).toList()));
+    }
     for (var group : groups) {
       var contents = group.fields().stream().map(fields::get).filter(Objects::nonNull).toList();
+      var active = group.fields().stream().filter(fields::containsKey).toList();
+      if (active.isEmpty()) continue;
       replace(
           fields,
-          group.fields(),
+          active,
           Views.section(
               "group-" + group.id(),
               UiText.of(Component.translatableWithFallback(group.translationKey(), group.label())),

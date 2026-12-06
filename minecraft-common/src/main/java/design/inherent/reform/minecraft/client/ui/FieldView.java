@@ -19,6 +19,7 @@ public sealed class FieldView<T, V> permits NumberFieldView {
   private final Kind kind;
   private final Optional<Component> label, help;
   private final List<ControlChoice<V>> choices;
+  private final List<FieldCondition<T>> visibility, enablement;
 
   FieldView(
       FieldRef<T, V> field,
@@ -26,8 +27,21 @@ public sealed class FieldView<T, V> permits NumberFieldView {
       Optional<Component> label,
       Optional<Component> help,
       List<ControlChoice<V>> choices) {
+    this(field, kind, label, help, choices, List.of(), List.of());
+  }
+
+  FieldView(
+      FieldRef<T, V> field,
+      Kind kind,
+      Optional<Component> label,
+      Optional<Component> help,
+      List<ControlChoice<V>> choices,
+      List<FieldCondition<T>> visibility,
+      List<FieldCondition<T>> enablement) {
     this.field = Objects.requireNonNull(field);
     this.kind = Objects.requireNonNull(kind);
+    this.visibility = conditions(visibility);
+    this.enablement = conditions(enablement);
     this.label = label.map(FieldView::text);
     this.help = help.map(FieldView::text);
     this.choices =
@@ -81,11 +95,46 @@ public sealed class FieldView<T, V> permits NumberFieldView {
   }
 
   public FieldView<T, V> label(Component value) {
-    return new FieldView<>(field, kind, Optional.of(text(value)), help, choices);
+    return new FieldView<>(
+        field, kind, Optional.of(text(value)), help, choices, visibility, enablement);
   }
 
   public FieldView<T, V> help(Component value) {
-    return new FieldView<>(field, kind, label, Optional.of(text(value)), choices);
+    return new FieldView<>(
+        field, kind, label, Optional.of(text(value)), choices, visibility, enablement);
+  }
+
+  public final List<FieldCondition<T>> visibility() {
+    return visibility;
+  }
+
+  public final List<FieldCondition<T>> enablement() {
+    return enablement;
+  }
+
+  public FieldView<T, V> when(FieldCondition<T> condition) {
+    return new FieldView<>(
+        field, kind, label, help, choices, adding(visibility, condition), enablement);
+  }
+
+  public FieldView<T, V> enabledWhen(FieldCondition<T> condition) {
+    return new FieldView<>(
+        field, kind, label, help, choices, visibility, adding(enablement, condition));
+  }
+
+  final List<FieldCondition<T>> adding(List<FieldCondition<T>> current, FieldCondition<T> value) {
+    var next = new ArrayList<>(current);
+    next.add(Objects.requireNonNull(value));
+    return conditions(next);
+  }
+
+  private List<FieldCondition<T>> conditions(List<FieldCondition<T>> values) {
+    if (values.size() > 16)
+      throw new IllegalArgumentException("Too many intersected field conditions");
+    for (var condition : values)
+      if (Objects.requireNonNull(condition).schema() != field.schema())
+        throw new IllegalArgumentException("Use conditions from the exact field schema");
+    return List.copyOf(values);
   }
 
   private static Component text(Component value) {

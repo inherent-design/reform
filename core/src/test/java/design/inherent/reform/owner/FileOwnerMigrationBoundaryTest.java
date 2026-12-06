@@ -36,6 +36,73 @@ class FileOwnerMigrationBoundaryTest {
     }
   }
 
+  /** Exact fixture-owned grammar, not a claim of generic properties migration or source offsets. */
+  private static final class ExplicitText implements SchemaSourceFormat {
+    public DocumentId id() {
+      return DocumentId.parse("test:version-value-text");
+    }
+
+    public int revision() {
+      return 1;
+    }
+
+    public SourceSchemaValue inspect(String text, JsonLimits limits) throws JsonInputException {
+      var match =
+          java.util.regex.Pattern.compile("version=([1-9][0-9]*)\\nvalue=(-?[0-9]+)\\n")
+              .matcher(text);
+      if (!match.matches())
+        throw new JsonInputException(
+            "text.shape", "$", "Expected the declared version/value text format");
+      int version;
+      try {
+        version = Integer.parseInt(match.group(1));
+      } catch (NumberFormatException invalid) {
+        throw new JsonInputException(
+            "text.version", "$", "The declared source version is not an admitted positive integer");
+      }
+      return new SourceSchemaValue(
+          java.util.OptionalInt.of(version),
+          JsonInput.read(match.group(2), limits),
+          SourcePath.ROOT);
+    }
+  }
+
+  private TextStore<Integer> textStore(
+      Schema<Integer> schema, SchemaSourceFormat format, AtomicInteger encodes) {
+    return new TextStore<Integer>(
+        schema,
+        new OwnedFile(StorageBinding.relative(root, "settings.txt"), 8192),
+        JSON,
+        DraftLimits.CONFIGURATION,
+        "test-versioned-text",
+        "Declared version/value text fixture") {
+      protected DraftTree decode(String text) {
+        try {
+          var selected = format.inspect(text, JSON);
+          if (selected.schemaVersion().orElseThrow() != schema.schemaVersion())
+            throw new IllegalArgumentException("Historical text version");
+          return DraftTree.fromParsed(
+              schema.type(), selected.parsed(), selected.values(), DraftLimits.CONFIGURATION);
+        } catch (JsonInputException invalid) {
+          throw new IllegalArgumentException(invalid);
+        }
+      }
+
+      protected String encode(
+          Read<Integer> baseline, design.inherent.reform.edit.Candidate<Integer> candidate) {
+        encodes.incrementAndGet();
+        return "version=" + schema.schemaVersion() + "\nvalue=" + candidate.authoredJson() + "\n";
+      }
+
+      protected void validateEncoded(String text) throws JsonInputException {
+        var selected = format.inspect(text, JSON);
+        if (selected.schemaVersion().orElseThrow() != schema.schemaVersion())
+          throw new JsonInputException(
+              "text.version", "$", "Expected the current declared text version");
+      }
+    };
+  }
+
   private final class Fixture implements AutoCloseable {
     final ExecutorService ownerExecutor = Executors.newSingleThreadExecutor();
     final ExecutorService worker = Executors.newFixedThreadPool(2);
@@ -56,10 +123,12 @@ class FileOwnerMigrationBoundaryTest {
                 })
             .build();
     final AtomicBoolean read = new AtomicBoolean(true), write = new AtomicBoolean(true);
-    final AtomicInteger applications = new AtomicInteger(), effective = new AtomicInteger(-1);
+    final AtomicInteger applications = new AtomicInteger(),
+        effective = new AtomicInteger(-1),
+        encodes = new AtomicInteger();
     final OwnerContext context;
     final OwnerContext.Access access;
-    final JsonStore<Integer> store;
+    final TextStore<Integer> store;
     final VersionedSource<Integer> source;
     final FileOwner<Integer> owner;
     final FileOwner<Integer>.Session session;
@@ -71,6 +140,10 @@ class FileOwnerMigrationBoundaryTest {
     }
 
     Fixture(Optional<MigrationOptions> versioned) throws Exception {
+      this(versioned, false);
+    }
+
+    Fixture(Optional<MigrationOptions> versioned, boolean text) throws Exception {
       long thread = nativeCall(() -> Thread.currentThread().threadId());
       context =
           new OwnerContext(
@@ -78,14 +151,17 @@ class FileOwnerMigrationBoundaryTest {
               worker,
               () -> assertEquals(thread, Thread.currentThread().threadId()),
               OwnerContext.Limits.STANDARD);
+      var format = text ? new ExplicitText() : SchemaSourceFormat.envelope();
       store =
-          new JsonStore<>(
-              schema,
-              new OwnedFile(StorageBinding.relative(root, "settings.json"), 8192),
-              JsonStore.Format.NEW_ENVELOPE,
-              JSON,
-              DraftLimits.CONFIGURATION);
-      source = VersionedSource.bind(store, history, SchemaSourceFormat.envelope());
+          text
+              ? textStore(schema, format, encodes)
+              : new JsonStore<>(
+                  schema,
+                  new OwnedFile(StorageBinding.relative(root, "settings.json"), 8192),
+                  JsonStore.Format.NEW_ENVELOPE,
+                  JSON,
+                  DraftLimits.CONFIGURATION);
+      source = VersionedSource.bind(store, history, format);
       access = nativeCall(() -> context.access(read::get, write::get));
       owner =
           nativeCall(
@@ -138,6 +214,45 @@ class FileOwnerMigrationBoundaryTest {
           throw new AssertionError(interrupted);
         }
       }
+    }
+  }
+
+  @Test
+  void explicitTextEvolutionUsesTheOriginalEncoderWriterAndLiveOwner() throws Exception {
+    try (var h = new Fixture(Optional.empty(), true)) {
+      String historical = "version=1\nvalue=4\n";
+      Files.writeString(h.store.binding().path(), historical);
+      assertEquals(TextStore.State.UNAVAILABLE, h.store.read().state());
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var before = fileTree(root);
+      int encodes = h.encodes.get();
+      int effects = h.applications.get();
+      var preview =
+          result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.COMMAND)));
+      assertEquals(SourceSchemaState.UPGRADE_AVAILABLE, preview.inspection().state());
+      assertEquals(before, fileTree(root));
+      assertEquals(encodes + 1, h.encodes.get());
+      assertEquals(effects, h.applications.get());
+      var saved =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.commit(
+                          OperationDescriptor.EntryPoint.COMMAND, preview.plan().orElseThrow())));
+      assertEquals(OwnedFile.Persistence.SAVED, saved.persistence());
+      assertEquals(MigrationPhase.SETTLED, saved.phase());
+      assertEquals("version=2\nvalue=5\n", Files.readString(h.store.binding().path()));
+      assertEquals(encodes + 1, h.encodes.get());
+      assertEquals(1, h.transforms.get());
+      assertEquals(effects + 1, h.applications.get());
+      assertEquals(5, h.effective.get());
+      var retained =
+          new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed())
+              .read(saved.operationId());
+      assertEquals(historical, retained.originalText());
+      assertEquals("version=2\nvalue=5\n", retained.targetText());
+      assertEquals(SourceSchemaState.CURRENT, actions.status().source().orElseThrow().state());
     }
   }
 

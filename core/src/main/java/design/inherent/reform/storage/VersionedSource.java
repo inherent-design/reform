@@ -159,8 +159,8 @@ public final class VersionedSource<T> {
       throw new PolicyRefusal("migration.format_changed", "The source format declaration changed.");
     if (!StandardCharsets.UTF_8.newEncoder().canEncode(exactSource))
       throw new JsonInputException("json.encoding", "$", "The source is not valid Unicode");
-    if (exactSource.length() > store.valueLimits().maximumBytes()
-        || exactSource.getBytes(StandardCharsets.UTF_8).length > store.valueLimits().maximumBytes())
+    if (exactSource.length() > store.sourceByteLimit()
+        || exactSource.getBytes(StandardCharsets.UTF_8).length > store.sourceByteLimit())
       throw new JsonInputException("json.bytes", "$", "The source exceeds its byte limit");
     var selected = Objects.requireNonNull(format.inspect(exactSource, store.valueLimits()));
     if (!formatId.equals(format.id()) || formatRevision != format.revision())

@@ -354,6 +354,91 @@ class VersionedSourceTest {
   }
 
   @Test
+  void physicalTextAndProjectedValueLimitsRemainIndependent() throws Exception {
+    var projected = new JsonLimits(128, 8, 16, 16, 8, 8);
+    var format =
+        new SchemaSourceFormat() {
+          public DocumentId id() {
+            return DocumentId.parse("test:commented-text");
+          }
+
+          public int revision() {
+            return 1;
+          }
+
+          public SourceSchemaValue inspect(String text, JsonLimits limits)
+              throws JsonInputException {
+            var match =
+                java.util.regex.Pattern.compile(
+                        "#[^\\n]*\\nversion=([1-9][0-9]*);value=(-?[0-9]+)\\n")
+                    .matcher(text);
+            if (!match.matches())
+              throw new JsonInputException(
+                  "text.shape", "$", "Expected a comment, version, and value");
+            return new SourceSchemaValue(
+                OptionalInt.of(Integer.parseInt(match.group(1))),
+                JsonInput.read(match.group(2), limits),
+                SourcePath.ROOT);
+          }
+        };
+    var store =
+        new TextStore<Integer>(
+            CURRENT,
+            new OwnedFile(StorageBinding.relative(root, "commented.txt"), 16_384),
+            projected,
+            DRAFT,
+            "test-commented-text",
+            "An existing text source with a separate value projection") {
+          @Override
+          protected DraftTree decode(String text) {
+            try {
+              var selected = format.inspect(text, projected);
+              if (selected.schemaVersion().getAsInt() != 3)
+                throw new IllegalArgumentException("Historical version");
+              return DraftTree.fromParsed(
+                  CURRENT.type(), selected.parsed(), selected.values(), DRAFT);
+            } catch (JsonInputException invalid) {
+              throw new IllegalArgumentException(invalid);
+            }
+          }
+
+          @Override
+          protected String encode(Read<Integer> baseline, Candidate<Integer> candidate) {
+            var comment = baseline.source().text().orElseThrow().split("\n", 2)[0];
+            return comment + "\nversion=3;value=" + candidate.authoredJson() + "\n";
+          }
+
+          @Override
+          protected void validateEncoded(String text) throws JsonInputException {
+            format.inspect(text, projected);
+          }
+        };
+    var source = VersionedSource.bind(store, HISTORY, format);
+    var text = "#" + "comment".repeat(200) + "\nversion=3;value=4\n";
+    Files.writeString(store.binding().path(), text);
+    assertEquals(TextStore.State.READY, store.read().state());
+    assertEquals(SourceSchemaState.CURRENT, source.classify(text).state());
+    var candidate =
+        DraftTree.from(CURRENT.type(), 5, DRAFT)
+            .inspect(CURRENT, projected)
+            .candidate()
+            .orElseThrow();
+    var prepared = source.prepare(store.read(), candidate);
+    assertTrue(prepared.targetText().length() > projected.maximumBytes());
+    assertEquals(
+        OwnedFile.Persistence.SAVED, source.write(prepared, () -> {}).persistence().state());
+    assertTrue(Files.readString(store.binding().path()).startsWith(text.split("\n", 2)[0]));
+    assertEquals(
+        "json.bytes",
+        source
+            .classify("#" + "x".repeat(16_384) + "\nversion=3;value=4\n")
+            .report()
+            .issues()
+            .getFirst()
+            .code());
+  }
+
+  @Test
   void policiesAreExplicitAndRetentionCannotDisableFiniteAdmission() {
     assertEquals(MigrationPolicy.REQUIRE_CONFIRMATION, MigrationOptions.reviewed().policy());
     assertEquals(MigrationPolicy.AUTO_DECLARED, MigrationOptions.automatic().policy());

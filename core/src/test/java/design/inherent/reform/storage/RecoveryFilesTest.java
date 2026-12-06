@@ -55,12 +55,12 @@ class RecoveryFilesTest {
   @Test
   void constructionInventoryAndCapacityChecksNeverCreateRecoveryPaths() throws Exception {
     var source = source();
-    var files = new RecoveryFiles(source, "client-preferences", OPTIONS);
+    var files = new RecoveryFiles(source, "live-settings", OPTIONS);
     assertEquals(List.of(), files.operations());
     assertFalse(Files.exists(root.resolve(".reform-recovery")));
     assertEquals(64, files.sourceKey().length());
     assertEquals(
-        files.sourceKey(), new RecoveryFiles(source, "client-preferences", OPTIONS).sourceKey());
+        files.sourceKey(), new RecoveryFiles(source, "live-settings", OPTIONS).sourceKey());
     assertNotEquals(
         files.sourceKey(), new RecoveryFiles(source, "startup-choices", OPTIONS).sourceKey());
     assertThrows(
@@ -71,7 +71,7 @@ class RecoveryFilesTest {
     var small =
         new RecoveryFiles(
             source,
-            "client-preferences",
+            "live-settings",
             new MigrationOptions(
                 MigrationPolicy.REQUIRE_CONFIRMATION,
                 MigrationLimits.standard(),
@@ -84,7 +84,7 @@ class RecoveryFilesTest {
   void materialAndMetadataAreForcedImmutableAndKeepTheActualSourceUnchanged() throws Exception {
     var source = source();
     var prepared = prepared(source);
-    var files = new RecoveryFiles(source, "client-preferences", OPTIONS);
+    var files = new RecoveryFiles(source, "live-settings", OPTIONS);
     var id = UUID.randomUUID();
     var original = Files.readAllBytes(source.binding().path());
     var sourcePermissions =
@@ -154,7 +154,7 @@ class RecoveryFilesTest {
       throws Exception {
     var source = source();
     prepared(source);
-    var files = new RecoveryFiles(source, "client-preferences", OPTIONS);
+    var files = new RecoveryFiles(source, "live-settings", OPTIONS);
     var id = UUID.randomUUID();
     var original = Files.readAllBytes(source.binding().path());
     var confidentiality = files.confidentiality();
@@ -201,7 +201,7 @@ class RecoveryFilesTest {
     var source = source();
     var prepared = prepared(source);
     var other = VersionedSource.bind(source.store(), HISTORY, SchemaSourceFormat.envelope());
-    var files = new RecoveryFiles(other, "client-preferences", OPTIONS);
+    var files = new RecoveryFiles(other, "live-settings", OPTIONS);
     var id = UUID.randomUUID();
     var confidentiality = files.confidentiality();
     assertThrows(
@@ -224,7 +224,7 @@ class RecoveryFilesTest {
     var prepared = prepared(source);
     var outside = Files.createDirectory(root.resolve("outside"));
     Files.createSymbolicLink(root.resolve(".reform-recovery"), outside);
-    var files = new RecoveryFiles(source, "client-preferences", OPTIONS);
+    var files = new RecoveryFiles(source, "live-settings", OPTIONS);
     var id = UUID.randomUUID();
     assertThrows(
         IOException.class,
@@ -238,7 +238,7 @@ class RecoveryFilesTest {
   void unknownOrNonregularMembershipIsHeldAndNotRemoved() throws Exception {
     var source = source();
     var prepared = prepared(source);
-    var files = new RecoveryFiles(source, "client-preferences", OPTIONS);
+    var files = new RecoveryFiles(source, "live-settings", OPTIONS);
     var id = UUID.randomUUID();
     files.writeMaterial(id, prepared, files.confidentiality(), () -> {});
     var unknown = operation(files, id).resolve("other.json");

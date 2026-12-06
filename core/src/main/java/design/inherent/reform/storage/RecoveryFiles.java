@@ -92,7 +92,7 @@ final class RecoveryFiles {
   RecoveryFiles(VersionedSource<?> source, String rootRole, MigrationOptions options) {
     this.source = Objects.requireNonNull(source);
     this.options = Objects.requireNonNull(options);
-    if (!Set.of("client-preferences", "startup-choices", "world-defaults", "staged-settings")
+    if (!Set.of("live-settings", "startup-choices", "world-defaults", "staged-settings")
         .contains(rootRole))
       throw new IllegalArgumentException("Expected an actual settings owner role");
     sourceKey =

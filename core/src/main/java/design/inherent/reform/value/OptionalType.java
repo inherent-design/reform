@@ -107,6 +107,11 @@ final class OptionalType<E> implements ValueType<Optional<E>> {
   }
 
   @Override
+  public java.util.Optional<java.lang.reflect.Type> javaType() {
+    return CarrierTypes.parameterized(java.util.Optional.class, shape.element());
+  }
+
+  @Override
   public Codec<Optional<E>> codec() {
     return codec;
   }

@@ -15,6 +15,7 @@ import design.inherent.reform.value.SnapshotContext;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueShape;
 import design.inherent.reform.value.ValueType;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -46,6 +48,8 @@ public final class RecordType<T> implements ValueType<T> {
   public static final class Builder<T> {
     private final Function<Values, T> constructor;
     private final Map<String, Binding<T, ?>> fields = new LinkedHashMap<>();
+    private final Map<String, Type> carriers = new LinkedHashMap<>();
+    private Optional<Type> carrier = Optional.empty();
 
     private Builder(Function<Values, T> constructor) {
       this.constructor = Objects.requireNonNull(constructor);
@@ -55,11 +59,39 @@ public final class RecordType<T> implements ValueType<T> {
       var binding = new Binding<>(field, Objects.requireNonNull(getter));
       if (fields.putIfAbsent(field.id(), binding) != null)
         throw new IllegalArgumentException("Duplicate field ID: " + field.id());
+      field.type().javaType().ifPresent(type -> carriers.put(field.id(), TypeRef.normalize(type)));
+      return this;
+    }
+
+    public <V> Builder<T> field(FieldKey<V> field, TypeRef<V> type, Function<T, V> getter) {
+      field
+          .type()
+          .javaType()
+          .ifPresent(
+              actual -> {
+                if (!TypeRef.same(actual, type.javaType()))
+                  throw new SchemaException(
+                      "schema.carrier_mismatch",
+                      "The field carrier differs from its value declaration.");
+              });
+      field(field, getter);
+      carriers.put(field.id(), type.javaType());
+      return this;
+    }
+
+    Builder<T> carrier(Type type) {
+      carrier = Optional.of(TypeRef.normalize(type));
+      return this;
+    }
+
+    Builder<T> fieldCarrier(FieldKey<?> field, Type type) {
+      carriers.put(field.id(), TypeRef.normalize(type));
       return this;
     }
 
     public RecordType<T> build() {
-      return new RecordType<>(List.copyOf(fields.values()), constructor);
+      return new RecordType<>(
+          List.copyOf(fields.values()), constructor, Map.copyOf(carriers), carrier);
     }
   }
 
@@ -119,13 +151,21 @@ public final class RecordType<T> implements ValueType<T> {
     }
   }
 
+  private final Map<String, Type> carriers;
+  private final Optional<Type> carrier;
   private final List<Binding<T, ?>> fields;
   private final Function<Values, T> constructor;
   private final Codec<T> codec;
   private final ValueShape.ObjectValue shape;
   private final SnapshotPolicy<T> snapshots;
 
-  private RecordType(List<Binding<T, ?>> fields, Function<Values, T> constructor) {
+  private RecordType(
+      List<Binding<T, ?>> fields,
+      Function<Values, T> constructor,
+      Map<String, Type> carriers,
+      Optional<Type> carrier) {
+    this.carriers = carriers;
+    this.carrier = carrier;
     this.fields = fields;
     this.constructor = constructor;
     shape =
@@ -168,6 +208,17 @@ public final class RecordType<T> implements ValueType<T> {
 
   public static <T> Builder<T> builder(Function<Values, T> constructor) {
     return new Builder<>(constructor);
+  }
+
+  @Override
+  public Optional<Type> javaType() {
+    return carrier;
+  }
+
+  Optional<Type> fieldCarrier(FieldKey<?> actual) {
+    return fields.stream().anyMatch(field -> field.key() == actual)
+        ? Optional.ofNullable(carriers.get(actual.id()))
+        : Optional.empty();
   }
 
   @Override

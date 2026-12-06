@@ -197,6 +197,11 @@ public final class MappingType<K, V> implements ValueType<Map<K, V>> {
   }
 
   @Override
+  public java.util.Optional<java.lang.reflect.Type> javaType() {
+    return CarrierTypes.parameterized(java.util.Map.class, key, value);
+  }
+
+  @Override
   public Codec<Map<K, V>> codec() {
     return codec;
   }

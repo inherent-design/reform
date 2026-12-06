@@ -19,25 +19,28 @@ import java.util.UUID;
 public final class ValueTypes {
   /** Exact UUID text, suitable for owned identities rather than abbreviated native parsing. */
   public static ValueType<UUID> uuid() {
-    return ValueType.of(
-        ExactCodecs.STRING.flatXmap(
-            text -> {
-              try {
-                var id = UUID.fromString(text);
-                return text.length() == 36 && text.equalsIgnoreCase(id.toString())
-                    ? DataResult.success(id)
-                    : DataResult.error(() -> "Expected a complete UUID");
-              } catch (IllegalArgumentException invalid) {
-                return DataResult.error(() -> "Expected a complete UUID");
-              }
-            },
-            id -> DataResult.success(id.toString())),
-        text(36).shape(),
-        SnapshotPolicy.immutable());
+    return new DeclaredValueType<>(
+        ValueType.of(
+            ExactCodecs.STRING.flatXmap(
+                text -> {
+                  try {
+                    var id = UUID.fromString(text);
+                    return text.length() == 36 && text.equalsIgnoreCase(id.toString())
+                        ? DataResult.success(id)
+                        : DataResult.error(() -> "Expected a complete UUID");
+                  } catch (IllegalArgumentException invalid) {
+                    return DataResult.error(() -> "Expected a complete UUID");
+                  }
+                },
+                id -> DataResult.success(id.toString())),
+            text(36).shape(),
+            SnapshotPolicy.immutable()),
+        Optional.of(UUID.class));
   }
 
   public static ValueType<Boolean> bool() {
-    return scalar(ExactCodecs.BOOL, ValueShape.ScalarKind.BOOLEAN, null, null, -1, List.of());
+    return scalar(
+        ExactCodecs.BOOL, ValueShape.ScalarKind.BOOLEAN, null, null, -1, List.of(), Boolean.class);
   }
 
   public static ValueType<Byte> byteInteger(byte minimum, byte maximum) {
@@ -124,7 +127,8 @@ public final class ValueTypes {
         null,
         null,
         maximumLength,
-        List.of());
+        List.of(),
+        String.class);
   }
 
   public static <E extends Enum<E>> ValueType<E> enumeration(Class<E> type) {
@@ -139,7 +143,7 @@ public final class ValueTypes {
               }
             },
             value -> DataResult.success(value.name()));
-    return scalar(codec, ValueShape.ScalarKind.CHOICE, null, null, -1, choices);
+    return scalar(codec, ValueShape.ScalarKind.CHOICE, null, null, -1, choices, type);
   }
 
   public static <E> ValueType<List<E>> list(ValueType<E> element, int maximumSize) {
@@ -154,28 +158,30 @@ public final class ValueTypes {
                     values.size() <= maximumSize
                         ? DataResult.success(values)
                         : DataResult.error(() -> "List exceeds its declared size"));
-    return ValueType.of(
-        codec,
-        new ValueShape.Sequence(element, maximumSize, false),
-        new SnapshotPolicy<>() {
-          @Override
-          public List<E> freeze(List<E> values, SnapshotContext context) {
-            if (values.size() > maximumSize)
-              throw new IllegalArgumentException("List exceeds its declared size");
-            var copy = new ArrayList<E>(values.size());
-            for (E value : values) copy.add(element.freeze(value, context));
-            return List.copyOf(copy);
-          }
+    return new DeclaredValueType<>(
+        ValueType.of(
+            codec,
+            new ValueShape.Sequence(element, maximumSize, false),
+            new SnapshotPolicy<>() {
+              @Override
+              public List<E> freeze(List<E> values, SnapshotContext context) {
+                if (values.size() > maximumSize)
+                  throw new IllegalArgumentException("List exceeds its declared size");
+                var copy = new ArrayList<E>(values.size());
+                for (E value : values) copy.add(element.freeze(value, context));
+                return List.copyOf(copy);
+              }
 
-          @Override
-          public boolean equivalent(List<E> first, List<E> second) {
-            if (first.size() != second.size()) return false;
-            for (int i = 0; i < first.size(); i++) {
-              if (!element.equivalent(first.get(i), second.get(i))) return false;
-            }
-            return true;
-          }
-        });
+              @Override
+              public boolean equivalent(List<E> first, List<E> second) {
+                if (first.size() != second.size()) return false;
+                for (int i = 0; i < first.size(); i++) {
+                  if (!element.equivalent(first.get(i), second.get(i))) return false;
+                }
+                return true;
+              }
+            }),
+        CarrierTypes.parameterized(List.class, element));
   }
 
   public static <K, V> ValueType<Map<K, V>> objectMap(
@@ -225,10 +231,21 @@ public final class ValueTypes {
   private static <N extends Number> ValueType<N> number(
       Codec<N> codec, ValueShape.ScalarKind kind, NumericDomain domain) {
     Objects.requireNonNull(domain);
-    return ValueType.of(
-        ExactCodecs.bounded(codec, domain),
-        new ValueShape.Scalar(kind, domain, -1, List.of(), Optional.empty()),
-        SnapshotPolicy.immutable());
+    return new DeclaredValueType<>(
+        ValueType.of(
+            ExactCodecs.bounded(codec, domain),
+            new ValueShape.Scalar(kind, domain, -1, List.of(), Optional.empty()),
+            SnapshotPolicy.immutable()),
+        Optional.of(
+            switch (kind) {
+              case BYTE -> Byte.class;
+              case SHORT -> Short.class;
+              case INTEGER -> Integer.class;
+              case LONG -> Long.class;
+              case FLOAT -> Float.class;
+              case DOUBLE -> Double.class;
+              default -> throw new IllegalArgumentException("Use a numeric carrier");
+            }));
   }
 
   private static <T> ValueType<T> scalar(
@@ -237,11 +254,14 @@ public final class ValueTypes {
       BigDecimal minimum,
       BigDecimal maximum,
       int maximumLength,
-      List<String> choices) {
-    return ValueType.of(
-        codec,
-        new ValueShape.Scalar(kind, minimum, maximum, maximumLength, choices),
-        SnapshotPolicy.immutable());
+      List<String> choices,
+      Class<T> carrier) {
+    return new DeclaredValueType<>(
+        ValueType.of(
+            codec,
+            new ValueShape.Scalar(kind, minimum, maximum, maximumLength, choices),
+            SnapshotPolicy.immutable()),
+        Optional.of(carrier));
   }
 
   private ValueTypes() {}

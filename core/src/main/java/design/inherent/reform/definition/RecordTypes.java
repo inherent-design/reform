@@ -36,15 +36,18 @@ public final class RecordTypes {
   public static final class Builder<T extends Record> {
     private final Class<T> root;
     private final MethodHandles.Lookup lookup;
-    private final Map<Class<?>, ValueType<?>> registered = new HashMap<>();
+    private final Map<Type, ValueType<?>> registered = new HashMap<>();
+    private final Map<String, Type> overrideCarriers = new LinkedHashMap<>();
     private final Map<String, FieldKey<?>> fields = new LinkedHashMap<>();
     private Limits limits = Limits.CONFIGURATION;
+    private boolean checkedCarriers;
 
     private Builder(Class<T> root, MethodHandles.Lookup lookup) {
       this.root = Objects.requireNonNull(root);
       this.lookup = Objects.requireNonNull(lookup);
       if (!root.isRecord())
-        throw new IllegalArgumentException("Expected an explicitly declared record");
+        throw new SchemaException(
+            "schema.unsupported_type", "Expected an explicitly declared record");
     }
 
     /** Override one root component's serialized identity/type, without guessing from its name. */
@@ -52,14 +55,35 @@ public final class RecordTypes {
       Objects.requireNonNull(component);
       Objects.requireNonNull(field);
       if (fields.putIfAbsent(component, field) != null)
-        throw new IllegalArgumentException("Duplicate component binding: " + component);
+        throw new SchemaException(
+            "schema.duplicate_component", "A record component is bound more than once.");
       return this;
     }
 
     /** A custom or nested type supplies its normal explicit codec/shape/snapshot contract. */
     public <V> Builder<T> register(Class<V> javaType, ValueType<V> type) {
-      if (registered.putIfAbsent(Objects.requireNonNull(javaType), Objects.requireNonNull(type))
-          != null) throw new IllegalArgumentException("Java type already registered");
+      return register(TypeRef.of(javaType), type);
+    }
+
+    public <V> Builder<T> register(TypeRef<V> javaType, ValueType<V> type) {
+      var carrier = Objects.requireNonNull(javaType).javaType();
+      Objects.requireNonNull(type)
+          .javaType()
+          .ifPresent(
+              actual -> {
+                if (!TypeRef.same(actual, carrier))
+                  throw new SchemaException(
+                      "schema.carrier_mismatch",
+                      "Registered value type has a different declared carrier.");
+              });
+      if (registered.putIfAbsent(carrier, type) != null)
+        throw new SchemaException("schema.duplicate_carrier", "Java type already registered");
+      return this;
+    }
+
+    public <V> Builder<T> field(String component, FieldKey<V> key, TypeRef<V> carrier) {
+      field(component, key);
+      overrideCarriers.put(component, carrier.javaType());
       return this;
     }
 
@@ -68,9 +92,14 @@ public final class RecordTypes {
       return this;
     }
 
+    Builder<T> checkedCarriers() {
+      checkedCarriers = true;
+      return this;
+    }
+
     public RecordType<T> build() {
-      var resolver = new Resolver(lookup, limits, Map.copyOf(registered));
-      return resolver.record(root, Map.copyOf(fields), 1);
+      var resolver = new Resolver(lookup, limits, Map.copyOf(registered), checkedCarriers);
+      return resolver.record(root, Map.copyOf(fields), Map.copyOf(overrideCarriers), 1);
     }
   }
 
@@ -87,22 +116,29 @@ public final class RecordTypes {
   private static final class Resolver {
     private final MethodHandles.Lookup lookup;
     private final Limits limits;
-    private final Map<Class<?>, ValueType<?>> registered;
+    private final Map<Type, ValueType<?>> registered;
+    private final boolean checkedCarriers;
     private final Map<Type, ValueType<?>> resolved = new HashMap<>();
     private final Set<Class<?>> visiting = new HashSet<>();
     private int fields;
 
-    Resolver(MethodHandles.Lookup lookup, Limits limits, Map<Class<?>, ValueType<?>> registered) {
+    Resolver(
+        MethodHandles.Lookup lookup,
+        Limits limits,
+        Map<Type, ValueType<?>> registered,
+        boolean checkedCarriers) {
       this.lookup = lookup;
       this.limits = limits;
       this.registered = registered;
+      this.checkedCarriers = checkedCarriers;
     }
 
     private ValueType<?> type(Type javaType, int depth) {
       if (depth > limits.maximumDepth())
-        throw new IllegalArgumentException("Record type exceeds its derivation depth");
-      if (javaType instanceof Class<?> raw && registered.containsKey(raw))
-        return registered.get(raw);
+        throw new SchemaException(
+            "schema.derivation_limits", "Record type exceeds its derivation depth");
+      var declaredCarrier = TypeRef.normalize(javaType);
+      if (registered.containsKey(declaredCarrier)) return registered.get(declaredCarrier);
       var cached = resolved.get(javaType);
       if (cached != null) return cached;
       ValueType<?> result;
@@ -122,7 +158,7 @@ public final class RecordTypes {
       else if (javaType == String.class) result = ValueTypes.text(limits.textLength());
       else if (javaType instanceof Class<?> raw && raw.isEnum()) result = enumeration(raw);
       else if (javaType instanceof Class<?> raw && raw.isRecord())
-        result = record(raw.asSubclass(Record.class), Map.of(), depth);
+        result = record(raw.asSubclass(Record.class), Map.of(), Map.of(), depth);
       else if (javaType instanceof ParameterizedType parameterized
           && (parameterized.getRawType() == List.class || parameterized.getRawType() == Set.class)
           && parameterized.getActualTypeArguments().length == 1) {
@@ -141,32 +177,61 @@ public final class RecordTypes {
                 type(parameterized.getActualTypeArguments()[1], depth + 1),
                 limits.collectionSize());
       else
-        throw new IllegalArgumentException(
+        throw new SchemaException(
+            "schema.unsupported_type",
             "Register an explicit value type for " + javaType.getTypeName());
       resolved.put(javaType, result);
       return result;
     }
 
     private <T extends Record> RecordType<T> record(
-        Class<T> type, Map<String, FieldKey<?>> overrides, int depth) {
+        Class<T> type,
+        Map<String, FieldKey<?>> overrides,
+        Map<String, Type> explicitCarriers,
+        int depth) {
       if (depth > limits.maximumDepth() || !visiting.add(type))
-        throw new IllegalArgumentException(
+        throw new SchemaException(
+            "schema.unsupported_type",
             "Recursive or too-deep record requires an explicit bounded type");
       try {
         var components = type.getRecordComponents();
         var names = Arrays.stream(components).map(RecordComponent::getName).toList();
         if (!names.containsAll(overrides.keySet()))
-          throw new IllegalArgumentException("Unknown record component binding");
+          throw new SchemaException("schema.unknown_component", "Unknown record component binding");
         if ((long) fields + components.length > limits.maximumFields())
-          throw new IllegalArgumentException("Record field derivation budget exceeded");
+          throw new SchemaException(
+              "schema.derivation_limits", "Record field derivation budget exceeded");
         fields += components.length;
         var keys = new java.util.ArrayList<FieldKey<?>>();
         var getters = new java.util.ArrayList<MethodHandle>();
         for (var component : components) {
-          keys.add(
+          var key =
               overrides.containsKey(component.getName())
                   ? overrides.get(component.getName())
-                  : FieldKey.of(component.getName(), type(component.getGenericType(), depth + 1)));
+                  : FieldKey.of(component.getName(), type(component.getGenericType(), depth + 1));
+          var componentCarrier = TypeRef.normalize(component.getGenericType());
+          var actualCarrier =
+              explicitCarriers.containsKey(component.getName())
+                  ? java.util.Optional.of(explicitCarriers.get(component.getName()))
+                  : !overrides.containsKey(component.getName())
+                          || registered.get(componentCarrier) == key.type()
+                      ? java.util.Optional.of(componentCarrier)
+                      : key.type().javaType();
+          if ((checkedCarriers || explicitCarriers.containsKey(component.getName()))
+              && (actualCarrier.isEmpty()
+                  || !TypeRef.same(componentCarrier, actualCarrier.orElseThrow())
+                  || key.type()
+                      .javaType()
+                      .filter(actual -> !TypeRef.same(componentCarrier, actual))
+                      .isPresent()))
+            throw new SchemaException(
+                "schema.carrier_mismatch",
+                "Declare the exact carrier for component " + component.getName(),
+                Map.of("component", component.getName()));
+          if (keys.stream().anyMatch(previous -> previous.id().equals(key.id())))
+            throw new SchemaException(
+                "schema.duplicate_stored_id", "Duplicate stored field identity: " + key.id());
+          keys.add(key);
           getters.add(
               lookup
                   .findVirtual(
@@ -187,12 +252,30 @@ public final class RecordTypes {
                   for (int i = 0; i < arguments.length; i++) arguments[i] = values.get(keys.get(i));
                   return construct(type, constructor, arguments);
                 });
-        for (int i = 0; i < keys.size(); i++) bind(builder, keys.get(i), getters.get(i));
+        builder.carrier(type);
+        for (int i = 0; i < keys.size(); i++) {
+          bind(builder, keys.get(i), getters.get(i));
+          var key = keys.get(i);
+          var component = components[i];
+          var componentCarrier = TypeRef.normalize(component.getGenericType());
+          var declaredCarrier =
+              explicitCarriers.containsKey(component.getName())
+                  ? java.util.Optional.of(explicitCarriers.get(component.getName()))
+                  : !overrides.containsKey(component.getName())
+                          || registered.get(componentCarrier) == key.type()
+                      ? java.util.Optional.of(componentCarrier)
+                      : key.type().javaType();
+          if (declaredCarrier.filter(actual -> TypeRef.same(componentCarrier, actual)).isPresent()
+              && key.type()
+                  .javaType()
+                  .filter(actual -> !TypeRef.same(componentCarrier, actual))
+                  .isEmpty()) builder.fieldCarrier(key, componentCarrier);
+        }
         return builder.build();
       } catch (NoSuchMethodException | IllegalAccessException inaccessible) {
-        throw new IllegalArgumentException(
-            "Record needs accessible getters/canonical constructor or a caller-supplied Lookup",
-            inaccessible);
+        throw new SchemaException(
+            "schema.inaccessible_record",
+            "Record needs accessible getters/canonical constructor or a caller-supplied Lookup");
       } finally {
         visiting.remove(type);
       }

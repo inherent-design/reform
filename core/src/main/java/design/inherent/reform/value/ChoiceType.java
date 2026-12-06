@@ -28,6 +28,11 @@ final class ChoiceType<T> implements ValueType<T> {
   }
 
   @Override
+  public java.util.Optional<java.lang.reflect.Type> javaType() {
+    return element.javaType();
+  }
+
+  @Override
   public Codec<T> codec() {
     return element.codec();
   }

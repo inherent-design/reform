@@ -5,10 +5,17 @@ import com.mojang.serialization.DynamicOps;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.validation.DecodedValue;
 import design.inherent.reform.validation.Issue;
+import java.lang.reflect.Type;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Typed serialization, structural metadata and explicit owned snapshots. */
 public interface ValueType<T> {
+  /** Explicit carrier metadata, when declared; a codec or editor shape alone cannot supply it. */
+  default Optional<Type> javaType() {
+    return Optional.empty();
+  }
+
   Codec<T> codec();
 
   ValueShape shape();

@@ -81,6 +81,11 @@ final class SetType<E> implements ValueType<Set<E>> {
   }
 
   @Override
+  public java.util.Optional<java.lang.reflect.Type> javaType() {
+    return CarrierTypes.parameterized(java.util.Set.class, shape.element());
+  }
+
+  @Override
   public Codec<Set<E>> codec() {
     return codec;
   }

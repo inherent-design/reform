@@ -33,6 +33,11 @@ public final class DefaultedType<T> implements ValueType<T> {
   }
 
   @Override
+  public java.util.Optional<java.lang.reflect.Type> javaType() {
+    return shape.element().javaType();
+  }
+
+  @Override
   public Codec<T> codec() {
     return shape.element().codec();
   }

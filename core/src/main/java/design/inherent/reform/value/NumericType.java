@@ -27,6 +27,11 @@ final class NumericType<N extends Number> implements ValueType<N> {
   }
 
   @Override
+  public java.util.Optional<java.lang.reflect.Type> javaType() {
+    return element.javaType();
+  }
+
+  @Override
   public Codec<N> codec() {
     return element.codec();
   }

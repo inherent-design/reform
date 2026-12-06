@@ -1,0 +1,444 @@
+package design.inherent.reform.owner;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import design.inherent.reform.definition.*;
+import design.inherent.reform.edit.*;
+import design.inherent.reform.migration.*;
+import design.inherent.reform.operation.*;
+import design.inherent.reform.serialization.*;
+import design.inherent.reform.storage.*;
+import design.inherent.reform.value.ValueTypes;
+import java.nio.file.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Original core owner/executor behavior, not a native screen or complete migration-service proof.
+ */
+class FileOwnerMigrationBoundaryTest {
+  @TempDir Path root;
+  private static final JsonLimits JSON = new JsonLimits(8192, 32, 1024, 1024, 64, 4096);
+
+  private static <T> T await(CompletionStage<T> stage) throws Exception {
+    return stage.toCompletableFuture().get(5, TimeUnit.SECONDS);
+  }
+
+  private static void waitFor(CountDownLatch latch) {
+    try {
+      assertTrue(latch.await(5, TimeUnit.SECONDS));
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(interrupted);
+    }
+  }
+
+  private final class Fixture implements AutoCloseable {
+    final ExecutorService ownerExecutor = Executors.newSingleThreadExecutor();
+    final ExecutorService worker = Executors.newFixedThreadPool(2);
+    final Schema<Integer> old =
+        Schema.of(DocumentId.parse("test:evolving"), 1, ValueTypes.integer(0, 100), () -> 1);
+    final Schema<Integer> schema = Schema.of(old.id(), 2, ValueTypes.integer(0, 100), () -> 2);
+    final AtomicInteger transforms = new AtomicInteger();
+    final SchemaHistory<Integer> history =
+        SchemaHistory.current(schema, DocumentId.parse("test:history"), 1)
+            .stepValues(
+                old,
+                schema,
+                DocumentId.parse("test:step"),
+                1,
+                value -> {
+                  transforms.incrementAndGet();
+                  return value + 1;
+                })
+            .build();
+    final AtomicBoolean read = new AtomicBoolean(true), write = new AtomicBoolean(true);
+    final AtomicInteger applications = new AtomicInteger(), effective = new AtomicInteger(-1);
+    final OwnerContext context;
+    final OwnerContext.Access access;
+    final JsonStore<Integer> store;
+    final VersionedSource<Integer> source;
+    final FileOwner<Integer> owner;
+    final FileOwner<Integer>.Session session;
+    final FileOwner<Integer>.MigrationPort port;
+    final EditorActor<Integer> editor;
+
+    Fixture() throws Exception {
+      long thread = nativeCall(() -> Thread.currentThread().threadId());
+      context =
+          new OwnerContext(
+              ownerExecutor,
+              worker,
+              () -> assertEquals(thread, Thread.currentThread().threadId()),
+              OwnerContext.Limits.STANDARD);
+      store =
+          new JsonStore<>(
+              schema,
+              new OwnedFile(StorageBinding.relative(root, "settings.json"), 8192),
+              JsonStore.Format.NEW_ENVELOPE,
+              JSON,
+              DraftLimits.CONFIGURATION);
+      source = VersionedSource.bind(store, history, SchemaSourceFormat.envelope());
+      access = nativeCall(() -> context.access(read::get, write::get));
+      owner =
+          nativeCall(
+              () ->
+                  new FileOwner<>(
+                      context,
+                      store,
+                      8,
+                      ApplicationEffects.OWNER_PUBLICATION,
+                      new LiveApplication<>(
+                          value -> effective.get() == value,
+                          value -> {
+                            applications.incrementAndGet();
+                            effective.set(value);
+                          })));
+      session = nativeCall(() -> owner.open(access));
+      await(session.initialize());
+      port = nativeCall(() -> owner.migrationPort(source, access));
+      editor =
+          nativeCall(
+              () ->
+                  new EditorActor<>(context, session, schema, JSON, DraftLimits.CONFIGURATION, 8));
+      await(editor.load());
+    }
+
+    <T> T nativeCall(Callable<T> work) throws Exception {
+      return ownerExecutor.submit(work).get(5, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void close() {
+      try {
+        nativeCall(
+            () -> {
+              context.close();
+              return null;
+            });
+      } catch (Exception failure) {
+        throw new AssertionError(failure);
+      } finally {
+        worker.shutdown();
+        ownerExecutor.shutdown();
+        try {
+          assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
+          assertTrue(ownerExecutor.awaitTermination(5, TimeUnit.SECONDS));
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          throw new AssertionError(interrupted);
+        }
+      }
+    }
+  }
+
+  @Test
+  void dirtyOriginalEditorBlocksEvolutionAndAnAdmittedTurnBlocksNewEdits() throws Exception {
+    try (var h = new Fixture()) {
+      var original = Files.readString(h.store.binding().path());
+      await(h.editor.setRaw(FieldPath.ROOT, "7"));
+      assertTrue(h.editor.view().dirty());
+      var refusal = h.nativeCall(() -> assertThrows(PolicyRefusal.class, h.port::claim));
+      assertEquals("migration.dirty_editors", refusal.report().issues().getFirst().code());
+      assertEquals(original, Files.readString(h.store.binding().path()));
+      await(h.editor.revert());
+      var turn = h.nativeCall(h.port::claim);
+      try {
+        var failed =
+            assertThrows(
+                ExecutionException.class, () -> await(h.editor.setRaw(FieldPath.ROOT, "8")));
+        assertInstanceOf(PolicyRefusal.class, failed.getCause());
+        assertFalse(h.editor.view().dirty());
+      } finally {
+        turn.close();
+      }
+      await(h.editor.setRaw(FieldPath.ROOT, "8"));
+      assertTrue(h.editor.view().dirty());
+      assertEquals(original, Files.readString(h.store.binding().path()));
+    }
+  }
+
+  @Test
+  void queuedAndClosedButUndrainedEditorWorkRemainBusyUntilTheActualWorkerReturns()
+      throws Exception {
+    try (var h = new Fixture()) {
+      var entered = new CountDownLatch(2);
+      var release = new CountDownLatch(1);
+      for (int i = 0; i < 2; i++)
+        h.worker.submit(
+            () -> {
+              entered.countDown();
+              waitFor(release);
+            });
+      waitFor(entered);
+      var edit = h.editor.setRaw(FieldPath.ROOT, "9");
+      try {
+        assertFalse(h.editor.view().dirty());
+        h.nativeCall(() -> assertThrows(PolicyRefusal.class, h.port::claim));
+        h.editor.close();
+        h.nativeCall(() -> assertThrows(PolicyRefusal.class, h.port::claim));
+      } finally {
+        release.countDown();
+      }
+      assertThrows(ExecutionException.class, () -> await(edit));
+      h.nativeCall(h.port::claim).close();
+    }
+  }
+
+  @Test
+  void migrationAndOrdinaryReadsUseTheSameOriginalLaneAndRetirementClosesOldCallbacks()
+      throws Exception {
+    try (var h = new Fixture()) {
+      var gate = new CompletableFuture<Void>();
+      var active = h.port.serialized(() -> gate.minimalCompletionStage());
+      var observed = h.session.read();
+      assertFalse(observed.toCompletableFuture().isDone());
+      gate.complete(null);
+      await(active);
+      await(observed);
+      var turn = h.nativeCall(h.port::claim);
+      try {
+        h.nativeCall(
+            () -> {
+              h.port.invalidateEditors();
+              return null;
+            });
+      } finally {
+        turn.close();
+      }
+      assertFalse(h.session.isOpen());
+      assertThrows(ExecutionException.class, () -> await(h.editor.setRaw(FieldPath.ROOT, "11")));
+      assertEquals("live-settings", h.port.role());
+    }
+  }
+
+  @Test
+  void unknownEnteredExternalApplicationIsNotRepeatedButActualReadbackCanConfirmIt()
+      throws Exception {
+    try (var h = new Fixture()) {
+      var original = h.store.read();
+      var draft = DraftTree.from(h.schema.type(), 12, DraftLimits.CONFIGURATION);
+      var candidate = draft.inspect(h.schema, JSON).candidate().orElseThrow();
+      var persisted = h.store.write(original, candidate);
+      assertEquals(OwnedFile.Persistence.SAVED, persisted.persistence().state());
+      var saved = persisted.observation().orElseThrow();
+      var expected = h.nativeCall(h.port::revision);
+      int applications = h.applications.get();
+      var unavailable =
+          await(
+              h.nativeCall(
+                  () -> h.port.publish(saved, persisted.persistence().state(), expected, true)));
+      assertEquals(CommitReceipt.Persistence.SAVED, unavailable.persistence());
+      assertEquals(CommitReceipt.Application.UNAVAILABLE, unavailable.application());
+      assertEquals(applications, h.applications.get());
+      h.effective.set(12);
+      var confirmed =
+          await(
+              h.nativeCall(
+                  () -> h.port.publish(saved, persisted.persistence().state(), expected, true)));
+      assertEquals(CommitReceipt.Application.APPLIED, confirmed.application());
+      assertEquals(applications, h.applications.get());
+      assertEquals(12, h.owner.handle().view().value().orElseThrow());
+    }
+  }
+
+  @Test
+  void readAccessAndAPlanDoNotGrantWriteOrRetargetTheOriginalBinding() throws Exception {
+    try (var h = new Fixture()) {
+      assertSame(h.port, h.nativeCall(() -> h.owner.migrationPort(h.source, h.access)));
+      var other = VersionedSource.bind(h.store, h.history, SchemaSourceFormat.envelope());
+      h.nativeCall(
+          () -> assertThrows(PolicyRefusal.class, () -> h.owner.migrationPort(other, h.access)));
+      h.write.set(false);
+      h.nativeCall(() -> assertThrows(PolicyRefusal.class, h.port::claim));
+      h.port.current(); // worker lifetime is not WRITE authority
+      assertTrue(h.editor.view().snapshot().isPresent());
+      assertEquals(0, FileOwner.MigrationPort.class.getConstructors().length);
+    }
+  }
+
+  @Test
+  void
+      borrowedPresentationUsesTheOriginalDirtySessionWithoutRequiringItsOwnerThreadForRegistration()
+          throws Exception {
+    try (var h = new Fixture()) {
+      var presentationOwner = Executors.newSingleThreadExecutor();
+      try {
+        long thread =
+            presentationOwner
+                .submit(() -> Thread.currentThread().threadId())
+                .get(5, TimeUnit.SECONDS);
+        var presentation =
+            new OwnerContext(
+                presentationOwner,
+                h.worker,
+                () -> assertEquals(thread, Thread.currentThread().threadId()),
+                OwnerContext.Limits.STANDARD);
+        var session = h.nativeCall(() -> h.owner.open(h.access));
+        var actor =
+            presentationOwner
+                .submit(
+                    () ->
+                        EditorActor.presenting(
+                            presentation, session, h.schema, JSON, DraftLimits.CONFIGURATION, 8))
+                .get(5, TimeUnit.SECONDS);
+        try {
+          await(actor.load());
+          await(actor.setRaw(FieldPath.ROOT, "17"));
+          assertTrue(actor.view().dirty());
+          h.nativeCall(() -> assertThrows(PolicyRefusal.class, h.port::claim));
+          assertFalse(h.editor.view().dirty());
+        } finally {
+          presentationOwner
+              .submit(
+                  () -> {
+                    presentation.close();
+                    return null;
+                  })
+              .get(5, TimeUnit.SECONDS);
+        }
+        h.nativeCall(h.port::claim).close();
+        assertTrue(h.session.isOpen());
+      } finally {
+        presentationOwner.shutdown();
+        assertTrue(presentationOwner.awaitTermination(5, TimeUnit.SECONDS));
+      }
+    }
+  }
+
+  private static <R> R result(OperationHandle<R> handle) throws Exception {
+    var completed = await(handle.completion());
+    assertEquals(
+        OperationSnapshot.State.COMPLETED, completed.state(), completed.report().toString());
+    return completed.result().orElseThrow();
+  }
+
+  @Test
+  void actualServicePreviewsWithoutEffectsThenCommitsOnceThroughTheOriginalOwner()
+      throws Exception {
+    try (var h = new Fixture()) {
+      String historical = "{\"schemaVersion\":1,\"values\":4}";
+      Files.writeString(h.store.binding().path(), historical);
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      assertSame(
+          actions,
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access)));
+      var inspected =
+          result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.INTERNAL)));
+      assertEquals(SourceSchemaState.UPGRADE_AVAILABLE, inspected.state());
+      assertEquals(historical, Files.readString(h.store.binding().path()));
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+      var preview = result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.GUI)));
+      assertEquals(5, preview.candidate().orElseThrow().value());
+      assertEquals(1, h.transforms.get());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+      assertEquals(1, h.applications.get());
+      var plan = preview.plan().orElseThrow();
+      var receipt =
+          result(h.nativeCall(() -> actions.commit(OperationDescriptor.EntryPoint.GUI, plan)));
+      assertEquals(MigrationPhase.SETTLED, receipt.phase());
+      assertEquals(OwnedFile.Persistence.SAVED, receipt.persistence());
+      assertEquals(
+          CommitReceipt.Application.APPLIED, receipt.originalReceipt().orElseThrow().application());
+      assertEquals(5, h.owner.handle().view().value().orElseThrow());
+      assertEquals(2, h.applications.get());
+      assertEquals(1, h.transforms.get());
+      assertFalse(h.session.isOpen());
+      var duplicate =
+          await(
+              h.nativeCall(() -> actions.commit(OperationDescriptor.EntryPoint.GUI, plan))
+                  .completion());
+      assertEquals(OperationSnapshot.State.REFUSED, duplicate.state());
+      assertEquals(1, h.transforms.get());
+      assertEquals(SourceSchemaState.CURRENT, actions.status().source().orElseThrow().state());
+      assertEquals(1, actions.status().recoveryPoints().size());
+      assertEquals(0, MigrationInspection.class.getConstructors().length);
+      assertEquals(0, MigrationPlan.class.getConstructors().length);
+      assertEquals(0, MigrationResumePlan.class.getConstructors().length);
+    }
+  }
+
+  @Test
+  void sourceConflictAndRevokedWriteRefuseBeforeAnyRecoveryOrSourceEffects() throws Exception {
+    try (var h = new Fixture()) {
+      Files.writeString(h.store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var preview =
+          result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.COMMAND)));
+      h.write.set(false);
+      h.nativeCall(
+          () ->
+              assertThrows(
+                  PolicyRefusal.class,
+                  () ->
+                      actions.commit(
+                          OperationDescriptor.EntryPoint.INTERNAL, preview.plan().orElseThrow())));
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+      h.write.set(true);
+      String external = "{\"schemaVersion\":2,\"values\":91}";
+      Files.writeString(h.store.binding().path(), external);
+      var refused =
+          await(
+              h.nativeCall(
+                      () ->
+                          actions.commit(
+                              OperationDescriptor.EntryPoint.COMMAND, preview.plan().orElseThrow()))
+                  .completion());
+      assertEquals(OperationSnapshot.State.REFUSED, refused.state());
+      assertEquals(external, Files.readString(h.store.binding().path()));
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+      assertEquals(1, h.applications.get());
+    }
+  }
+
+  @Test
+  void actualRestoreCanRecoverMalformedButAdmissibleCurrentTextWithoutAParallelEditor()
+      throws Exception {
+    try (var h = new Fixture()) {
+      String historical = "{\"schemaVersion\":1,\"values\":4}";
+      Files.writeString(h.store.binding().path(), historical);
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var preview = result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.GUI)));
+      var upgraded =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.commit(
+                          OperationDescriptor.EntryPoint.GUI, preview.plan().orElseThrow())));
+      String malformed = "{readable malformed source";
+      Files.writeString(h.store.binding().path(), malformed);
+      var current = result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.GUI)));
+      assertEquals(SourceSchemaState.INVALID, current.state());
+      assertTrue(actions.status().canRestore());
+      var restored =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.restore(
+                          OperationDescriptor.EntryPoint.GUI,
+                          upgraded.recoveryPoint().orElseThrow(),
+                          current)));
+      assertEquals(OwnedFile.Persistence.SAVED, restored.persistence());
+      assertEquals(MigrationKind.RESTORE, restored.kind());
+      assertEquals(MigrationPhase.SETTLED, restored.phase());
+      assertEquals(
+          CommitReceipt.Application.REFUSED,
+          restored.originalReceipt().orElseThrow().application());
+      assertEquals(historical, Files.readString(h.store.binding().path()));
+      assertEquals(5, h.owner.handle().view().value().orElseThrow());
+      assertEquals(2, h.applications.get());
+      assertEquals(1, h.transforms.get());
+      assertEquals(
+          SourceSchemaState.UPGRADE_AVAILABLE,
+          result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.GUI))).state());
+      var points = actions.status().recoveryPoints();
+      assertEquals(2, points.size());
+      assertTrue(points.stream().allMatch(RecoveryPointSummary::settled));
+    }
+  }
+}

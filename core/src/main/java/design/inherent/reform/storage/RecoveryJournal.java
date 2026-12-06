@@ -120,6 +120,10 @@ public final class RecoveryJournal<T> {
       return declarationsMatch;
     }
 
+    public boolean publicationMayHaveEntered() {
+      return publicationPending;
+    }
+
     public boolean writeEntered() {
       return writeEntered;
     }

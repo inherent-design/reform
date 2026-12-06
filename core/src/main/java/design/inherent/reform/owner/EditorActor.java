@@ -268,6 +268,7 @@ public final class EditorActor<T> implements AutoCloseable {
   private final JsonLimits jsonLimits;
   private final DraftLimits draftLimits;
   private final SerialLane edits;
+  private final DocumentSession.EditorLease editing;
   private final OwnerContext.CloseHook cleanup;
   private final ThreadLocal<Boolean> inside = new ThreadLocal<>();
   private static final ValidationReport SOURCE_CLOSED =
@@ -330,7 +331,14 @@ public final class EditorActor<T> implements AutoCloseable {
     this.jsonLimits = Objects.requireNonNull(jsonLimits);
     this.draftLimits = Objects.requireNonNull(draftLimits);
     edits = new SerialLane(maximumEdits);
-    cleanup = context.onClose(this::close);
+    editing = source.retainEditor(() -> published.get().dirty());
+    try {
+      cleanup = context.onClose(this::close);
+    } catch (RuntimeException refused) {
+      editing.close();
+      edits.close();
+      throw refused;
+    }
   }
 
   public View<T> view() {
@@ -592,20 +600,28 @@ public final class EditorActor<T> implements AutoCloseable {
   }
 
   private <R> CompletionStage<R> act(Callable<R> action) {
-    return edits.submit(
-        () ->
-            context.onWorker(
-                () -> {
-                  current();
-                  inside.set(true);
-                  try {
-                    var result = action.call();
-                    current();
-                    return result;
-                  } finally {
-                    inside.remove();
-                  }
-                }));
+    try {
+      editing.begin();
+    } catch (RuntimeException refused) {
+      return java.util.concurrent.CompletableFuture.<R>failedFuture(refused)
+          .minimalCompletionStage();
+    }
+    return edits
+        .submit(
+            () ->
+                context.onWorker(
+                    () -> {
+                      current();
+                      inside.set(true);
+                      try {
+                        var result = action.call();
+                        current();
+                        return result;
+                      } finally {
+                        inside.remove();
+                      }
+                    }))
+        .whenComplete((ignored, failure) -> editing.end());
   }
 
   private Model ready() {
@@ -1025,6 +1041,7 @@ public final class EditorActor<T> implements AutoCloseable {
       model = null;
       published.set(empty(Availability.CLOSED, ValidationReport.VALID));
     }
+    editing.close();
     source.close();
     edits.close();
     cleanup.close();

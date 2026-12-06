@@ -634,10 +634,274 @@ public final class FileOwner<T> {
     }
 
     @Override
+    public DocumentSession.EditorLease retainEditor(java.util.function.BooleanSupplier dirty) {
+      current();
+      synchronized (editorGate) {
+        if (evolving)
+          throw new PolicyRefusal(
+              "migration.busy", "The source is changing; wait for its outcome.");
+        if (editors.size() >= MAXIMUM_EDITORS)
+          throw new PolicyRefusal("owner.busy", "Editor admission is full for this source.");
+        var lease = new Editing(this, Objects.requireNonNull(dirty));
+        editors.add(lease);
+        return lease;
+      }
+    }
+
+    @Override
     public void close() {
       open.set(false);
+      synchronized (editorGate) {
+        for (var editor : List.copyOf(editors)) if (editor.session == this) editor.close();
+      }
     }
   }
+
+  /**
+   * Internal bridge to this exact original owner. Only FileOwner can mint it; a migration service
+   * borrows its context and source lane rather than allocating another owner or writer.
+   */
+  public final class MigrationPort {
+    private final design.inherent.reform.storage.VersionedSource<T> source;
+    private final OwnerContext.Access access;
+    private final Session actor;
+
+    private MigrationPort(
+        design.inherent.reform.storage.VersionedSource<T> source, OwnerContext.Access access) {
+      this.source = source;
+      this.access = access;
+      actor = new Session(access);
+    }
+
+    public void requireSource(design.inherent.reform.storage.VersionedSource<?> expected) {
+      if (source != expected)
+        throw new PolicyRefusal(
+            "migration.foreign_plan", "Migration must retain this exact source binding.");
+      current();
+    }
+
+    public OwnerContext context() {
+      return context;
+    }
+
+    public OwnerContext.Access access() {
+      return access;
+    }
+
+    public String role() {
+      return switch (mode) {
+        case LIVE -> "live-settings";
+        case STARTUP -> "startup-choices";
+        case NEW_WORLD_DEFAULTS -> "world-defaults";
+        case STAGED_FILE -> "staged-settings";
+      };
+    }
+
+    public void current() {
+      access.requireCurrent();
+      if (storage != source.store())
+        throw new PolicyRefusal("owner.closed", "This source owner is closed or changed.");
+    }
+
+    public void require(OwnerContext.Right right) {
+      current();
+      access.require(right);
+      current();
+    }
+
+    public SettingsHandle.Revision revision() {
+      require(OwnerContext.Right.READ);
+      return runtime.handle().view().revision();
+    }
+
+    public <R> CompletionStage<R> serialized(java.util.function.Supplier<CompletionStage<R>> work) {
+      return lane.submit(work);
+    }
+
+    public SourceTurn claim() {
+      require(OwnerContext.Right.WRITE);
+      synchronized (editorGate) {
+        if (evolving)
+          throw new PolicyRefusal("migration.busy", "Another source operation is unresolved.");
+        if (editors.stream().anyMatch(Editing::busy))
+          throw new PolicyRefusal(
+              "migration.dirty_editors",
+              "Finish or revert pending edits before changing the source schema.");
+        evolving = true;
+        return new SourceTurn();
+      }
+    }
+
+    public void invalidateEditors() {
+      context.requireOwner();
+      current();
+      synchronized (editorGate) {
+        if (!evolving) throw new IllegalStateException("Source changes require an admitted turn");
+        for (var editor : List.copyOf(editors)) editor.session.close();
+      }
+    }
+
+    /**
+     * Original publication path, keeping uncertain entered external effects out of automatic
+     * replay.
+     */
+    public CompletionStage<Receipt<T>> publish(
+        TextStore.Read<T> saved,
+        design.inherent.reform.storage.OwnedFile.Persistence persistence,
+        SettingsHandle.Revision expected,
+        boolean externalMayHaveEntered) {
+      require(OwnerContext.Right.WRITE);
+      ValidationReport prevented =
+          saved.candidate().isEmpty()
+              ? problem(
+                  "migration.restore_hold",
+                  "The restored source is retained; current-schema editing and application remain unavailable until an explicit upgrade.",
+                  true)
+              : null;
+      if (externalMayHaveEntered && liveApplication != null) {
+        boolean confirmed = false;
+        try {
+          confirmed =
+              saved.candidate().isPresent()
+                  && liveApplication.isEffective().test(saved.candidate().orElseThrow().value());
+        } catch (RuntimeException unavailable) {
+          // Unknown remains unknown; arbitrary callback messages may contain source data.
+        }
+        require(OwnerContext.Right.WRITE);
+        if (!confirmed)
+          prevented =
+              problem(
+                  "owner.effect_unconfirmed",
+                  "Saved values are retained; reconcile their previous application before applying again.",
+                  false);
+      }
+      return actor.finish(
+          Persistence.valueOf(persistence.name()),
+          Optional.of(saved.source().revision()),
+          saved,
+          ValidationReport.VALID,
+          expected,
+          prevented);
+    }
+  }
+
+  /**
+   * One source-schema mutation turn; clean editor callbacks remain blocked until actual settlement.
+   */
+  public final class SourceTurn implements AutoCloseable {
+    private boolean open = true;
+
+    private SourceTurn() {}
+
+    @Override
+    public void close() {
+      synchronized (editorGate) {
+        if (!open) return;
+        open = false;
+        evolving = false;
+      }
+    }
+  }
+
+  private design.inherent.reform.migration.MigrationActions<T> migrationActions;
+  private design.inherent.reform.migration.MigrationOptions migrationOptions;
+
+  /** Configure one retained evolution service over this owner's exact source and actual access. */
+  public design.inherent.reform.migration.MigrationActions<T> migrations(
+      design.inherent.reform.storage.VersionedSource<T> source,
+      design.inherent.reform.migration.MigrationOptions options,
+      OwnerContext.Access access) {
+    var port = migrationPort(source, access);
+    Objects.requireNonNull(options);
+    if (migrationActions != null) {
+      if (!migrationOptions.equals(options))
+        throw new PolicyRefusal(
+            "migration.declaration_changed",
+            "This owner already retains different migration options.");
+      return migrationActions;
+    }
+    var actions = new design.inherent.reform.migration.MigrationService<>(port, source, options);
+    migrationOptions = options;
+    migrationActions = actions;
+    return actions;
+  }
+
+  private MigrationPort migrationPort;
+
+  MigrationPort migrationPort(
+      design.inherent.reform.storage.VersionedSource<T> source, OwnerContext.Access access) {
+    context.requireOwner();
+    Objects.requireNonNull(source);
+    if (source.store() != storage)
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "Versioned sources must retain this exact owner's store.");
+    if (!Objects.requireNonNull(access).context().equals(context.id()))
+      throw new PolicyRefusal("owner.context", "Migration access belongs to another context.");
+    access.require(OwnerContext.Right.READ);
+    if (migrationPort != null) {
+      if (migrationPort.source != source || migrationPort.access != access)
+        throw new PolicyRefusal(
+            "migration.foreign_plan", "This owner already has another retained migration binding.");
+      return migrationPort;
+    }
+    migrationPort = new MigrationPort(source, access);
+    return migrationPort;
+  }
+
+  private final class Editing implements DocumentSession.EditorLease {
+    private final Session session;
+    private java.util.function.BooleanSupplier dirty;
+    private int active;
+    private boolean closed;
+
+    private Editing(Session session, java.util.function.BooleanSupplier dirty) {
+      this.session = session;
+      this.dirty = dirty;
+    }
+
+    public void begin() {
+      synchronized (editorGate) {
+        if (closed || !session.isOpen())
+          throw new PolicyRefusal("owner.closed", "This editor is closed.");
+        if (evolving)
+          throw new PolicyRefusal(
+              "migration.busy", "The source is changing; wait for its outcome.");
+        active++;
+      }
+    }
+
+    public void end() {
+      synchronized (editorGate) {
+        if (active == 0) throw new IllegalStateException("Unbalanced editor activity");
+        active--;
+        if (closed && active == 0) editors.remove(this);
+      }
+    }
+
+    public void close() {
+      synchronized (editorGate) {
+        closed = true;
+        dirty = null;
+        if (active == 0) editors.remove(this);
+      }
+    }
+
+    boolean busy() {
+      if (active != 0) return true;
+      if (closed) return false;
+      try {
+        return dirty.getAsBoolean();
+      } catch (RuntimeException unavailable) {
+        throw new PolicyRefusal(
+            "migration.editor_unavailable", "The editor state could not be inspected.", false);
+      }
+    }
+  }
+
+  private final Object editorGate = new Object();
+  private final java.util.Set<Editing> editors = new java.util.HashSet<>();
+  private static final int MAXIMUM_EDITORS = 64;
+  private boolean evolving;
 
   private final Object identity = new Object();
   private final java.util.concurrent.atomic.AtomicReference<SavedObservation<T>> sourceObservation =

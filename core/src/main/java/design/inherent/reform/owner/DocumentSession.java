@@ -24,6 +24,31 @@ public interface DocumentSession<T> extends AutoCloseable {
     LOAD_DEFAULTS
   }
 
+  /** Bounded cached editor activity used by owners that can replace a source schema. */
+  interface EditorLease extends AutoCloseable {
+    void begin();
+
+    void end();
+
+    @Override
+    void close();
+  }
+
+  /**
+   * Retain only a pure cached dirty observation. Backends without schema evolution need no lease.
+   * Activity begins before queue admission and ends only when that actual work completes.
+   */
+  default EditorLease retainEditor(java.util.function.BooleanSupplier dirty) {
+    java.util.Objects.requireNonNull(dirty);
+    return new EditorLease() {
+      public void begin() {}
+
+      public void end() {}
+
+      public void close() {}
+    };
+  }
+
   DocumentId document();
 
   Schema<T> schema();

@@ -101,6 +101,11 @@ class SchemaHistoryTest {
     assertEquals(List.of("1-2", "2-4"), calls);
     assertEquals(Set.of(1, 2, 4), history.supportedVersions());
     assertEquals(2, history.steps().getFirst().fromVersion()); // authored display order
+    assertEquals(
+        List.of(step("first"), step("second")),
+        history.route(1).stream().map(MigrationStepDescriptor::id).toList());
+    assertTrue(history.route(4).isEmpty());
+    code("migration.unsupported_version", () -> history.route(3));
     calls.clear();
     assertEquals(
         new New(8, "current"), upgrade(history, 4, "{\"radius\":8,\"mode\":\"current\"}").value());

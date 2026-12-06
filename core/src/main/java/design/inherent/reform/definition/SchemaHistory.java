@@ -219,6 +219,22 @@ public final class SchemaHistory<T> {
     return authoredSteps;
   }
 
+  /** Exact traversal order for this observed version, distinct from authored display order. */
+  public List<MigrationStepDescriptor> route(int observedVersion) {
+    if (!schemas.containsKey(observedVersion))
+      throw new PolicyRefusal(
+          "migration.unsupported_version",
+          "The observed schema version has no admitted migration route.");
+    var result = new ArrayList<MigrationStepDescriptor>();
+    int version = observedVersion;
+    while (version != current.schemaVersion()) {
+      var step = edges.get(version);
+      result.add(step.descriptor());
+      version = step.to().schemaVersion();
+    }
+    return List.copyOf(result);
+  }
+
   public Optional<Schema<?>> schemaAt(int version) {
     return Optional.ofNullable(schemas.get(version));
   }

@@ -83,6 +83,32 @@ final class RecoveryFiles {
           throw new IOException("Recovery source ACLs were not retained");
       }
     }
+
+    String digest() {
+      var declared = new com.google.gson.JsonArray();
+      declared.add(posix != null ? "posix" : "acl");
+      declared.add(owner.getName());
+      if (posix != null) {
+        declared.add(group.getName());
+        var permissions = new com.google.gson.JsonArray();
+        posix.stream().map(Enum::name).sorted().forEach(permissions::add);
+        declared.add(permissions);
+      } else {
+        for (var entry : acl) {
+          var tuple = new com.google.gson.JsonArray();
+          tuple.add(entry.principal().getName());
+          tuple.add(entry.type().name());
+          var permissions = new com.google.gson.JsonArray();
+          entry.permissions().stream().map(Enum::name).sorted().forEach(permissions::add);
+          tuple.add(permissions);
+          var flags = new com.google.gson.JsonArray();
+          entry.flags().stream().map(Enum::name).sorted().forEach(flags::add);
+          tuple.add(flags);
+          declared.add(tuple);
+        }
+      }
+      return hash(declared.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
   }
 
   private final VersionedSource<?> source;
@@ -143,6 +169,17 @@ final class RecoveryFiles {
         .parent(false, source.store().sourceDirectoryEntryLimit())
         .orElseThrow(() -> new IOException("Source parent is absent"));
     var path = source.binding().path();
+    return confidentialityAt(path);
+  }
+
+  Confidentiality materialConfidentiality(UUID operation, boolean target) throws IOException {
+    var directory =
+        operationDirectory(operation, false, null, () -> {})
+            .orElseThrow(() -> corrupt("Recovery operation is absent"));
+    return confidentialityAt(directory.resolve(target ? "target.bin" : "original.bin"));
+  }
+
+  private static Confidentiality confidentialityAt(Path path) throws IOException {
     var attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
     if (!attrs.isRegularFile() || attrs.isSymbolicLink())
       throw new IOException("Recovery requires a regular source");
@@ -261,6 +298,30 @@ final class RecoveryFiles {
       }
     }
     return Collections.unmodifiableSet(result);
+  }
+
+  long byteCount(UUID operation) throws IOException {
+    var names = entries(operation);
+    var directory =
+        operationDirectory(operation, false, null, () -> {})
+            .orElseThrow(() -> corrupt("Recovery operation is absent"));
+    long total = 0;
+    for (var name : names) {
+      var attrs =
+          Files.readAttributes(
+              directory.resolve(name), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      long limit =
+          name.endsWith(".bin")
+              ? Math.min(source.store().sourceByteLimit(), options.retention().maximumBytes())
+              : options.limits().maximumMetadataBytes();
+      if (!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.size() > limit)
+        throw corrupt("Recovery file exceeds its regular-file admission");
+      total = Math.addExact(total, attrs.size());
+      if (total > options.retention().maximumBytes())
+        throw new PolicyRefusal(
+            "migration.capacity", "Recovery material exceeds the source history byte limit.");
+    }
+    return total;
   }
 
   private byte[] read(UUID operation, String name, int maximumBytes) throws IOException {

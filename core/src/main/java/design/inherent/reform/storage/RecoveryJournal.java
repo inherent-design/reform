@@ -1,0 +1,411 @@
+package design.inherent.reform.storage;
+
+import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.migration.*;
+import design.inherent.reform.owner.CommitReceipt;
+import design.inherent.reform.owner.PolicyRefusal;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/**
+ * Bounded source-local recovery metadata. Original file owners supply actual authorization and
+ * serialize calls on their existing lane. This class never writes a configuration source.
+ */
+public final class RecoveryJournal<T> {
+  /** Verified retained material, not a write, resume, or confirmation capability. */
+  public static final class Entry {
+    private final Object journal;
+    private final RecoveryRecord intent, last;
+    private final byte[] original, target;
+    private final String lastHash;
+    private final long byteCount;
+    private final boolean declarationsMatch, writeEntered, publicationPending;
+
+    private Entry(
+        Object journal,
+        RecoveryRecord intent,
+        RecoveryRecord last,
+        byte[] original,
+        byte[] target,
+        String lastHash,
+        long byteCount,
+        boolean declarationsMatch,
+        boolean writeEntered,
+        boolean publicationPending) {
+      this.journal = journal;
+      this.intent = intent;
+      this.last = last;
+      this.original = original.clone();
+      this.target = target.clone();
+      this.lastHash = lastHash;
+      this.byteCount = byteCount;
+      this.declarationsMatch = declarationsMatch;
+      this.writeEntered = writeEntered;
+      this.publicationPending = publicationPending;
+    }
+
+    public UUID operationId() {
+      return intent.operation();
+    }
+
+    public DocumentId documentId() {
+      return intent.document();
+    }
+
+    public MigrationKind kind() {
+      return intent.kind();
+    }
+
+    public MigrationPhase phase() {
+      return last.phase();
+    }
+
+    public OptionalInt fromVersion() {
+      return optionalInt(intent.fromVersion());
+    }
+
+    public OptionalInt toVersion() {
+      return optionalInt(intent.toVersion());
+    }
+
+    public SourceSchemaState fromState() {
+      return intent.fromState();
+    }
+
+    public SourceSchemaState toState() {
+      return intent.toState();
+    }
+
+    public String originalHash() {
+      return intent.originalHash();
+    }
+
+    public String targetHash() {
+      return intent.targetHash();
+    }
+
+    public int originalBytes() {
+      return intent.originalBytes();
+    }
+
+    public int targetBytes() {
+      return intent.targetBytes();
+    }
+
+    public int sequence() {
+      return last.sequence();
+    }
+
+    public int reservedStateRecords() {
+      return intent.reservedStateRecords();
+    }
+
+    public long reservedBytes() {
+      return intent.reservedBytes();
+    }
+
+    public long byteCount() {
+      return byteCount;
+    }
+
+    public String lastRecordHash() {
+      return lastHash;
+    }
+
+    public boolean declarationsMatch() {
+      return declarationsMatch;
+    }
+
+    public boolean writeEntered() {
+      return writeEntered;
+    }
+
+    public Optional<OwnedFile.Persistence> persistence() {
+      return last.persistence();
+    }
+
+    public Optional<CommitReceipt.Application> application() {
+      return last.application();
+    }
+
+    public Optional<UUID> clearsRestoreHold() {
+      return intent.clearsRestoreHold();
+    }
+
+    public List<MigrationStepDescriptor> steps() {
+      return intent.steps();
+    }
+
+    public RecoveryPointRef point() {
+      return new RecoveryPointRef(operationId(), originalHash());
+    }
+
+    /** Source-private data, not a diagnostic or public report. */
+    public String originalText() throws CharacterCodingException {
+      return text(original);
+    }
+
+    /** Exact retained output; reading it never reruns a transform or serializer. */
+    public String targetText() throws CharacterCodingException {
+      return text(target);
+    }
+
+    public boolean settled() {
+      if (phase() == MigrationPhase.CANCELLED && !writeEntered && !publicationPending) return true;
+      return phase() == MigrationPhase.SETTLED
+          && persistence().isPresent()
+          && persistence().orElseThrow() != OwnedFile.Persistence.UNKNOWN
+          && application().isPresent()
+          && application().orElseThrow() != CommitReceipt.Application.UNAVAILABLE;
+    }
+
+    private static OptionalInt optionalInt(Optional<Integer> version) {
+      return version.isPresent() ? OptionalInt.of(version.orElseThrow()) : OptionalInt.empty();
+    }
+
+    private static String text(byte[] bytes) throws CharacterCodingException {
+      return StandardCharsets.UTF_8
+          .newDecoder()
+          .onMalformedInput(CodingErrorAction.REPORT)
+          .onUnmappableCharacter(CodingErrorAction.REPORT)
+          .decode(ByteBuffer.wrap(bytes))
+          .toString();
+    }
+  }
+
+  private final Object identity = new Object();
+  private final VersionedSource<T> source;
+  private final MigrationOptions options;
+  private final RecoveryFiles files;
+
+  /** Construction is pure and allocates no files, owner, executor, or source writer. */
+  public RecoveryJournal(VersionedSource<T> source, String ownerRole, MigrationOptions options) {
+    this.source = Objects.requireNonNull(source);
+    this.options = Objects.requireNonNull(options);
+    files = new RecoveryFiles(source, ownerRole, options);
+  }
+
+  /** Bounded membership/size admission occurs before retaining any operation's payloads. */
+  public List<Entry> inventory() throws IOException {
+    var operations = files.operations();
+    long total = 0;
+    for (var operation : operations) {
+      total = Math.addExact(total, files.byteCount(operation));
+      if (total > options.retention().maximumBytes())
+        throw capacity("Recovery inventory exceeds its byte limit.");
+    }
+    var result = new ArrayList<Entry>();
+    for (var operation : operations) result.add(read(operation));
+    return List.copyOf(result);
+  }
+
+  /**
+   * Read-only strict chain/material validation. An unknown or partial entry is preserved and
+   * refused.
+   */
+  public Entry read(UUID operation) throws IOException {
+    Objects.requireNonNull(operation);
+    var names = files.entries(operation);
+    if (!names.containsAll(Set.of("original.bin", "target.bin", "intent.json")))
+      throw corrupt("Recovery material is incomplete.");
+    long size = files.byteCount(operation);
+    byte[] intentBytes = files.readMetadata(operation, 0);
+    var intent = RecoveryRecord.decode(intentBytes, options.limits());
+    if (!intent.operation().equals(operation)
+        || !intent.document().equals(source.schema().id())
+        || !intent.sourceKey().equals(files.sourceKey())
+        || intent.sequence() != 0)
+      throw corrupt("Recovery identity does not match this actual source.");
+    if (intentBytes.length > intent.reservedMetadataBytes())
+      throw corrupt("Recovery intent exceeds its own reservation.");
+    int states = names.size() - 3;
+    if (states > intent.reservedStateRecords())
+      throw corrupt("Recovery state count exceeds its reservation.");
+    var expected = new TreeSet<>(Set.of("original.bin", "target.bin", "intent.json"));
+    var last = intent;
+    String prior = RecoveryFiles.hash(intentBytes);
+    boolean entered = false;
+    boolean publishing = false;
+    for (int sequence = 1; sequence <= states; sequence++) {
+      expected.add(String.format(Locale.ROOT, "state-%03d.json", sequence));
+      byte[] bytes = files.readMetadata(operation, sequence);
+      var record = RecoveryRecord.decode(bytes, options.limits());
+      if (record.sequence() != sequence
+          || !record.previousHash().equals(Optional.of(prior))
+          || !intent.sameOperation(record)
+          || bytes.length > intent.reservedMetadataBytes()
+          || !transition(last.phase(), record.phase()))
+        throw corrupt("Recovery sequence, basis, or predecessor digest does not match.");
+      entered |= record.phase() == MigrationPhase.WRITE_ENTERED;
+      publishing |= record.phase() == MigrationPhase.PUBLICATION_PENDING;
+      last = record;
+      prior = RecoveryFiles.hash(bytes);
+    }
+    if (!expected.equals(names))
+      throw corrupt("Recovery membership is not the complete declared sequence.");
+    byte[] original = files.readMaterial(operation, false);
+    byte[] target = files.readMaterial(operation, true);
+    if (original.length != intent.originalBytes()
+        || target.length != intent.targetBytes()
+        || !RecoveryFiles.hash(original).equals(intent.originalHash())
+        || !RecoveryFiles.hash(target).equals(intent.targetHash()))
+      throw corrupt("Recovery bytes disagree with the retained hashes or lengths.");
+    if (!files
+            .materialConfidentiality(operation, false)
+            .digest()
+            .equals(intent.confidentialityHash())
+        || !files
+            .materialConfidentiality(operation, true)
+            .digest()
+            .equals(intent.confidentialityHash()))
+      throw corrupt("Recovery material permissions disagree with their retained policy.");
+    // A byte-matching but malformed UTF-8 backup still cannot enter this source's text writer.
+    Entry.text(original);
+    Entry.text(target);
+    if (!names.equals(files.entries(operation)))
+      throw corrupt("Recovery membership changed during inspection.");
+    return new Entry(
+        identity,
+        intent,
+        last,
+        original,
+        target,
+        prior,
+        size,
+        declarationsMatch(intent),
+        entered,
+        publishing);
+  }
+
+  /**
+   * Retain complete recovery material and PREPARED before the caller may enter its source writer.
+   */
+  public Entry begin(
+      UUID operation, UUID context, VersionedSource.Prepared<T> prepared, Runnable current)
+      throws IOException {
+    Objects.requireNonNull(current).run();
+    if (options.policy() == MigrationPolicy.DISABLED)
+      throw new PolicyRefusal("migration.disabled", "Source migration is disabled for this owner.");
+    if (!source.owns(prepared) || !prepared.original().present())
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "The preparation belongs to another source.");
+    var retained = inventory();
+    if (retained.stream().anyMatch(entry -> entry.operationId().equals(operation)))
+      throw corrupt("The operation already exists; reconcile its retained records.");
+    var actual = source.store().read();
+    if (!actual.source().revision().equals(prepared.original().revision())
+        || !actual.source().text().equals(prepared.original().text()))
+      throw new PolicyRefusal("migration.source_conflict", "The source changed after preview.");
+    long occupied = retained.stream().mapToLong(Entry::byteCount).sum();
+    int settled = (int) retained.stream().filter(Entry::settled).count();
+    long reserved =
+        files.reserve(
+            occupied,
+            settled,
+            retained.size() - settled,
+            prepared.original().text().orElseThrow().getBytes(StandardCharsets.UTF_8).length,
+            prepared.targetText().getBytes(StandardCharsets.UTF_8).length);
+    var confidentiality = files.confidentiality();
+    var intent =
+        RecoveryRecord.upgrade(
+            operation,
+            context,
+            source,
+            prepared,
+            files.sourceKey(),
+            confidentiality.digest(),
+            options,
+            reserved,
+            Optional.empty());
+    var bytes = intent.encode(options.limits()); // refuse metadata capacity before any file effect
+    current.run();
+    files.writeMaterial(operation, prepared, confidentiality, current);
+    files.writeMetadata(operation, 0, bytes, confidentiality, current);
+    var first = read(operation);
+    return append(
+        first, context, MigrationPhase.PREPARED, Optional.empty(), Optional.empty(), current);
+  }
+
+  /** Append one immutable observation after exact current-chain/declaration admission. */
+  public Entry append(
+      Entry expected,
+      UUID context,
+      MigrationPhase phase,
+      Optional<OwnedFile.Persistence> persistence,
+      Optional<CommitReceipt.Application> application,
+      Runnable current)
+      throws IOException {
+    if (Objects.requireNonNull(expected).journal != identity)
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "The journal observation belongs to another binding.");
+    Objects.requireNonNull(current).run();
+    var actual = read(expected.operationId());
+    if (!actual.declarationsMatch())
+      throw new PolicyRefusal(
+          "migration.declaration_changed",
+          "Recovery declarations changed; preserve the original operation for review.");
+    if (expected.sequence()
+        >= Math.min(expected.reservedStateRecords(), options.limits().maximumStateRecords()))
+      throw capacity("Recovery state admission has no room for another observation.");
+    if (!transition(expected.phase(), phase))
+      throw corrupt("The requested recovery transition is not admitted.");
+    var next =
+        expected.last.observed(context, expected.lastRecordHash(), phase, persistence, application);
+    var bytes = next.encode(options.limits());
+    if (bytes.length > expected.intent.reservedMetadataBytes())
+      throw capacity("The observation exceeds its reserved metadata allowance.");
+    // A lost acknowledgement can return an already-published exact next record without rewriting
+    // it.
+    if (actual.sequence() == expected.sequence() + 1
+        && actual.lastRecordHash().equals(RecoveryFiles.hash(bytes))) return actual;
+    if (actual.sequence() != expected.sequence()
+        || !actual.lastRecordHash().equals(expected.lastRecordHash()))
+      throw new PolicyRefusal(
+          "migration.source_conflict", "The recovery observation changed; reconcile it again.");
+    current.run();
+    files.writeMetadata(
+        expected.operationId(),
+        next.sequence(),
+        bytes,
+        files.materialConfidentiality(expected.operationId(), false),
+        current);
+    return read(expected.operationId());
+  }
+
+  private boolean declarationsMatch(RecoveryRecord record) {
+    return record.historyId().equals(source.history().id())
+        && record.historyRevision() == source.history().declarationRevision()
+        && record.historyDigest().equals(source.history().declarationDigest())
+        && record.formatId().equals(source.formatId())
+        && record.formatRevision() == source.formatRevision()
+        && record.formatDigest().equals(RecoveryRecord.formatDigest(source))
+        && record.policy() == options.policy();
+  }
+
+  private static boolean transition(MigrationPhase from, MigrationPhase to) {
+    if (to == MigrationPhase.PREPARING || from == MigrationPhase.SETTLED) return false;
+    if (from == MigrationPhase.PREPARING) return to == MigrationPhase.PREPARED;
+    if (to == MigrationPhase.HELD || to == MigrationPhase.CANCELLED) return true;
+    return switch (from) {
+      case PREPARED -> to == MigrationPhase.WRITE_ENTERED;
+      case WRITE_ENTERED -> to == MigrationPhase.SOURCE_CONFIRMED;
+      case SOURCE_CONFIRMED ->
+          to == MigrationPhase.PUBLICATION_PENDING || to == MigrationPhase.SETTLED;
+      case PUBLICATION_PENDING -> to == MigrationPhase.SETTLED;
+      case HELD, CANCELLED -> true; // fresh resume admission belongs to the actual owner service
+      default -> false;
+    };
+  }
+
+  private static PolicyRefusal corrupt(String message) {
+    return new PolicyRefusal("migration.recovery_corrupt", message, false);
+  }
+
+  private static PolicyRefusal capacity(String message) {
+    return new PolicyRefusal("migration.capacity", message, false);
+  }
+}

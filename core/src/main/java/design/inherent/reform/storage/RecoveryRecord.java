@@ -147,6 +147,74 @@ record RecoveryRecord(
       throw new IllegalArgumentException("Expected a complete SHA-256 digest");
   }
 
+  static <T> RecoveryRecord upgrade(
+      UUID operation,
+      UUID context,
+      VersionedSource<T> source,
+      VersionedSource.Prepared<T> prepared,
+      String sourceKey,
+      String confidentiality,
+      MigrationOptions options,
+      long reservedBytes,
+      Optional<UUID> clearsHold) {
+    if (!source.owns(prepared) || !prepared.original().present())
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "The recovery preparation belongs to another source.");
+    var classification = source.classify(prepared.original().text().orElseThrow());
+    if (classification.state() != SourceSchemaState.UPGRADE_AVAILABLE)
+      throw new PolicyRefusal(
+          "migration.source_conflict",
+          "The prepared source is not a valid declared historical version.");
+    int version = classification.observedVersion().orElseThrow();
+    var route = source.history().route(version);
+    if (route.size() > options.limits().maximumSteps())
+      throw new PolicyRefusal(
+          "migration.capacity", "The selected route exceeds the operation's step limit.");
+    byte[] original = prepared.original().text().orElseThrow().getBytes(StandardCharsets.UTF_8);
+    byte[] target = prepared.targetText().getBytes(StandardCharsets.UTF_8);
+    return new RecoveryRecord(
+        1,
+        operation,
+        source.schema().id(),
+        sourceKey,
+        MigrationKind.UPGRADE,
+        source.history().id(),
+        source.history().declarationRevision(),
+        source.history().declarationDigest(),
+        source.formatId(),
+        source.formatRevision(),
+        formatDigest(source),
+        options.policy(),
+        context,
+        context,
+        Optional.of(version),
+        Optional.of(source.schema().schemaVersion()),
+        SourceSchemaState.UPGRADE_AVAILABLE,
+        SourceSchemaState.CURRENT,
+        RecoveryFiles.hash(original),
+        RecoveryFiles.hash(target),
+        original.length,
+        target.length,
+        0,
+        Optional.empty(),
+        MigrationPhase.PREPARING,
+        Optional.empty(),
+        Optional.empty(),
+        route,
+        confidentiality,
+        Optional.empty(),
+        Optional.empty(),
+        clearsHold,
+        options.limits().maximumStateRecords(),
+        options.limits().maximumMetadataBytes(),
+        reservedBytes);
+  }
+
+  static String formatDigest(VersionedSource<?> source) {
+    return RecoveryFiles.hash(
+        (source.formatId() + "\n" + source.formatRevision()).getBytes(StandardCharsets.UTF_8));
+  }
+
   RecoveryRecord observed(
       UUID context,
       String priorRecordHash,

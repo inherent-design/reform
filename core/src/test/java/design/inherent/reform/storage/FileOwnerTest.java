@@ -25,6 +25,7 @@ import design.inherent.reform.value.ValueType;
 import design.inherent.reform.value.ValueTypes;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
@@ -100,6 +101,14 @@ class FileOwnerTest {
         Schema<Profile> definition,
         Function<OwnerContext, LiveApplication<Profile>> liveApplication)
         throws Exception {
+      this(definition, liveApplication, ApplicationEffects.OWNER_PUBLICATION);
+    }
+
+    Harness(
+        Schema<Profile> definition,
+        Function<OwnerContext, LiveApplication<Profile>> liveApplication,
+        ApplicationEffects requirements)
+        throws Exception {
       long nativeThread = nativeCall(() -> Thread.currentThread().threadId());
       var source =
           new JsonStore<>(
@@ -143,13 +152,9 @@ class FileOwnerTest {
           nativeCall(
               () ->
                   liveApplication == null
-                      ? new FileOwner<>(context, source, 8)
+                      ? new FileOwner<>(context, source, 8, requirements)
                       : new FileOwner<>(
-                          context,
-                          source,
-                          8,
-                          ApplicationEffects.OWNER_PUBLICATION,
-                          liveApplication.apply(context)));
+                          context, source, 8, requirements, liveApplication.apply(context)));
       session =
           nativeCall(
               () ->
@@ -194,6 +199,94 @@ class FileOwnerTest {
           throw new AssertionError(interrupted);
         }
       }
+    }
+  }
+
+  @Test
+  void metadataOnlyRequirementsDoNotCertifyAnExternalApplication() throws Exception {
+    var requirements =
+        ApplicationEffects.root(
+            ApplicationEffects.Timing.EXPLICIT_RELOAD,
+            "Reload the owning resource to consume these values.");
+    try (var h = new Harness(DEFINITION, null, requirements)) {
+      var initialized = await(h.session.initialize());
+      assertEquals(CommitReceipt.Persistence.SAVED, initialized.persistence());
+      assertEquals(CommitReceipt.Application.PARTIAL, initialized.application());
+      assertEquals(new Profile(1), h.owner.handle().view().value().orElseThrow());
+      assertEquals(1, initialized.requirements().size());
+      assertEquals(
+          CommitReceipt.RequirementKind.OWNER_MANAGED,
+          initialized.requirements().getFirst().kind());
+      var before = await(h.session.read());
+      var saved = await(h.session.commit(await(h.session.prepare(before, changed(before, "4")))));
+      assertEquals(CommitReceipt.Persistence.SAVED, saved.persistence());
+      assertEquals(CommitReceipt.Application.PARTIAL, saved.application());
+      assertEquals(new Profile(4), h.owner.handle().view().value().orElseThrow());
+      assertEquals(initialized.requirements(), saved.requirements());
+      assertTrue(saved.applicationReport().valid());
+    }
+  }
+
+  @Test
+  void actualLiveReadbackStillConfirmsItsOriginalEffectWithoutExtraCalls() throws Exception {
+    var applied = new AtomicReference<Profile>();
+    var calls = new AtomicInteger();
+    var requirements =
+        ApplicationEffects.root(
+            ApplicationEffects.Timing.OWNER_MANAGED,
+            "The original owner supplies its qualified effect and readback.");
+    try (var h =
+        new Harness(
+            DEFINITION,
+            context ->
+                new LiveApplication<>(
+                    value -> {
+                      context.requireOwner();
+                      return value.equals(applied.get());
+                    },
+                    value -> {
+                      context.requireOwner();
+                      calls.incrementAndGet();
+                      applied.set(value);
+                    }),
+            requirements)) {
+      var initialized = await(h.session.initialize());
+      assertEquals(CommitReceipt.Application.APPLIED, initialized.application());
+      assertTrue(initialized.requirements().isEmpty());
+      assertEquals(1, calls.get());
+      var before = await(h.session.read());
+      var saved = await(h.session.commit(await(h.session.prepare(before, changed(before, "4")))));
+      assertEquals(CommitReceipt.Application.APPLIED, saved.application());
+      assertTrue(saved.requirements().isEmpty());
+      assertEquals(2, calls.get());
+      assertEquals(new Profile(4), applied.get());
+      int persisted = h.writes.get();
+      assertEquals(
+          CommitReceipt.Application.APPLIED,
+          await(h.session.applySaved(await(h.session.read()))).application());
+      assertEquals(2, calls.get());
+      assertEquals(persisted, h.writes.get());
+    }
+  }
+
+  @Test
+  void completedOwnerPublicationDoesNotRemainAsAnUnmetMixedRequirement() throws Exception {
+    var requirements =
+        new ApplicationEffects(
+            List.of(
+                new ApplicationEffects.Rule(
+                    FieldPath.ROOT,
+                    java.util.Set.of(
+                        ApplicationEffects.Timing.OWNER_PUBLICATION,
+                        ApplicationEffects.Timing.GAME_RESTART),
+                    "Restart the game to consume the remaining selection.")));
+    try (var h = new Harness(DEFINITION, null, requirements)) {
+      var initialized = await(h.session.initialize());
+      assertEquals(CommitReceipt.Application.PARTIAL, initialized.application());
+      assertEquals(1, initialized.requirements().size());
+      assertEquals(
+          CommitReceipt.RequirementKind.GAME_RESTART, initialized.requirements().getFirst().kind());
+      assertEquals(new Profile(1), h.owner.handle().view().value().orElseThrow());
     }
   }
 

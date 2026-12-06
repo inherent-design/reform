@@ -662,7 +662,9 @@ public final class FileOwner<T> {
                       ? new Applied(
                           mode == Mode.NEW_WORLD_DEFAULTS
                               ? Application.STAGED
-                              : Application.APPLIED,
+                              : mode == Mode.LIVE && !applicationRequirements.isEmpty()
+                                  ? Application.PARTIAL
+                                  : Application.APPLIED,
                           ValidationReport.VALID)
                       : applicationFailure(report(failure)));
     }
@@ -1053,7 +1055,7 @@ public final class FileOwner<T> {
   private final RuntimePolicy<T> runtime;
   private final SerialLane lane;
   private final ApplicationEffects applicationEffects;
-  private final List<CommitReceipt.Requirement> stagedRequirements;
+  private final List<CommitReceipt.Requirement> applicationRequirements;
   private final Mode mode;
   private final Initialization initialization;
   private volatile TextStore<T> storage;
@@ -1112,7 +1114,7 @@ public final class FileOwner<T> {
     this.storage = Objects.requireNonNull(storage);
     this.applicationEffects = Objects.requireNonNull(applicationEffects);
     this.mode = Objects.requireNonNull(mode);
-    stagedRequirements =
+    applicationRequirements =
         switch (mode) {
           case STARTUP -> STARTUP_REQUIREMENTS;
           case NEW_WORLD_DEFAULTS -> DEFAULTS_REQUIREMENTS;
@@ -1120,7 +1122,8 @@ public final class FileOwner<T> {
               applicationEffects.rules().stream()
                   .flatMap(rule -> rule.requirements().stream())
                   .toList();
-          case LIVE -> List.of();
+          case LIVE ->
+              liveApplication == null ? deferredRequirements(applicationEffects) : List.of();
         };
     this.initialization = Objects.requireNonNull(initialization);
     this.liveApplication = liveApplication;
@@ -1136,6 +1139,21 @@ public final class FileOwner<T> {
             runtime.close();
           }
         });
+  }
+
+  private static List<CommitReceipt.Requirement> deferredRequirements(ApplicationEffects effects) {
+    return effects.rules().stream()
+        .flatMap(
+            rule -> {
+              var timings = java.util.EnumSet.copyOf(rule.timings());
+              timings.remove(ApplicationEffects.Timing.OWNER_PUBLICATION);
+              return timings.isEmpty()
+                  ? java.util.stream.Stream.<CommitReceipt.Requirement>empty()
+                  : new ApplicationEffects.Rule(rule.path(), timings, rule.explanation())
+                      .requirements().stream();
+            })
+        .distinct()
+        .toList();
   }
 
   /**
@@ -1303,7 +1321,9 @@ public final class FileOwner<T> {
             observation,
             persistenceReport,
             applicationReport,
-            application == Application.STAGED ? stagedRequirements : List.of());
+            application == Application.STAGED || application == Application.PARTIAL
+                ? applicationRequirements
+                : List.of());
     if (context.isOpen()) lastReceipt.set(receipt);
     return receipt;
   }

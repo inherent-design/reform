@@ -219,6 +219,84 @@ class FileOwnerMigrationBoundaryTest {
   }
 
   @Test
+  void disabledServiceClassifiesButDoesNotSelectOrExecuteEvolution() throws Exception {
+    try (var h = new Fixture()) {
+      var retained =
+          new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed())
+              .begin(UUID.randomUUID(), h.context.id(), historicalPreparation(h), () -> {});
+      var disabled =
+          new MigrationOptions(
+              MigrationPolicy.DISABLED, MigrationLimits.standard(), RecoveryRetention.standard());
+      var actions = h.nativeCall(() -> h.owner.migrations(h.source, disabled, h.access));
+      var before = fileTree(root);
+      var inspected =
+          result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.GUI)));
+      assertEquals(SourceSchemaState.UPGRADE_AVAILABLE, inspected.state());
+      assertFalse(actions.status().canPreview());
+      assertFalse(actions.status().canRestore());
+      var preview = result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.GUI)));
+      assertTrue(preview.plan().isEmpty());
+      var reconciled =
+          result(
+              h.nativeCall(
+                  () ->
+                      actions.reconcile(
+                          OperationDescriptor.EntryPoint.GUI, retained.operationId())));
+      assertEquals(SourceRelation.ORIGINAL, reconciled.relation());
+      assertTrue(reconciled.resumePlan().isEmpty());
+      var restore =
+          await(
+              h.nativeCall(
+                      () ->
+                          actions.restore(
+                              OperationDescriptor.EntryPoint.GUI,
+                              actions.status().recoveryPoints().getFirst().point(),
+                              inspected))
+                  .completion());
+      assertEquals(OperationSnapshot.State.REFUSED, restore.state());
+      assertEquals(before, fileTree(root));
+      assertEquals(1, h.transforms.get());
+      assertEquals(1, h.applications.get());
+    }
+  }
+
+  @Test
+  void retentionRefusalThroughTheActualServiceKeepsEveryExistingPointAndSource() throws Exception {
+    try (var h = new Fixture()) {
+      Files.writeString(h.store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+      var options =
+          new MigrationOptions(
+              MigrationPolicy.REQUIRE_CONFIRMATION,
+              MigrationLimits.standard(),
+              new RecoveryRetention(1, 8L * 1024 * 1024));
+      var actions = h.nativeCall(() -> h.owner.migrations(h.source, options, h.access));
+      var first = result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.GUI)));
+      result(
+          h.nativeCall(
+              () ->
+                  actions.commit(OperationDescriptor.EntryPoint.GUI, first.plan().orElseThrow())));
+      Files.writeString(h.store.binding().path(), "{\"schemaVersion\":1,\"values\":8}");
+      var before = fileTree(root);
+      var second = result(h.nativeCall(() -> actions.preview(OperationDescriptor.EntryPoint.GUI)));
+      var refused =
+          await(
+              h.nativeCall(
+                      () ->
+                          actions.commit(
+                              OperationDescriptor.EntryPoint.GUI, second.plan().orElseThrow()))
+                  .completion());
+      assertEquals(OperationSnapshot.State.REFUSED, refused.state());
+      assertTrue(
+          refused.report().issues().stream()
+              .anyMatch(issue -> issue.code().equals("migration.capacity")));
+      assertTrue(refused.result().isEmpty());
+      assertEquals(before, fileTree(root));
+      assertEquals(2, h.applications.get());
+      assertEquals(1, actions.status().recoveryPoints().size());
+    }
+  }
+
+  @Test
   void unreadableCurrentSourceDoesNotHideItsVerifiedRecoveryInventory() throws Exception {
     try (var h = new Fixture()) {
       var prepared = historicalPreparation(h);

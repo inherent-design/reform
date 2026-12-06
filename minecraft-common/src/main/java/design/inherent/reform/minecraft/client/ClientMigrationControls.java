@@ -256,7 +256,30 @@ final class ClientMigrationControls<T> implements AutoCloseable {
     status
         .lastReceipt()
         .ifPresent(
-            last -> panel.row(text("last_change", "Last change"), MigrationFeedback.receipt(last)));
+            last -> {
+              panel.row(text("last_change", "Last change"), MigrationFeedback.receipt(last));
+              var remaining =
+                  last.originalReceipt().map(value -> value.requirements()).orElse(List.of());
+              for (var requirement : remaining.stream().limit(64).toList())
+                panel.row(
+                    status
+                        .source()
+                        .map(
+                            value ->
+                                FieldLabels.input(
+                                    value.documentId(),
+                                    requirement.path(),
+                                    text("application_required", "Application required"),
+                                    presentation))
+                        .orElseGet(() -> text("application_required", "Application required")),
+                    Component.literal(requirement.explanation()));
+              if (remaining.size() > 64)
+                panel.row(
+                    text("more_requirements", "Additional requirements"),
+                    text(
+                        "requirements_omitted",
+                        "More application requirements remain in the original result."));
+            });
     var diagnostics =
         java.util.stream.Stream.concat(status.report().issues().stream(), report.issues().stream())
             .distinct()

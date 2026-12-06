@@ -117,6 +117,7 @@ public final class MigrationCommands {
                                     || !same(selected.target(), target)
                                     || !selected.value().id().equals(id))
                                   throw missing(
+                                      target,
                                       "Preview this source again and review its operation ID before upgrading.");
                                 preview = null;
                                 return target
@@ -163,6 +164,7 @@ public final class MigrationCommands {
                                     || !same(selected.target(), target)
                                     || !selected.value().operationId().equals(id))
                                   throw missing(
+                                      target,
                                       "Reconcile this recovery operation and review the current source before resuming.");
                                 resume = null;
                                 return target
@@ -444,6 +446,18 @@ public final class MigrationCommands {
         report = value.report();
       }
       var text = new StringBuilder(message.getString());
+      if (result instanceof MigrationReceipt<?> value) {
+        var requirements =
+            value.originalReceipt().map(actual -> actual.requirements()).orElse(List.of());
+        int shown = 0;
+        for (var requirement : requirements) {
+          if (text.length() + requirement.explanation().length() > 5000) break;
+          text.append("\nApplication required: ").append(requirement.explanation());
+          shown++;
+        }
+        if (shown < requirements.size())
+          text.append("\nAdditional application requirements remain in the operation result.");
+      }
       int displayed = 0;
       for (var issue : report.issues()) {
         if (text.length() + issue.fallback().length() > 6000) break;
@@ -496,6 +510,21 @@ public final class MigrationCommands {
                 "Migration feedback delivery failed; the original operation result is unchanged",
                 failed);
       }
+    }
+
+    private static PolicyRefusal missing(Target<?> target, String next) {
+      return target
+          .actions()
+          .status()
+          .activeOperation()
+          .map(
+              operation ->
+                  new PolicyRefusal(
+                      "migration.recovery_pending",
+                      "Inspect recovery for unfinished operation "
+                          + operation
+                          + " before choosing another saved-source change."))
+          .orElseGet(() -> missing(next));
     }
 
     private static PolicyRefusal missing(String next) {

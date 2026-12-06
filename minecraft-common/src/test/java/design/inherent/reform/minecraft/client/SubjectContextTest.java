@@ -31,6 +31,147 @@ class SubjectContextTest {
       new UiLens<>(
           Subject::lid, (before, value) -> new Subject(before.enabled(), value, before.retained()));
 
+  private static UiRead<ScalarSliderParts.Tuning> tuning(UiScope scope) {
+    return scope.derive(
+        new UiReadKey<>(
+            DocumentId.parse("test:subject_tuning"),
+            SnapshotPolicy.immutable(),
+            SnapshotContext.Limits.CONFIGURATION,
+            128,
+            ignored -> 64),
+        List.of(),
+        ignored -> ScalarSliderParts.Tuning.DEFAULT);
+  }
+
+  private static ValueType<Double> sliderType() {
+    return ValueTypes.numericDisplay(
+        LID,
+        new design.inherent.reform.presentation.NumericDisplay(
+                "ratio",
+                List.of(
+                    new design.inherent.reform.presentation.NumericDisplay.Unit(
+                        "ratio", "fraction", java.math.BigDecimal.ONE)),
+                new java.math.BigDecimal("0.001"),
+                Optional.empty(),
+                design.inherent.reform.serialization.DecimalText.Limits.CONFIGURATION)
+            .withSlider());
+  }
+
+  @Test
+  void stampedSliderProjectsOneCompleteSubjectAndReleaseCommitsOnlyOnce() {
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var parent = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var parts = new AtomicReference<ScalarSliderParts<Double>>();
+      var other = new AtomicReference<UiBinding<Boolean>>();
+      var form =
+          SubjectForms.compose(
+              parent,
+              DocumentId.parse("test:slider_subject"),
+              TYPE,
+              new Subject(true, 0.2, true),
+              context -> {
+                parts.set(
+                    context.slider(
+                        "lid",
+                        UiText.of(Component.literal("Lid")),
+                        UiText.of(Component.empty()),
+                        sliderType(),
+                        LENS,
+                        tuning(context.scope())));
+                other.set(
+                    context.binding(
+                        "enabled",
+                        BOOL,
+                        new UiLens<>(
+                            Subject::enabled,
+                            (before, value) ->
+                                new Subject(value, before.lid(), before.retained()))));
+                return Views.scalarSlider("lid", parts.get());
+              });
+      try (var attachment = parent.child()) {
+        var control = parts.get().attach(attachment);
+        var capture = control.begin().capture().orElseThrow();
+        assertInstanceOf(UiActionResult.Applied.class, control.slide(capture, 0.371));
+        assertEquals(new Subject(true, 0.2, true), form.value().snapshot().value());
+        assertEquals(new Subject(true, 0.371, true), form.displayValue().snapshot().value());
+        assertInstanceOf(UiActionResult.Applied.class, other.get().changes().invoke(true));
+        assertEquals(new Subject(true, 0.371, true), form.displayValue().snapshot().value());
+        assertInstanceOf(UiActionResult.Applied.class, control.commit(capture));
+        assertEquals(new Subject(true, 0.371, true), form.value().snapshot().value());
+        assertEquals(form.value().snapshot().value(), form.displayValue().snapshot().value());
+        assertInstanceOf(UiActionResult.Refused.class, control.commit(capture));
+        var cancelled = control.begin().capture().orElseThrow();
+        assertInstanceOf(UiActionResult.Applied.class, control.slide(cancelled, 0.8));
+        assertEquals(0.8, form.displayValue().snapshot().value().lid());
+        assertInstanceOf(UiActionResult.Applied.class, control.cancel(cancelled));
+        assertEquals(0.371, form.displayValue().snapshot().value().lid());
+        var stale = control.begin().capture().orElseThrow();
+        assertInstanceOf(UiActionResult.Applied.class, control.slide(stale, 0.9));
+        assertInstanceOf(UiActionResult.Applied.class, other.get().changes().invoke(false));
+        assertEquals(new Subject(false, 0.371, true), form.displayValue().snapshot().value());
+        assertInstanceOf(UiActionResult.Refused.class, control.commit(stale));
+        assertEquals(new Subject(false, 0.371, true), form.value().snapshot().value());
+      }
+    }
+  }
+
+  @Test
+  void oneProjectionRefusesAnotherGestureAndAttachmentRetirementRestoresAcceptedDisplay() {
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var parent = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var first = new AtomicReference<ScalarSliderParts<Double>>();
+      var second = new AtomicReference<ScalarSliderParts<Double>>();
+      var form =
+          SubjectForms.compose(
+              parent,
+              DocumentId.parse("test:single_projection"),
+              TYPE,
+              new Subject(true, 0.2, true),
+              context -> {
+                var tuning = tuning(context.scope());
+                first.set(
+                    context.slider(
+                        "first",
+                        UiText.of(Component.literal("First")),
+                        UiText.of(Component.empty()),
+                        sliderType(),
+                        LENS,
+                        tuning));
+                second.set(
+                    context.slider(
+                        "second",
+                        UiText.of(Component.literal("Second")),
+                        UiText.of(Component.empty()),
+                        sliderType(),
+                        LENS,
+                        tuning));
+                return Views.column(
+                    "body",
+                    List.of(
+                        Views.scalarSlider("first", first.get()),
+                        Views.scalarSlider("second", second.get())));
+              });
+      var a = parent.child();
+      try (var b = parent.child()) {
+        var firstControl = first.get().attach(a);
+        var secondControl = second.get().attach(b);
+        var capture = firstControl.begin().capture().orElseThrow();
+        assertInstanceOf(UiActionResult.Applied.class, firstControl.slide(capture, 0.7));
+        assertInstanceOf(UiActionResult.Refused.class, secondControl.begin().result());
+        assertEquals(0.7, form.displayValue().snapshot().value().lid());
+        a.close();
+        assertEquals(new Subject(true, 0.2, true), form.displayValue().snapshot().value());
+        assertInstanceOf(UiActionResult.Refused.class, firstControl.commit(capture));
+        assertTrue(secondControl.begin().capture().isPresent());
+      } finally {
+        a.close();
+      }
+      assertEquals(form.value().snapshot().value(), form.displayValue().snapshot().value());
+    }
+  }
+
   @Test
   void compositionAuthorsOnceAndControlledBindingsKeepOneCompleteSubject() {
     try (var owner =
@@ -86,6 +227,10 @@ class SubjectContextTest {
         assertFalse(form.get().value() instanceof UiLocal<?>);
         assertFalse(form.get().displayValue() instanceof UiLocal<?>);
         assertSame(amount.get().changes(), amount.get().changes());
+        assertFalse(
+            amount.get().changes().dependencies().stream()
+                .anyMatch(read -> read instanceof UiLocal<?>),
+            "Command dependencies must not expose the complete mutable subject");
         assertInstanceOf(UiActionResult.Applied.class, amount.get().changes().invoke(0.371));
         assertEquals(new Subject(true, 0.371, true), form.get().value().snapshot().value());
         assertEquals(
@@ -99,6 +244,38 @@ class SubjectContextTest {
       }
       assertFalse(amount.get().changes().availability().available());
       assertInstanceOf(UiActionResult.Refused.class, amount.get().changes().invoke(0.4));
+    }
+  }
+
+  @Test
+  void failedSliderDeclarationRefundsItsSlotBeforeTheAuthorChoosesAnotherControl() {
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var parent = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var form =
+          SubjectForms.compose(
+              parent,
+              DocumentId.parse("test:refunded_slider"),
+              TYPE,
+              new Subject(true, 0.2, true),
+              context -> {
+                var before = context.scope().usage();
+                assertThrows(
+                    NullPointerException.class,
+                    () ->
+                        context.slider(
+                            "reused",
+                            UiText.of(Component.literal("Lid")),
+                            UiText.of(Component.empty()),
+                            sliderType(),
+                            LENS,
+                            null));
+                assertEquals(before, context.scope().usage());
+                context.binding("reused", LID, LENS);
+                for (int i = 0; i < 15; i++) context.binding("part-" + i, LID, LENS);
+                return Views.text("body", Component.literal("Subject"), Component.empty());
+              });
+      assertEquals(new Subject(true, 0.2, true), form.value().snapshot().value());
     }
   }
 

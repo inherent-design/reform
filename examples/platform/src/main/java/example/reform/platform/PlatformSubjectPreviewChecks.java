@@ -1486,9 +1486,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                     new UiLens<>(
                         Subject::container, (s, v) -> new Subject(v, s.looted(), s.open())),
                     List.of(
-                        new SubjectForms.Choice<>("chest", label("Chest"), 0),
-                        new SubjectForms.Choice<>("trapped", label("Trapped chest"), 1),
-                        new SubjectForms.Choice<>("barrel", label("Barrel"), 2)),
+                        new ControlChoice<>("chest", label("Chest"), 0),
+                        new ControlChoice<>("trapped", label("Trapped chest"), 1),
+                        new ControlChoice<>("barrel", label("Barrel"), 2)),
                     3),
                 new SubjectForms.Toggle<>(
                     "looted",

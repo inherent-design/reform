@@ -22,6 +22,10 @@ public final class SubjectContext<S> {
   private final Set<String> keys = new HashSet<>();
   private int controls;
   private boolean sealed;
+  private final UUID incarnation = UUID.randomUUID();
+  private Object activeGesture;
+
+  private record Stamp(UUID incarnation, long revision) {}
 
   SubjectContext(UiScope scope, DocumentId id, ValueType<S> type, S initial) {
     this.scope = Objects.requireNonNull(scope);
@@ -75,6 +79,10 @@ public final class SubjectContext<S> {
   }
 
   public <V> UiBinding<V> binding(String key, ValueType<V> part, UiLens<S, V> lens) {
+    return part(key, part, lens).binding;
+  }
+
+  private <V> Part<V> part(String key, ValueType<V> part, UiLens<S, V> lens) {
     authorKey(key);
     if (controls >= 16) {
       keys.remove(key);
@@ -85,12 +93,224 @@ public final class SubjectContext<S> {
       child = scope.child();
       var target = new Part<>(child, part, lens);
       controls++;
-      return target.binding;
+      return target;
     } catch (RuntimeException | Error failed) {
       keys.remove(key);
       if (child != null) cleanup(child, failed);
       throw failed;
     }
+  }
+
+  /** One stamped gesture edits its selected part of the original complete local subject. */
+  public <V> ScalarSliderParts<V> slider(
+      String key,
+      UiText label,
+      UiText help,
+      ValueType<V> type,
+      UiLens<S, V> lens,
+      UiRead<ScalarSliderParts.Tuning> tuning) {
+    if (!(type.shape() instanceof design.inherent.reform.value.ValueShape.Scalar scalar)
+        || scalar.numericDisplay().flatMap(display -> display.slider()).isEmpty())
+      throw new IllegalArgumentException(
+          "A subject slider needs the original declared numeric mapping");
+    var target = part(key, type, lens);
+    try {
+      var sourceKey =
+          new UiReadKey<UiValueGesture.OwnedValue<Stamp, V>>(
+              DocumentId.parse("reform:subject_owned_value"),
+              new design.inherent.reform.value.SnapshotPolicy<>() {
+                public UiValueGesture.OwnedValue<Stamp, V> freeze(
+                    UiValueGesture.OwnedValue<Stamp, V> value,
+                    design.inherent.reform.value.SnapshotContext context) {
+                  return new UiValueGesture.OwnedValue<>(
+                      value.stamp(), type.freeze(value.value(), context));
+                }
+
+                public boolean equivalent(
+                    UiValueGesture.OwnedValue<Stamp, V> a, UiValueGesture.OwnedValue<Stamp, V> b) {
+                  return a.stamp().equals(b.stamp()) && type.equivalent(a.value(), b.value());
+                }
+              },
+              design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+              scope.limits().maximumStateBytes(),
+              value -> 64L + target.partCapture.capture(value.value()).retainedBytes());
+      var source =
+          target.lifetime.derive(
+              sourceKey,
+              List.of(accepted),
+              in ->
+                  new UiValueGesture.OwnedValue<>(
+                      stamp(), target.lens.get().apply(in.value(accepted))));
+      var command =
+          new UiCommand<UiValueGesture.OwnerEdit<Stamp, V>>() {
+            public List<UiRead<?>> dependencies() {
+              return List.of(displayedAccepted, target.read);
+            }
+
+            public UiAvailability availability() {
+              return target.binding.changes().availability();
+            }
+
+            public UiActionResult invoke(UiValueGesture.OwnerEdit<Stamp, V> edit) {
+              target.lifetime.requireCurrent();
+              if (!stamp().equals(edit.stamp()))
+                return refused(
+                    "subject.stale", "The complete subject changed; start a new edit.", null);
+              return target.binding.changes().invoke(edit.value());
+            }
+          };
+      return ScalarSliderParts.owner(
+          label,
+          help,
+          type,
+          source,
+          command,
+          tuning,
+          (attachment, gesture) -> new Projected<>(attachment, target, source, gesture));
+    } catch (RuntimeException | Error failed) {
+      keys.remove(key);
+      controls--;
+      cleanup(target.lifetime, failed);
+      throw failed;
+    }
+  }
+
+  private Stamp stamp() {
+    return new Stamp(incarnation, accepted.snapshot().revision());
+  }
+
+  private void clearProjection(Object expected) {
+    if (expected != null && activeGesture != expected) return;
+    activeGesture = null;
+    if (scope.isOpen()) projection.replace(Optional.empty());
+  }
+
+  private final class Projected<V> implements UiValueGesture<V> {
+    final Part<V> target;
+    final UiRead<OwnedValue<Stamp, V>> source;
+    final UiValueGesture<V> original;
+    Stamp basis;
+
+    Projected(
+        UiScope attachment,
+        Part<V> target,
+        UiRead<OwnedValue<Stamp, V>> source,
+        UiValueGesture<V> original) {
+      this.target = target;
+      this.source = source;
+      this.original = original;
+      attachment.onRetire(() -> clearProjection(this));
+    }
+
+    public UiRead<State<V>> state() {
+      return original.state();
+    }
+
+    public Start begin(V initial) {
+      if (activeGesture != null)
+        return new Start(
+            refused(
+                "subject.gesture_busy",
+                "Finish or cancel the current subject gesture first.",
+                null),
+            Optional.empty());
+      final Stamp expected;
+      try {
+        expected =
+            target.lifetime.project(List.of(source), () -> source.snapshot().value().stamp());
+      } catch (PolicyRefusal unavailable) {
+        return new Start(
+            new UiActionResult.Refused(unavailable.report(), Optional.of(unavailable)),
+            Optional.empty());
+      }
+      var started = original.begin(initial);
+      if (started.capture().isEmpty()) return started;
+      activeGesture = this;
+      basis = expected;
+      var result = project();
+      if (result instanceof UiActionResult.Refused) {
+        original.cancel(started.capture().orElseThrow());
+        clearProjection(this);
+        return new Start(result, Optional.empty());
+      }
+      return started;
+    }
+
+    public UiActionResult update(Capture capture, V value) {
+      if (activeGesture != this)
+        return refused("subject.stale", "This subject gesture is no longer current.", null);
+      var result = original.update(capture, value);
+      if (!(result instanceof UiActionResult.Applied)) {
+        clearProjection(this);
+        return result;
+      }
+      var projected = project();
+      if (projected instanceof UiActionResult.Refused) {
+        original.cancel(capture);
+        clearProjection(this);
+      }
+      return projected;
+    }
+
+    private UiActionResult project() {
+      try {
+        var state = original.state();
+        var next =
+            target.lifetime.project(
+                List.of(accepted, state),
+                () -> {
+                  if (!stamp().equals(basis))
+                    throw new PolicyRefusal(
+                        "subject.stale", "The complete subject changed; start a new edit.");
+                  var value = state.snapshot().value();
+                  if (value.phase() != Phase.ACTIVE || value.proposal().isEmpty())
+                    throw new PolicyRefusal(
+                        "subject.gesture_inactive", "This subject gesture has no active proposal.");
+                  return target.replace(
+                      accepted.snapshot().value(), value.proposal().orElseThrow());
+                });
+        projection.replace(Optional.of(next));
+        return new UiActionResult.Applied();
+      } catch (PolicyRefusal refused) {
+        return new UiActionResult.Refused(refused.report(), Optional.of(refused));
+      } catch (RuntimeException failed) {
+        return refused(
+            "subject.projection_refused",
+            "The complete subject proposal could not be retained.",
+            failed);
+      }
+    }
+
+    public UiActionResult commit(Capture capture) {
+      if (activeGesture != this)
+        return refused("subject.stale", "This subject gesture is no longer current.", null);
+      try {
+        return original.commit(capture);
+      } finally {
+        clearProjection(this);
+      }
+    }
+
+    public UiActionResult cancel(Capture capture) {
+      try {
+        return original.cancel(capture);
+      } finally {
+        clearProjection(this);
+      }
+    }
+
+    public void close() {
+      try {
+        original.close();
+      } finally {
+        clearProjection(this);
+      }
+    }
+  }
+
+  private static UiActionResult.Refused refused(String code, String message, Throwable cause) {
+    return new UiActionResult.Refused(
+        new PolicyRefusal(code, message).report(), Optional.ofNullable(cause));
   }
 
   public <V> UiRead<Boolean> equalTo(String key, ValueType<V> part, UiLens<S, V> lens, V expected) {
@@ -144,7 +364,7 @@ public final class SubjectContext<S> {
       var changes =
           new UiCommand<V>() {
             public List<UiRead<?>> dependencies() {
-              return List.of(accepted, read);
+              return List.of(displayedAccepted, read);
             }
 
             public UiAvailability availability() {
@@ -162,8 +382,9 @@ public final class SubjectContext<S> {
                 var replacement =
                     lifetime.project(
                         List.of(accepted), () -> replace(accepted.snapshot().value(), value));
+                long previous = accepted.snapshot().revision();
                 accepted.replace(replacement);
-                projection.replace(Optional.empty());
+                if (accepted.snapshot().revision() != previous) clearProjection(null);
                 return new UiActionResult.Applied();
               } catch (PolicyRefusal refused) {
                 return new UiActionResult.Refused(refused.report(), Optional.of(refused));

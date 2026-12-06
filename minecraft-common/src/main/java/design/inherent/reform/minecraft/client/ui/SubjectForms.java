@@ -12,7 +12,7 @@ public final class SubjectForms {
   public sealed interface Control<S> permits Toggle, Select {
     String key();
 
-    ViewSpec build(UiScope scope, UiLocal<S> state);
+    ViewSpec build(UiScope scope, SubjectContext<S> context);
   }
 
   public record Toggle<S>(String key, UiText label, UiText help, UiLens<S, Boolean> lens)
@@ -24,22 +24,10 @@ public final class SubjectForms {
       Objects.requireNonNull(lens);
     }
 
-    public ViewSpec build(UiScope scope, UiLocal<S> state) {
-      var binding =
-          UiBindings.lens(
-              scope,
-              state,
-              new ViewStateKey<>(DocumentId.parse("reform:subject_toggle"), ValueTypes.bool()),
-              lens);
+    public ViewSpec build(UiScope scope, SubjectContext<S> context) {
+      scope.project(List.of(context.value()), () -> null);
+      var binding = context.binding(key, ValueTypes.bool(), lens);
       return Views.toggle(key, new ToggleParts(label, help, binding));
-    }
-  }
-
-  public record Choice<V>(String key, UiText label, V value) {
-    public Choice {
-      identity(key);
-      Objects.requireNonNull(label);
-      Objects.requireNonNull(value);
     }
   }
 
@@ -49,7 +37,7 @@ public final class SubjectForms {
       UiText help,
       ValueType<V> type,
       UiLens<S, V> lens,
-      List<Choice<V>> choices,
+      List<ControlChoice<V>> choices,
       int visibleRows)
       implements Control<S> {
     public Select {
@@ -68,26 +56,22 @@ public final class SubjectForms {
                   choice -> {
                     if (!ids.add(choice.key()))
                       throw new IllegalArgumentException("Duplicate subject choice");
-                    return new Choice<>(
+                    return new ControlChoice<>(
                         choice.key(), choice.label(), admission.capture(choice.value()).value());
                   })
               .toList();
     }
 
     @Override
-    public List<Choice<V>> choices() {
+    public List<ControlChoice<V>> choices() {
       return choices.stream()
-          .map(c -> new Choice<>(c.key(), c.label(), type.freeze(c.value())))
+          .map(c -> new ControlChoice<>(c.key(), c.label(), type.freeze(c.value())))
           .toList();
     }
 
-    public ViewSpec build(UiScope scope, UiLocal<S> state) {
-      var value =
-          UiBindings.lens(
-              scope,
-              state,
-              new ViewStateKey<>(DocumentId.parse("reform:subject_choice_value"), type),
-              lens);
+    public ViewSpec build(UiScope scope, SubjectContext<S> context) {
+      scope.project(List.of(context.value()), () -> null);
+      var value = context.binding(key, type, lens);
       var active =
           scope.local(
               new ViewStateKey<>(
@@ -159,7 +143,7 @@ public final class SubjectForms {
       var accept =
           new UiCommand<String>() {
             public List<UiRead<?>> dependencies() {
-              return List.of(value.value(), state);
+              return List.of(value.value(), context.value());
             }
 
             public UiAvailability availability() {
@@ -216,23 +200,17 @@ public final class SubjectForms {
     var keys = new HashSet<String>();
     for (var control : controls)
       if (!keys.add(control.key())) throw new IllegalArgumentException("Duplicate subject control");
-    var scope = parent.child();
-    try {
-      var value = scope.child().local(new ViewStateKey<>(id, type), initial);
-      var content =
-          Views.column(
-              "subject-controls",
-              controls.stream().map(control -> control.build(scope.child(), value)).toList());
-      var read =
-          scope.derive(
-              new ViewStateKey<>(DocumentId.parse("reform:subject_value"), type),
-              List.of(value),
-              in -> in.value(value));
-      return new Form<>(read, read, content, type);
-    } catch (RuntimeException | Error failure) {
-      scope.close();
-      throw failure;
-    }
+    return compose(
+        parent,
+        id,
+        type,
+        initial,
+        context ->
+            Views.column(
+                "subject-controls",
+                controls.stream()
+                    .map(control -> control.build(context.scope().child(), context))
+                    .toList()));
   }
 
   /** Author one custom composition under the same controlled complete subject and lifetime. */

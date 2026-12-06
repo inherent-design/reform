@@ -38,9 +38,9 @@ class SubjectFormsTest {
             CONTAINER.type(),
             new UiLens<>(Subject::container, (s, v) -> new Subject(v, s.open(), s.looted())),
             List.of(
-                new SubjectForms.Choice<>("chest", text("Chest"), 0),
-                new SubjectForms.Choice<>("trapped", text("Trapped chest"), 1),
-                new SubjectForms.Choice<>("barrel", text("Barrel"), 2)),
+                new ControlChoice<>("chest", text("Chest"), 0),
+                new ControlChoice<>("trapped", text("Trapped chest"), 1),
+                new ControlChoice<>("barrel", text("Barrel"), 2)),
             3),
         new SubjectForms.Toggle<>(
             "open",
@@ -80,6 +80,9 @@ class SubjectFormsTest {
         var list = ((ViewSpec.ChoiceList) spec.get().children().get(0)).parts();
         var open = ((ViewSpec.Toggle) spec.get().children().get(1)).parts().binding();
         var looted = ((ViewSpec.Toggle) spec.get().children().get(2)).parts().binding();
+        assertFalse(
+            open.changes().dependencies().stream().anyMatch(read -> read instanceof UiLocal<?>),
+            "Standard controls must not expose the complete mutable subject");
         assertInstanceOf(
             UiActionResult.Applied.class, list.active().changes().invoke(Optional.of("barrel")));
         assertEquals(0, form.get().value().snapshot().value().container());

@@ -292,6 +292,18 @@ public abstract class TextStore<T> {
     }
   }
 
+  /** Only the source-local verified recovery journal can supply retained exact text. */
+  final PreparedWrite<T> prepareRecovery(Read<T> baseline, String retainedText) throws IOException {
+    if (baseline.store != identity)
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "Recovery baseline belongs to another store.");
+    return new PreparedWrite<>(baseline, file.prepareOutput(retainedText));
+  }
+
+  final boolean owns(Read<?> observed) {
+    return observed.store == identity;
+  }
+
   public Write<T> write(PreparedWrite<T> prepared, Runnable currentLifetime) {
     if (prepared.baseline.store != identity)
       throw new IllegalArgumentException("Prepared output belongs to another store");

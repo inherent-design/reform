@@ -205,17 +205,32 @@ final class RecoveryFiles {
     if (!source.owns(prepared) || !prepared.original().present())
       throw new PolicyRefusal(
           "migration.foreign_plan", "Recovery material must belong to this existing source.");
+    writeMaterial(
+        operation,
+        prepared.original().text().orElseThrow(),
+        prepared.targetText(),
+        confidentiality,
+        current);
+  }
+
+  void writeMaterial(
+      UUID operation,
+      String original,
+      String target,
+      Confidentiality confidentiality,
+      Runnable current)
+      throws IOException {
     writeNew(
         operation,
         "original.bin",
-        prepared.original().text().orElseThrow().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+        original.getBytes(java.nio.charset.StandardCharsets.UTF_8),
         confidentiality,
         true,
         current);
     writeNew(
         operation,
         "target.bin",
-        prepared.targetText().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+        target.getBytes(java.nio.charset.StandardCharsets.UTF_8),
         confidentiality,
         true,
         current);

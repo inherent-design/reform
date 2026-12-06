@@ -210,6 +210,61 @@ record RecoveryRecord(
         reservedBytes);
   }
 
+  static RecoveryRecord restore(
+      UUID operation,
+      UUID context,
+      VersionedSource<?> source,
+      String original,
+      String target,
+      RecoveryPointRef selected,
+      String sourceKey,
+      String confidentiality,
+      MigrationOptions options,
+      long reservedBytes) {
+    var from = source.classify(original);
+    var to = source.classify(target);
+    return new RecoveryRecord(
+        1,
+        operation,
+        source.schema().id(),
+        sourceKey,
+        MigrationKind.RESTORE,
+        source.history().id(),
+        source.history().declarationRevision(),
+        source.history().declarationDigest(),
+        source.formatId(),
+        source.formatRevision(),
+        formatDigest(source),
+        options.policy(),
+        context,
+        context,
+        from.observedVersion().isPresent()
+            ? Optional.of(from.observedVersion().getAsInt())
+            : Optional.empty(),
+        to.observedVersion().isPresent()
+            ? Optional.of(to.observedVersion().getAsInt())
+            : Optional.empty(),
+        from.state(),
+        to.state(),
+        RecoveryFiles.hash(original.getBytes(StandardCharsets.UTF_8)),
+        RecoveryFiles.hash(target.getBytes(StandardCharsets.UTF_8)),
+        original.getBytes(StandardCharsets.UTF_8).length,
+        target.getBytes(StandardCharsets.UTF_8).length,
+        0,
+        Optional.empty(),
+        MigrationPhase.PREPARING,
+        Optional.empty(),
+        Optional.empty(),
+        List.of(),
+        confidentiality,
+        Optional.of(selected.operationId()),
+        Optional.of(selected.originalHash()),
+        Optional.empty(),
+        options.limits().maximumStateRecords(),
+        options.limits().maximumMetadataBytes(),
+        reservedBytes);
+  }
+
   static String formatDigest(VersionedSource<?> source) {
     return RecoveryFiles.hash(
         (source.formatId() + "\n" + source.formatRevision()).getBytes(StandardCharsets.UTF_8));

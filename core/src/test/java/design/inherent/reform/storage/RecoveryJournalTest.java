@@ -320,4 +320,123 @@ class RecoveryJournalTest {
     assertFalse(
         entry.settled(), "No source-write marker does not prove that publication did not enter");
   }
+
+  private static RecoveryJournal.Entry settle(
+      Fixture h, RecoveryJournal.Entry entry, OwnedFile.Persistence persistence) throws Exception {
+    entry =
+        h.append(
+            entry, MigrationPhase.SOURCE_CONFIRMED, Optional.of(persistence), Optional.empty());
+    return h.append(
+        entry,
+        MigrationPhase.SETTLED,
+        Optional.of(persistence),
+        Optional.of(CommitReceipt.Application.NOT_ATTEMPTED));
+  }
+
+  @Test
+  void freshBindingReusesExactRetainedTargetWithoutRepeatingTheTransform() throws Exception {
+    var h = new Fixture(root);
+    var preview = h.preview();
+    var first = h.journal.begin(UUID.randomUUID(), h.context, preview, () -> {});
+    var fresh = new Fixture(root);
+    var retained = fresh.journal.read(first.operationId());
+    var write = fresh.journal.prepareWrite(retained, fresh.store.read());
+    assertEquals(first.operationId(), write.operationId());
+    assertEquals(0, fresh.transforms.get());
+    retained =
+        fresh.append(retained, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    var result = fresh.source.write(write, () -> {});
+    assertEquals(OwnedFile.Persistence.SAVED, result.persistence().state());
+    assertEquals(preview.targetText(), Files.readString(h.store.binding().path()));
+    retained = settle(fresh, retained, result.persistence().state());
+    assertTrue(retained.settled());
+    assertEquals(0, fresh.transforms.get());
+    assertEquals(1, fresh.journal.inventory().size());
+    assertEquals(0, VersionedSource.RecoveryPrepared.class.getConstructors().length);
+  }
+
+  @Test
+  void targetAlreadyPresentHasAnUnchangedReceiptAndNoSourceReplacement() throws Exception {
+    var h = new Fixture(root);
+    var preview = h.preview();
+    var first = h.journal.begin(UUID.randomUUID(), h.context, preview, () -> {});
+    assertEquals(
+        OwnedFile.Persistence.SAVED, h.source.write(preview, () -> {}).persistence().state());
+    var before = Files.readAttributes(h.store.binding().path(), BasicFileAttributes.class);
+    var retained = h.journal.prepareWrite(first, h.store.read());
+    var result = h.source.write(retained, () -> {});
+    assertEquals(OwnedFile.Persistence.UNCHANGED, result.persistence().state());
+    var after = Files.readAttributes(h.store.binding().path(), BasicFileAttributes.class);
+    assertEquals(before.fileKey(), after.fileKey());
+    assertEquals(before.lastModifiedTime(), after.lastModifiedTime());
+    first = settle(h, first, result.persistence().state());
+    assertTrue(first.settled());
+    assertFalse(first.writeEntered());
+    assertEquals(1, h.transforms.get());
+  }
+
+  @Test
+  void linkedRestoreBacksUpMalformedCurrentBytesAndCanLaterRestoreThoseExactBytes()
+      throws Exception {
+    var h = new Fixture(root);
+    var preview = h.preview();
+    var upgrade = h.journal.begin(UUID.randomUUID(), h.context, preview, () -> {});
+    upgrade = h.append(upgrade, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    upgrade = settle(h, upgrade, h.source.write(preview, () -> {}).persistence().state());
+    String malformed = "{broken but admissible UTF-8 text";
+    Files.writeString(h.store.binding().path(), malformed);
+    var restore =
+        h.journal.beginRestore(
+            UUID.randomUUID(), h.context, upgrade.point(), h.store.read(), () -> {});
+    assertEquals(MigrationKind.RESTORE, restore.kind());
+    assertEquals(SourceSchemaState.INVALID, restore.fromState());
+    assertEquals(OptionalInt.empty(), restore.fromVersion());
+    assertEquals(OptionalInt.of(1), restore.toVersion());
+    assertEquals(malformed, restore.originalText());
+    assertEquals(upgrade.originalText(), restore.targetText());
+    assertEquals(malformed, Files.readString(h.store.binding().path()));
+    var prepared = h.journal.prepareWrite(restore, h.store.read());
+    restore = h.append(restore, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    var result = h.source.write(prepared, () -> {});
+    assertEquals(OwnedFile.Persistence.SAVED, result.persistence().state());
+    assertEquals(upgrade.originalText(), Files.readString(h.store.binding().path()));
+    assertTrue(result.observation().orElseThrow().candidate().isEmpty());
+    restore = settle(h, restore, result.persistence().state());
+    var second =
+        h.journal.beginRestore(
+            UUID.randomUUID(), h.context, restore.point(), h.store.read(), () -> {});
+    assertEquals(SourceSchemaState.INVALID, second.toState());
+    var restoreMalformed = h.journal.prepareWrite(second, h.store.read());
+    second = h.append(second, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    var restored = h.source.write(restoreMalformed, () -> {});
+    assertEquals(OwnedFile.Persistence.SAVED, restored.persistence().state());
+    assertEquals(malformed, Files.readString(h.store.binding().path()));
+    assertTrue(restored.observation().orElseThrow().candidate().isEmpty());
+    assertEquals(1, h.transforms.get());
+  }
+
+  @Test
+  void restoreSelectionAndRetainedWriteRefuseForeignOrStaleSourceBeforeEffects() throws Exception {
+    var h = new Fixture(root);
+    var preview = h.preview();
+    var entry = h.journal.begin(UUID.randomUUID(), h.context, preview, () -> {});
+    var baseline = h.store.read();
+    var fresh = new Fixture(root);
+    assertThrows(PolicyRefusal.class, () -> h.journal.prepareWrite(entry, fresh.store.read()));
+    var write = h.journal.prepareWrite(entry, baseline);
+    Files.writeString(h.store.binding().path(), "{\"schemaVersion\":2,\"values\":91}");
+    var changed = Files.readString(h.store.binding().path());
+    assertThrows(PolicyRefusal.class, () -> h.journal.prepareWrite(entry, baseline));
+    assertEquals(
+        OwnedFile.Persistence.REFUSED, h.source.write(write, () -> {}).persistence().state());
+    var foreign = new Fixture(root.resolve("foreign"));
+    assertThrows(PolicyRefusal.class, () -> foreign.source.write(write, () -> {}));
+    assertThrows(
+        PolicyRefusal.class,
+        () ->
+            h.journal.beginRestore(
+                UUID.randomUUID(), h.context, entry.point(), baseline, () -> {}));
+    assertEquals(changed, Files.readString(h.store.binding().path()));
+    assertEquals(1, h.journal.inventory().size());
+  }
 }

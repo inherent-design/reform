@@ -54,6 +54,37 @@ public final class VersionedSource<T> {
     }
   }
 
+  /** Exact output minted only from this source's verified recovery chain. Not write authority. */
+  public static final class RecoveryPrepared<T> {
+    private final VersionedSource<T> source;
+    private final TextStore.PreparedWrite<T> output;
+    private final java.util.UUID operation;
+
+    private RecoveryPrepared(
+        VersionedSource<T> source, TextStore.PreparedWrite<T> output, java.util.UUID operation) {
+      this.source = source;
+      this.output = output;
+      this.operation = operation;
+    }
+
+    public java.util.UUID operationId() {
+      return operation;
+    }
+  }
+
+  RecoveryPrepared<T> prepareRecovery(
+      TextStore.Read<T> baseline, String retainedText, java.util.UUID operation)
+      throws java.io.IOException {
+    return new RecoveryPrepared<>(this, store.prepareRecovery(baseline, retainedText), operation);
+  }
+
+  /** Original conditional writer; the owner must recheck actual WRITE and lifetime admission. */
+  public TextStore.Write<T> write(RecoveryPrepared<T> prepared, Runnable currentLifetime) {
+    if (Objects.requireNonNull(prepared).source != this)
+      throw new PolicyRefusal("migration.foreign_plan", "Recovery belongs to another source.");
+    return store.write(prepared.output, currentLifetime);
+  }
+
   private final TextStore<T> store;
   private final SchemaHistory<T> history;
   private final SchemaSourceFormat format;

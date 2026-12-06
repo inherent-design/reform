@@ -330,6 +330,119 @@ public final class RecoveryJournal<T> {
         first, context, MigrationPhase.PREPARED, Optional.empty(), Optional.empty(), current);
   }
 
+  /**
+   * Prepare retained output without invoking transforms or the current serializer. The only
+   * possible bytes come from this binding's reverified operation, never a caller path or text.
+   */
+  public VersionedSource.RecoveryPrepared<T> prepareWrite(
+      Entry expected, TextStore.Read<T> baseline) throws IOException {
+    var entry = ownCurrent(expected);
+    if (!source.store().owns(baseline))
+      throw new PolicyRefusal("migration.foreign_plan", "The baseline belongs to another source.");
+    var actual = source.store().read();
+    if (!baseline.source().revision().equals(actual.source().revision())
+        || !baseline.source().text().equals(actual.source().text())
+        || actual.source().text().isEmpty())
+      throw new PolicyRefusal("migration.source_conflict", "The source changed after inspection.");
+    var hash =
+        RecoveryFiles.hash(actual.source().text().orElseThrow().getBytes(StandardCharsets.UTF_8));
+    if (!hash.equals(entry.originalHash()) && !hash.equals(entry.targetHash()))
+      throw new PolicyRefusal(
+          "migration.source_conflict", "The source matches neither retained revision.");
+    var target = source.classify(entry.targetText());
+    if (entry.kind() == MigrationKind.UPGRADE && target.state() != SourceSchemaState.CURRENT
+        || entry.kind() == MigrationKind.RESTORE
+            && (target.state() != entry.toState()
+                || !target.observedVersion().equals(entry.toVersion())))
+      throw new PolicyRefusal(
+          "migration.declaration_changed",
+          "The retained target no longer matches its declared schema.");
+    return source.prepareRecovery(baseline, entry.targetText(), entry.operationId());
+  }
+
+  /** Retain the current bytes before an explicitly selected exact historical restore. */
+  public Entry beginRestore(
+      UUID operation,
+      UUID context,
+      RecoveryPointRef point,
+      TextStore.Read<T> expected,
+      Runnable current)
+      throws IOException {
+    Objects.requireNonNull(current).run();
+    if (options.policy() == MigrationPolicy.DISABLED)
+      throw new PolicyRefusal("migration.disabled", "Source migration is disabled for this owner.");
+    if (!source.store().owns(expected) || !expected.source().present())
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "Restore requires this source's captured existing bytes.");
+    var retained = inventory();
+    if (retained.stream().anyMatch(entry -> entry.operationId().equals(operation)))
+      throw corrupt("The operation already exists; reconcile its retained records.");
+    var selected =
+        retained.stream()
+            .filter(entry -> entry.point().equals(point))
+            .findFirst()
+            .orElseThrow(() -> corrupt("The selected recovery point is absent or changed."));
+    if (!selected.declarationsMatch())
+      throw new PolicyRefusal(
+          "migration.declaration_changed",
+          "The selected history requires explicit recovery review.");
+    var actual = source.store().read();
+    if (!actual.source().revision().equals(expected.source().revision())
+        || !actual.source().text().equals(expected.source().text()))
+      throw new PolicyRefusal(
+          "migration.source_conflict", "The source changed after restore inspection.");
+    var original = actual.source().text().orElseThrow();
+    var target = selected.originalText();
+    int settled = (int) retained.stream().filter(Entry::settled).count();
+    long reserved =
+        files.reserve(
+            retained.stream().mapToLong(Entry::byteCount).sum(),
+            settled,
+            retained.size() - settled,
+            original.getBytes(StandardCharsets.UTF_8).length,
+            target.getBytes(StandardCharsets.UTF_8).length);
+    var confidentiality = files.confidentiality();
+    var intent =
+        RecoveryRecord.restore(
+            operation,
+            context,
+            source,
+            original,
+            target,
+            point,
+            files.sourceKey(),
+            confidentiality.digest(),
+            options,
+            reserved);
+    var bytes = intent.encode(options.limits());
+    current.run();
+    files.writeMaterial(operation, original, target, confidentiality, current);
+    files.writeMetadata(operation, 0, bytes, confidentiality, current);
+    return append(
+        read(operation),
+        context,
+        MigrationPhase.PREPARED,
+        Optional.empty(),
+        Optional.empty(),
+        current);
+  }
+
+  private Entry ownCurrent(Entry expected) throws IOException {
+    if (Objects.requireNonNull(expected).journal != identity)
+      throw new PolicyRefusal(
+          "migration.foreign_plan", "The recovery observation belongs to another binding.");
+    var actual = read(expected.operationId());
+    if (!actual.declarationsMatch())
+      throw new PolicyRefusal(
+          "migration.declaration_changed",
+          "Recovery declarations changed; inspect the retained history.");
+    if (actual.sequence() != expected.sequence()
+        || !actual.lastRecordHash().equals(expected.lastRecordHash()))
+      throw new PolicyRefusal(
+          "migration.source_conflict", "The recovery observation changed; inspect it again.");
+    return actual;
+  }
+
   /** Append one immutable observation after exact current-chain/declaration admission. */
   public Entry append(
       Entry expected,
@@ -391,7 +504,7 @@ public final class RecoveryJournal<T> {
     if (from == MigrationPhase.PREPARING) return to == MigrationPhase.PREPARED;
     if (to == MigrationPhase.HELD || to == MigrationPhase.CANCELLED) return true;
     return switch (from) {
-      case PREPARED -> to == MigrationPhase.WRITE_ENTERED;
+      case PREPARED -> to == MigrationPhase.WRITE_ENTERED || to == MigrationPhase.SOURCE_CONFIRMED;
       case WRITE_ENTERED -> to == MigrationPhase.SOURCE_CONFIRMED;
       case SOURCE_CONFIRMED ->
           to == MigrationPhase.PUBLICATION_PENDING || to == MigrationPhase.SETTLED;

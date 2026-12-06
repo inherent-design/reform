@@ -154,4 +154,78 @@ class FormSpecTest {
       assertEquals(3, editor.snapshot().inspect().candidate().orElseThrow().value().count());
     }
   }
+
+  @Test
+  void relatedLayoutAndCompanionsRemainInTheirSectionAndDoNotRunDuringDeclaration() {
+    var builder =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section(
+                "general",
+                Component.literal("General"),
+                FieldViews.toggle(schema.field(enabled)),
+                FieldViews.text(schema.field(caption)),
+                FieldViews.number(schema.field(count)))
+            .group(
+                "purpose",
+                Component.literal("Purpose"),
+                schema.field(enabled),
+                schema.field(caption))
+            .row("related", schema.field(enabled), schema.field(caption))
+            .custom(
+                "general",
+                "note",
+                (scope, editor) -> {
+                  throw new AssertionError("No factory at declaration");
+                });
+    var first = builder.build();
+    assertEquals(1, first.options().sections().size());
+    assertEquals(3, first.options().fields().size());
+    builder.custom(
+        "general",
+        "next",
+        (scope, editor) -> {
+          throw new AssertionError("No factory at declaration");
+        });
+    assertEquals(1, first.options().sections().size());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> builder.custom("missing", "another", (scope, editor) -> null));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            builder.group(
+                "interleaved",
+                Component.literal("Invalid"),
+                schema.field(enabled),
+                schema.field(count)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> builder.row("purpose", schema.field(enabled), schema.field(caption)));
+  }
+
+  @Test
+  void overlappingRelationshipsAndGeneratedKeyConflictsRefuseBeforeMount() {
+    var builder =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section(
+                "general",
+                Component.literal("General"),
+                FieldViews.toggle(schema.field(enabled)),
+                FieldViews.text(schema.field(caption)),
+                FieldViews.number(schema.field(count)));
+    builder.group(
+        "first", Component.literal("First"), schema.field(enabled), schema.field(caption));
+    builder.group(
+        "second", Component.literal("Second"), schema.field(caption), schema.field(count));
+    assertThrows(IllegalArgumentException.class, builder::build);
+    var conflict =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section(
+                "general", Component.literal("General"), FieldViews.toggle(schema.field(enabled)))
+            .custom("general", "field-0", (scope, editor) -> null);
+    assertThrows(IllegalArgumentException.class, conflict::build);
+  }
 }

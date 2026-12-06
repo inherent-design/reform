@@ -52,6 +52,47 @@ class ClientSectionPartsTest {
                       "choices", "test.choices", "Choices", "", List.of(FIRST, SECOND)))));
 
   @Test
+  void authoredGroupsAndRowsMountTheOriginalFamiliesAndReturnTheirBudget() throws Exception {
+    var spec =
+        FormSpec.forSchema(DEFINITION)
+            .title(Component.literal("Preferences"))
+            .section(
+                "choices",
+                Component.literal("Choices"),
+                FieldViews.text(DEFINITION.field(FIRST_KEY)),
+                FieldViews.toggle(DEFINITION.field(SECOND_KEY)))
+            .group(
+                "related",
+                Component.literal("Related"),
+                DEFINITION.field(FIRST_KEY),
+                DEFINITION.field(SECOND_KEY))
+            .row("inline", DEFINITION.field(FIRST_KEY), DEFINITION.field(SECOND_KEY))
+            .build();
+    try (var h = new Host(directory)) {
+      var before = DraftRevision.of(h.actions.view().snapshot().orElseThrow());
+      var usage = h.scope.usage();
+      try (var tree =
+          MountedUiTree.section(h.scope, spec.options().sections().get(GROUP), h::parts)) {
+        assertTrue(tree.failure().isEmpty());
+        assertEquals(
+            2,
+            tree.snapshot().stream()
+                .filter(
+                    r ->
+                        r.node().spec instanceof ViewSpec.FieldPart p
+                            && p.role() == ClientFieldParts.Role.CONTROL)
+                .count());
+        assertTrue(tree.snapshot().stream().anyMatch(r -> r.node().spec instanceof ViewSpec.Row));
+        assertTrue(
+            tree.snapshot().stream().anyMatch(r -> r.node().spec instanceof ViewSpec.Section));
+        assertEquals(before, DraftRevision.of(h.actions.view().snapshot().orElseThrow()));
+      }
+      assertEquals(usage, h.scope.usage());
+      assertTrue(h.actions.isOpen());
+    }
+  }
+
+  @Test
   void canonicalFamiliesRetainOwnerIdentityOrderAndRefundTheirScope() {
     try (var h = new Host(directory)) {
       var before = DraftRevision.of(h.actions.view().snapshot().orElseThrow());

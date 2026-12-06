@@ -183,6 +183,11 @@ def promote(entry, adapter, state, directory, mode):
             return record
     save(state="accepted", providerId=value["id"])
     result = adapter.verify_public(entry, value)
+    # These fields describe this observation. Git history retains prior outcomes;
+    # an old pending reason or URL must not survive a fresh successful check.
+    for field in ("reason", "url", "providerStatus", "providerStatusName", "anonymousVisible"):
+        if field not in result:
+            record.pop(field, None)
     save(**result)
     return record
 

@@ -134,6 +134,18 @@ class Recovery(unittest.TestCase):
             self.run_entry()
         self.assertEqual(self.adapter.writes, 1)
 
+    def test_new_verification_replaces_obsolete_pending_reason(self):
+        self.adapter.hidden = True
+        pending = self.run_entry()
+        self.assertIn('not yet readable', pending['reason'])
+        self.adapter.hidden = False
+        current = self.run_entry('verify')
+        self.assertEqual(current['state'], 'public')
+        self.assertNotIn('reason', current)
+        self.assertEqual(current['providerId'], pending['providerId'])
+        self.assertEqual(current['submittedMetadata'], pending['submittedMetadata'])
+        self.assertEqual(self.adapter.writes, 1)
+
     def test_required_relation_failure_enters_no_upload_and_mutates_no_state(self):
         self.adapter.preparation_failure = True
         with self.assertRaises(Refused):

@@ -24,6 +24,68 @@ public final class FormBuilder<T> {
   private final List<FormLayout.Row> rows = new ArrayList<>();
   private final List<Companion<T>> companions = new ArrayList<>();
 
+  private record Restrictions<T>(List<FieldCondition<T>> visible, List<FieldCondition<T>> enabled) {
+    Restrictions {
+      visible = List.copyOf(visible);
+      enabled = List.copyOf(enabled);
+    }
+
+    boolean empty() {
+      return visible.isEmpty() && enabled.isEmpty();
+    }
+  }
+
+  private final Map<String, List<FieldCondition<T>>> visibility = new LinkedHashMap<>(),
+      enablement = new LinkedHashMap<>();
+
+  public FormBuilder<T> visibleWhen(String groupOrSection, FieldCondition<T> condition) {
+    restrict(visibility, groupOrSection, condition);
+    return this;
+  }
+
+  public FormBuilder<T> enabledWhen(String groupOrSection, FieldCondition<T> condition) {
+    restrict(enablement, groupOrSection, condition);
+    return this;
+  }
+
+  private void restrict(
+      Map<String, List<FieldCondition<T>>> declarations,
+      String target,
+      FieldCondition<T> condition) {
+    if (sections.stream().noneMatch(section -> section.key().equals(target))
+        && groups.stream().noneMatch(group -> group.id().equals(target)))
+      throw new IllegalArgumentException("A condition needs one existing section or group key");
+    if (Objects.requireNonNull(condition).schema() != schema)
+      throw new IllegalArgumentException("A condition belongs to a different schema");
+    var previous = declarations.getOrDefault(target, List.of());
+    if (previous.size() >= 16)
+      throw new IllegalArgumentException(
+          "A form target admits at most sixteen conditions of each kind");
+    var updated = new ArrayList<>(previous);
+    updated.add(condition);
+    declarations.put(target, List.copyOf(updated));
+  }
+
+  private Restrictions<T> restrictions(String key) {
+    return new Restrictions<>(
+        visibility.getOrDefault(key, List.of()), enablement.getOrDefault(key, List.of()));
+  }
+
+  private <V> FieldView<T, V> restricted(String section, FieldView<T, V> field) {
+    var value = field;
+    var targets = new ArrayList<String>();
+    targets.add(section);
+    for (var group : groups)
+      if (group.fields().contains(field.field().path())) targets.add(group.id());
+    for (var target : targets) {
+      for (var condition : visibility.getOrDefault(target, List.of()))
+        value = value.when(condition);
+      for (var condition : enablement.getOrDefault(target, List.of()))
+        value = value.enabledWhen(condition);
+    }
+    return value;
+  }
+
   @SafeVarargs
   public final FormBuilder<T> group(String key, Component title, FieldRef<T, ?>... fields) {
     var paths = paths(fields);
@@ -173,7 +235,7 @@ public final class FormBuilder<T> {
     for (var section : sections) {
       var paths = new ArrayList<FieldPath>();
       for (var field : section.fields()) {
-        if (fields.putIfAbsent(field.field().path(), field) != null)
+        if (fields.putIfAbsent(field.field().path(), restricted(section.key(), field)) != null)
           throw new IllegalArgumentException("A field may be declared only once in a form");
         paths.add(field.field().path());
       }
@@ -192,6 +254,11 @@ public final class FormBuilder<T> {
     var compiled = options.declared(presentation, fields);
     var capturedGroups = List.copyOf(this.groups);
     var capturedRows = List.copyOf(rows);
+    var capturedRestrictions = new LinkedHashMap<String, Restrictions<T>>();
+    for (var section : sections)
+      capturedRestrictions.put(section.key(), restrictions(section.key()));
+    for (var group : this.groups) capturedRestrictions.put(group.id(), restrictions(group.id()));
+    var allRestrictions = Map.copyOf(capturedRestrictions);
     for (var section : sections) {
       var extra = companions.stream().filter(c -> c.section().equals(section.key())).toList();
       var sectionPaths = section.fields().stream().map(f -> f.field().path()).toList();
@@ -207,12 +274,16 @@ public final class FormBuilder<T> {
         if (!generatedKeys.add(companion.key()))
           throw new IllegalArgumentException(
               "A companion key conflicts with a generated field or layout key");
-      if (!extra.isEmpty() || !sectionGroups.isEmpty() || !sectionRows.isEmpty())
+      if (!extra.isEmpty()
+          || !sectionGroups.isEmpty()
+          || !sectionRows.isEmpty()
+          || !allRestrictions.get(section.key()).empty())
         compiled =
             compiled.withSection(
                 new FormTarget.Section("group:" + section.key()),
                 (scope, parts) ->
-                    compose(section, sectionGroups, sectionRows, extra, scope, parts));
+                    compose(
+                        section, sectionGroups, sectionRows, extra, allRestrictions, scope, parts));
     }
     return new FormSpec<>(schema, title, compiled);
   }
@@ -222,17 +293,41 @@ public final class FormBuilder<T> {
       List<FormLayout.Group> groups,
       List<FormLayout.Row> rows,
       List<Companion<T>> extras,
+      Map<String, Restrictions<T>> restrictions,
+      UiScope scope,
+      ClientSectionParts<T> parts) {
+    var evaluations = new java.util.IdentityHashMap<FieldCondition<T>, FieldCondition.Evaluation>();
+    var selected = restrictions.get(section.key());
+    return restrict(
+        scope,
+        parts,
+        selected,
+        evaluations,
+        () ->
+            sectionContent(section, groups, rows, extras, restrictions, evaluations, scope, parts));
+  }
+
+  private static <T> ViewSpec sectionContent(
+      Section<T> section,
+      List<FormLayout.Group> groups,
+      List<FormLayout.Row> rows,
+      List<Companion<T>> extras,
+      Map<String, Restrictions<T>> restrictions,
+      Map<FieldCondition<T>, FieldCondition.Evaluation> evaluations,
       UiScope scope,
       ClientSectionParts<T> parts) {
     var fields = new LinkedHashMap<FieldPath, ViewSpec>();
     int index = 0;
     for (var field : section.fields()) {
-      if (parts.fields().contains(field.field().path()))
-        fields.put(field.field().path(), standard(parts, field.field(), "field-" + index));
+      fields.put(
+          field.field().path(),
+          parts.fields().contains(field.field().path())
+              ? standard(parts, field.field(), "field-" + index)
+              : null);
       index++;
     }
     for (var row : rows) {
-      var active = row.fields().stream().filter(fields::containsKey).toList();
+      var active = row.fields().stream().filter(path -> fields.get(path) != null).toList();
       if (active.isEmpty()) continue;
       replace(
           fields,
@@ -244,17 +339,24 @@ public final class FormBuilder<T> {
     }
     for (var group : groups) {
       var contents = group.fields().stream().map(fields::get).filter(Objects::nonNull).toList();
-      var active = group.fields().stream().filter(fields::containsKey).toList();
-      if (active.isEmpty()) continue;
-      replace(
-          fields,
-          active,
-          Views.section(
-              "group-" + group.id(),
-              UiText.of(Component.translatableWithFallback(group.translationKey(), group.label())),
-              contents));
+      var selected = restrictions.get(group.id());
+      if (contents.isEmpty() && selected.empty()) continue;
+      var body =
+          restrict(
+              scope,
+              parts,
+              selected,
+              evaluations,
+              () ->
+                  Views.section(
+                      "group-" + group.id(),
+                      UiText.of(
+                          Component.translatableWithFallback(
+                              group.translationKey(), group.label())),
+                      contents));
+      replace(fields, group.fields(), body);
     }
-    var children = new ArrayList<>(fields.values());
+    var children = new ArrayList<>(fields.values().stream().filter(Objects::nonNull).toList());
     for (var companion : extras) {
       var editor =
           parts
@@ -264,6 +366,73 @@ public final class FormBuilder<T> {
       children.add(Views.column(companion.key(), List.of(content)));
     }
     return Views.column("form-section", children);
+  }
+
+  private static <T> ViewSpec restrict(
+      UiScope scope,
+      ClientSectionParts<T> parts,
+      Restrictions<T> restrictions,
+      Map<FieldCondition<T>, FieldCondition.Evaluation> evaluations,
+      java.util.function.Supplier<ViewSpec> content) {
+    java.util.function.Supplier<ViewSpec> nested = content;
+    var editor = parts.editor();
+    for (int i = restrictions.enabled().size() - 1; i >= 0; i--) {
+      var condition = restrictions.enabled().get(i);
+      var observed =
+          evaluations.computeIfAbsent(
+              condition,
+              key ->
+                  key.observe(
+                      scope,
+                      editor.orElseThrow(
+                          () ->
+                              new IllegalStateException(
+                                  "A conditioned form needs its original retained editor"))));
+      var previous = nested;
+      int index = i;
+      nested =
+          () ->
+              Views.show(
+                  "enabled-available-" + index,
+                  observed.available(),
+                  branch -> Views.enabled("enabled-" + index, observed.matches(), previous.get()),
+                  branch -> conditionFeedback(observed));
+    }
+    for (int i = restrictions.visible().size() - 1; i >= 0; i--) {
+      var condition = restrictions.visible().get(i);
+      var observed =
+          evaluations.computeIfAbsent(
+              condition,
+              key ->
+                  key.observe(
+                      scope,
+                      editor.orElseThrow(
+                          () ->
+                              new IllegalStateException(
+                                  "A conditioned form needs its original retained editor"))));
+      var previous = nested;
+      int index = i;
+      nested =
+          () ->
+              Views.show(
+                  "visible-available-" + index,
+                  observed.available(),
+                  branch ->
+                      Views.show(
+                          "visible-" + index,
+                          observed.matches(),
+                          present -> previous.get(),
+                          absent -> Views.column("hidden", List.of())),
+                  branch -> conditionFeedback(observed));
+    }
+    return nested.get();
+  }
+
+  private static ViewSpec conditionFeedback(FieldCondition.Evaluation observed) {
+    return Views.text(
+        "condition-unavailable",
+        UiText.of(Component.empty()),
+        UiText.from(observed.feedback(), value -> value));
   }
 
   private static void replace(

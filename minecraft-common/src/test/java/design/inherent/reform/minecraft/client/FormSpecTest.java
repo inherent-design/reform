@@ -205,6 +205,78 @@ class FormSpecTest {
   }
 
   @Test
+  void sectionAndGroupConditionsIntersectOriginalFieldsAndRetainCompanionOwnership() {
+    var visible = FieldConditions.equalTo(schema.field(enabled), true);
+    var enabledCondition = FieldConditions.equalTo(schema.field(count), 3);
+    var calls = new java.util.concurrent.atomic.AtomicInteger();
+    var builder =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section(
+                "general",
+                Component.literal("General"),
+                FieldViews.toggle(schema.field(enabled)),
+                FieldViews.text(schema.field(caption)),
+                FieldViews.number(schema.field(count)).step(2))
+            .group(
+                "related", Component.literal("Related"), schema.field(caption), schema.field(count))
+            .visibleWhen("general", visible)
+            .enabledWhen("related", enabledCondition)
+            .custom(
+                "general",
+                "notice",
+                (scope, editor) -> {
+                  calls.incrementAndGet();
+                  throw new AssertionError("No component factory during declaration");
+                });
+    var first = builder.build();
+    assertEquals(0, calls.get());
+    assertEquals(
+        List.of(visible), first.options().fields().get(schema.field(caption).path()).visibility());
+    assertEquals(
+        List.of(enabledCondition),
+        first.options().fields().get(schema.field(caption).path()).enablement());
+    var number =
+        (NumberFieldView<Values, ?>) first.options().fields().get(schema.field(count).path());
+    assertEquals(Optional.of(2), number.step());
+    assertTrue(first.options().fields().get(schema.field(enabled).path()).enablement().isEmpty());
+    assertEquals(1, first.options().sections().size());
+    builder.visibleWhen("related", visible).enabledWhen("general", enabledCondition);
+    assertEquals(
+        List.of(visible), first.options().fields().get(schema.field(caption).path()).visibility());
+    assertEquals(
+        List.of(visible, visible),
+        builder.build().options().fields().get(schema.field(caption).path()).visibility());
+    assertEquals(0, calls.get());
+  }
+
+  @Test
+  void conditionsRejectUnknownRowsAndForeignSchemasBeforeAnyCallback() {
+    var condition = FieldConditions.equalTo(schema.field(enabled), true);
+    var builder =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section(
+                "general",
+                Component.literal("General"),
+                FieldViews.toggle(schema.field(enabled)),
+                FieldViews.text(schema.field(caption)))
+            .row("related", schema.field(enabled), schema.field(caption));
+    assertThrows(IllegalArgumentException.class, () -> builder.visibleWhen("missing", condition));
+    assertThrows(IllegalArgumentException.class, () -> builder.enabledWhen("related", condition));
+    var foreign = Schema.of(schema.id(), 1, type, () -> new Values(true, "", 3));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            builder.enabledWhen("general", FieldConditions.equalTo(foreign.field(enabled), true)));
+    for (int i = 0; i < 16; i++) builder.visibleWhen("general", condition);
+    assertThrows(IllegalArgumentException.class, () -> builder.visibleWhen("general", condition));
+    assertEquals(
+        16,
+        builder.build().options().fields().get(schema.field(enabled).path()).visibility().size());
+  }
+
+  @Test
   void overlappingRelationshipsAndGeneratedKeyConflictsRefuseBeforeMount() {
     var builder =
         FormSpec.forSchema(schema)

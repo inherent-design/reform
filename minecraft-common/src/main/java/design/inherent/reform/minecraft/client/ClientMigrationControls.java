@@ -1,6 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.migration.*;
+import design.inherent.reform.minecraft.command.MigrationFeedback;
 import design.inherent.reform.operation.*;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.validation.ValidationReport;
@@ -25,6 +26,7 @@ final class ClientMigrationControls<T> implements AutoCloseable {
   private OperationHandle<?> pending;
   private ValidationReport report = ValidationReport.VALID;
   private Component outcome = Component.empty();
+  private UUID outcomeReceipt;
   private Object frame;
   private long revision;
   private boolean closed;
@@ -82,17 +84,7 @@ final class ClientMigrationControls<T> implements AutoCloseable {
     panel.row(
         text("format", "Settings format"),
         inspected
-            .map(
-                value ->
-                    Component.literal(
-                        "Source version: "
-                            + (value.observedVersion().isPresent()
-                                ? value.observedVersion().getAsInt()
-                                : "not reported")
-                            + "; expected: "
-                            + value.expectedVersion()
-                            + "; "
-                            + value.state().name().toLowerCase(Locale.ROOT)))
+            .map(MigrationFeedback::inspection)
             .orElseGet(() -> text("not_inspected", "The source has not been inspected.")));
     panel.row(
         Component.empty(),
@@ -106,7 +98,11 @@ final class ClientMigrationControls<T> implements AutoCloseable {
             () ->
                 submit(
                     () -> actual.inspect(OperationDescriptor.EntryPoint.GUI),
-                    value -> clearSelections())),
+                    value -> {
+                      clearSelections();
+                      report = value.report();
+                      outcome = MigrationFeedback.inspection(value);
+                    })),
         button(
             theme,
             text("preview", "Preview upgrade"),
@@ -120,6 +116,10 @@ final class ClientMigrationControls<T> implements AutoCloseable {
                       clearSelections();
                       upgrade = value.plan().orElse(null);
                       report = value.report();
+                      outcome =
+                          value.plan().isPresent()
+                              ? text("preview_ready", "The upgrade preview is ready for review.")
+                              : MigrationFeedback.inspection(value.inspection());
                     })));
     if (upgrade != null) {
       var selected = upgrade;
@@ -177,10 +177,7 @@ final class ClientMigrationControls<T> implements AutoCloseable {
                                   clearSelections();
                                   resume = value.resumePlan().orElse(null);
                                   report = value.report();
-                                  outcome =
-                                      Component.literal(
-                                          "Observed source: "
-                                              + value.relation().name().toLowerCase(Locale.ROOT));
+                                  outcome = MigrationFeedback.relation(value.relation());
                                 }))));
     if (resume != null) {
       var selected = resume;
@@ -250,10 +247,28 @@ final class ClientMigrationControls<T> implements AutoCloseable {
           text(
               "working_detail",
               "Wait for the operation's actual result. Cancelling does not undo saved changes."));
-    if (!outcome.getString().isEmpty()) panel.row(text("result", "Result"), outcome);
-    var diagnostics = status.report().and(report);
-    for (var issue : diagnostics.issues())
+    if (!outcome.getString().isEmpty()
+        && (outcomeReceipt == null
+            || status
+                .lastReceipt()
+                .map(last -> !last.operationId().equals(outcomeReceipt))
+                .orElse(true))) panel.row(text("result", "Result"), outcome);
+    status
+        .lastReceipt()
+        .ifPresent(
+            last -> panel.row(text("last_change", "Last change"), MigrationFeedback.receipt(last)));
+    var diagnostics =
+        java.util.stream.Stream.concat(status.report().issues().stream(), report.issues().stream())
+            .distinct()
+            .toList();
+    for (var issue : diagnostics.stream().limit(64).toList())
       panel.row(Component.literal(issue.code()), Component.literal(issue.fallback()));
+    if (diagnostics.size() > 64)
+      panel.row(
+          text("more_details", "Additional details"),
+          text(
+              "details_omitted",
+              "More diagnostics are available from the original operation result."));
   }
 
   private void clearSelections() {
@@ -266,17 +281,8 @@ final class ClientMigrationControls<T> implements AutoCloseable {
   private void receipt(MigrationReceipt<T> receipt) {
     clearSelections();
     report = receipt.report();
-    outcome =
-        Component.literal(
-            "Saved source: "
-                + receipt.persistence().name().toLowerCase(Locale.ROOT)
-                + "; recovery: "
-                + receipt.phase().name().toLowerCase(Locale.ROOT)
-                + "; application: "
-                + receipt
-                    .originalReceipt()
-                    .map(value -> value.application().name().toLowerCase(Locale.ROOT))
-                    .orElse("not established"));
+    outcomeReceipt = receipt.operationId();
+    outcome = MigrationFeedback.receipt(receipt);
     if (receipt.phase() == MigrationPhase.SETTLED && receipt.report().valid()) ready.run();
   }
 
@@ -285,6 +291,8 @@ final class ClientMigrationControls<T> implements AutoCloseable {
     try {
       var handle = begin.get();
       pending = handle;
+      outcomeReceipt = null;
+      outcome = Component.empty();
       revision++;
       handle
           .completion()
@@ -314,6 +322,8 @@ final class ClientMigrationControls<T> implements AutoCloseable {
                             }
                           }));
     } catch (PolicyRefusal refused) {
+      outcomeReceipt = null;
+      outcome = text("not_started", "The operation was not started.");
       report = refused.report();
       clearSelections();
       revision++;
@@ -328,7 +338,7 @@ final class ClientMigrationControls<T> implements AutoCloseable {
             value ->
                 text("format", "Settings format")
                     .append(". ")
-                    .append(value.state().name().toLowerCase(Locale.ROOT))
+                    .append(MigrationFeedback.state(value.state()))
                     .append(". ")
                     .append(outcome))
         .orElseGet(() -> outcome.copy());

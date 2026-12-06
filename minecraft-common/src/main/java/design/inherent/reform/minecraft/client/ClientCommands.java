@@ -3,6 +3,7 @@ package design.inherent.reform.minecraft.client;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.importing.ImportCatalog;
+import design.inherent.reform.minecraft.command.MigrationCommands;
 import design.inherent.reform.minecraft.command.SettingsCommands;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -19,6 +20,10 @@ public final class ClientCommands {
     SettingsCommands.Target<T> target();
 
     Optional<SettingsCommands.Target<T>> existing();
+
+    default Optional<MigrationCommands.Target<T>> migrationTarget() {
+      return Optional.empty();
+    }
   }
 
   public static <S, T> LiteralArgumentBuilder<S> branch(
@@ -28,44 +33,67 @@ public final class ClientCommands {
       Optional<ImportCatalog<T>> imports,
       ClientRegistration.CommandSource<S> nativeSource,
       Consumer<SettingsCommands.Reply> output) {
-    return SettingsCommands.branch(
-        literal,
-        document,
-        new SettingsCommands.Binding<S, T>() {
-          @Override
-          public boolean available(S source) {
-            return nativeSource.current(source) && owner.ready();
+    var root =
+        SettingsCommands.branch(
+            literal,
+            document,
+            new SettingsCommands.Binding<S, T>() {
+              @Override
+              public boolean available(S source) {
+                return nativeSource.current(source) && owner.ready();
+              }
+
+              @Override
+              public void requireInvocation(S source) {
+                nativeSource.requireLocalInvocation(source);
+              }
+
+              @Override
+              public SettingsCommands.Target<T> target(S source) {
+                ClientSettingsRuntime.requireClientThread();
+                if (!available(source))
+                  throw new PolicyRefusal("owner.unavailable", "Client settings are not ready");
+                return owner.target();
+              }
+
+              @Override
+              public Optional<SettingsCommands.Target<T>> existing(S source) {
+                return available(source) ? owner.existing() : Optional.empty();
+              }
+
+              @Override
+              public Optional<ImportCatalog<T>> imports(S source) {
+                return available(source) ? imports : Optional.empty();
+              }
+
+              @Override
+              public void reply(S source, SettingsCommands.Reply reply) {
+                output.accept(reply);
+              }
+            },
+            8192);
+    var migration =
+        new MigrationCommands.Binding<S, T>() {
+          public Optional<MigrationCommands.Target<T>> existing(S source) {
+            return nativeSource.current(source) ? owner.migrationTarget() : Optional.empty();
           }
 
-          @Override
+          public boolean available(S source) {
+            return existing(source).filter(target -> target.context().isOpen()).isPresent();
+          }
+
           public void requireInvocation(S source) {
             nativeSource.requireLocalInvocation(source);
           }
 
-          @Override
-          public SettingsCommands.Target<T> target(S source) {
-            ClientSettingsRuntime.requireClientThread();
-            if (!available(source))
-              throw new PolicyRefusal("owner.unavailable", "Client settings are not ready");
-            return owner.target();
-          }
-
-          @Override
-          public Optional<SettingsCommands.Target<T>> existing(S source) {
-            return available(source) ? owner.existing() : Optional.empty();
-          }
-
-          @Override
-          public Optional<ImportCatalog<T>> imports(S source) {
-            return available(source) ? imports : Optional.empty();
-          }
-
-          @Override
           public void reply(S source, SettingsCommands.Reply reply) {
             output.accept(reply);
           }
-        },
-        8192);
+        };
+    var ordinary = root.getRequirement();
+    root.requires(source -> ordinary.test(source) || migration.available(source));
+    root.then(MigrationCommands.branch(migration));
+    return root;
   }
 
   public static void chat(SettingsCommands.Reply reply) {

@@ -721,6 +721,19 @@ public final class ClientFileSettings<T> {
           }
 
           @Override
+          public Optional<design.inherent.reform.minecraft.command.MigrationCommands.Target<T>>
+              migrationTarget() {
+            var current = state.get();
+            return current.context() == null
+                ? Optional.empty()
+                : migrations()
+                    .map(
+                        actions ->
+                            new design.inherent.reform.minecraft.command.MigrationCommands.Target<>(
+                                definition.id(), current.context(), current.access(), actions));
+          }
+
+          @Override
           public SettingsCommands.Target<T> target() {
             var current = state.get();
             if (commandActions == null) commandActions = editingActions(current);

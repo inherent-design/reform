@@ -22,7 +22,9 @@ class SubjectCatalogueEvidenceTests(unittest.TestCase):
                 "customAuthors": 1, "checks": ["check-" + str(i) for i in range(16)],
                 "captures": ["invalid", "ready"], "facts": {
                     "stage-2": {"inputs": {"Amount": "1e-"}, "accepted": {"amount": 0.2}},
-                    "stage-12": {"accepted": accepted, "display": accepted.copy()}}}
+                    "stage-12": {"accepted": accepted, "display": accepted.copy()},
+                    "stage-16": {"inputs": {"Amount": "0.372"}, "accepted": {"amount": 0.371}},
+                    "stage-14": {"accepted": {"amount": 0.2}}}}
 
     def test_native_scope_requires_observed_inputs_final_identity_and_closure(self):
         self.assertTrue(platform.subject_catalogue_match(self.packet()))

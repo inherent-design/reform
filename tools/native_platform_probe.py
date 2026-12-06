@@ -1870,6 +1870,9 @@ def subject_catalogue_match(value):
             and len(set(checks)) >= 16
             and initial["inputs"].get("Amount") == "1e-"
             and initial["accepted"].get("amount") == 0.2
+            and facts.get("stage-16", {}).get("inputs", {}).get("Amount") == "0.372"
+            and facts.get("stage-16", {}).get("accepted", {}).get("amount") == 0.371
+            and facts.get("stage-14", {}).get("accepted", {}).get("amount") == 0.2
             and final.get("accepted") == expected and final.get("display") == expected
             and len(value.get("captures", [])) == 2)
 

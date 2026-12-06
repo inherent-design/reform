@@ -60,6 +60,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
   private CallerScreen caller;
   private SubjectForms.Form<Subject> form;
   private EditBox retiredNumber;
+  private Button retiredAction;
   private int stage, authors, customAuthors, originalWidth, originalHeight;
   private long frame;
   private Map<String, String> source;
@@ -136,7 +137,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
   }
 
   public boolean tick() throws Exception {
-    if (stage > 0 && stage < 12 && !painted()) return false;
+    if (stage > 0 && stage < 20 && stage != 12 && !painted()) return false;
     switch (stage) {
       case 0 -> {
         source = sources();
@@ -180,6 +181,30 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
         check(
             "non-preset number accepts through the original complete subject",
             value().amount() == .371 && form.displayValue().snapshot().value().equals(value()));
+        check("exact numeric input has native focus", focus(caller, input(caller, "Amount")));
+        key("up");
+        next(16);
+      }
+      case 16 -> {
+        check(
+            "native numeric step remains raw until explicit submission",
+            input(caller, "Amount").getValue().equals("0.372") && value().amount() == .371);
+        key("escape");
+        retiredAction = button(caller, "Reset amount");
+        click(caller, retiredAction);
+        next(14);
+      }
+      case 14 -> {
+        check(
+            "guarded catalogue action edits only the original subject part",
+            value().equals(new Subject(true, 0, "demo", .2)));
+        replace(caller, input(caller, "Amount"), "0.371");
+        key("enter");
+        next(15);
+      }
+      case 15 -> {
+        check(
+            "exact numeric resubmission uses the same accepted subject", value().amount() == .371);
         replace(caller, input(caller, "Caption"), "pending");
         key("escape");
         next(5);
@@ -210,6 +235,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
                             widget instanceof EditBox
                                 && widget.getMessage().getString().equals("Amount")));
         retiredNumber.insertText("9");
+        retiredAction.onPress();
         check("retired input callback cannot alter accepted state", value().amount() == .371);
         click(caller, toggle());
         next(8);
@@ -371,30 +397,60 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
                                                     before.caption(),
                                                     before.amount())),
                                         true);
+                            var reset =
+                                ui.context()
+                                    .binding(
+                                        "reset-amount-binding",
+                                        AMOUNT_TYPE,
+                                        new UiLens<>(
+                                            Subject::amount,
+                                            (before, value) ->
+                                                new Subject(
+                                                    before.enabled(),
+                                                    before.kind(),
+                                                    before.caption(),
+                                                    value)));
                             ui.when(
                                 "details",
                                 enabled,
-                                details ->
-                                    details.group(
-                                        "amount-group",
-                                        Component.literal("Numeric controls"),
-                                        group ->
-                                            group
-                                                .number(
-                                                    "amount",
-                                                    AMOUNT_TYPE,
-                                                    new UiLens<>(
-                                                        Subject::amount,
-                                                        (before, value) ->
-                                                            new Subject(
-                                                                before.enabled(),
-                                                                before.kind(),
-                                                                before.caption(),
-                                                                value)))
-                                                .label(text("Amount"))
-                                                .help(text("Fraction from zero to one"))
-                                                .presentation(
-                                                    NumberControlMode.SLIDER_WITH_INPUT)));
+                                details -> {
+                                  details.group(
+                                      "amount-group",
+                                      Component.literal("Numeric controls"),
+                                      group ->
+                                          group
+                                              .number(
+                                                  "amount",
+                                                  AMOUNT_TYPE,
+                                                  new UiLens<>(
+                                                      Subject::amount,
+                                                      (before, value) ->
+                                                          new Subject(
+                                                              before.enabled(),
+                                                              before.kind(),
+                                                              before.caption(),
+                                                              value)))
+                                              .label(text("Amount"))
+                                              .help(text("Fraction from zero to one"))
+                                              .presentation(NumberControlMode.SLIDER_WITH_INPUT));
+                                  details.action(
+                                      "reset-amount",
+                                      text("Reset amount"),
+                                      text("Set this subject's amount to 0.2"),
+                                      new UiCommand<Void>() {
+                                        public List<UiRead<?>> dependencies() {
+                                          return reset.changes().dependencies();
+                                        }
+
+                                        public UiAvailability availability() {
+                                          return reset.changes().availability();
+                                        }
+
+                                        public UiActionResult invoke(Void ignored) {
+                                          return reset.changes().invoke(.2);
+                                        }
+                                      });
+                                });
                             ui.information(
                                 "purpose",
                                 text("Subject controls"),

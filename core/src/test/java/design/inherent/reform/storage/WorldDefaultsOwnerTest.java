@@ -2,10 +2,10 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.operation.DocumentActions;
@@ -42,9 +42,8 @@ class WorldDefaultsOwnerTest {
       RecordType.<Recipe>builder(v -> new Recipe(v.get(HEIGHT)))
           .field(HEIGHT, Recipe::height)
           .build();
-  static final DocumentDefinition<Recipe> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("fixture:world_defaults"), 1, TYPE, () -> new Recipe(3));
+  static final Schema<Recipe> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:world_defaults"), 1, TYPE, () -> new Recipe(3));
   static final JsonLimits JSON = new JsonLimits(8192, 16, 256, 256, 64, 1024);
 
   static <T> T await(CompletionStage<T> stage) throws Exception {

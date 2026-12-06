@@ -2,11 +2,11 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.presentation.NumericDisplay;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
@@ -29,8 +29,8 @@ class DraftTreeTest {
   static final FieldKey<List<Integer>> ENTRIES =
       FieldKey.of("entries", ValueTypes.list(ValueTypes.integer(0, 1000), 16));
   static final RecordType<Profile> TYPE = type(new AtomicInteger());
-  static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:profile"),
           1,
           TYPE,
@@ -56,9 +56,7 @@ class DraftTreeTest {
   void incompleteInputNeverConstructsAnOwnerObject() {
     var calls = new AtomicInteger();
     var type = type(calls);
-    var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:counted"), 1, type, DEFINITION::defaults);
+    var definition = Schema.of(DocumentId.parse("fixture:counted"), 1, type, DEFINITION::defaults);
     var tree = DraftTree.from(type, definition.defaults(), DRAFT);
     calls.set(0);
     for (String raw : List.of("", "-", "1e+", "2.5")) {

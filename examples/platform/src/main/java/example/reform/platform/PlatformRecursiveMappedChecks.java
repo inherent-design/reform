@@ -89,10 +89,10 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
           List.of(
               Map.of(FIRST, Optional.of(new Measure(1.25)), SECOND, Optional.of(new Measure(2.5)))),
           7);
-  private static final DocumentDefinition<Document> DEFINITION = definition();
+  private static final Schema<Document> DEFINITION = schema();
   private static ClientFileSettings<Document> settings;
 
-  private static DocumentDefinition<Document> definition() {
+  private static Schema<Document> schema() {
     var tree = FieldKey.of("tree", new NodeType());
     var table =
         FieldKey.of(
@@ -110,7 +110,7 @@ final class PlatformRecursiveMappedChecks implements PlatformFormProbe.Scene {
             .field(table, Document::table)
             .field(other, Document::other)
             .build();
-    return new DocumentDefinition<>(
+    return Schema.of(
         DocumentId.parse("reform_platform_example:recursive_mapped"), 1, type, () -> INITIAL);
   }
 

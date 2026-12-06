@@ -50,7 +50,7 @@ public final class NativeDraftChecks {
         new EditorActor<>(
             context,
             session,
-            owner.definition(),
+            owner.schema(),
             new JsonLimits(262144, 64, 16384, 32768, 128, 4096),
             DraftLimits.CONFIGURATION,
             32);

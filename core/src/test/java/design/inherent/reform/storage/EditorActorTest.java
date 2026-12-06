@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.ConflictReview;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
@@ -81,14 +81,14 @@ class EditorActorTest {
     final OwnerContext.Access access;
     final FileOwner<Profile> owner;
     final FileOwner<Profile>.Session source;
-    final DocumentDefinition<Profile> definition;
+    final Schema<Profile> definition;
     final EditorActor<Profile> actor;
     final Path path = root.resolve("settings.json");
 
     Harness(boolean initialize) throws Exception {
       long nativeThread = nativeCall(() -> Thread.currentThread().threadId());
       definition =
-          new DocumentDefinition<>(
+          Schema.of(
               DocumentId.parse("fixture:actor"),
               1,
               TYPE,

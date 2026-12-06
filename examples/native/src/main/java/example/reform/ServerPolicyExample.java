@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.minecraft.configuration.ServerSettings;
 import design.inherent.reform.neoforge.configuration.ServerPolicyCommands;
@@ -44,8 +44,8 @@ public final class ServerPolicyExample {
     OTHER
   }
 
-  public static final DocumentDefinition<Policy> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Policy> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":server_policy"),
           1,
           RecordTypes.record(Policy.class)

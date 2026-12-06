@@ -32,10 +32,10 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
   private static final String RAW = "{\r\n\"label\":\"edited😀\",\"count\":3\r\n}";
   private static final Document INITIAL = new Document(new Payload("original", 1), 2);
   private static final Document EDITED = new Document(new Payload("edited😀", 3), 2);
-  private static final DocumentDefinition<Document> DEFINITION = definition();
+  private static final Schema<Document> DEFINITION = schema();
   private static ClientFileSettings<Document> settings;
 
-  private static DocumentDefinition<Document> definition() {
+  private static Schema<Document> schema() {
     var label = FieldKey.of("label", ValueTypes.text(64));
     var count = FieldKey.of("count", ValueTypes.integer(0, 8));
     var record =
@@ -53,7 +53,7 @@ final class PlatformCustomJsonChecks implements PlatformFormProbe.Scene {
             .field(payload, Document::payload)
             .field(other, Document::other)
             .build();
-    return new DocumentDefinition<>(
+    return Schema.of(
         DocumentId.parse("reform_platform_example:custom_json"), 1, type, () -> INITIAL);
   }
 

@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -51,9 +51,8 @@ class StartupOwnerTest {
           .field(TERRAIN, Switches::terrain)
           .field(CLIENT, Switches::client)
           .build();
-  private static final DocumentDefinition<Switches> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("fixture:startup"), 1, TYPE, () -> new Switches(true, false));
+  private static final Schema<Switches> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:startup"), 1, TYPE, () -> new Switches(true, false));
   private static final JsonLimits JSON = new JsonLimits(8192, 16, 256, 256, 64, 1024);
   private static final FieldPath TERRAIN_PATH = FieldPath.ROOT.field("terrain");
 

@@ -25,8 +25,8 @@ final class PlatformEntryPresentationChecks implements PlatformFormProbe.Scene {
   private static final FieldPath COUNT_PATH = FieldPath.ROOT.field("count");
   private static final FieldKey<String> LABEL = FieldKey.of("label", ValueTypes.text(256));
   private static final FieldKey<Integer> COUNT = FieldKey.of("count", ValueTypes.integer(0, 10));
-  private static final DocumentDefinition<Preferences> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Preferences> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:entry_preferences"),
           1,
           RecordType.<Preferences>builder(

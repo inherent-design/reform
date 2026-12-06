@@ -37,7 +37,7 @@ final class PlatformReviewFeedbackChecks implements PlatformFormProbe.Scene {
             .field(enabled, Document::enabled)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("reform_platform_example:review_feedback"),
             1,
             type,

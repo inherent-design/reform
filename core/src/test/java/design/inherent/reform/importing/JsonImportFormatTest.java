@@ -2,9 +2,9 @@ package design.inherent.reform.importing;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.serialization.JsonInputException;
@@ -18,9 +18,8 @@ import org.junit.jupiter.api.Test;
 
 class JsonImportFormatTest {
   private static final JsonLimits JSON = new JsonLimits(8192, 32, 512, 1024, 128, 4096);
-  private static final DocumentDefinition<Integer> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("example:count"), 3, ValueTypes.integer(0, 100), () -> 1);
+  private static final Schema<Integer> DEFINITION =
+      Schema.of(DocumentId.parse("example:count"), 3, ValueTypes.integer(0, 100), () -> 1);
 
   private static ImportInput input(String source) {
     return new ImportInput("Selected profile", source.getBytes(StandardCharsets.UTF_8), 8192);
@@ -58,7 +57,7 @@ class JsonImportFormatTest {
     var parser = format(JsonImportFormat.Mode.VALUE_JSON);
     var decoded = parser.read(input("1.00e1"));
     assertTrue(decoded.sourceSchemaVersion().isEmpty());
-    assertSame(DEFINITION, parser.definition());
+    assertSame(DEFINITION, parser.schema());
     assertEquals("1.00e1", ((DraftNode.Scalar) decoded.draft().at(FieldPath.ROOT)).raw());
     assertEquals(10, decoded.draft().inspect(DEFINITION, JSON).candidate().orElseThrow().value());
     var envelopeAsValue = parser.read(input("{\"schemaVersion\":3,\"values\":10}"));
@@ -88,8 +87,7 @@ class JsonImportFormatTest {
   @Test
   void explicitNullSurvivesEnvelopeSelection() throws Exception {
     var type = ValueTypes.optional(ValueTypes.bool(), ValueShape.OptionalEncoding.NULL_OR_VALUE);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("example:nullable"), 1, type, Optional::empty);
+    var definition = Schema.of(DocumentId.parse("example:nullable"), 1, type, Optional::empty);
     var parser =
         new JsonImportFormat<>(
             DocumentId.parse("example:nullable_json"),

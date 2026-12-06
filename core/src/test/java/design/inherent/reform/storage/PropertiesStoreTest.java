@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -42,8 +42,8 @@ class PropertiesStoreTest {
           .field(COUNT, Flags::count)
           .field(LABEL, Flags::label)
           .build();
-  private static final DocumentDefinition<Flags> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Flags> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:properties"),
           1,
           TYPE,
@@ -249,7 +249,7 @@ class PropertiesStoreTest {
             .field(nested, Nested::values)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:unsupported_properties"),
             1,
             type,

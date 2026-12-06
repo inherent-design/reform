@@ -298,8 +298,8 @@ class ReferenceAuditionTest {
       return actual.document();
     }
 
-    public DocumentDefinition<Profile> definition() {
-      return actual.definition();
+    public Schema<Profile> schema() {
+      return actual.schema();
     }
 
     public UUID context() {
@@ -413,7 +413,7 @@ class ReferenceAuditionTest {
   @Test
   void fullDefinitionCouplingCannotBeBypassedByReplacingJustAReference() throws Exception {
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DEFINITION.id(),
             1,
             DEFINITION.type(),
@@ -552,7 +552,7 @@ class ReferenceAuditionTest {
             .field(donors, Profile::donors)
             .field(MODE_FIELD, Profile::mode)
             .build();
-    var definition = new DocumentDefinition<>(DEFINITION.id(), 1, type, DEFINITION::defaults);
+    var definition = Schema.of(DEFINITION.id(), 1, type, DEFINITION::defaults);
     try (var h = fixture().new Harness(UnaryOperator.identity(), definition)) {
       String key = "fixture:中文<☃>&é";
       h.nativeCall(

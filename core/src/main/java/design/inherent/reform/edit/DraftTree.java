@@ -4,9 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.presentation.NumericDisplay;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonInputException;
@@ -725,7 +725,7 @@ public final class DraftTree {
     return current;
   }
 
-  public <T> Inspection<T> inspect(DocumentDefinition<T> definition, JsonLimits jsonLimits) {
+  public <T> Inspection<T> inspect(Schema<T> definition, JsonLimits jsonLimits) {
     return inspect(definition, jsonLimits, ignored -> {});
   }
 
@@ -734,7 +734,7 @@ public final class DraftTree {
    * callback grants no validation or authority; a refusal propagates without entering the decoder.
    */
   public <T> Inspection<T> inspect(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonLimits jsonLimits,
       java.util.function.Consumer<String> admitRepresentation) {
     Objects.requireNonNull(admitRepresentation);

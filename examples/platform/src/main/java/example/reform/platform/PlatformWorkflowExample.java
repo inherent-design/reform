@@ -1,9 +1,9 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientEditingWorkflow;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientForm;
@@ -19,8 +19,8 @@ import net.minecraft.network.chat.Component;
 public final class PlatformWorkflowExample {
   public record Preferences(boolean enabled, int distance, String label) {}
 
-  static final DocumentDefinition<Preferences> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Preferences> DEFINITION =
+      Schema.of(
           DocumentId.parse(PlatformServer.ID + ":workflow_preferences"),
           1,
           RecordTypes.record(Preferences.class)

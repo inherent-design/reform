@@ -194,8 +194,7 @@ final class PlatformControlAdapterChecks implements PlatformFormProbe.Scene {
     labelBinding = null;
     distanceBinding = null;
     var definition =
-        new design.inherent.reform.definition.DocumentDefinition<
-            PlatformWorkflowExample.Preferences>(
+        new design.inherent.reform.definition.Schema<PlatformWorkflowExample.Preferences>(
             design.inherent.reform.definition.DocumentId.parse(
                 "reform_platform_example:control_authority"),
             1,

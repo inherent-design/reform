@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.edit.EditSession;
@@ -33,7 +33,7 @@ final class DependentEditing {
             .field(height, Profile::height)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("example:dependencies"),
             1,
             type,

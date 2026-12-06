@@ -3,11 +3,11 @@ package design.inherent.reform.edit;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.TaggedType;
@@ -55,8 +55,7 @@ class DraftEditsTest {
           .build();
 
   private static <T> EditSession<T> session(ValueType<T> type, T value) {
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:structured"), 1, type, () -> value);
+    var definition = Schema.of(DocumentId.parse("fixture:structured"), 1, type, () -> value);
     return EditSession.fromDraft(
         definition,
         CONTEXT,
@@ -68,8 +67,7 @@ class DraftEditsTest {
 
   private static <T> EditSession<T> source(ValueType<T> type, T value, String raw)
       throws Exception {
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:structured"), 1, type, () -> value);
+    var definition = Schema.of(DocumentId.parse("fixture:structured"), 1, type, () -> value);
     return EditSession.fromSource(
         definition, CONTEXT, "saved", JsonInput.read(raw, JSON), JSON, DraftLimits.CONFIGURATION);
   }

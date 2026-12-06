@@ -3,9 +3,9 @@ package design.inherent.reform.minecraft.client;
 import static design.inherent.reform.minecraft.client.FieldLabels.readable;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTarget;
@@ -727,7 +727,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   private final Screen parent;
   private final Component contextLabel;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final DocumentActions<T> actions;
   private final Map<DocumentId, ReferenceActions<String, ?>> sources;
   private Map<DocumentId, ReferenceTitles> referenceTitles = Map.of();
@@ -990,7 +990,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   void withInformation(FormInformation<T> information) {
     if (activated || requested || closed || this.information != null)
       throw new IllegalStateException("Information must be declared before activation");
-    if (Objects.requireNonNull(information).definition() != definition)
+    if (Objects.requireNonNull(information).schema() != definition)
       throw new IllegalArgumentException("Information requires this form's actual definition");
     if (information.entryFacts() != null) withEntryFacts(information.entryFacts());
     this.information = information;
@@ -1136,7 +1136,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   void withEntryFacts(FormEntryFacts<T> facts) {
     if (activated || requested || closed || entryFactsObserver != null)
       throw new IllegalStateException("Entry observations must be declared before activation");
-    if (Objects.requireNonNull(facts).definition() != definition)
+    if (Objects.requireNonNull(facts).schema() != definition)
       throw new IllegalArgumentException("Entry observations require this actual definition");
     if (facts.paths().stream().anyMatch(staticEntryFacts::containsKey))
       throw new IllegalArgumentException("Entry facts have one structured declaration per field");
@@ -1430,7 +1430,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     if (activated || requested || closed || declaredImports != null)
       throw new IllegalStateException(
           "Import choices must be declared once before form activation");
-    if (Objects.requireNonNull(imports).definition() != definition)
+    if (Objects.requireNonNull(imports).schema() != definition)
       throw new IllegalArgumentException("Import choices require this form's actual definition");
     declaredImports = imports;
     return this;
@@ -1770,7 +1770,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions) {
     this(parent, title, contextLabel, definition, actions, Map.of());
   }
@@ -1779,7 +1779,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources) {
     this(parent, title, contextLabel, definition, actions, sources, FormPresentation.EMPTY);
@@ -1789,7 +1789,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources,
       FormPresentation presentation) {
@@ -1808,7 +1808,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources,
       FormPresentation presentation,
@@ -1829,7 +1829,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources,
       FormPresentation presentation,
@@ -1854,7 +1854,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     this.submissionLabels = Objects.requireNonNull(submissionLabels);
     fieldEditors.requireCompatible(definition);
     dependencies = presentation.bind(definition.type());
-    if (definition != actions.definition())
+    if (definition != actions.schema())
       throw new IllegalArgumentException("A form requires its actual owner definition");
     catalog = new FormNavigationIndex(presentation, definition.id());
   }

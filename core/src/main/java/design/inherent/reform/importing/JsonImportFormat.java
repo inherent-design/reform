@@ -1,7 +1,7 @@
 package design.inherent.reform.importing;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.serialization.JsonEnvelope;
@@ -21,7 +21,7 @@ public final class JsonImportFormat<T> implements ImportFormat<T> {
   }
 
   private final DocumentId id;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final Mode mode;
   private final JsonLimits json;
   private final DraftLimits drafts;
@@ -29,10 +29,7 @@ public final class JsonImportFormat<T> implements ImportFormat<T> {
 
   /** Standard value/envelope choices; caller declares the actual definition, limits and policy. */
   public static <T> List<ImportFormat<T>> documentFormats(
-      DocumentDefinition<T> definition,
-      JsonLimits json,
-      DraftLimits drafts,
-      InvalidDraftPolicy invalid) {
+      Schema<T> definition, JsonLimits json, DraftLimits drafts, InvalidDraftPolicy invalid) {
     return List.of(
         new JsonImportFormat<>(
             DocumentId.parse("reform:import/value_json"),
@@ -52,7 +49,7 @@ public final class JsonImportFormat<T> implements ImportFormat<T> {
 
   public JsonImportFormat(
       DocumentId id,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Mode mode,
       JsonLimits json,
       DraftLimits drafts,
@@ -71,7 +68,7 @@ public final class JsonImportFormat<T> implements ImportFormat<T> {
   }
 
   @Override
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 

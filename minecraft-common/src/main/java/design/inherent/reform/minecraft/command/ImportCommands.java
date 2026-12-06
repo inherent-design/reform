@@ -91,7 +91,7 @@ final class ImportCommands<S, T> {
       return bridge
           .binding
           .imports(source)
-          .filter(catalog -> catalog.definition().id().equals(bridge.document));
+          .filter(catalog -> catalog.schema().id().equals(bridge.document));
     } catch (RuntimeException unavailable) {
       return Optional.empty();
     }
@@ -107,7 +107,7 @@ final class ImportCommands<S, T> {
     target.context().requireOwner();
     if (!bridge.current(source, target)
         || catalog(source) != catalog
-        || target.actions().definition() != catalog.definition()) throw expired();
+        || target.actions().schema() != catalog.schema()) throw expired();
   }
 
   private int list(S source) {

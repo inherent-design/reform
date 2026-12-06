@@ -1,11 +1,11 @@
 package design.inherent.reform.minecraft.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -248,7 +248,7 @@ public final class KeyBindingOptions implements AutoCloseable {
       return definition.id();
     }
 
-    public DocumentDefinition<Map<String, Binding>> definition() {
+    public Schema<Map<String, Binding>> schema() {
       return definition;
     }
 
@@ -534,7 +534,7 @@ public final class KeyBindingOptions implements AutoCloseable {
   private final Options options;
   private final List<KeyMapping> mappings;
   private final Map<String, Binding> defaults;
-  private final DocumentDefinition<Map<String, Binding>> definition;
+  private final Schema<Map<String, Binding>> definition;
   private final Path path;
   private final Limits limits;
   private final JsonLimits json;
@@ -600,8 +600,7 @@ public final class KeyBindingOptions implements AutoCloseable {
               return Collections.unmodifiableMap(result);
             });
     for (var field : fields) record.field(field, values -> values.get(field.id()));
-    definition =
-        new DocumentDefinition<>(Objects.requireNonNull(id), 1, record.build(), () -> defaults);
+    definition = Schema.of(Objects.requireNonNull(id), 1, record.build(), () -> defaults);
     json = new JsonLimits(limits.maximumBytes(), 16, limits.maximumMappings() * 32, 1024, 32, 32);
     lane = new SerialLane(limits.maximumOperations());
     capture();
@@ -609,7 +608,7 @@ public final class KeyBindingOptions implements AutoCloseable {
     cleanup = context.onClose(this::close);
   }
 
-  public DocumentDefinition<Map<String, Binding>> definition() {
+  public Schema<Map<String, Binding>> schema() {
     return definition;
   }
 

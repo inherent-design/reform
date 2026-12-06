@@ -4,9 +4,9 @@ import static example.reform.platform.PlatformWidgets.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.minecraft.client.ClientChoiceScreen;
@@ -52,7 +52,7 @@ final class PlatformWorkspaceChecks implements PlatformFormProbe.Scene {
 
   static void register(ClientRegistration registration) {
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             id("workspace_twin"),
             1,
             design.inherent.reform.definition.RecordTypes.record(
@@ -618,7 +618,7 @@ final class PlatformWorkspaceChecks implements PlatformFormProbe.Scene {
         if (twin.runtime().isEmpty()
             || PlatformReferenceExample.settings().runtime().isEmpty()
             || PlatformWorkflowExample.settings().runtime().isEmpty()
-            || PlatformWorkflowExample.keys().definition().isEmpty()
+            || PlatformWorkflowExample.keys().schema().isEmpty()
             || !PlatformWorkflowSources.ready()) return false;
         if (!choicesQualified && !entryChoices()) return false;
         if (recipeLinkChecks == null)

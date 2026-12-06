@@ -216,7 +216,7 @@ final class NativeKeyControls {
             new EditorActor<>(
                 context,
                 session,
-                owner.definition(),
+                owner.schema(),
                 owner.jsonLimits(),
                 DraftLimits.CONFIGURATION,
                 32);
@@ -288,13 +288,13 @@ final class NativeKeyControls {
         }
         unchanged();
         try {
-          FieldEditors.builder(owner.definition())
+          FieldEditors.builder(owner.schema())
               .field(FieldPath.ROOT.field("unknown"), request -> parent);
           throw new AssertionError("Undeclared auxiliary field registered");
         } catch (IllegalArgumentException expected) {
           checks.add("undeclared auxiliary path refuses");
         }
-        var registry = FieldEditors.builder(owner.definition()).field(primary, request -> parent);
+        var registry = FieldEditors.builder(owner.schema()).field(primary, request -> parent);
         try {
           registry.field(primary, request -> parent);
           throw new AssertionError("Duplicate auxiliary field registered");

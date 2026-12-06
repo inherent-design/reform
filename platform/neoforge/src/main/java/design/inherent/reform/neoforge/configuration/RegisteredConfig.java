@@ -2,9 +2,9 @@ package design.inherent.reform.neoforge.configuration;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -191,7 +191,7 @@ public final class RegisteredConfig implements AutoCloseable {
     }
 
     public Map<String, Object> nativeValues() {
-      return owner.definition().type().freeze(nativeSource.raw());
+      return owner.schema().type().freeze(nativeSource.raw());
     }
   }
 
@@ -208,7 +208,7 @@ public final class RegisteredConfig implements AutoCloseable {
 
     @Override
     public DocumentId document() {
-      return owner.definition().id();
+      return owner.schema().id();
     }
 
     @Override
@@ -280,12 +280,12 @@ public final class RegisteredConfig implements AutoCloseable {
 
     @Override
     public DocumentId document() {
-      return definition().id();
+      return schema().id();
     }
 
     @Override
-    public DocumentDefinition<Map<String, Object>> definition() {
-      return RegisteredConfig.this.definition();
+    public Schema<Map<String, Object>> schema() {
+      return RegisteredConfig.this.schema();
     }
 
     @Override
@@ -351,7 +351,7 @@ public final class RegisteredConfig implements AutoCloseable {
                               () -> {
                                 current();
                                 var inspected =
-                                    Objects.requireNonNull(draft).inspect(definition(), jsonLimits);
+                                    Objects.requireNonNull(draft).inspect(schema(), jsonLimits);
                                 if (inspected.candidate().isEmpty())
                                   throw new PolicyRefusal(
                                       inspected
@@ -564,7 +564,7 @@ public final class RegisteredConfig implements AutoCloseable {
     closeHook = context.onClose(this::close);
   }
 
-  public DocumentDefinition<Map<String, Object>> definition() {
+  public Schema<Map<String, Object>> schema() {
     return schema.definition;
   }
 
@@ -602,7 +602,7 @@ public final class RegisteredConfig implements AutoCloseable {
       throw refusal("native.context_changed", "Native source path changed; reload and review");
     if (now.loaded() != baseline.loaded())
       throw refusal("native.context_changed", "Native source was reloaded; reload and review");
-    if (!definition().type().equivalent(now.raw(), baseline.raw()))
+    if (!schema().type().equivalent(now.raw(), baseline.raw()))
       throw refusal("native.context_changed", "Loaded native values changed; reload and review");
   }
 
@@ -633,8 +633,8 @@ public final class RegisteredConfig implements AutoCloseable {
       var toml = new TomlParser().parse(source.text());
       var json = schema.sourceJson(toml);
       var parsed = JsonInput.read(json.toString(), jsonLimits);
-      var draft = DraftTree.fromParsed(definition().type(), parsed, DraftLimits.CONFIGURATION);
-      var inspected = draft.inspect(definition(), jsonLimits);
+      var draft = DraftTree.fromParsed(schema().type(), parsed, DraftLimits.CONFIGURATION);
+      var inspected = draft.inspect(schema(), jsonLimits);
       return new Parsed(
           source, toml, Optional.of(draft), inspected.candidate(), inspected.report());
     } catch (RuntimeException | StackOverflowError malformed) {
@@ -667,9 +667,7 @@ public final class RegisteredConfig implements AutoCloseable {
       }
     }
     if (saved.candidate().isPresent()
-        && !definition()
-            .type()
-            .equivalent(nativeSource.raw(), saved.candidate().orElseThrow().value()))
+        && !schema().type().equivalent(nativeSource.raw(), saved.candidate().orElseThrow().value()))
       report =
           report.and(
               error(
@@ -787,7 +785,7 @@ public final class RegisteredConfig implements AutoCloseable {
                       boolean intendedSaved =
                           preserved
                               && saved.candidate().isPresent()
-                              && definition()
+                              && schema()
                                   .type()
                                   .equivalent(
                                       saved.candidate().orElseThrow().value(),
@@ -808,7 +806,7 @@ public final class RegisteredConfig implements AutoCloseable {
                               : !attempt.saveReturned()
                                   ? CommitReceipt.Application.UNAVAILABLE
                                   : preserved
-                                          && definition()
+                                          && schema()
                                               .type()
                                               .equivalent(
                                                   now.raw(), attempt.proposal().candidate().value())

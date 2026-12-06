@@ -1,10 +1,10 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientRegistration;
 import design.inherent.reform.presentation.FormDependencies;
@@ -54,8 +54,8 @@ public final class PlatformDependencyExample {
           ValueTypes.optional(ValueTypes.bool(), ValueShape.OptionalEncoding.NULL_OR_VALUE));
   private static final FieldKey<Integer> DETAIL = FieldKey.of("detail", ValueTypes.integer(0, 100));
 
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example" + ":dependencies"),
           1,
           RecordType.<Profile>builder(

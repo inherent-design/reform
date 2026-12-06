@@ -1,10 +1,10 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientRegistration;
 import design.inherent.reform.presentation.FormLayout;
@@ -136,8 +136,8 @@ public final class PlatformNumericExample {
                   BigDecimal.ONE,
                   Optional.empty(),
                   DecimalText.Limits.CONFIGURATION)));
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:numeric"),
           1,
           RecordType.<Profile>builder(

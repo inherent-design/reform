@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -26,13 +26,13 @@ public final class StartupExample {
   public record Choice(int level) {}
 
   private static Choice knownSelected, brokenSelected;
-  public static final DocumentDefinition<Choice> KNOWN = definition("startup_known");
-  public static final DocumentDefinition<Choice> UNKNOWN = definition("startup_unknown");
-  public static final DocumentDefinition<Choice> BROKEN = definition("startup_broken");
+  public static final Schema<Choice> KNOWN = definition("startup_known");
+  public static final Schema<Choice> UNKNOWN = definition("startup_unknown");
+  public static final Schema<Choice> BROKEN = definition("startup_broken");
   private static ClientFileSettings<Choice> known, unknown, broken;
 
-  private static DocumentDefinition<Choice> definition(String key) {
-    return new DocumentDefinition<>(
+  private static Schema<Choice> definition(String key) {
+    return Schema.of(
         DocumentId.parse(NativeExample.ID + ":" + key),
         1,
         RecordTypes.record(Choice.class)
@@ -43,8 +43,7 @@ public final class StartupExample {
 
   private static final JsonLimits VALUES = new JsonLimits(8192, 16, 256, 256, 32, 256);
 
-  private static PropertiesStore<Choice> source(
-      DocumentDefinition<Choice> definition, String name) {
+  private static PropertiesStore<Choice> source(Schema<Choice> definition, String name) {
     return new PropertiesStore<>(
         definition,
         new OwnedFile(
@@ -66,8 +65,8 @@ public final class StartupExample {
                     new IllegalStateException(
                         "The example cannot activate malformed startup input"));
       return DraftTree.from(
-              source.definition().type(), source.definition().defaults(), source.draftLimits())
-          .inspect(source.definition(), source.valueLimits())
+              source.schema().type(), source.schema().defaults(), source.draftLimits())
+          .inspect(source.schema(), source.valueLimits())
           .candidate()
           .orElseThrow();
     } catch (IOException failed) {

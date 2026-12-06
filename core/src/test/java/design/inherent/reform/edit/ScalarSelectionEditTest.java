@@ -3,9 +3,9 @@ package design.inherent.reform.edit;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.ValueType;
@@ -23,8 +23,7 @@ class ScalarSelectionEditTest {
   private static final ValueType<Integer> NUMBER = ValueTypes.integer(0, 100);
 
   private static <T> EditSession<T> editor(ValueType<T> type, T defaults, DraftLimits limits) {
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:selection"), 1, type, () -> defaults);
+    var definition = Schema.of(DocumentId.parse("fixture:selection"), 1, type, () -> defaults);
     return EditSession.fromDraft(
         definition, UUID.randomUUID(), "one", DraftTree.from(type, defaults, limits), JSON, limits);
   }
@@ -221,8 +220,7 @@ class ScalarSelectionEditTest {
   void oversizedImportedSelectionsRemainRemovableWithoutAdmittingNewOverflow() throws Exception {
     var type = ValueTypes.list(NUMBER, 2);
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:oversized_selection"), 1, type, () -> List.of(1));
+        Schema.of(DocumentId.parse("fixture:oversized_selection"), 1, type, () -> List.of(1));
     try (var editor =
         EditSession.fromSource(
             definition,

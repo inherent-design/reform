@@ -2,11 +2,11 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.ValueTypes;
@@ -33,8 +33,7 @@ class DefaultedProperties {
             .field(field, Profile::height)
             .build();
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:generated_default"), 1, type, () -> new Profile(4));
+        Schema.of(DocumentId.parse("fixture:generated_default"), 1, type, () -> new Profile(4));
     var limits = new JsonLimits(8192, 16, 1024, 128, 64, 1024);
     var path = FieldPath.ROOT.field("height");
     var contents = path.append(FieldPath.Part.VALUE);

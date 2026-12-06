@@ -1,8 +1,8 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTree;
@@ -20,7 +20,7 @@ final class MapEditing {
   static void verify() throws Exception {
     var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
     var type = ValueTypes.objectMap(ValueTypes.text(32), ValueTypes.integer(0, 64), 16);
-    var definition = new DocumentDefinition<>(DocumentId.parse("example:roles"), 1, type, Map::of);
+    var definition = Schema.of(DocumentId.parse("example:roles"), 1, type, Map::of);
     try (var session =
         EditSession.fromSource(
             definition,

@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.edit.EditSession;
@@ -43,7 +43,7 @@ final class RangeEditing {
                     maxPath)));
     layout.requireCompatible(type);
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("example:ranges"),
             1,
             type,

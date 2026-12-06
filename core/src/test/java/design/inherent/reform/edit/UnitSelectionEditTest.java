@@ -3,9 +3,9 @@ package design.inherent.reform.edit;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.presentation.NumericDisplay;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.ValueType;
@@ -19,8 +19,7 @@ class UnitSelectionEditTest {
       ValueTypes.numericDisplay(ValueTypes.integer(0, 100), NumericDisplay.blocks());
 
   private static <T> EditSession<T> editor(ValueType<T> type, T initial) {
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("test:unit_step"), 1, type, () -> initial);
+    var definition = Schema.of(DocumentId.parse("test:unit_step"), 1, type, () -> initial);
     return EditSession.fromDraft(
         definition,
         UUID.randomUUID(),

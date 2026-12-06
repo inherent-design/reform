@@ -3,9 +3,9 @@ package design.inherent.reform.owner;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Codec;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -30,18 +30,17 @@ import org.junit.jupiter.api.Test;
 
 class RuntimePolicyTest {
   private static final JsonLimits JSON = new JsonLimits(8192, 16, 512, 512, 64, 1024);
-  private static final DocumentDefinition<Integer> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("fixture:policy"), 1, ValueTypes.integer(0, 100), () -> 1);
+  private static final Schema<Integer> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:policy"), 1, ValueTypes.integer(0, 100), () -> 1);
 
-  static <T> Candidate<T> candidate(DocumentDefinition<T> definition, T value) {
+  static <T> Candidate<T> candidate(Schema<T> definition, T value) {
     return DraftTree.from(definition.type(), value, DraftLimits.CONFIGURATION)
         .inspect(definition, JSON)
         .candidate()
         .orElseThrow();
   }
 
-  static <T> RuntimePolicy<T> policy(DocumentDefinition<T> definition) {
+  static <T> RuntimePolicy<T> policy(Schema<T> definition) {
     long owner = Thread.currentThread().threadId();
     return new RuntimePolicy<>(
         definition,
@@ -169,7 +168,7 @@ class RuntimePolicyTest {
   @Test
   void matchingLogicalIdsDoNotReplaceTheActualDefinition() {
     var policy = policy(DEFINITION);
-    var other = new DocumentDefinition<>(DEFINITION.id(), 1, ValueTypes.integer(0, 100), () -> 1);
+    var other = Schema.of(DEFINITION.id(), 1, ValueTypes.integer(0, 100), () -> 1);
     assertEquals(
         "owner.definition",
         code(
@@ -197,8 +196,7 @@ class RuntimePolicyTest {
                 return a.equalsIgnoreCase(b);
               }
             });
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:text"), 1, insensitive, () -> "old");
+    var definition = Schema.of(DocumentId.parse("fixture:text"), 1, insensitive, () -> "old");
     var policy = policy(definition);
     var before = publish(policy, candidate(definition, "old"));
     var after = publish(policy, candidate(definition, "OLD"));
@@ -240,7 +238,7 @@ class RuntimePolicyTest {
             new ValueShape.Custom("fixture:mutable"),
             (ArrayList<String> value, SnapshotContext context) -> new ArrayList<>(value));
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:mutable"),
             1,
             type,
@@ -259,7 +257,7 @@ class RuntimePolicyTest {
   void requiredValidationIsRepeatedBeforePublication() {
     var valid = new AtomicBoolean(true);
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:validation"),
             1,
             ValueTypes.integer(0, 100),
@@ -287,7 +285,7 @@ class RuntimePolicyTest {
     var reference = new AtomicReference<RuntimePolicy<Integer>>();
     var third = new AtomicReference<Candidate<Integer>>();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:reentrant"),
             1,
             ValueTypes.integer(0, 100),
@@ -346,8 +344,7 @@ class RuntimePolicyTest {
                 return a.equals(b);
               }
             });
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:throwing"), 1, type, () -> 1);
+    var definition = Schema.of(DocumentId.parse("fixture:throwing"), 1, type, () -> 1);
     var policy = policy(definition);
     publish(policy, candidate(definition, 1));
     var request =
@@ -365,7 +362,7 @@ class RuntimePolicyTest {
     var close = new AtomicBoolean();
     var reference = new AtomicReference<RuntimePolicy<Integer>>();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:closing"),
             1,
             ValueTypes.integer(0, 100),

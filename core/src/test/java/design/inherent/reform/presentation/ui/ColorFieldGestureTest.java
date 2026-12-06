@@ -60,7 +60,7 @@ class ColorFieldGestureTest {
 
     Host() throws Exception {
       var definition =
-          new DocumentDefinition<>(
+          Schema.of(
               DocumentId.parse("test:colors"),
               1,
               TYPE,

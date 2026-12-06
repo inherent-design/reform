@@ -2,9 +2,9 @@ package design.inherent.reform.owner;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.validation.Issue;
 import design.inherent.reform.validation.ValidationReport;
@@ -46,7 +46,7 @@ class RuntimePolicyAsyncTest {
     Harness() throws Exception {
       long nativeThread = nativeCall(() -> Thread.currentThread().threadId());
       var definition =
-          new DocumentDefinition<>(
+          Schema.of(
               DocumentId.parse("fixture:async"),
               1,
               ValueTypes.integer(0, 100),

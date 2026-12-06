@@ -1,9 +1,9 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
@@ -31,7 +31,7 @@ final class CreationRecipe {
   static void verify() throws Exception {
     var key = FieldKey.of("size", ValueTypes.integer(1, 16));
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("example:creation"),
             1,
             RecordType.<Recipe>builder(v -> new Recipe(v.get(key)))

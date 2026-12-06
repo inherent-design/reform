@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTarget;
 import design.inherent.reform.edit.DraftTree;
@@ -164,11 +164,11 @@ public final class FieldEditors<T> {
   }
 
   public static final class Builder<T> {
-    private final DocumentDefinition<T> definition;
+    private final Schema<T> definition;
     private final Map<FieldPath, Editor<T>> fields = new LinkedHashMap<>();
     private final Map<ValueType<?>, Editor<T>> types = new IdentityHashMap<>();
 
-    private Builder(DocumentDefinition<T> definition) {
+    private Builder(Schema<T> definition) {
       this.definition = Objects.requireNonNull(definition);
     }
 
@@ -198,24 +198,22 @@ public final class FieldEditors<T> {
     }
   }
 
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final Map<FieldPath, Editor<T>> fields;
   private final Map<ValueType<?>, Editor<T>> types;
 
   private FieldEditors(
-      DocumentDefinition<T> definition,
-      Map<FieldPath, Editor<T>> fields,
-      Map<ValueType<?>, Editor<T>> types) {
+      Schema<T> definition, Map<FieldPath, Editor<T>> fields, Map<ValueType<?>, Editor<T>> types) {
     this.definition = definition;
     this.fields = Map.copyOf(fields);
     this.types = java.util.Collections.unmodifiableMap(new IdentityHashMap<>(types));
   }
 
-  public static <T> Builder<T> builder(DocumentDefinition<T> definition) {
+  public static <T> Builder<T> builder(Schema<T> definition) {
     return new Builder<>(definition);
   }
 
-  void requireCompatible(DocumentDefinition<T> actual) {
+  void requireCompatible(Schema<T> actual) {
     if (definition != actual)
       throw new IllegalArgumentException("Auxiliary editors require their actual definition");
   }

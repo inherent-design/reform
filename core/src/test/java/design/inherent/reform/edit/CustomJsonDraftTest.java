@@ -3,11 +3,11 @@ package design.inherent.reform.edit;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.validation.Issue;
 import design.inherent.reform.validation.ValidationReport;
@@ -39,7 +39,7 @@ class CustomJsonDraftTest {
 
   private static <T> EditSession<T> session(ValueType<T> type, T value) {
     return new EditSession<>(
-        new DocumentDefinition<>(DocumentId.parse("fixture:custom_json"), 1, type, () -> value),
+        Schema.of(DocumentId.parse("fixture:custom_json"), 1, type, () -> value),
         UUID.randomUUID(),
         "original",
         value,
@@ -154,8 +154,7 @@ class CustomJsonDraftTest {
       assertEquals(INITIAL, session.snapshot().inspect().candidate().orElseThrow().value());
     }
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:small_custom_json"), 1, CUSTOM, () -> INITIAL);
+        Schema.of(DocumentId.parse("fixture:small_custom_json"), 1, CUSTOM, () -> INITIAL);
     try (var session =
         new EditSession<>(
             definition,
@@ -188,7 +187,7 @@ class CustomJsonDraftTest {
     var path = FieldPath.ROOT.field("body");
     var initial = new Document(INITIAL, 4);
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:custom_document"),
             1,
             type,

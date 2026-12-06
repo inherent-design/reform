@@ -25,8 +25,8 @@ class FormEntryFactsTest {
   private static final FieldPath PATH = FieldPath.ROOT.field("enabled");
   private static final FieldKey<Boolean> ENABLED = FieldKey.of("enabled", ValueTypes.bool());
 
-  private static DocumentDefinition<Preferences> definition() {
-    return new DocumentDefinition<>(
+  private static Schema<Preferences> schema() {
+    return Schema.of(
         DocumentId.parse("test:entry_facts"),
         1,
         RecordType.<Preferences>builder(v -> new Preferences(v.get(ENABLED)))
@@ -39,7 +39,7 @@ class FormEntryFactsTest {
 
   @Test
   void declarationsCheckActualPathsAndDefinitionBeforeEnteringTheProvider() throws Exception {
-    var definition = definition();
+    var definition = schema();
     var calls = new AtomicInteger();
     var provider =
         FormEntryFacts.of(
@@ -60,9 +60,9 @@ class FormEntryFactsTest {
     assertThrows(
         IllegalArgumentException.class,
         () ->
-            FormInformation.of(definition(), info -> FormInformation.Subject.EMPTY)
+            FormInformation.of(schema(), info -> FormInformation.Subject.EMPTY)
                 .withEntryFacts(provider));
-    try (var owner = new Harness(directory, definition())) {
+    try (var owner = new Harness(directory, schema())) {
       assertThrows(
           ExecutionException.class,
           () -> owner.call(() -> provider.capture(PATH, owner.actions.view())));
@@ -73,7 +73,7 @@ class FormEntryFactsTest {
   @Test
   void sameCachedFactsReachInformationWithoutAnotherProviderReadAndWithdrawWithReadAccess()
       throws Exception {
-    try (var owner = new Harness(directory, definition())) {
+    try (var owner = new Harness(directory, schema())) {
       var calls = new AtomicInteger();
       var facts =
           new ClientEntryFacts(
@@ -129,7 +129,7 @@ class FormEntryFactsTest {
 
   @Test
   void providerFailureIsPersistentLocalAndNeverBecomesDraftValidationOrAnEdit() throws Exception {
-    try (var owner = new Harness(directory, definition())) {
+    try (var owner = new Harness(directory, schema())) {
       var failure = new IllegalStateException("controlled owner observation failure");
       var calls = new AtomicInteger();
       var view =
@@ -188,11 +188,11 @@ class FormEntryFactsTest {
     final ExecutorService nativeOwner = Executors.newSingleThreadExecutor();
     final ExecutorService workers = Executors.newFixedThreadPool(2);
     final AtomicBoolean read = new AtomicBoolean(true);
-    final DocumentDefinition<Preferences> definition;
+    final Schema<Preferences> definition;
     final OwnerContext context;
     final DocumentActions<Preferences> actions;
 
-    Harness(Path directory, DocumentDefinition<Preferences> definition) throws Exception {
+    Harness(Path directory, Schema<Preferences> definition) throws Exception {
       this.definition = definition;
       long thread = call(() -> Thread.currentThread().threadId());
       context =

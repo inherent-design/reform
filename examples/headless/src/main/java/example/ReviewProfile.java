@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.ConflictReview;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -67,7 +67,7 @@ public final class ReviewProfile {
             .field(references, Profile::references)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("example:profile"),
             1,
             type,
@@ -179,7 +179,7 @@ public final class ReviewProfile {
         "Packaged public consumer passed: decode/draft/history/late-save/conflict/reload/real-file/async-owner/context-recipe/typed-maps/sets/field-defaults/optionals/variants/composition/units/ranges/dependencies/scalar-selection/manual-conflict-service/properties-startup; game classes absent");
   }
 
-  private static void verifyStorage(DocumentDefinition<Profile> definition, JsonLimits limits)
+  private static void verifyStorage(Schema<Profile> definition, JsonLimits limits)
       throws Exception {
     Path fixture = Files.createTempDirectory("reform-public-");
     try (var ownerExecutor = Executors.newSingleThreadExecutor();

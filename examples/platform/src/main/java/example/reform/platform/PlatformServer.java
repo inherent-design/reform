@@ -3,7 +3,7 @@ package example.reform.platform;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.minecraft.configuration.ServerPolicyCommands;
@@ -35,8 +35,7 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class PlatformServer {
   public static final String ID = "reform_platform_example";
 
-  private static final DocumentDefinition<PlatformData.Values> DEFINITION =
-      PlatformData.definition("settings");
+  private static final Schema<PlatformData.Values> DEFINITION = PlatformData.definition("settings");
   private static final JsonObject report = new JsonObject();
   private static final java.util.List<String> passed = new java.util.ArrayList<>();
   private static ServerSettings.Document<PlatformData.Values> document;

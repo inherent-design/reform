@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.configuration;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.minecraft.command.NativeCommandSupport;
 import design.inherent.reform.operation.DocumentActions;
@@ -63,14 +63,14 @@ public final class ServerSettings implements AutoCloseable {
     return new NativeKind<>();
   }
 
-  /** An actual native owner supplies its definition, sessions and bounded editing policy. */
+  /** An actual native owner supplies its schema, sessions and bounded editing policy. */
   public record NativeBinding<T>(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       Function<OwnerContext.Access, DocumentSession<T>> sessions,
       JsonLimits values,
       DraftLimits drafts) {
     public NativeBinding {
-      Objects.requireNonNull(definition);
+      Objects.requireNonNull(schema);
       Objects.requireNonNull(sessions);
       Objects.requireNonNull(values);
       Objects.requireNonNull(drafts);
@@ -141,7 +141,7 @@ public final class ServerSettings implements AutoCloseable {
         context.onClose(this::close);
         var actor =
             EditorActor.presenting(
-                context, source, document.definition, document.values, document.drafts, 64);
+                context, source, document.schema, document.values, document.drafts, 64);
         return DocumentActions.owningContext(
             context, access, actor, ACTIONS, document.values.maximumBytes());
       } catch (RuntimeException | Error failed) {
@@ -165,7 +165,7 @@ public final class ServerSettings implements AutoCloseable {
   /** The saved source, optional owned runtime handle and initialization receipt stay distinct. */
   public static final class Document<T> {
     private final ServerSettings scope;
-    private final DocumentDefinition<T> definition;
+    private final Schema<T> schema;
     private final OwnerContext context;
     private final Function<OwnerContext.Access, DocumentSession<T>> sessions;
     private final JsonLimits values;
@@ -179,7 +179,7 @@ public final class ServerSettings implements AutoCloseable {
 
     private Document(
         ServerSettings scope,
-        DocumentDefinition<T> definition,
+        Schema<T> schema,
         OwnerContext context,
         Function<OwnerContext.Access, DocumentSession<T>> sessions,
         JsonLimits values,
@@ -188,7 +188,7 @@ public final class ServerSettings implements AutoCloseable {
         String file,
         Optional<NativeKind<T>> nativeKind) {
       this.scope = scope;
-      this.definition = definition;
+      this.schema = schema;
       this.context = context;
       this.sessions = sessions;
       this.values = values;
@@ -199,8 +199,8 @@ public final class ServerSettings implements AutoCloseable {
       context.onClose(commandEditors::clear);
     }
 
-    public DocumentDefinition<T> definition() {
-      return definition;
+    public Schema<T> schema() {
+      return schema;
     }
 
     /** Explicit advanced adapters borrow this actual context, not a process-global server. */
@@ -301,7 +301,7 @@ public final class ServerSettings implements AutoCloseable {
       DocumentActions<T> actions = null;
       try {
         session = session(access);
-        actor = new EditorActor<>(context, session, definition, values, drafts, 64);
+        actor = new EditorActor<>(context, session, schema, values, drafts, 64);
         actions = new DocumentActions<>(context, access, actor, ACTIONS, values.maximumBytes());
         return new Editor<>(context, access, actions);
       } catch (RuntimeException | Error failed) {
@@ -406,11 +406,11 @@ public final class ServerSettings implements AutoCloseable {
 
   /** Genuinely new JSON; the caller explicitly supplies its real server/world persistence root. */
   public <T> Document<T> serverPolicy(
-      ServerRegistration registration, DocumentDefinition<T> definition, StorageBinding binding) {
+      ServerRegistration registration, Schema<T> schema, StorageBinding binding) {
     return serverPolicy(
         registration,
         new JsonStore<>(
-            definition,
+            schema,
             new OwnedFile(binding, VALUES.maximumBytes()),
             JsonStore.Format.NEW_ENVELOPE,
             VALUES,
@@ -443,9 +443,9 @@ public final class ServerSettings implements AutoCloseable {
       Optional<LiveApplication<T>> liveApplication) {
     Objects.requireNonNull(store);
     Objects.requireNonNull(effects);
-    var definition = store.definition();
+    var schema = store.schema();
     var file = portable(store.binding().path());
-    admit(registration, definition.id(), file);
+    admit(registration, schema.id(), file);
     var context = contextForDocument();
     try {
       var owner =
@@ -455,7 +455,7 @@ public final class ServerSettings implements AutoCloseable {
       var document =
           new Document<>(
               this,
-              definition,
+              schema,
               context,
               owner::open,
               store.valueLimits(),
@@ -464,10 +464,10 @@ public final class ServerSettings implements AutoCloseable {
               file,
               Optional.empty());
       document.initialize(owner);
-      documents.put(definition.id(), document);
+      documents.put(schema.id(), document);
       return document;
     } catch (RuntimeException failed) {
-      documents.remove(definition.id());
+      documents.remove(schema.id());
       context.close();
       throw failed;
     }
@@ -490,7 +490,7 @@ public final class ServerSettings implements AutoCloseable {
       var document =
           new Document<>(
               this,
-              binding.definition(),
+              binding.schema(),
               context,
               binding.sessions(),
               binding.values(),
@@ -527,17 +527,17 @@ public final class ServerSettings implements AutoCloseable {
   }
 
   public static <T> Optional<Document<T>> admittedDocument(
-      MinecraftServer server, DocumentDefinition<T> definition) {
-    return admittedDocument(server, definition.id(), definition);
+      MinecraftServer server, Schema<T> schema) {
+    return admittedDocument(server, schema.id(), schema);
   }
 
   /** Typed metadata for a particular route. Opening an actor still requires native admission. */
-  @SuppressWarnings("unchecked") // Exact definition identity pairs its document's value type.
+  @SuppressWarnings("unchecked") // Exact schema identity pairs its document's value type.
   public static <T> Optional<Document<T>> admittedDocument(
-      MinecraftServer server, DocumentId route, DocumentDefinition<T> definition) {
-    Objects.requireNonNull(definition);
+      MinecraftServer server, DocumentId route, Schema<T> schema) {
+    Objects.requireNonNull(schema);
     return admittedDocument(server, route)
-        .filter(doc -> doc.definition() == definition)
+        .filter(doc -> doc.schema() == schema)
         .map(doc -> (Document<T>) doc);
   }
 

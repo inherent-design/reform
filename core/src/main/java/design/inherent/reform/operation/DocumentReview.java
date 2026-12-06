@@ -214,8 +214,7 @@ public final class DocumentReview {
       if (!observed.baseline().contains(field.path())
           || !observed.snapshot().draft().contains(field.path())) {
         declared =
-            List.of(
-                new FieldIndex.Field(FieldPath.ROOT, "$", observed.snapshot().definition().type()));
+            List.of(new FieldIndex.Field(FieldPath.ROOT, "$", observed.snapshot().schema().type()));
         break;
       }
     if (declared.size() > limits.maximumFields())
@@ -268,7 +267,7 @@ public final class DocumentReview {
         if (value.isPresent())
           values =
               DraftTree.from(
-                  observed.snapshot().definition().type(),
+                  observed.snapshot().schema().type(),
                   value.orElseThrow(),
                   observed.snapshot().draft().limits());
       } catch (RuntimeException unavailable) {
@@ -296,8 +295,7 @@ public final class DocumentReview {
         if (!values.contains(field.path())) {
           declared =
               List.of(
-                  new FieldIndex.Field(
-                      FieldPath.ROOT, "$", observed.snapshot().definition().type()));
+                  new FieldIndex.Field(FieldPath.ROOT, "$", observed.snapshot().schema().type()));
           break;
         }
     var entries = new ArrayList<Entry>();

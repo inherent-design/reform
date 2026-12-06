@@ -1,8 +1,8 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.importing.ImportCatalog;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.presentation.FormPresentation;
@@ -20,9 +20,9 @@ import net.minecraft.network.chat.Component;
 public record ClientFormOptions<T>(
     FormPresentation presentation,
     Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-    Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-    Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-    Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information,
+    Function<Schema<T>, FieldEditors<T>> editors,
+    Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+    Function<Schema<T>, Optional<FormInformation<T>>> information,
     Optional<DefaultsPresentation> defaults,
     Map<DocumentId, ReferenceTitles> referenceTitles,
     Map<FieldPath, ClientControlAdapter> controls,
@@ -81,9 +81,9 @@ public record ClientFormOptions<T>(
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information,
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information,
       Optional<DefaultsPresentation> defaults,
       Map<DocumentId, ReferenceTitles> referenceTitles,
       Map<FieldPath, ClientControlAdapter> controls,
@@ -106,9 +106,9 @@ public record ClientFormOptions<T>(
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information,
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information,
       Optional<DefaultsPresentation> defaults,
       Map<DocumentId, ReferenceTitles> referenceTitles,
       Map<FieldPath, ClientControlAdapter> controls,
@@ -129,9 +129,9 @@ public record ClientFormOptions<T>(
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information,
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information,
       Optional<DefaultsPresentation> defaults,
       Map<DocumentId, ReferenceTitles> referenceTitles,
       Map<FieldPath, ClientControlAdapter> controls) {
@@ -150,9 +150,9 @@ public record ClientFormOptions<T>(
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information,
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information,
       Optional<DefaultsPresentation> defaults,
       Map<DocumentId, ReferenceTitles> referenceTitles) {
     this(
@@ -169,9 +169,9 @@ public record ClientFormOptions<T>(
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information,
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information,
       Optional<DefaultsPresentation> defaults) {
     this(presentation, references, editors, imports, information, defaults, Map.of());
   }
@@ -179,17 +179,17 @@ public record ClientFormOptions<T>(
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports,
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> information) {
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information) {
     this(presentation, references, editors, imports, information, Optional.empty());
   }
 
   public ClientFormOptions(
       FormPresentation presentation,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
-      Function<DocumentDefinition<T>, FieldEditors<T>> editors,
-      Function<DocumentDefinition<T>, Optional<ImportCatalog<T>>> imports) {
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports) {
     this(presentation, references, editors, imports, definition -> Optional.empty());
   }
 
@@ -207,7 +207,7 @@ public record ClientFormOptions<T>(
       Screen parent,
       Component title,
       Component context,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       SettingsScreen.SubmissionLabels labels) {
     var form =
@@ -233,7 +233,7 @@ public record ClientFormOptions<T>(
   }
 
   public ClientFormOptions<T> withInformation(
-      Function<DocumentDefinition<T>, Optional<FormInformation<T>>> factory) {
+      Function<Schema<T>, Optional<FormInformation<T>>> factory) {
     return new ClientFormOptions<>(
         presentation,
         references,

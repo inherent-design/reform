@@ -1427,10 +1427,9 @@ public final class ClientEditingWorkflow implements AutoCloseable {
   }
 
   /** Typed access checks the exact registered definition, rather than trusting only its ID. */
-  public <T> ClientEditor<T> editor(
-      design.inherent.reform.definition.DocumentDefinition<T> definition) {
+  public <T> ClientEditor<T> editor(design.inherent.reform.definition.Schema<T> definition) {
     var editor = editor(Objects.requireNonNull(definition).id());
-    if (editor.actions().definition() != definition)
+    if (editor.actions().schema() != definition)
       throw new IllegalArgumentException(
           "Use the exact definition registered by this workflow owner");
     @SuppressWarnings("unchecked") // Exact definition identity binds the actor's value type.

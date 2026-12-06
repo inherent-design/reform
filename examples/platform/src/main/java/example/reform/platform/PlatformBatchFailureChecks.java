@@ -120,7 +120,7 @@ final class PlatformBatchFailureChecks {
 
   private DocumentActions<Setting> owner(Path root, String name, boolean leading) {
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:batch_edge/" + mode + "/" + name),
             1,
             TYPE,

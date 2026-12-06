@@ -13,14 +13,14 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Pure complete-value rules. Context-dependent authority and application remain owner services. */
-public final class DocumentDefinition<T> {
+public final class Schema<T> {
   private final DocumentId id;
   private final int schemaVersion;
   private final ValueType<T> type;
   private final T defaults;
   private final Function<T, ValidationReport> validator;
 
-  public DocumentDefinition(
+  private Schema(
       DocumentId id,
       int schemaVersion,
       ValueType<T> type,
@@ -38,9 +38,22 @@ public final class DocumentDefinition<T> {
     this.defaults = initial.value().orElseThrow();
   }
 
-  public DocumentDefinition(
-      DocumentId id, int schemaVersion, ValueType<T> type, Supplier<T> defaults) {
+  private Schema(DocumentId id, int schemaVersion, ValueType<T> type, Supplier<T> defaults) {
     this(id, schemaVersion, type, defaults, value -> ValidationReport.VALID);
+  }
+
+  public static <T> Schema<T> of(
+      DocumentId id,
+      int schemaVersion,
+      ValueType<T> type,
+      Supplier<T> defaults,
+      Function<T, ValidationReport> validator) {
+    return new Schema<>(id, schemaVersion, type, defaults, validator);
+  }
+
+  public static <T> Schema<T> of(
+      DocumentId id, int schemaVersion, ValueType<T> type, Supplier<T> defaults) {
+    return of(id, schemaVersion, type, defaults, value -> ValidationReport.VALID);
   }
 
   public DocumentId id() {

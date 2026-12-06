@@ -158,7 +158,7 @@ public final class CollectionSelection<T> implements AutoCloseable {
     if (actual.availability() != EditorActor.Availability.READY || actual.snapshot().isEmpty())
       throw new PolicyRefusal("selection.draft", "The editing context is not ready");
     var snapshot = actual.snapshot().orElseThrow();
-    var type = DraftTypes.at(document.definition().type(), snapshot.draft(), path);
+    var type = DraftTypes.at(document.schema().type(), snapshot.draft(), path);
     if (!(type.shape() instanceof ValueShape.Sequence sequence)
         || !(snapshot.draft().at(path) instanceof DraftNode.Sequence values))
       throw new PolicyRefusal("selection.shape", "Repair this collection before selecting values");

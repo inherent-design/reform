@@ -39,7 +39,7 @@ public final class ClientSectionParts<T> {
     for (var entry : fields.entrySet()) {
       var identity = entry.getValue().binding().identity();
       if (!identity.path().equals(entry.getKey())
-          || identity.definition() != original.definition()
+          || identity.schema() != original.schema()
           || !identity.context().equals(original.context()))
         throw new IllegalArgumentException(
             "Section fields must belong to one actual owner and their declared paths");

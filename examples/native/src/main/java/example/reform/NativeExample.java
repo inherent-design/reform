@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.value.ValueTypes;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -18,7 +18,7 @@ public final class NativeExample {
 
   public record Preferences(boolean enabled, int distance, String label) {}
 
-  public static final DocumentDefinition<Preferences> DEFINITION = definition();
+  public static final Schema<Preferences> DEFINITION = schema();
   private static ServerPolicyExample serverPolicies;
 
   public NativeExample(IEventBus bus, ModContainer container) {
@@ -30,8 +30,8 @@ public final class NativeExample {
     return java.util.Objects.requireNonNull(serverPolicies);
   }
 
-  private static DocumentDefinition<Preferences> definition() {
-    return new DocumentDefinition<>(
+  private static Schema<Preferences> schema() {
+    return Schema.of(
         DocumentId.parse(ID + ":preferences"),
         1,
         RecordTypes.record(Preferences.class)

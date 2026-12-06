@@ -34,7 +34,7 @@ public final class ClientEditor<T> implements AutoCloseable {
   }
 
   public DocumentId document() {
-    return actions.definition().id();
+    return actions.schema().id();
   }
 
   public boolean isOpen() {

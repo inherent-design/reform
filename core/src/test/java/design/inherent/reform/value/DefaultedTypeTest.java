@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.ExactCodecs;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
@@ -150,8 +150,7 @@ class DefaultedTypeTest {
     var type =
         RecordType.<Number>builder(v -> new Number(v.get(key))).field(key, Number::value).build();
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:default_validation"), 1, type, () -> new Number(4));
+        Schema.of(DocumentId.parse("fixture:default_validation"), 1, type, () -> new Number(4));
     assertTrue(definition.validate(new Number(99)).value().isEmpty());
     assertTrue(type.codec().encodeStart(JsonOps.INSTANCE, new Number(99)).error().isPresent());
   }

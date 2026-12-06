@@ -54,7 +54,7 @@ public final class ReferenceSelection<T, V> implements AutoCloseable {
     if (view.availability() != EditorActor.Availability.READY || view.snapshot().isEmpty())
       throw new PolicyRefusal("reference.draft", "The editing context is not ready");
     var snapshot = view.snapshot().orElseThrow();
-    var type = DraftTypes.at(document.definition().type(), snapshot.draft(), path);
+    var type = DraftTypes.at(document.schema().type(), snapshot.draft(), path);
     if (!(type.shape() instanceof ValueShape.Reference<?> reference)
         || !reference.source().equals(source))
       throw new IllegalArgumentException(

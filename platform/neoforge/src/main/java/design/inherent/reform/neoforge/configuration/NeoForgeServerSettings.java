@@ -118,7 +118,7 @@ public final class NeoForgeServerSettings {
         context -> {
           var owner = factory.apply(context);
           return new ServerSettings.NativeBinding<>(
-              owner.definition(),
+              owner.schema(),
               owner::session,
               new JsonLimits(limits.maximumBytes(), 64, 16384, 32768, 128, 4096),
               DraftLimits.CONFIGURATION);

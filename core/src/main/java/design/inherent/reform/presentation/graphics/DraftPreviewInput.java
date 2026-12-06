@@ -27,7 +27,7 @@ public record DraftPreviewInput<T>(
     Objects.requireNonNull(candidate);
     Objects.requireNonNull(provenance);
     observedReferences = Map.copyOf(observedReferences);
-    if (!candidate.definition().id().equals(stamp.draft().document()))
+    if (!candidate.schema().id().equals(stamp.draft().document()))
       throw new IllegalArgumentException(
           "Preview input and candidate must identify the same document");
     observedReferences.forEach(

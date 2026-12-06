@@ -2,11 +2,11 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.serialization.SourcePath;
@@ -135,8 +135,8 @@ class DefaultedDraftTest {
           .field(HEIGHT, Profile::height)
           .field(VALUES, Profile::values)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:defaulted"), 1, TYPE, () -> new Profile("a", 4, List.of(1, 2)));
   private static final FieldPath HEIGHT_PATH = FieldPath.ROOT.field("height"),
       HEIGHT_VALUE = HEIGHT_PATH.append(FieldPath.Part.VALUE);
@@ -252,8 +252,7 @@ class DefaultedDraftTest {
             ValueTypes.defaultedField(ValueTypes.integer(0, 100), 7),
             ValueTypes.defaultedField(ValueTypes.text(16), "default"),
             8);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:defaulted_entries"), 1, type, Map::of);
+    var definition = Schema.of(DocumentId.parse("fixture:defaulted_entries"), 1, type, Map::of);
     var tree = DraftTree.fromParsed(type, JsonInput.read("[{}]", JSON), DraftLimits.CONFIGURATION);
     var candidate = tree.inspect(definition, JSON).candidate().orElseThrow();
     assertEquals(Map.of(7, "default"), candidate.value());
@@ -279,16 +278,14 @@ class DefaultedDraftTest {
   @Test
   void omittedDefaultsHaveNoStandaloneOrArraySlotRepresentation() {
     var type = ValueTypes.defaultedField(ValueTypes.integer(0, 100), 4);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:standalone_default"), 1, type, () -> 4);
+    var definition = Schema.of(DocumentId.parse("fixture:standalone_default"), 1, type, () -> 4);
     var tree = DraftTree.from(type, 4, DraftLimits.CONFIGURATION);
     assertTrue(tree.inspect(definition, JSON).candidate().isPresent());
     var omitted = tree.change(FieldPath.ROOT, n -> ((DraftNode.Defaulted) n).withOverride(false));
     assertTrue(omitted.inspect(definition, JSON).candidate().isEmpty());
     var listType = ValueTypes.list(type, 8);
     var listDefinition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:array_default"), 1, listType, () -> List.of(4));
+        Schema.of(DocumentId.parse("fixture:array_default"), 1, listType, () -> List.of(4));
     var list = DraftTree.from(listType, List.of(4), DraftLimits.CONFIGURATION);
     var row = ((DraftNode.Sequence) list.root()).rows().getFirst();
     assertTrue(

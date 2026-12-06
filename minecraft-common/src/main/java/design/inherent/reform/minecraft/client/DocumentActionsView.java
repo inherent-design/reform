@@ -51,7 +51,7 @@ final class DocumentActionsView extends MetadataView {
   }
 
   design.inherent.reform.definition.DocumentId document() {
-    return actions.definition().id();
+    return actions.schema().id();
   }
 
   @Override

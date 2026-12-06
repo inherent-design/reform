@@ -177,10 +177,10 @@ final class NativeBatchControls {
     switch (stage) {
       case 0 -> {
         if (ClientExample.settings().runtime().isEmpty()
-            || KeyExample.settings().definition().isEmpty()
-            || RegisteredExample.client().definition().isEmpty()
-            || RegisteredExample.common().definition().isEmpty()) return false;
-        var defaultDefinition = RegisteredExample.common().definition().orElseThrow();
+            || KeyExample.settings().schema().isEmpty()
+            || RegisteredExample.client().schema().isEmpty()
+            || RegisteredExample.common().schema().isEmpty()) return false;
+        var defaultDefinition = RegisteredExample.common().schema().orElseThrow();
         var forms = new java.util.ArrayList<>(WorkflowExample.forms());
         forms.set(0, forms.getFirst().atRoute(PREFERENCES_ROUTE));
         forms.add(

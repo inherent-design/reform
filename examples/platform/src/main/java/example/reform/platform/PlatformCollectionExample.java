@@ -1,9 +1,9 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientRegistration;
 import design.inherent.reform.minecraft.reference.NativeReferences;
@@ -50,8 +50,8 @@ public final class PlatformCollectionExample {
       FieldKey.of(
           "unbound",
           ValueTypes.list(NativeReferences.type(PlatformReferenceExample.UNBOUND, false, 512), 8));
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example" + ":collections"),
           1,
           RecordType.<Profile>builder(

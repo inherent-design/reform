@@ -1,9 +1,9 @@
 package design.inherent.reform.operation;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.owner.CommitReceipt;
 import design.inherent.reform.owner.EditorActor;
@@ -65,7 +65,7 @@ public final class DocumentBatch implements AutoCloseable {
     }
 
     public DocumentId document() {
-      return actions.definition().id();
+      return actions.schema().id();
     }
 
     public Intent intent() {
@@ -112,11 +112,11 @@ public final class DocumentBatch implements AutoCloseable {
     }
 
     /** An exact registered definition is an alternative typed key for composed frontends. */
-    public <T> Optional<T> candidate(DocumentDefinition<T> definition) {
+    public <T> Optional<T> candidate(Schema<T> definition) {
       return preflight(definition).candidate().map(Candidate::value);
     }
 
-    public <T> Optional<T> baseline(DocumentDefinition<T> definition) {
+    public <T> Optional<T> baseline(Schema<T> definition) {
       return baseline(preflight(definition));
     }
 
@@ -125,7 +125,7 @@ public final class DocumentBatch implements AutoCloseable {
       var snapshot = observed.snapshot();
       return observed
           .baseline()
-          .inspect(snapshot.definition(), snapshot.jsonLimits())
+          .inspect(snapshot.schema(), snapshot.jsonLimits())
           .candidate()
           .map(Candidate::value);
     }
@@ -140,10 +140,10 @@ public final class DocumentBatch implements AutoCloseable {
       return typed;
     }
 
-    private <T> EditorActor.Preflight<T> preflight(DocumentDefinition<T> definition) {
+    private <T> EditorActor.Preflight<T> preflight(Schema<T> definition) {
       Objects.requireNonNull(definition);
       for (var slot : slots.values()) {
-        if (slot.member().actions.definition() != definition) continue;
+        if (slot.member().actions.schema() != definition) continue;
         // The actual definition instance carries this slot's T, not merely a matching name.
         @SuppressWarnings("unchecked")
         var typed = (EditorActor.Preflight<T>) slot.preflight();
@@ -723,9 +723,7 @@ public final class DocumentBatch implements AutoCloseable {
             var source = receipt.observation().map(value -> value.document()).orElse(null);
             var actual = source == null ? null : source.candidate().orElse(null);
             var requested = slot.preflight().candidate().orElseThrow();
-            if (actual == null
-                || !source.report().valid()
-                || actual.definition() != requested.definition())
+            if (actual == null || !source.report().valid() || actual.schema() != requested.schema())
               throw targeted(
                   id,
                   new PolicyRefusal(
@@ -734,7 +732,7 @@ public final class DocumentBatch implements AutoCloseable {
             // The exact definition and its codec establish the shared value type.
             @SuppressWarnings("unchecked")
             var actualTyped = (Candidate<T>) actual;
-            if (!requested.definition().type().equivalent(requested.value(), actualTyped.value()))
+            if (!requested.schema().type().equivalent(requested.value(), actualTyped.value()))
               throw targeted(
                   id,
                   new PolicyRefusal(

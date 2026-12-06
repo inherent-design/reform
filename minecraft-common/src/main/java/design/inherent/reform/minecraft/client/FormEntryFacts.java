@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.owner.EditorActor;
 import design.inherent.reform.owner.PolicyRefusal;
 import java.util.Objects;
@@ -10,12 +10,12 @@ import java.util.function.BiFunction;
 
 /** Read-only setting presentation over the actual editor's immutable, cached authoring view. */
 public final class FormEntryFacts<T> {
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final Set<FieldPath> paths;
   private final BiFunction<FieldPath, EditorActor.View<T>, ClientEntryFacts> describe;
 
   private FormEntryFacts(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Set<FieldPath> paths,
       BiFunction<FieldPath, EditorActor.View<T>, ClientEntryFacts> describe) {
     this.definition = Objects.requireNonNull(definition);
@@ -31,7 +31,7 @@ public final class FormEntryFacts<T> {
    * authority.
    */
   public static <T> FormEntryFacts<T> of(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Set<FieldPath> paths,
       BiFunction<FieldPath, EditorActor.View<T>, ClientEntryFacts> describe) {
     return new FormEntryFacts<>(definition, paths, describe);
@@ -41,14 +41,14 @@ public final class FormEntryFacts<T> {
     return paths;
   }
 
-  DocumentDefinition<T> definition() {
+  Schema<T> schema() {
     return definition;
   }
 
   ClientEntryFacts capture(FieldPath path, EditorActor.View<T> view) {
     if (!paths.contains(path))
       throw new IllegalArgumentException("Setting facts need a declared path");
-    if (view.snapshot().filter(snapshot -> snapshot.definition() == definition).isEmpty())
+    if (view.snapshot().filter(snapshot -> snapshot.schema() == definition).isEmpty())
       throw new PolicyRefusal("entry_facts.stale", "Refresh setting facts for the current editor");
     return Objects.requireNonNull(describe.apply(path, view));
   }

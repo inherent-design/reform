@@ -1,6 +1,6 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.operation.OperationScope;
@@ -17,7 +17,7 @@ public final class ClientEditors {
       OwnerContext context,
       OwnerContext.Access access,
       DocumentSession<T> session,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonLimits json,
       Function<DocumentActions<T>, R> entry) {
     return open(context, access, session, definition, json, DraftLimits.CONFIGURATION, entry);
@@ -27,7 +27,7 @@ public final class ClientEditors {
       OwnerContext context,
       OwnerContext.Access access,
       DocumentSession<T> session,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonLimits json,
       DraftLimits draft,
       Function<DocumentActions<T>, R> entry) {

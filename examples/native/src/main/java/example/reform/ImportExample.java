@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.importing.ImportInput;
 import design.inherent.reform.importing.ImportSource;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
@@ -30,8 +30,8 @@ public final class ImportExample {
       FieldKey.of(
           "note",
           ValueTypes.optional(ValueTypes.text(128), ValueShape.OptionalEncoding.SINGLETON_LIST));
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":imports"),
           2,
           RecordType.<Profile>builder(

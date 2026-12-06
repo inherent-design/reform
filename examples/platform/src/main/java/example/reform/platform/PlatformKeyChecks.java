@@ -47,7 +47,7 @@ final class PlatformKeyChecks {
             DocumentId.parse(PlatformServer.ID + ":keys"),
             () -> List.of(primary, secondary));
     if (settings.status().lifecycle() != ClientKeyBindings.Lifecycle.REGISTERED
-        || settings.definition().isPresent())
+        || settings.schema().isPresent())
       throw new AssertionError("Native keys bound before registration/setup");
     return List.of(primary, secondary);
   }
@@ -201,7 +201,7 @@ final class PlatformKeyChecks {
                         form.editingActions()
                             .edit(
                                 EntryPoint.GUI,
-                                new FieldIndex(form.editingActions().definition().type(), 256, 8)
+                                new FieldIndex(form.editingActions().schema().type(), 256, 8)
                                     .field(FIELD.field("modifier"))
                                     .orElseThrow()
                                     .selector(),

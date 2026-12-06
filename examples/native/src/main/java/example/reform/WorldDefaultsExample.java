@@ -1,7 +1,7 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.neoforge.client.NeoForgeClientRegistration;
@@ -17,14 +17,14 @@ import net.neoforged.fml.loading.FMLPaths;
 
 /** Future-world defaults retain their source; importing into a recipe remains explicit. */
 public final class WorldDefaultsExample {
-  public static final DocumentDefinition<CreationExample.Recipe> OPTIONAL =
-      new DocumentDefinition<>(
+  public static final Schema<CreationExample.Recipe> OPTIONAL =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":future_defaults"),
           1,
           CreationExample.DEFINITION.type(),
           () -> new CreationExample.Recipe(5));
-  public static final DocumentDefinition<CreationExample.Recipe> EAGER =
-      new DocumentDefinition<>(
+  public static final Schema<CreationExample.Recipe> EAGER =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":initial_defaults"),
           1,
           CreationExample.DEFINITION.type(),

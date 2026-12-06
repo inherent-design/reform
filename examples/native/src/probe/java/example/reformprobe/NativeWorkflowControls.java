@@ -278,7 +278,7 @@ final class NativeWorkflowControls {
     switch (stage) {
       case 0 -> {
         if (ClientExample.settings().runtime().isEmpty()
-            || KeyExample.settings().definition().isEmpty()
+            || KeyExample.settings().schema().isEmpty()
             || !sourcesReady()) return false;
         if (!reopen && !hierarchyControls()) return false;
         var forms = WorkflowExample.forms();
@@ -767,7 +767,7 @@ final class NativeWorkflowControls {
     switch (stage) {
       case 0 -> {
         if (ClientExample.settings().runtime().isEmpty()
-            || KeyExample.settings().definition().isEmpty()
+            || KeyExample.settings().schema().isEmpty()
             || !sourcesReady()) return false;
         try (var empty =
             ClientEditingWorkflow.open(parent, Component.literal("Empty Home"), List.of())) {

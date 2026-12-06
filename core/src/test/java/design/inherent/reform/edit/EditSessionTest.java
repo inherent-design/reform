@@ -2,9 +2,9 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.SourcePath;
 import design.inherent.reform.value.ValueShape;
 import design.inherent.reform.value.ValueTypes;
@@ -184,7 +184,7 @@ class EditSessionTest {
   @Test
   void reviewedReplacementDoesNotDiscardSuppliedInactiveInputAsAnAuthoredNoop() {
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:inactive_import"),
             1,
             ValueTypes.optional(ValueTypes.text(32), ValueShape.OptionalEncoding.NULL_OR_VALUE),

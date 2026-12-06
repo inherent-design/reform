@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ui.UiComponent;
 import design.inherent.reform.minecraft.client.ui.ViewSpec;
 import design.inherent.reform.presentation.ViewKey;
@@ -20,10 +20,10 @@ public final class ClientCustomView<S> {
     ViewSpec build(UiScope scope, ClientEditor<T> editor, ClientViewState<S> state);
   }
 
-  record DocumentOwner(DocumentId route, DocumentDefinition<?> definition) {
+  record DocumentOwner(DocumentId route, Schema<?> schema) {
     DocumentOwner {
       Objects.requireNonNull(route);
-      Objects.requireNonNull(definition);
+      Objects.requireNonNull(schema);
     }
   }
 
@@ -92,32 +92,30 @@ public final class ClientCustomView<S> {
   }
 
   /**
-   * Associate a lazy component with one declared form route and exact document definition.
-   * Navigation reuses the existing editor/load lane; construction enters no owner or source.
-   * Discarding that editor ends this component lifetime, including its retained local state.
+   * Associate a lazy component with one declared form route and exact document schema. Navigation
+   * reuses the existing editor/load lane; construction enters no owner or source. Discarding that
+   * editor ends this component lifetime, including its retained local state.
    */
   public static <T, S> ClientCustomView<S> documentComponent(
       ViewKey<S> key,
       S initial,
       UiLimits limits,
       DocumentId route,
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       DocumentComponent<T, S> component) {
     Objects.requireNonNull(component);
     return new ClientCustomView<>(
         key,
         initial,
         limits,
-        new DocumentOwner(route, definition),
-        (scope, editor, state) -> component.build(scope, typed(editor, definition), state));
+        new DocumentOwner(route, schema),
+        (scope, editor, state) -> component.build(scope, typed(editor, schema), state));
   }
 
-  private static <T> ClientEditor<T> typed(
-      ClientEditor<?> editor, DocumentDefinition<T> definition) {
-    if (editor.actions().definition() != definition)
-      throw new IllegalArgumentException(
-          "Use the exact definition registered by this workflow owner");
-    @SuppressWarnings("unchecked") // Exact definition identity binds the actor's value type.
+  private static <T> ClientEditor<T> typed(ClientEditor<?> editor, Schema<T> schema) {
+    if (editor.actions().schema() != schema)
+      throw new IllegalArgumentException("Use the exact schema registered by this workflow owner");
+    @SuppressWarnings("unchecked") // Exact schema identity binds the actor's value type.
     var typed = (ClientEditor<T>) editor;
     return typed;
   }

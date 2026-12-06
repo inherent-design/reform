@@ -345,7 +345,7 @@ final class NativeRegisteredControls {
         check(
             "native context replacement retires prior editing authority",
             RegisteredExample.clientConfig().getLoadedConfig() != loaded
-                && RegisteredExample.client().definition().isEmpty()
+                && RegisteredExample.client().schema().isEmpty()
                 && RegisteredExample.client()
                         .initialization()
                         .toCompletableFuture()

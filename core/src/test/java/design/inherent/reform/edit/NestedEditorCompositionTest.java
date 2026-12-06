@@ -3,11 +3,11 @@ package design.inherent.reform.edit;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.datafixers.util.Pair;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.serialization.SourcePath;
@@ -78,8 +78,8 @@ class NestedEditorCompositionTest {
           .field(MODES, Profile::modes)
           .field(SIBLING, Profile::sibling)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:nested_editors"),
           1,
           PROFILE,

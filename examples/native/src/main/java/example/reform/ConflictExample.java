@@ -1,10 +1,10 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.neoforge.client.NeoForgeClientRegistration;
 import design.inherent.reform.validation.Issue;
@@ -24,8 +24,8 @@ public final class ConflictExample {
   private static final FieldKey<Integer> MAX = FieldKey.of("maximum", ValueTypes.integer(0, 20));
   private static final FieldKey<List<String>> ROLES =
       FieldKey.of("roles", ValueTypes.list(ValueTypes.text(64), 8));
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":conflicts"),
           1,
           RecordType.<Profile>builder(v -> new Profile(v.get(MIN), v.get(MAX), v.get(ROLES)))

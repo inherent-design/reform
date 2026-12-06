@@ -82,7 +82,7 @@ final class RecipeReviewActions<T, P> {
                   : OwnerContext.Right.READ,
               Set.of(action.effect()),
               Set.of(EntryPoint.GUI),
-              Optional.of(actions.definition().id()));
+              Optional.of(actions.schema().id()));
     }
 
     @Override

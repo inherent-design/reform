@@ -68,13 +68,12 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
   }
 
   private EditBox input(ClientFileSettings<PlatformData.Values> owner, FieldPath path) {
-    return (EditBox)
-        workflow.editor(owner.definition().id()).form().fieldControl(path).orElseThrow();
+    return (EditBox) workflow.editor(owner.schema().id()).form().fieldControl(path).orElseThrow();
   }
 
   private boolean ready(ClientFileSettings<PlatformData.Values> owner, FieldPath path) {
-    return workflow.editor(owner.definition().id()).view().snapshot().isPresent()
-        && workflow.editor(owner.definition().id()).form().fieldControl(path).isPresent();
+    return workflow.editor(owner.schema().id()).view().snapshot().isPresent()
+        && workflow.editor(owner.schema().id()).form().fieldControl(path).isPresent();
   }
 
   private void recordGeometry(String phase) {
@@ -129,12 +128,12 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
                     first.form(Component.literal("First preferences")),
                     second.form(Component.literal("Second preferences"))));
         NativeScreens.open(client, workflow.screen());
-        workflow.show(first.definition().id());
+        workflow.show(first.schema().id());
         stage++;
       }
       case 1 -> {
         if (!ready(first, DISTANCE)) return false;
-        firstEditor = workflow.editor(first.definition().id());
+        firstEditor = workflow.editor(first.schema().id());
         invalid = input(first, DISTANCE);
         replace(workflow.screen(), invalid, "broken");
         invalid.setCursorPosition(2);
@@ -152,8 +151,8 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
                 && invalid.getCursorPosition() == 2
                 && invalid.getHighlighted().equals("ok")
                 && invalid.isFocused()
-                && !workflow.editor(first.definition().id()).view().validation().valid());
-        workflow.show(second.definition().id());
+                && !workflow.editor(first.schema().id()).view().validation().valid());
+        workflow.show(second.schema().id());
         stage++;
       }
       case 3 -> {
@@ -162,7 +161,7 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
         stage = 31;
       }
       case 31 -> {
-        var view = workflow.editor(second.definition().id()).view();
+        var view = workflow.editor(second.schema().id()).view();
         if (view.pending().isPresent()
             || !view.validation().valid()
             || workflow.screen().getNarrationMessage().getString().contains("Validating edits"))
@@ -215,7 +214,7 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
         geometry.add(state);
         check(
             "Back retains the actual editor, invalid raw input, focus, caret, and selection",
-            workflow.editor(first.definition().id()) == firstEditor
+            workflow.editor(first.schema().id()) == firstEditor
                 && returned.isFocused()
                 && returned.getValue().equals("broken")
                 && returned.getCursorPosition() == 2
@@ -288,7 +287,7 @@ final class PlatformHeaderChecks implements PlatformFormProbe.Scene {
         check(
             "a new visit replaces the forward branch",
             !button(workflow.screen(), "Forward").active);
-        workflow.show(first.definition().id());
+        workflow.show(first.schema().id());
         NativeClientProbe.resize(client, 480, 360);
         stage = 8;
       }

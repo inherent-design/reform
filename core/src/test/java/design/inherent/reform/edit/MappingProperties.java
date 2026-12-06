@@ -2,9 +2,9 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.ValueTypes;
 import java.util.ArrayDeque;
@@ -23,8 +23,8 @@ import net.jqwik.api.constraints.StringLength;
 /** Independent raw-row/history model, including duplicate keys that cannot yet be a Map. */
 class MappingProperties {
   private static final JsonLimits JSON = new JsonLimits(16384, 32, 2048, 1024, 128, 1024);
-  private static final DocumentDefinition<Map<String, Integer>> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Map<String, Integer>> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:generated_map"),
           1,
           ValueTypes.objectMap(ValueTypes.text(16), ValueTypes.integer(0, 100), 8),

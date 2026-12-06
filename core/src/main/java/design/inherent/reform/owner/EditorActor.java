@@ -1,7 +1,7 @@
 package design.inherent.reform.owner;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.ConflictReview;
 import design.inherent.reform.edit.DraftEdit;
@@ -200,9 +200,7 @@ public final class EditorActor<T> implements AutoCloseable {
       Objects.requireNonNull(observation);
       Objects.requireNonNull(candidate);
       Objects.requireNonNull(report);
-      if (candidate
-          .filter(value -> value.definition() != observation.snapshot().definition())
-          .isPresent())
+      if (candidate.filter(value -> value.schema() != observation.snapshot().schema()).isPresent())
         throw new IllegalArgumentException("Preflight candidate belongs to another definition");
       if (report.valid() && candidate.isEmpty())
         throw new IllegalArgumentException("Successful preflight requires a complete candidate");
@@ -266,7 +264,7 @@ public final class EditorActor<T> implements AutoCloseable {
   private final DocumentSession<T> source;
   private final DocumentSession.CommitKind commitKind;
   private final java.util.Set<DocumentSession.Operation> supportedOperations;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final JsonLimits jsonLimits;
   private final DraftLimits draftLimits;
   private final SerialLane edits;
@@ -290,7 +288,7 @@ public final class EditorActor<T> implements AutoCloseable {
   public EditorActor(
       OwnerContext context,
       DocumentSession<T> source,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonLimits jsonLimits,
       DraftLimits draftLimits,
       int maximumEdits) {
@@ -305,7 +303,7 @@ public final class EditorActor<T> implements AutoCloseable {
   public static <T> EditorActor<T> presenting(
       OwnerContext context,
       DocumentSession<T> source,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonLimits jsonLimits,
       DraftLimits draftLimits,
       int maximumEdits) {
@@ -316,7 +314,7 @@ public final class EditorActor<T> implements AutoCloseable {
   private EditorActor(
       OwnerContext context,
       DocumentSession<T> source,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonLimits jsonLimits,
       DraftLimits draftLimits,
       int maximumEdits,
@@ -326,8 +324,7 @@ public final class EditorActor<T> implements AutoCloseable {
     this.source = Objects.requireNonNull(source);
     commitKind = Objects.requireNonNull(source.commitKind());
     supportedOperations = java.util.Set.copyOf(source.operations());
-    if ((!presentation && !source.context().equals(context.id()))
-        || source.definition() != definition)
+    if ((!presentation && !source.context().equals(context.id())) || source.schema() != definition)
       throw new IllegalArgumentException("Editor requires its actual context and owner definition");
     this.definition = Objects.requireNonNull(definition);
     this.jsonLimits = Objects.requireNonNull(jsonLimits);
@@ -345,7 +342,7 @@ public final class EditorActor<T> implements AutoCloseable {
     return context.id();
   }
 
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 
@@ -466,7 +463,7 @@ public final class EditorActor<T> implements AutoCloseable {
       DraftRevision expected, Candidate<T> candidate) {
     Objects.requireNonNull(expected);
     Objects.requireNonNull(candidate);
-    if (candidate.definition() != definition)
+    if (candidate.schema() != definition)
       throw new IllegalArgumentException("Preview candidate belongs to another definition");
     return act(() -> {
           var selected = ready();

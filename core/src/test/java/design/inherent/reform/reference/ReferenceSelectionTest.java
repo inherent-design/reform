@@ -2,11 +2,11 @@ package design.inherent.reform.reference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -73,8 +73,8 @@ class ReferenceSelectionTest {
           .build();
   static final FieldKey<List<String>> DONORS = FieldKey.of("donors", ValueTypes.list(REFERENCE, 4));
   static final FieldKey<Mode> MODE_FIELD = FieldKey.of("mode", MODE);
-  static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:selection"),
           1,
           RecordType.<Profile>builder(v -> new Profile(v.get(DONORS), v.get(MODE_FIELD)))
@@ -115,7 +115,7 @@ class ReferenceSelectionTest {
     Harness(
         java.util.function.UnaryOperator<design.inherent.reform.owner.DocumentSession<Profile>>
             decorate,
-        DocumentDefinition<Profile> definition)
+        Schema<Profile> definition)
         throws Exception {
       long thread = nativeCall(() -> Thread.currentThread().threadId());
       context =

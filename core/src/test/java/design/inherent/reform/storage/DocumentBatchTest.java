@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.operation.DocumentActions;
@@ -79,11 +79,9 @@ class DocumentBatchTest {
           new Preferences(4, "original"), review.values().candidate(h.first).orElseThrow());
       assertEquals(new Ceiling(8), review.values().candidate(h.second).orElseThrow());
       assertEquals(
-          new Preferences(4, "original"),
-          review.values().candidate(h.a.definition()).orElseThrow());
+          new Preferences(4, "original"), review.values().candidate(h.a.schema()).orElseThrow());
       var foreignDefinition =
-          new DocumentDefinition<>(
-              FIRST, 1, h.a.definition().type(), () -> new Preferences(1, "original"));
+          Schema.of(FIRST, 1, h.a.schema().type(), () -> new Preferences(1, "original"));
       assertThrows(
           IllegalArgumentException.class, () -> review.values().candidate(foreignDefinition));
       assertTrue(h.nativeCall(() -> h.batch.submissionReadiness(review)).valid());
@@ -454,7 +452,7 @@ class DocumentBatchTest {
     try (var h = new Harness()) {
       h.replaceValidator(
           values -> {
-            var current = values.baseline(h.b.definition()).orElseThrow();
+            var current = values.baseline(h.b.schema()).orElseThrow();
             var desired = values.candidate(h.first).orElseThrow();
             assertEquals(new Ceiling(10), current);
             assertEquals(DocumentBatch.Intent.COMMIT, values.intent(SECOND));
@@ -588,10 +586,8 @@ class DocumentBatchTest {
               .field("limit", FieldKey.of("limit", ValueTypes.integer(0, 100)))
               .build();
       var defA =
-          new DocumentDefinition<>(
-              FIRST, 1, typeA, () -> new Preferences(1, "original"), value -> validate());
-      var defB =
-          new DocumentDefinition<>(SECOND, 1, typeB, () -> new Ceiling(10), value -> validate());
+          Schema.of(FIRST, 1, typeA, () -> new Preferences(1, "original"), value -> validate());
+      var defB = Schema.of(SECOND, 1, typeB, () -> new Ceiling(10), value -> validate());
       var storeA =
           new JsonStore<>(
               defA,

@@ -3,8 +3,8 @@ package example.reform.platform;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.importing.ImportCatalog;
 import design.inherent.reform.importing.ImportFormat;
@@ -46,7 +46,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 final class PlatformHeldClientChecks implements PlatformFormProbe.Scene {
   private static final String ROOT = "platformheldclient";
   private static final DocumentId SOURCE = DocumentId.parse(PlatformServer.ID + ":held_input");
-  private static final DocumentDefinition<PlatformData.Values> DEFINITION =
+  private static final Schema<PlatformData.Values> DEFINITION =
       PlatformData.definition("held_client");
   private static final JsonLimits JSON = new JsonLimits(32768, 32, 1024, 512, 64, 1024);
   private static PlatformHeldClientChecks active;

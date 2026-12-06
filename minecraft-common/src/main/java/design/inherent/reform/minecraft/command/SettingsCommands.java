@@ -174,7 +174,7 @@ public final class SettingsCommands {
                                   .existing(command.getSource())
                                   .ifPresent(
                                       target -> {
-                                        if (target.actions().definition().id().equals(document))
+                                        if (target.actions().schema().id().equals(document))
                                           target.actions().fields().selectors().keySet().stream()
                                               .filter(
                                                   selector ->
@@ -204,7 +204,7 @@ public final class SettingsCommands {
                                   .existing(command.getSource())
                                   .ifPresent(
                                       target -> {
-                                        if (target.actions().definition().id().equals(document))
+                                        if (target.actions().schema().id().equals(document))
                                           target.actions().fields().fields().stream()
                                               .filter(field -> field.scalar())
                                               .filter(
@@ -275,7 +275,7 @@ public final class SettingsCommands {
       binding.requireInvocation(source);
       var target = Objects.requireNonNull(binding.target(source));
       target.context().requireOwner();
-      if (!target.actions().definition().id().equals(document))
+      if (!target.actions().schema().id().equals(document))
         throw new PolicyRefusal("owner.context", "Command target document changed");
       return target;
     }
@@ -345,7 +345,7 @@ public final class SettingsCommands {
         binding.requireInvocation(source);
         var target =
             (available(source) ? binding.existing(source) : Optional.<Target<T>>empty())
-                .filter(found -> found.actions().definition().id().equals(document))
+                .filter(found -> found.actions().schema().id().equals(document))
                 .orElseThrow(
                     () ->
                         new PolicyRefusal(

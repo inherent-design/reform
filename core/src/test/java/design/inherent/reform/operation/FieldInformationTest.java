@@ -2,11 +2,11 @@ package design.inherent.reform.operation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftRevision;
@@ -41,8 +41,8 @@ class FieldInformationTest {
           .field(COUNT, Profile::count)
           .field(NAMES, Profile::names)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:information"),
           1,
           TYPE,
@@ -70,7 +70,7 @@ class FieldInformationTest {
             .field(NAMES, Profile::names)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:numeric_information"),
             1,
             type,
@@ -128,7 +128,7 @@ class FieldInformationTest {
   }
 
   private static EditorActor.Inspection<Profile> input(
-      DocumentDefinition<Profile> definition,
+      Schema<Profile> definition,
       DraftTree draft,
       DraftTree baseline,
       Optional<SettingsHandle.View<Profile>> effective) {
@@ -237,8 +237,7 @@ class FieldInformationTest {
               return value;
             });
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:no_default"), 1, type, DEFINITION::defaults);
+        Schema.of(DocumentId.parse("fixture:no_default"), 1, type, DEFINITION::defaults);
     failDefault.set(true);
     var draft = before();
     var baseline =

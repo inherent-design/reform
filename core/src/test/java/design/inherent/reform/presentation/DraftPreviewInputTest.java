@@ -2,8 +2,8 @@ package design.inherent.reform.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftRevision;
 import design.inherent.reform.edit.DraftTree;
@@ -28,8 +28,7 @@ class DraftPreviewInputTest {
   @Test
   void inputFreezesCandidateAndReferenceIdentitiesWithoutReinterpretingRevisions() {
     var definition =
-        new DocumentDefinition<>(
-            ID, 1, ValueTypes.list(ValueTypes.integer(0, 10), 4), () -> List.of(1));
+        Schema.of(ID, 1, ValueTypes.list(ValueTypes.integer(0, 10), 4), () -> List.of(1));
     var candidate =
         DraftTree.from(definition.type(), List.of(2, 3), DraftLimits.CONFIGURATION)
             .inspect(definition, new JsonLimits(8192, 32, 1024, 512, 64, 1024))

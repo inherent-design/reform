@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component;
 public final class PlatformGestureExample {
   public static final ValueType<Integer> DISTANCE_TYPE =
       ValueTypes.numericDisplay(ValueTypes.integer(1, 64), NumericDisplay.blocks().withSlider());
-  public static final DocumentDefinition<PlatformData.Values> DEFINITION =
+  public static final Schema<PlatformData.Values> DEFINITION =
       PlatformData.definition("gesture_editor", DISTANCE_TYPE);
   private static final ValueType<ScalarSliderParts.Tuning> TUNING =
       RecordTypes.record(ScalarSliderParts.Tuning.class).build();

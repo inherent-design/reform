@@ -1,10 +1,10 @@
 package design.inherent.reform.operation;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftEdits;
 import design.inherent.reform.edit.DraftLimits;
@@ -160,7 +160,7 @@ public final class DocumentActions<T> implements AutoCloseable {
   private final OwnerContext context;
   private final OwnerContext.Access access;
   private final EditorActor<T> actor;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final OperationScope scope;
   private final FieldIndex fields;
   private final int maximumExportBytes;
@@ -219,7 +219,7 @@ public final class DocumentActions<T> implements AutoCloseable {
     operationLimits = limits;
     this.access = access;
     this.actor = actor;
-    this.definition = actor.definition();
+    this.definition = actor.schema();
     this.maximumExportBytes = maximumExportBytes;
     this.reviewLimits = java.util.Objects.requireNonNull(reviewLimits);
     fields = new FieldIndex(definition.type(), 16384, 128);
@@ -712,7 +712,7 @@ public final class DocumentActions<T> implements AutoCloseable {
     return descriptor;
   }
 
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 
@@ -1145,7 +1145,7 @@ public final class DocumentActions<T> implements AutoCloseable {
   /** Pure bounded projection from the already captured preflight; caller uses a worker lane. */
   DocumentReview reviewPreflight(EditorActor.Preflight<T> prepared) {
     var observed = prepared.observation();
-    if (observed.snapshot().definition() != definition)
+    if (observed.snapshot().schema() != definition)
       throw new IllegalArgumentException("Preflight belongs to another definition");
     return DocumentReview.capture(
         observed,

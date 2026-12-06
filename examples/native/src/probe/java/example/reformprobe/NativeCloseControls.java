@@ -4,11 +4,11 @@ import static example.reformprobe.NativeFormProbe.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftRevision;
@@ -89,7 +89,7 @@ final class NativeCloseControls {
   private final CountDownLatch reached = new CountDownLatch(1), release = new CountDownLatch(1);
   private final JsonArray checks = new JsonArray();
   private final OwnerContext context;
-  private final DocumentDefinition<Options> definition;
+  private final Schema<Options> definition;
   private final JsonStore<Options> source;
   private final FileOwner<Options> owner;
   private final OwnerContext.Access access;
@@ -142,7 +142,7 @@ final class NativeCloseControls {
               }
             });
     definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse(
                 outcomes ? "reform_native_example:outcomes" : "reform_native_example:close"),
             1,

@@ -2,11 +2,11 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.serialization.SourcePath;
@@ -36,8 +36,8 @@ class OptionalDraftTest {
           .field(NAME, Profile::name)
           .field(HEIGHT, Profile::height)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:optional"), 1, TYPE, () -> new Profile("a", Optional.empty()));
 
   private static DraftTree draft(String source) throws Exception {
@@ -147,7 +147,7 @@ class OptionalDraftTest {
             ValueTypes.list(ValueTypes.integer(0, 100), 4),
             ValueShape.OptionalEncoding.SINGLETON_LIST);
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:optional_list"), 1, list, () -> Optional.of(List.of(1, 2)));
     try (var session =
         new EditSession<>(
@@ -186,8 +186,7 @@ class OptionalDraftTest {
         ValueTypes.optional(ValueTypes.integer(0, 100), ValueShape.OptionalEncoding.NULL_OR_VALUE);
     var ambiguous = ValueTypes.optional(inner, ValueShape.OptionalEncoding.NULL_OR_VALUE);
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:ambiguous_optional"), 1, ambiguous, Optional::empty);
+        Schema.of(DocumentId.parse("fixture:ambiguous_optional"), 1, ambiguous, Optional::empty);
     var raw =
         new DraftTree(
             new DraftNode.OptionalValue(
@@ -199,8 +198,7 @@ class OptionalDraftTest {
             .anyMatch(i -> i.code().equals("input.optional_ambiguous")));
     var list = ValueTypes.optional(inner, ValueShape.OptionalEncoding.SINGLETON_LIST);
     var listDefinition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:nested_optional"), 1, list, Optional::empty);
+        Schema.of(DocumentId.parse("fixture:nested_optional"), 1, list, Optional::empty);
     var parsed =
         DraftTree.fromParsed(list, JsonInput.read("[null]", JSON), DraftLimits.CONFIGURATION);
     assertEquals(
@@ -227,8 +225,7 @@ class OptionalDraftTest {
         DraftTree.fromParsed(list, JsonInput.read("[1,2]", JSON), DraftLimits.CONFIGURATION);
     assertEquals("[1,2]", ((DraftNode.Opaque) malformed.root()).json());
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:invalid_optional"), 1, list, Optional::empty);
+        Schema.of(DocumentId.parse("fixture:invalid_optional"), 1, list, Optional::empty);
     assertTrue(malformed.inspect(definition, JSON).candidate().isEmpty());
     var tree =
         new DraftTree(

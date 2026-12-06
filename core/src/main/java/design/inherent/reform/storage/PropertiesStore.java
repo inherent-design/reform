@@ -3,8 +3,8 @@ package design.inherent.reform.storage;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -53,15 +53,12 @@ public final class PropertiesStore<T> extends TextStore<T> {
   private final Limits limits;
 
   public PropertiesStore(
-      DocumentDefinition<T> definition,
-      OwnedFile file,
-      JsonLimits valueLimits,
-      DraftLimits draftLimits) {
+      Schema<T> definition, OwnedFile file, JsonLimits valueLimits, DraftLimits draftLimits) {
     this(definition, file, valueLimits, draftLimits, Limits.STANDARD);
   }
 
   public PropertiesStore(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       OwnedFile file,
       JsonLimits valueLimits,
       DraftLimits draftLimits,

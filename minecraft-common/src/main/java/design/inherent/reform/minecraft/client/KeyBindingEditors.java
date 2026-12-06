@@ -9,7 +9,7 @@ public final class KeyBindingEditors {
   public static FieldEditors<Map<String, KeyBindingOptions.Binding>> forSession(
       KeyBindingOptions.Session session) {
     Objects.requireNonNull(session);
-    var editors = FieldEditors.builder(session.definition());
+    var editors = FieldEditors.builder(session.schema());
     for (var name : session.mappingNames())
       editors.field(
           FieldPath.ROOT.field(name), request -> new KeyBindingScreen(request, session, name));

@@ -3,9 +3,9 @@ package design.inherent.reform.edit;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.presentation.NumericDisplay;
 import design.inherent.reform.serialization.DecimalText;
 import design.inherent.reform.serialization.JsonLimits;
@@ -35,8 +35,8 @@ class UnitDraftTest {
         DecimalText.Limits.CONFIGURATION);
   }
 
-  private static <T> DocumentDefinition<T> definition(ValueType<T> type, T initial) {
-    return new DocumentDefinition<>(DocumentId.parse("fixture:units"), 1, type, () -> initial);
+  private static <T> Schema<T> definition(ValueType<T> type, T initial) {
+    return Schema.of(DocumentId.parse("fixture:units"), 1, type, () -> initial);
   }
 
   private static <T> EditSession<T> session(ValueType<T> type, T initial, DraftLimits limits) {

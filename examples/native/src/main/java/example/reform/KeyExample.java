@@ -85,7 +85,7 @@ public final class KeyExample {
         parent,
         Component.literal("Native bindings"),
         Component.literal("Actual native Controls / options.txt"),
-        session.definition(),
+        session.schema(),
         actions,
         Map.of(),
         FormPresentation.EMPTY,

@@ -207,7 +207,7 @@ public final class NativeFormProbe {
 
   private void registerReentrant(IEventBus bus, ModContainer probeContainer) {
     var definition =
-        new design.inherent.reform.definition.DocumentDefinition<>(
+        new design.inherent.reform.definition.Schema<>(
             design.inherent.reform.definition.DocumentId.parse(
                 probeContainer.getModId() + ":lifecycle"),
             1,
@@ -280,7 +280,7 @@ public final class NativeFormProbe {
               || keys.status().lifecycle() == ClientKeyBindings.Lifecycle.WAITING_FOR_NATIVE,
           "Native keys bound before the completed native mapping registry");
       check(
-          keys.definition().isEmpty() && !keys.initialization().toCompletableFuture().isDone(),
+          keys.schema().isEmpty() && !keys.initialization().toCompletableFuture().isDone(),
           "Key metadata registration supplied an invented native definition");
       keys.initialization().toCompletableFuture().cancel(false);
       var actualContainer = ModList.get().getModContainerById(NativeExample.ID).orElseThrow();
@@ -300,7 +300,7 @@ public final class NativeFormProbe {
               == example.reform.FileFormatsExample.VALIDATED_DEFAULTS,
           "File factory reconstructed previously validated definition defaults");
       var sameFile =
-          new design.inherent.reform.definition.DocumentDefinition<>(
+          new design.inherent.reform.definition.Schema<>(
               design.inherent.reform.definition.DocumentId.parse(NativeExample.ID + ":file_alias"),
               1,
               example.reform.FileFormatsExample.CHOICES.type(),
@@ -338,7 +338,7 @@ public final class NativeFormProbe {
                     throw new AssertionError("Foreign namespace entered provider");
                   }));
       var duplicate =
-          new design.inherent.reform.definition.DocumentDefinition<>(
+          new design.inherent.reform.definition.Schema<>(
               example.reform.KeyExample.DOCUMENT,
               1,
               NativeExample.DEFINITION.type(),
@@ -357,7 +357,7 @@ public final class NativeFormProbe {
                   NeoForgeClientRegistration.of(bus, probeContainer), NativeExample.DEFINITION));
       for (String path : List.of("../escape", "double//slash", "trailing./leaf", "con")) {
         var invalid =
-            new design.inherent.reform.definition.DocumentDefinition<>(
+            new design.inherent.reform.definition.Schema<>(
                 design.inherent.reform.definition.DocumentId.parse(NativeExample.ID + ":" + path),
                 1,
                 NativeExample.DEFINITION.type(),

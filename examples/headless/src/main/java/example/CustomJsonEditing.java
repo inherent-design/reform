@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -31,8 +31,7 @@ final class CustomJsonEditing {
         ValueType.of(
             record.codec(), new ValueShape.Custom("example:payload_json"), record.snapshotPolicy());
     var initial = new Payload("original", 1);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("example:custom_json"), 1, custom, () -> initial);
+    var definition = Schema.of(DocumentId.parse("example:custom_json"), 1, custom, () -> initial);
     try (var session =
         new EditSession<>(
             definition,

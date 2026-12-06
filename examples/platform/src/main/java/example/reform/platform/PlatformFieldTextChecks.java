@@ -43,9 +43,8 @@ final class PlatformFieldTextChecks implements PlatformFormProbe.Scene {
     return builder.build();
   }
 
-  private static final DocumentDefinition<Map<String, Boolean>> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("reform_platform_example:field_text"), 1, type(), Map::of);
+  private static final Schema<Map<String, Boolean>> DEFINITION =
+      Schema.of(DocumentId.parse("reform_platform_example:field_text"), 1, type(), Map::of);
   private static ClientFileSettings<Map<String, Boolean>> settings;
 
   static void register(ClientRegistration registration) {

@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.reference.NativeReferences;
 import design.inherent.reform.neoforge.client.NeoForgeClientRegistration;
@@ -41,8 +41,8 @@ public final class ReferenceExample {
       FieldKey.of("optional", NativeReferences.type(OPTIONAL, true, 512));
   private static final FieldKey<String> UNBOUND_FIELD =
       FieldKey.of("unbound", NativeReferences.type(UNBOUND, false, 512));
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":references"),
           1,
           RecordType.<Profile>builder(

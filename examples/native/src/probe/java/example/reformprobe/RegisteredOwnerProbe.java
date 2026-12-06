@@ -498,7 +498,7 @@ public final class RegisteredOwnerProbe {
                             new PreparedEdit<Map<String, Object>>() {
                               @Override
                               public DocumentId document() {
-                                return owner.definition().id();
+                                return owner.schema().id();
                               }
 
                               @Override
@@ -720,7 +720,7 @@ public final class RegisteredOwnerProbe {
                           new EditorActor<>(
                               context,
                               owner.session(context.access(() -> true, () -> true)),
-                              owner.definition(),
+                              owner.schema(),
                               new JsonLimits(262144, 64, 16384, 32768, 128, 4096),
                               DraftLimits.CONFIGURATION,
                               16);

@@ -36,7 +36,7 @@ final class NeoForgeRegisteredChecks {
         ClientRegisteredSettings.registeredNeoForge(
             bus, container, DocumentId.parse(PlatformServer.ID + ":native_client"), config);
     if (registration.status().lifecycle() != ClientRegisteredSettings.Lifecycle.REGISTERED
-        || registration.definition().isPresent())
+        || registration.schema().isPresent())
       throw new AssertionError("Native registered metadata performed early binding");
     bus.addListener(
         (ModConfigEvent.Reloading event) -> {

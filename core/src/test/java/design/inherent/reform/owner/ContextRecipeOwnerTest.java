@@ -2,11 +2,11 @@ package design.inherent.reform.owner;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTree;
@@ -41,8 +41,8 @@ class ContextRecipeOwnerTest {
   record Inputs(List<Integer> values) {}
 
   static final FieldKey<Integer> AMOUNT = FieldKey.of("amount", ValueTypes.integer(0, 10));
-  static final DocumentDefinition<Recipe> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Recipe> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:recipe"),
           1,
           RecordType.<Recipe>builder(v -> new Recipe(v.get(AMOUNT)))

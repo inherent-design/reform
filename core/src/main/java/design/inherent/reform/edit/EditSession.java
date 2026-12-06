@@ -1,7 +1,7 @@
 package design.inherent.reform.edit;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.serialization.SourcePath;
@@ -73,7 +73,7 @@ public final class EditSession<T> implements AutoCloseable {
       PreparationState state, Optional<Submission<T>> submission, ValidationReport report) {}
 
   public record Snapshot<T>(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       UUID session,
       long generation,
@@ -82,12 +82,12 @@ public final class EditSession<T> implements AutoCloseable {
       DraftTree draft,
       JsonLimits jsonLimits) {
     public DraftTarget target(FieldPath path) {
-      DraftTypes.at(definition.type(), draft, path);
+      DraftTypes.at(schema.type(), draft, path);
       return new DraftTarget(session, generation, Optional.of(version), path);
     }
 
     public DraftTree.Inspection<T> inspect() {
-      return draft.inspect(definition, jsonLimits);
+      return draft.inspect(schema, jsonLimits);
     }
   }
 
@@ -103,7 +103,7 @@ public final class EditSession<T> implements AutoCloseable {
   private final Runnable ownerThread;
   private final UUID id = UUID.randomUUID();
   private final UUID context;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> schema;
   private final JsonLimits jsonLimits;
   private final DraftLimits limits;
   private final Deque<History> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
@@ -117,51 +117,51 @@ public final class EditSession<T> implements AutoCloseable {
   private EditGroup lastGroup;
 
   public EditSession(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       String sourceRevision,
       T saved,
       JsonLimits jsonLimits,
       DraftLimits limits) {
     this(
-        definition,
+        schema,
         context,
         sourceRevision,
-        DraftTree.from(definition.type(), saved, limits),
+        DraftTree.from(schema.type(), saved, limits),
         jsonLimits,
         limits);
   }
 
   public static <T> EditSession<T> fromSource(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       String sourceRevision,
       JsonInput.Parsed source,
       JsonLimits jsonLimits,
       DraftLimits limits) {
     return new EditSession<>(
-        definition,
+        schema,
         context,
         sourceRevision,
-        DraftTree.fromParsed(definition.type(), source, limits),
+        DraftTree.fromParsed(schema.type(), source, limits),
         jsonLimits,
         limits);
   }
 
   public static <T> EditSession<T> fromDraft(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       String sourceRevision,
       DraftTree saved,
       JsonLimits jsonLimits,
       DraftLimits limits) {
     return new EditSession<>(
-        definition, context, sourceRevision, saved.within(limits), jsonLimits, limits);
+        schema, context, sourceRevision, saved.within(limits), jsonLimits, limits);
   }
 
   /** Advanced serialized-worker adapter; ordinary direct sessions retain their creating thread. */
   public static <T> EditSession<T> fromDraft(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       String sourceRevision,
       DraftTree saved,
@@ -169,28 +169,28 @@ public final class EditSession<T> implements AutoCloseable {
       DraftLimits limits,
       Runnable ownerThread) {
     return new EditSession<>(
-        definition, context, sourceRevision, saved.within(limits), jsonLimits, limits, ownerThread);
+        schema, context, sourceRevision, saved.within(limits), jsonLimits, limits, ownerThread);
   }
 
   private EditSession(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       String sourceRevision,
       DraftTree saved,
       JsonLimits jsonLimits,
       DraftLimits limits) {
-    this(definition, context, sourceRevision, saved, jsonLimits, limits, currentThread());
+    this(schema, context, sourceRevision, saved, jsonLimits, limits, currentThread());
   }
 
   private EditSession(
-      DocumentDefinition<T> definition,
+      Schema<T> schema,
       UUID context,
       String sourceRevision,
       DraftTree saved,
       JsonLimits jsonLimits,
       DraftLimits limits,
       Runnable ownerThread) {
-    this.definition = Objects.requireNonNull(definition);
+    this.schema = Objects.requireNonNull(schema);
     this.context = Objects.requireNonNull(context);
     this.sourceRevision = revision(sourceRevision);
     this.jsonLimits = Objects.requireNonNull(jsonLimits);
@@ -226,7 +226,7 @@ public final class EditSession<T> implements AutoCloseable {
   public Snapshot<T> snapshot() {
     thread();
     return new Snapshot<>(
-        definition, context, id, generation, version, sourceRevision, current, jsonLimits);
+        schema, context, id, generation, version, sourceRevision, current, jsonLimits);
   }
 
   public DraftTree baseline() {
@@ -325,7 +325,7 @@ public final class EditSession<T> implements AutoCloseable {
             || !group.path().equals(target.path())))
       throw new IllegalArgumentException("Only matching raw input may share an edit group");
     try {
-      apply(DraftEdits.apply(definition.type(), current, edit), "Edit structure", group);
+      apply(DraftEdits.apply(schema.type(), current, edit), "Edit structure", group);
     } catch (IllegalArgumentException refusal) {
       throw new DraftEditRefusal("edit.invalid_action", target.path(), refusal.getMessage());
     }
@@ -376,7 +376,7 @@ public final class EditSession<T> implements AutoCloseable {
   public void reset() {
     active();
     apply(
-        DraftTree.from(definition.type(), definition.defaults(), limits)
+        DraftTree.from(schema.type(), schema.defaults(), limits)
             .inheritBasis(current)
             .reuseUnchangedFrom(current),
         "Reset to defaults",
@@ -460,7 +460,7 @@ public final class EditSession<T> implements AutoCloseable {
               : PreparationState.PENDING,
           "session.pending",
           "The previous submission needs completion or reconciliation");
-    var inspection = current.inspect(definition, jsonLimits);
+    var inspection = current.inspect(schema, jsonLimits);
     if (inspection.candidate().isEmpty())
       return new Preparation<>(PreparationState.INVALID, Optional.empty(), inspection.report());
     pending =
@@ -484,7 +484,7 @@ public final class EditSession<T> implements AutoCloseable {
         && submission.session().equals(id)
         && submission.context().equals(context)
         && submission.generation() == generation
-        && submission.candidate().definition() == definition;
+        && submission.candidate().schema() == schema;
   }
 
   public boolean markInFlight(Submission<T> submission) {
@@ -524,14 +524,13 @@ public final class EditSession<T> implements AutoCloseable {
     final boolean needsReview;
     final ConflictReview nextReview;
     try {
-      var observation = observed.inspect(definition, jsonLimits);
+      var observation = observed.inspect(schema, jsonLimits);
       if (observation.candidate().isEmpty()) return unavailableObservation();
       T actual = observation.candidate().orElseThrow().value();
-      boolean equal = definition.type().equivalent(actual, submission.candidate().value());
+      boolean equal = schema.type().equivalent(actual, submission.candidate().value());
       var normalized = observed.within(limits);
       var submitted = submission.candidate().draft();
-      actualTree =
-          equal ? normalized.alignRows(submitted, definition.type(), jsonLimits) : normalized;
+      actualTree = equal ? normalized.alignRows(submitted, schema.type(), jsonLimits) : normalized;
       needsReview = !equal && !current.sameInput(submitted);
       next =
           equal
@@ -565,7 +564,7 @@ public final class EditSession<T> implements AutoCloseable {
                   submitted,
                   actualTree,
                   next,
-                  definition.type())
+                  schema.type())
               : null;
     } catch (RuntimeException unavailable) {
       return unavailableObservation();
@@ -596,7 +595,7 @@ public final class EditSession<T> implements AutoCloseable {
     if (!current(submission)) return Acknowledgement.STALE;
     final DraftTree observed;
     try {
-      observed = DraftTree.from(definition.type(), actual, limits);
+      observed = DraftTree.from(schema.type(), actual, limits);
     } catch (RuntimeException unavailable) {
       return unavailableObservation();
     }
@@ -647,7 +646,7 @@ public final class EditSession<T> implements AutoCloseable {
             baseline,
             observed,
             current,
-            definition.type());
+            schema.type());
     return review;
   }
 
@@ -684,7 +683,7 @@ public final class EditSession<T> implements AutoCloseable {
   }
 
   public void reload(T saved, String observedRevision) {
-    reload(DraftTree.from(definition.type(), saved, limits), observedRevision);
+    reload(DraftTree.from(schema.type(), saved, limits), observedRevision);
   }
 
   public void reload(DraftTree saved, String observedRevision) {

@@ -55,7 +55,7 @@ public final class KeyBindingScreen extends NativeFormScreen {
     this.request = Objects.requireNonNull(request);
     this.session = Objects.requireNonNull(session);
     this.mapping = Objects.requireNonNull(mapping);
-    if (request.actions().definition() != session.definition()
+    if (request.actions().schema() != session.schema()
         || !request.actions().context().equals(session.context())
         || !request
             .target()

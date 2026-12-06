@@ -93,7 +93,7 @@ public record FieldInformation(
       EditorActor.Inspection<T> observed, FieldPath path, DocumentReview.Limits limits) {
     var snapshot = observed.snapshot();
     try {
-      DraftTypes.at(snapshot.definition().type(), snapshot.draft(), path);
+      DraftTypes.at(snapshot.schema().type(), snapshot.draft(), path);
     } catch (IllegalArgumentException absent) {
       throw new PolicyRefusal(
           "information.field", "That field is absent or inactive in this draft");
@@ -114,7 +114,7 @@ public record FieldInformation(
           text.account(rule.explanation());
           for (var timing : rule.timings()) text.account(timing.name());
         });
-    var root = snapshot.definition().type();
+    var root = snapshot.schema().type();
     var baseline = value(root, observed.baseline(), path, text);
     var draft = value(root, snapshot.draft(), path, text);
     Value effective = Value.unavailable("No effective value has been observed");
@@ -133,7 +133,7 @@ public record FieldInformation(
           if (current.isPresent())
             values =
                 DraftTree.from(
-                    snapshot.definition().type(), current.orElseThrow(), snapshot.draft().limits());
+                    snapshot.schema().type(), current.orElseThrow(), snapshot.draft().limits());
         } catch (RuntimeException failed) {
           report =
               new ValidationReport(
@@ -167,9 +167,7 @@ public record FieldInformation(
       try {
         values =
             DraftTree.from(
-                snapshot.definition().type(),
-                snapshot.definition().defaults(),
-                snapshot.draft().limits());
+                snapshot.schema().type(), snapshot.schema().defaults(), snapshot.draft().limits());
       } catch (RuntimeException failed) {
         /* A missing/invalid declared default is not the current value. */
       }

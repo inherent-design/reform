@@ -32,7 +32,7 @@ class ClientEntryMetadataTest {
             .build();
     var validations = new java.util.concurrent.atomic.AtomicInteger();
     var definition =
-        new design.inherent.reform.definition.DocumentDefinition<>(
+        new design.inherent.reform.definition.Schema<>(
             design.inherent.reform.definition.DocumentId.parse("test:collection_policy"),
             1,
             type,

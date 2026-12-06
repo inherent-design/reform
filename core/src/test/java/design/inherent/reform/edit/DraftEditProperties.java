@@ -2,9 +2,9 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.ValueTypes;
 import java.util.ArrayList;
@@ -23,8 +23,7 @@ class DraftEditProperties {
     var random = new Random(seed);
     var type = ValueTypes.list(ValueTypes.integer(0, 100), 8);
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:sequence"), 1, type, () -> List.of(1, 2, 3));
+        Schema.of(DocumentId.parse("fixture:sequence"), 1, type, () -> List.of(1, 2, 3));
     var json = new JsonLimits(32768, 64, 4096, 8192, 128, 4096);
     try (var session =
         EditSession.fromDraft(

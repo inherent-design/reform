@@ -31,8 +31,8 @@ class ReferencePickerTest {
       FieldKey.of("models", ValueTypes.reference(ValueTypes.text(128), SOURCE));
   static final FieldKey<String> ARTWORK = FieldKey.of("artwork", MODELS.type());
   static final FieldKey<Integer> COUNT = FieldKey.of("count", ValueTypes.integer(0, 10));
-  static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:picker_document"),
           1,
           RecordType.<Profile>builder(v -> new Profile(v.get(MODELS), v.get(ARTWORK), v.get(COUNT)))
@@ -994,9 +994,7 @@ class ReferencePickerTest {
             var field = FieldBinding.bind(h.scope, h.actions, MODEL_ROLE.field(), MODELS.type());
             var restriction = field.frontend();
             assertEquals(Optional.empty(), restriction.input());
-            var clone =
-                new DocumentDefinition<>(
-                    DEFINITION.id(), 1, DEFINITION.type(), DEFINITION::defaults);
+            var clone = Schema.of(DEFINITION.id(), 1, DEFINITION.type(), DEFINITION::defaults);
             assertThrows(
                 PolicyRefusal.class,
                 () ->

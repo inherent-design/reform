@@ -4,9 +4,9 @@ import static example.reformprobe.NativeFormProbe.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
@@ -85,7 +85,7 @@ final class NativeStartupControls {
               }
             });
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse(container.getModId() + ":startup_held"),
             1,
             type,

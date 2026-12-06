@@ -2,8 +2,8 @@ package design.inherent.reform.importing;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.operation.DocumentImports;
 import design.inherent.reform.serialization.JsonLimits;
@@ -15,11 +15,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ImportCatalogTest {
-  private static final DocumentDefinition<Integer> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("example:profile"), 1, ValueTypes.integer(0, 10), () -> 1);
+  private static final Schema<Integer> DEFINITION =
+      Schema.of(DocumentId.parse("example:profile"), 1, ValueTypes.integer(0, 10), () -> 1);
 
-  private static List<ImportFormat<Integer>> formats(DocumentDefinition<Integer> definition) {
+  private static List<ImportFormat<Integer>> formats(Schema<Integer> definition) {
     return JsonImportFormat.documentFormats(
         definition,
         new JsonLimits(8192, 32, 1024, 512, 64, 1024),
@@ -65,7 +64,7 @@ class ImportCatalogTest {
     var catalog = new ImportCatalog<>(DEFINITION, sources, parsers);
     sources.clear();
     parsers.clear();
-    assertSame(DEFINITION, catalog.definition());
+    assertSame(DEFINITION, catalog.schema());
     assertSame(source, catalog.admittedSource(source.id()).orElseThrow());
     assertEquals(
         List.of(new ImportCatalog.Source(source.id(), "Café profile", 16)), catalog.sources());
@@ -92,7 +91,7 @@ class ImportCatalogTest {
         () ->
             new ImportCatalog<>(
                 DEFINITION, List.of(source), List.of(parsers.getFirst(), parsers.getFirst())));
-    var foreign = new DocumentDefinition<>(DEFINITION.id(), 1, DEFINITION.type(), () -> 1);
+    var foreign = Schema.of(DEFINITION.id(), 1, DEFINITION.type(), () -> 1);
     assertThrows(
         IllegalArgumentException.class,
         () -> new ImportCatalog<>(DEFINITION, List.of(source), formats(foreign)));

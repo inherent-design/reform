@@ -1,10 +1,10 @@
 package example.reform.platform;
 
 import com.mojang.datafixers.util.Pair;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.TaggedType;
 import design.inherent.reform.value.ValueShape;
@@ -117,8 +117,8 @@ public final class PlatformStructuredData {
   private static final FieldKey<Integer> RETRIES =
       FieldKey.of("retries", ValueTypes.defaultedField(ValueTypes.integer(0, 100), 7));
   private static final FieldKey<Mode> MODE_FIELD = FieldKey.of("mode", MODE);
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:structured"),
           1,
           RecordType.<Profile>builder(

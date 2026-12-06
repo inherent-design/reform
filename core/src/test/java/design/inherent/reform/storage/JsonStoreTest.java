@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTree;
@@ -35,9 +35,8 @@ class JsonStoreTest {
           .field(COUNT, Profile::count)
           .field(NAME, Profile::name)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("fixture:prefs"), 1, TYPE, () -> new Profile(1, "Default"));
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:prefs"), 1, TYPE, () -> new Profile(1, "Default"));
   private static final JsonLimits LIMITS = new JsonLimits(8192, 16, 512, 128, 64, 1024);
 
   private JsonStore<Profile> store(JsonStore.Format format) {
@@ -63,8 +62,7 @@ class JsonStoreTest {
             .field(roles, Nullable::roles)
             .build();
     var defaults = new Nullable(Optional.empty(), Map.of("quiet", Optional.empty()));
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:nullable"), 1, type, () -> defaults);
+    var definition = Schema.of(DocumentId.parse("fixture:nullable"), 1, type, () -> defaults);
     for (var format : JsonStore.Format.values()) {
       var binding = StorageBinding.relative(root, "null-" + format.name() + ".json");
       var store =
@@ -111,9 +109,7 @@ class JsonStoreTest {
   @Test
   void nullableRootKeepsItsExplicitEnvelopeValueAndDoesNotBecomeMissing() throws Exception {
     var type = ValueTypes.optional(ValueTypes.bool(), ValueShape.OptionalEncoding.NULL_OR_VALUE);
-    var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:nullable_root"), 1, type, Optional::empty);
+    var definition = Schema.of(DocumentId.parse("fixture:nullable_root"), 1, type, Optional::empty);
     for (var format : JsonStore.Format.values()) {
       var store =
           new JsonStore<>(
@@ -140,7 +136,7 @@ class JsonStoreTest {
             .field(NAME, Profile::name)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:default_presence"), 1, type, () -> new Profile(1, "Default"));
     for (var format : JsonStore.Format.values()) {
       var path = root.resolve("defaulted.json");

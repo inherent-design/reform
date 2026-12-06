@@ -41,7 +41,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
   private static final List<FieldKey<String>> KEYS =
       NAMES.stream().map(name -> FieldKey.of(name, ValueTypes.text(128))).toList();
   private static final List<FieldPath> PATHS = NAMES.stream().map(FieldPath.ROOT::field).toList();
-  private static final DocumentDefinition<Preferences> DEFINITION;
+  private static final Schema<Preferences> DEFINITION;
 
   static {
     var type =
@@ -65,7 +65,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
         .field(KEYS.get(6), Preferences::policy)
         .field(KEYS.get(7), Preferences::unknown);
     DEFINITION =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("reform_platform_example:setting_facts"),
             1,
             type.build(),

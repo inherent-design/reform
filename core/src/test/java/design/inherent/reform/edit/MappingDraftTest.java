@@ -2,11 +2,11 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.ExactCodecs;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
@@ -25,11 +25,10 @@ class MappingDraftTest {
   private static final DraftLimits DRAFT = DraftLimits.CONFIGURATION;
   private static final ValueType<Map<String, Integer>> TYPE =
       ValueTypes.objectMap(ValueTypes.text(64), ValueTypes.integer(0, 100), 16);
-  private static final DocumentDefinition<Map<String, Integer>> DEFINITION = definition(TYPE);
+  private static final Schema<Map<String, Integer>> DEFINITION = definition(TYPE);
 
-  private static <T> DocumentDefinition<Map<T, Integer>> definition(
-      ValueType<Map<T, Integer>> type) {
-    return new DocumentDefinition<>(DocumentId.parse("fixture:map"), 1, type, Map::of);
+  private static <T> Schema<Map<T, Integer>> definition(ValueType<Map<T, Integer>> type) {
+    return Schema.of(DocumentId.parse("fixture:map"), 1, type, Map::of);
   }
 
   private static DraftTree draft(ValueType<?> type, String json) throws Exception {
@@ -247,8 +246,7 @@ class MappingDraftTest {
             .field(keyField, Value::key)
             .build();
     var type = ValueTypes.objectMap(ValueTypes.text(16), ValueTypes.list(value, 4), 4);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:nested_map"), 1, type, Map::of);
+    var definition = Schema.of(DocumentId.parse("fixture:nested_map"), 1, type, Map::of);
     var tree = draft(type, "{\"x\":[{\"key\":3}]}");
     var row = mapping(tree).rows().getFirst();
     var listPath = part(row, FieldPath.Part.VALUE);

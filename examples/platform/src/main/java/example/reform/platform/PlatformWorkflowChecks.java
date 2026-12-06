@@ -237,7 +237,7 @@ final class PlatformWorkflowChecks implements PlatformFormProbe.Scene {
     switch (stage) {
       case 0 -> {
         if (PlatformWorkflowExample.settings().runtime().isEmpty()
-            || PlatformWorkflowExample.keys().definition().isEmpty()
+            || PlatformWorkflowExample.keys().schema().isEmpty()
             || !PlatformWorkflowSources.ready()) return false;
         if (!reopen && !preview.tick()) return false;
         if (!reopen && !hierarchyControls()) return false;

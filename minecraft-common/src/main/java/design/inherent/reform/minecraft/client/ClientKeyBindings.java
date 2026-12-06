@@ -1,9 +1,9 @@
 package design.inherent.reform.minecraft.client;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.command.SettingsCommands;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.operation.DocumentActions;
@@ -122,7 +122,7 @@ public final class ClientKeyBindings {
   /**
    * Actual admitted definition only, never a default record invented before native registration.
    */
-  public Optional<DocumentDefinition<Map<String, KeyBindingOptions.Binding>>> definition() {
+  public Optional<Schema<Map<String, KeyBindingOptions.Binding>>> schema() {
     return Optional.ofNullable(state.get().owner()).map(KeyBindingOptions::definition);
   }
 
@@ -149,14 +149,14 @@ public final class ClientKeyBindings {
         current.context(),
         current.access(),
         session,
-        current.owner().definition(),
+        current.owner().schema(),
         current.owner().jsonLimits(),
         actions ->
             new SettingsScreen<>(
                 parent,
                 title,
                 text("context", "Client keybindings · native Controls"),
-                current.owner().definition(),
+                current.owner().schema(),
                 actions,
                 Map.of(),
                 FormPresentation.EMPTY,
@@ -170,7 +170,7 @@ public final class ClientKeyBindings {
         current.context(),
         current.access(),
         session,
-        current.owner().definition(),
+        current.owner().schema(),
         current.owner().jsonLimits(),
         actions -> actions);
   }

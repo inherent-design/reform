@@ -43,7 +43,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
   private static final int SUMMARY_CHARACTERS = ReviewText.SUMMARY_CHARACTERS, ISSUE_PAGE = 16;
 
   design.inherent.reform.definition.DocumentId document() {
-    return actions.definition().id();
+    return actions.schema().id();
   }
 
   boolean borrows(DocumentActions<?> actual) {
@@ -200,7 +200,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
       DocumentReview captured,
       ValidationReport preflight) {
     this(title, contextLabel, actions, Optional.empty(), available, returned, abandoned);
-    if (!captured.target().document().equals(actions.definition().id()))
+    if (!captured.target().document().equals(actions.schema().id()))
       throw new IllegalArgumentException("Review capture belongs to another document");
     review = captured;
     requested = true;
@@ -263,7 +263,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
       design.inherent.reform.presentation.FormPresentation presentation) {
     if (activated || closed)
       throw new IllegalStateException("Declare review field presentation before mounting");
-    Objects.requireNonNull(presentation).requireCompatible(actions.definition().type());
+    Objects.requireNonNull(presentation).requireCompatible(actions.schema().type());
     fieldPresentation = presentation;
     index();
     return this;
@@ -496,7 +496,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
           text("stale", "Draft changed after this capture"),
           text("stale_help", "These details retain their original version. Refresh the view."));
     panel.row("detail:selected", text("selected_field", "Selected field"), label(selected));
-    FieldLabels.help(actions.definition().id(), selected, fieldPresentation)
+    FieldLabels.help(actions.schema().id(), selected, fieldPresentation)
         .ifPresent(help -> panel.row("detail:purpose", Component.empty(), help));
     actions
         .fields()
@@ -979,7 +979,7 @@ final class ReviewView<T> extends MetadataView implements ClientInspection {
 
   private Component label(FieldPath path) {
     return FieldLabels.input(
-        actions.definition().id(), path, text("document", "Document"), fieldPresentation);
+        actions.schema().id(), path, text("document", "Document"), fieldPresentation);
   }
 
   private void index() {

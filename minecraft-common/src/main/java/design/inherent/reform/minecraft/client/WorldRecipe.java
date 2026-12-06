@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftRevision;
 import design.inherent.reform.importing.ImportCatalog;
@@ -143,7 +143,7 @@ public final class WorldRecipe<T, P> implements AutoCloseable {
   private final OwnerContext.Access referenceAccess;
   private final ContextRecipeOwner<T, WorldCreationContext, P>.Session source;
   private final DocumentActions<T> actions;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private CreateWorldScreen parent;
   private boolean screenCreated;
   private boolean returnAfterApply;
@@ -153,7 +153,7 @@ public final class WorldRecipe<T, P> implements AutoCloseable {
   private WorldRecipe(
       CreateWorldScreen parent,
       WorldCreationContext original,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Domain<T, P> domain,
       SnapshotPolicy<P> snapshots,
       Function<WorldCreationContext, ContextRecipeOwner.Defaults<T, WorldCreationContext, P>>
@@ -253,7 +253,7 @@ public final class WorldRecipe<T, P> implements AutoCloseable {
   public static <T, P> WorldRecipe<T, P> worldRecipe(
       CreateWorldScreen parent,
       WorldCreationContext original,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Domain<T, P> domain,
       SnapshotPolicy<P> compiledSnapshots) {
     return new WorldRecipe<>(parent, original, definition, domain, compiledSnapshots, null);
@@ -263,7 +263,7 @@ public final class WorldRecipe<T, P> implements AutoCloseable {
   public static <T, P> WorldRecipe<T, P> worldRecipe(
       CreateWorldScreen parent,
       WorldCreationContext original,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Domain<T, P> domain,
       SnapshotPolicy<P> compiledSnapshots,
       Function<WorldCreationContext, ContextRecipeOwner.Defaults<T, WorldCreationContext, P>>
@@ -356,7 +356,7 @@ public final class WorldRecipe<T, P> implements AutoCloseable {
       FormPresentation presentation,
       FieldEditors<T> fieldEditors,
       Optional<ImportCatalog<T>> imports) {
-    if (imports.filter(catalog -> catalog.definition() != definition).isPresent())
+    if (imports.filter(catalog -> catalog.schema() != definition).isPresent())
       throw new IllegalArgumentException("Recipe imports require this exact recipe definition");
     return screen(
         title,

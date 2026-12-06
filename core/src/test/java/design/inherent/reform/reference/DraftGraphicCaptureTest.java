@@ -95,7 +95,7 @@ class DraftGraphicCaptureTest {
                     value -> value),
             original.shape(),
             original.snapshotPolicy());
-    var definition = new DocumentDefinition<>(DEFINITION.id(), 1, observed, DEFINITION::defaults);
+    var definition = Schema.of(DEFINITION.id(), 1, observed, DEFINITION::defaults);
     try (var h =
         fixture().fixture()
         .new Harness(

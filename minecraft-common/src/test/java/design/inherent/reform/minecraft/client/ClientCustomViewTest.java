@@ -18,8 +18,7 @@ class ClientCustomViewTest {
   @Test
   void documentComponentValidatesRouteAndOwnerWithoutOpeningEitherFactory() {
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("example:owner"), 1, ValueTypes.text(128), () -> "Default");
+        Schema.of(DocumentId.parse("example:owner"), 1, ValueTypes.text(128), () -> "Default");
     var route = DocumentId.parse("example:alias");
     var destination = new DestinationId(DocumentId.parse("example:task"));
     var factories = new AtomicInteger();
@@ -81,7 +80,7 @@ class ClientCustomViewTest {
             .atRoute(route);
     assertFalse(shell.validate(List.of(other), layout).valid());
     assertEquals(route, view.owner().orElseThrow().route());
-    assertSame(definition, view.owner().orElseThrow().definition());
+    assertSame(definition, view.owner().orElseThrow().schema());
     assertEquals(0, factories.get());
   }
 }

@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.reference.NativeReferences;
 import design.inherent.reform.neoforge.client.NeoForgeClientRegistration;
@@ -50,8 +50,8 @@ public final class CollectionExample {
       FieldKey.of(
           "unbound",
           ValueTypes.list(NativeReferences.type(ReferenceExample.UNBOUND, false, 512), 8));
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":collections"),
           1,
           RecordType.<Profile>builder(

@@ -4,8 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -31,7 +31,7 @@ public final class JsonStore<T> extends TextStore<T> {
   private final Format format;
 
   public JsonStore(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       OwnedFile file,
       Format format,
       JsonLimits jsonLimits,

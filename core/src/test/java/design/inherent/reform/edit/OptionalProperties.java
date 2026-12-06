@@ -2,9 +2,9 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.ValueShape;
@@ -28,8 +28,7 @@ class OptionalProperties {
       throws Exception {
     var type = ValueTypes.optional(ValueTypes.integer(0, 100), encoding);
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:generated_optional"), 1, type, Optional::empty);
+        Schema.of(DocumentId.parse("fixture:generated_optional"), 1, type, Optional::empty);
     var limits = new JsonLimits(8192, 16, 1024, 128, 64, 1024);
     var path = FieldPath.ROOT.append(FieldPath.Part.VALUE);
     try (var session =

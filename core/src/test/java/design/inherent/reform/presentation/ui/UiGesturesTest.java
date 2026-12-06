@@ -2,11 +2,11 @@ package design.inherent.reform.presentation.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -80,8 +80,7 @@ class UiGesturesTest {
     Host() throws Exception {
       file = directory.resolve(UUID.randomUUID() + ".json");
       var definition =
-          new DocumentDefinition<>(
-              DocumentId.parse("test:gestures"), 1, TYPE, () -> new Profile(7, 2));
+          Schema.of(DocumentId.parse("test:gestures"), 1, TYPE, () -> new Profile(7, 2));
       var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
       var store =
           new JsonStore<>(

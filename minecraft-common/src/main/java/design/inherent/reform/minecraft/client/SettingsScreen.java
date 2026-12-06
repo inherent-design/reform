@@ -1,9 +1,9 @@
 package design.inherent.reform.minecraft.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.importing.ImportCatalog;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.owner.DocumentSession;
@@ -92,7 +92,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions) {
     this(parent, title, contextLabel, definition, actions, Map.of());
   }
@@ -101,7 +101,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources) {
     this(parent, title, contextLabel, definition, actions, sources, FormPresentation.EMPTY);
@@ -111,7 +111,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources,
       FormPresentation presentation) {
@@ -130,7 +130,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources,
       FormPresentation presentation,
@@ -151,7 +151,7 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
       Screen parent,
       Component title,
       Component contextLabel,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentActions<T> actions,
       Map<DocumentId, ? extends ReferenceActions<String, ?>> sources,
       FormPresentation presentation,

@@ -3,7 +3,7 @@ package example.reform.platform;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientRegistration;
 import design.inherent.reform.minecraft.client.IntegratedSettings;
@@ -35,8 +35,7 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class PlatformWorldChecks {
   static final String WORLD = "reform-platform-world";
-  private static final DocumentDefinition<PlatformData.Values> definition =
-      PlatformData.definition("world");
+  private static final Schema<PlatformData.Values> definition = PlatformData.definition("world");
   private static volatile ServerSettings.Document<PlatformData.Values> current;
   private static volatile MinecraftServer currentServer;
   private static ServerRegistration serverRegistration;

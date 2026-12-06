@@ -1,8 +1,8 @@
 package design.inherent.reform.minecraft.configuration;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.command.NativeCommandSupport;
 import design.inherent.reform.minecraft.command.SettingsCommands;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -15,13 +15,13 @@ import net.minecraft.server.MinecraftServer;
 /** Explicit server command branches over actual, separately registered server policies. */
 public final class ServerPolicyCommands {
   public static <T> LiteralArgumentBuilder<CommandSourceStack> branch(
-      String literal, DocumentDefinition<T> definition) {
+      String literal, Schema<T> definition) {
     return branch(literal, definition, 2);
   }
 
   /** Bind the exact declared definition under the current server at invocation. */
   public static <T> LiteralArgumentBuilder<CommandSourceStack> branch(
-      String literal, DocumentDefinition<T> definition, int level) {
+      String literal, Schema<T> definition, int level) {
     Objects.requireNonNull(definition);
     return branch(
         literal,

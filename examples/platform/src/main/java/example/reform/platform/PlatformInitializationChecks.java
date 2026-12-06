@@ -1,7 +1,7 @@
 package example.reform.platform;
 
 import com.google.gson.JsonObject;
-import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -99,7 +99,7 @@ final class PlatformInitializationChecks {
     private final boolean expectedRefusal;
 
     private FaultyStore(
-        DocumentDefinition<PlatformData.Values> definition, Path file, boolean expectedRefusal) {
+        Schema<PlatformData.Values> definition, Path file, boolean expectedRefusal) {
       super(
           definition,
           new OwnedFile(
@@ -112,13 +112,13 @@ final class PlatformInitializationChecks {
     }
 
     @Override
-    public DocumentDefinition<PlatformData.Values> definition() {
+    public Schema<PlatformData.Values> schema() {
       if (broken) {
         if (expectedRefusal)
           throw new PolicyRefusal("fixture.expected_refusal", "reform-native-expected-refusal");
         throw new IllegalStateException("reform-native-init-fault");
       }
-      return super.definition();
+      return super.schema();
     }
 
     @Override

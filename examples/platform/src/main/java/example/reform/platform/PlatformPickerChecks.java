@@ -38,8 +38,8 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
   static final FieldKey<String> MODELS =
       FieldKey.of("models", ValueTypes.reference(ValueTypes.text(128), SOURCE));
   static final FieldKey<String> ARTWORK = FieldKey.of("artwork", MODELS.type());
-  static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:picker_profiles"),
           1,
           RecordType.<Profile>builder(
@@ -687,7 +687,7 @@ final class PlatformPickerChecks implements PlatformFormProbe.Scene {
         check(
             "framework view admission supplies exact loaded retained owner",
             editor == workflow.editor(ROUTE)
-                && editor.actions().definition() == DEFINITION
+                && editor.actions().schema() == DEFINITION
                 && editor.view().availability()
                     == design.inherent.reform.owner.EditorActor.Availability.READY
                 && inline == null);

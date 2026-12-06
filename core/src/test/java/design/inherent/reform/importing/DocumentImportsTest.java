@@ -2,11 +2,11 @@ package design.inherent.reform.importing;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.operation.DocumentActions;
@@ -54,9 +54,8 @@ class DocumentImportsTest {
           .field(COUNT, Profile::count)
           .field(NAME, Profile::name)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("example:imported"), 1, TYPE, () -> new Profile(1, "original"));
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(DocumentId.parse("example:imported"), 1, TYPE, () -> new Profile(1, "original"));
   private static final JsonLimits JSON = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
   private static final DocumentId FORMAT = DocumentId.parse("example:value_json");
 
@@ -599,7 +598,7 @@ class DocumentImportsTest {
   @Test
   void sameNamedForeignDefinitionAndDuplicateFormatAreNotRegisteredCapabilities() throws Exception {
     try (var h = new Harness()) {
-      var foreign = new DocumentDefinition<>(DEFINITION.id(), 1, TYPE, DEFINITION::defaults);
+      var foreign = Schema.of(DEFINITION.id(), 1, TYPE, DEFINITION::defaults);
       var foreignParser =
           new JsonImportFormat<>(
               FORMAT,

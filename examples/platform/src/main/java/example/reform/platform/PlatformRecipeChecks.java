@@ -2,11 +2,11 @@ package example.reform.platform;
 
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientRegistration;
 import design.inherent.reform.minecraft.client.NativeScreens;
 import design.inherent.reform.minecraft.client.SettingsScreen;
@@ -47,8 +47,8 @@ final class PlatformRecipeChecks {
   record Compiled(int soilDepth, String retained) {}
 
   private static final String RETAINED = "owner-original-input/".repeat(110000);
-  private static final DocumentDefinition<Input> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Input> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:recipe"),
           1,
           RecordTypes.record(MethodHandles.lookup(), Input.class)

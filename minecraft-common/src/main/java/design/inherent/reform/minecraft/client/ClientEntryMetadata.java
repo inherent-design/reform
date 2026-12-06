@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftTypes;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -73,7 +73,7 @@ public record ClientEntryMetadata(List<Fact> facts) {
   }
 
   /** Metadata can describe any declared field shape; artwork has its own narrower admission. */
-  static void validatePaths(DocumentDefinition<?> definition, Set<FieldPath> paths) {
+  static void validatePaths(Schema<?> definition, Set<FieldPath> paths) {
     if (paths.size() > 256)
       throw new IllegalArgumentException("Too many entry metadata declarations");
     for (var path : paths) {

@@ -79,7 +79,7 @@ final class ImportView<T> extends MetadataView implements ClientImportInspection
     this.formats = List.copyOf(formats);
     if (this.formats.isEmpty()
         || this.formats.size() > DocumentImports.Limits.STANDARD.maximumFormats()
-        || this.formats.stream().anyMatch(item -> item.definition() != actions.definition()))
+        || this.formats.stream().anyMatch(item -> item.schema() != actions.schema()))
       throw new IllegalArgumentException("Import needs admitted formats for its actual document");
     this.format = this.formats.getFirst();
     this.available = Objects.requireNonNull(available);
@@ -88,8 +88,7 @@ final class ImportView<T> extends MetadataView implements ClientImportInspection
     this.catalog = Objects.requireNonNull(catalog);
     if (catalog
         .filter(
-            value ->
-                value.definition() != actions.definition() || !value.parsers().equals(this.formats))
+            value -> value.schema() != actions.schema() || !value.parsers().equals(this.formats))
         .isPresent())
       throw new IllegalArgumentException(
           "Import choices require their exact definition and parsers");
@@ -125,13 +124,13 @@ final class ImportView<T> extends MetadataView implements ClientImportInspection
   void withFieldPresentation(design.inherent.reform.presentation.FormPresentation presentation) {
     if (activated || closed)
       throw new IllegalStateException("Declare import field presentation before mounting");
-    Objects.requireNonNull(presentation).requireCompatible(actions.definition().type());
+    Objects.requireNonNull(presentation).requireCompatible(actions.schema().type());
     fieldPresentation = presentation;
   }
 
   private Component fieldLabel(design.inherent.reform.definition.FieldPath path) {
     return FieldLabels.input(
-        actions.definition().id(), path, text("document", "Document value"), fieldPresentation);
+        actions.schema().id(), path, text("document", "Document value"), fieldPresentation);
   }
 
   private boolean mayRead() {
@@ -145,7 +144,7 @@ final class ImportView<T> extends MetadataView implements ClientImportInspection
   }
 
   design.inherent.reform.definition.DocumentId document() {
-    return actions.definition().id();
+    return actions.schema().id();
   }
 
   boolean borrows(DocumentActions<?> actual) {
@@ -323,8 +322,7 @@ final class ImportView<T> extends MetadataView implements ClientImportInspection
     panel.row(
         "target",
         text("target", "Target document"),
-        Component.literal(
-            actions.definition().id() + " · " + actions.definition().schemaVersion()));
+        Component.literal(actions.schema().id() + " · " + actions.schema().schemaVersion()));
     panel.row("target_context", text("context", "Editing context"), contextLabel);
     catalog
         .filter(value -> !value.sources().isEmpty())

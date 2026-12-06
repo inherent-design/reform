@@ -1,9 +1,9 @@
 package design.inherent.reform.neoforge.client;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientEditors;
 import design.inherent.reform.minecraft.client.ClientForm;
 import design.inherent.reform.minecraft.client.ClientFormOptions;
@@ -255,7 +255,7 @@ public final class ClientRegisteredSettings {
     return initialization.minimalCompletionStage();
   }
 
-  public Optional<DocumentDefinition<Map<String, Object>>> definition() {
+  public Optional<Schema<Map<String, Object>>> schema() {
     return Optional.ofNullable(state.get().owner()).map(RegisteredConfig::definition);
   }
 
@@ -320,7 +320,7 @@ public final class ClientRegisteredSettings {
           this::statusDisplay,
           () -> screen(parent, title, options),
           Optional.of(this::retry));
-    options.presentation().requireCompatible(current.owner().definition().type());
+    options.presentation().requireCompatible(current.owner().schema().type());
     return editing(
         current,
         actions ->
@@ -332,7 +332,7 @@ public final class ClientRegisteredSettings {
                     : text(
                         "defaults_context",
                         "Installation defaults · native registered configuration"),
-                current.owner().definition(),
+                current.owner().schema(),
                 actions,
                 new SettingsScreen.SubmissionLabels(
                     text("save", "Save native settings"),
@@ -347,7 +347,7 @@ public final class ClientRegisteredSettings {
         current.context(),
         current.access(),
         current.owner().session(current.access()),
-        current.owner().definition(),
+        current.owner().schema(),
         values,
         entry);
   }

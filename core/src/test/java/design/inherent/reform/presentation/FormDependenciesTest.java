@@ -3,11 +3,11 @@ package design.inherent.reform.presentation;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Codec;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTree;
@@ -67,8 +67,8 @@ class FormDependenciesTest {
         .build();
   }
 
-  private static DocumentDefinition<Profile> definition() {
-    return new DocumentDefinition<>(
+  private static Schema<Profile> schema() {
+    return Schema.of(
         DocumentId.parse("fixture:dependencies"),
         1,
         TYPE,
@@ -95,19 +95,19 @@ class FormDependenciesTest {
 
   private static FormDependencies.Decision evaluate(
       FormDependencies.Bound bound, DraftTree draft, FieldPath target) {
-    return bound.evaluate(draft, draft.inspect(definition(), JSON).inputs()).at(target);
+    return bound.evaluate(draft, draft.inspect(schema(), JSON).inputs()).at(target);
   }
 
   @Test
   void aKnownControllerStaysUsableDespiteUnrelatedCompleteCandidateFailure() {
     var program = bound(rule("height", HEIGHT, ENABLED));
     var bad = draft().change(HEIGHT, ignored -> new DraftNode.Scalar("90"));
-    var inspection = bad.inspect(definition(), JSON);
+    var inspection = bad.inspect(schema(), JSON);
     assertTrue(inspection.candidate().isEmpty());
     assertEquals(DraftTree.InputState.VALID, inspection.inputs().get(ENABLED));
     assertEquals(FormDependencies.State.AVAILABLE, evaluate(program, bad, HEIGHT).state());
     var malformed = bad.change(HEIGHT, ignored -> new DraftNode.Scalar("-"));
-    assertFalse(malformed.inspect(definition(), JSON).report().valid());
+    assertFalse(malformed.inspect(schema(), JSON).report().valid());
     assertEquals(FormDependencies.State.AVAILABLE, evaluate(program, malformed, HEIGHT).state());
   }
 
@@ -116,7 +116,7 @@ class FormDependenciesTest {
     var program = bound(rule("height", HEIGHT, ENABLED));
     try (var editor =
         EditSession.fromDraft(
-            definition(), UUID.randomUUID(), "one", draft(), JSON, DraftLimits.CONFIGURATION)) {
+            schema(), UUID.randomUUID(), "one", draft(), JSON, DraftLimits.CONFIGURATION)) {
       editor.setRaw(HEIGHT, "90");
       var retained = editor.snapshot().draft().at(HEIGHT);
       editor.setRaw(ENABLED, "false");

@@ -58,7 +58,7 @@ final class RecipePreview<T, P, O> implements SettingsScreen.PreviewEntry {
             OwnerContext.Right.READ,
             Set.of(OperationDescriptor.Effect.INSPECT),
             Set.of(EntryPoint.GUI),
-            Optional.of(actions.definition().id()));
+            Optional.of(actions.schema().id()));
     scope.register(
         descriptor,
         (execution, target) -> ClientSettingsRuntime.preview(() -> analyze(execution, target)));

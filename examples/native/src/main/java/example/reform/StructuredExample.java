@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.neoforge.client.NeoForgeClientRegistration;
 import design.inherent.reform.value.TaggedType;
@@ -64,8 +64,8 @@ public final class StructuredExample {
   private static final FieldKey<Integer> RETRIES =
       FieldKey.of("retries", ValueTypes.defaultedField(ValueTypes.integer(0, 100), 7));
   private static final FieldKey<Mode> MODE_FIELD = FieldKey.of("mode", MODE);
-  public static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":structured"),
           1,
           RecordType.<Profile>builder(

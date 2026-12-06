@@ -1,7 +1,7 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.minecraft.client.ui.UiText;
 import design.inherent.reform.minecraft.client.ui.Views;
@@ -18,12 +18,12 @@ public final class PlatformTypedEditorExample {
   public static final FieldPath DISTANCE = FieldPath.ROOT.field("distance");
   public static final FieldPath LABEL = FieldPath.ROOT.field("label");
   public static final ValueType<Integer> DISTANCE_TYPE = ValueTypes.integer(1, 64);
-  public static final DocumentDefinition<PlatformData.Values> DEFINITION = definition();
+  public static final Schema<PlatformData.Values> DEFINITION = schema();
   static ClientFileSettings<PlatformData.Values> settings;
 
-  private static DocumentDefinition<PlatformData.Values> definition() {
+  private static Schema<PlatformData.Values> schema() {
     var original = PlatformData.definition("typed_editor", DISTANCE_TYPE);
-    return new DocumentDefinition<>(
+    return Schema.of(
         original.id(),
         original.schemaVersion(),
         original.type(),

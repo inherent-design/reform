@@ -22,8 +22,8 @@ class BooleanObservationTest {
           .field(ENABLED, Profile::enabled)
           .field(TEXT, Profile::text)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:boolean_observations"),
           1,
           TYPE,

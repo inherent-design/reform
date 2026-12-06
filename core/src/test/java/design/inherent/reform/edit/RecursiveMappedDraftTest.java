@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.value.SnapshotPolicy;
@@ -90,8 +90,7 @@ class RecursiveMappedDraftTest {
 
   private static <T> EditSession<T> session(ValueType<T> type, T defaults, String source)
       throws Exception {
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:compound"), 1, type, () -> defaults);
+    var definition = Schema.of(DocumentId.parse("fixture:compound"), 1, type, () -> defaults);
     return EditSession.fromSource(
         definition,
         UUID.randomUUID(),

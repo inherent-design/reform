@@ -157,8 +157,7 @@ class ScalarSliderPartsTest {
   @Test
   void actualFieldCommitsOneHistoryStepAndNeverSavesItsSource() throws Exception {
     try (var context = context()) {
-      var definition =
-          new DocumentDefinition<>(DocumentId.parse("test:slider"), 1, NUMBER, () -> 7);
+      var definition = Schema.of(DocumentId.parse("test:slider"), 1, NUMBER, () -> 7);
       var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
       var store =
           new JsonStore<>(
@@ -293,8 +292,7 @@ class ScalarSliderPartsTest {
                     new design.inherent.reform.serialization.DecimalText.Limits(8192, 4096))
                 .withSlider());
     try (var context = context()) {
-      var definition =
-          new DocumentDefinition<>(DocumentId.parse("test:long_numeric_input"), 1, type, () -> 7);
+      var definition = Schema.of(DocumentId.parse("test:long_numeric_input"), 1, type, () -> 7);
       var json = new JsonLimits(16384, 32, 1024, 8192, 8192, 4096);
       var store =
           new JsonStore<>(

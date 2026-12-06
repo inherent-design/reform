@@ -140,7 +140,7 @@ final class PlatformHeldStopChecks {
                   .register(
                       SettingsCommands.branch(
                           command,
-                          policy.definition().id(),
+                          policy.schema().id(),
                           new SettingsCommands.Binding<CommandSourceStack, PlatformData.Values>() {
                             @Override
                             public boolean available(CommandSourceStack sourceActor) {

@@ -30,8 +30,7 @@ class ReferencePickerViewTest {
       var source = DocumentId.parse("example:profiles");
       var type = ValueTypes.reference(ValueTypes.text(128), source);
       var definition =
-          new DocumentDefinition<>(
-              DocumentId.parse("example:picker"), 1, type, () -> "example:default");
+          Schema.of(DocumentId.parse("example:picker"), 1, type, () -> "example:default");
       var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
       var store =
           new JsonStore<>(

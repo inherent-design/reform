@@ -1,7 +1,7 @@
 package design.inherent.reform.storage;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -121,14 +121,14 @@ public abstract class TextStore<T> {
   }
 
   private final Object identity = new Object();
-  protected final DocumentDefinition<T> definition;
+  protected final Schema<T> definition;
   private final OwnedFile file;
   private final SourceInfo provenance;
   protected final JsonLimits jsonLimits;
   protected final DraftLimits draftLimits;
 
   protected TextStore(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       OwnedFile file,
       JsonLimits jsonLimits,
       DraftLimits draftLimits,
@@ -146,7 +146,7 @@ public abstract class TextStore<T> {
     return inspect(file.read());
   }
 
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 
@@ -226,7 +226,7 @@ public abstract class TextStore<T> {
 
   public Write<T> write(Read<T> baseline, Candidate<T> candidate, Runnable currentLifetime) {
     Objects.requireNonNull(currentLifetime);
-    if (candidate.definition() != definition)
+    if (candidate.schema() != definition)
       throw new IllegalArgumentException("Candidate belongs to another document definition");
     try {
       return write(prepareWrite(baseline, candidate.draft()), currentLifetime);

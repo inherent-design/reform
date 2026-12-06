@@ -6,11 +6,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.ValueType;
 import design.inherent.reform.value.ValueTypes;
@@ -43,7 +43,7 @@ final class NativeSchema {
   }
 
   final List<Field> fields = new ArrayList<>();
-  final DocumentDefinition<Map<String, Object>> definition;
+  final Schema<Map<String, Object>> definition;
   private final int maximumFields;
   private final Map<FieldPath, ValueType<?>> overrides;
   private final Set<FieldPath> selected;
@@ -74,7 +74,7 @@ final class NativeSchema {
         projected()
             ? fields.stream().map(Field::path).collect(Collectors.toUnmodifiableSet())
             : Set.of();
-    definition = new DocumentDefinition<>(id, 1, type, () -> defaults, validate);
+    definition = Schema.of(id, 1, type, () -> defaults, validate);
   }
 
   private ValueType<Map<String, Object>> object(

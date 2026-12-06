@@ -62,7 +62,7 @@ final class ConflictView<T> extends MetadataView implements ClientConflictInspec
   }
 
   design.inherent.reform.definition.DocumentId document() {
-    return actions.definition().id();
+    return actions.schema().id();
   }
 
   @Override
@@ -182,7 +182,7 @@ final class ConflictView<T> extends MetadataView implements ClientConflictInspec
 
   private Component fieldLabel(FieldPath path) {
     return FieldLabels.input(
-        actions.definition().id(), path, text("document", "Whole document"), fieldPresentation);
+        actions.schema().id(), path, text("document", "Whole document"), fieldPresentation);
   }
 
   /** Retain the invoking form's captions/purpose; source and choice admission remain unchanged. */
@@ -190,7 +190,7 @@ final class ConflictView<T> extends MetadataView implements ClientConflictInspec
       design.inherent.reform.presentation.FormPresentation presentation) {
     if (activated || closed)
       throw new IllegalStateException("Declare conflict field presentation before mounting");
-    Objects.requireNonNull(presentation).requireCompatible(actions.definition().type());
+    Objects.requireNonNull(presentation).requireCompatible(actions.schema().type());
     fieldPresentation = presentation;
     return this;
   }
@@ -354,7 +354,7 @@ final class ConflictView<T> extends MetadataView implements ClientConflictInspec
         String key = "detail:entry:" + entry.path();
         var caption = fieldLabel(entry.path());
         panel.section(key, caption);
-        FieldLabels.help(actions.definition().id(), entry.path(), fieldPresentation)
+        FieldLabels.help(actions.schema().id(), entry.path(), fieldPresentation)
             .ifPresent(help -> panel.row(key + ":purpose", Component.empty(), help));
         panel.row(
             key + ":baseline",

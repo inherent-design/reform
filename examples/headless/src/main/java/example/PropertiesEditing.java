@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -40,8 +40,7 @@ final class PropertiesEditing {
             .field(captions, Features::captions)
             .build();
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("example:startup"), 1, type, () -> new Features(true, false));
+        Schema.of(DocumentId.parse("example:startup"), 1, type, () -> new Features(true, false));
     var limits = new JsonLimits(8192, 16, 512, 256, 64, 1024);
     var active = new Features(true, true);
     Path fixture = Files.createTempDirectory("reform-public-properties-");

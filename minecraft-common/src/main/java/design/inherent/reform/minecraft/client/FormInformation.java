@@ -1,8 +1,8 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.operation.FieldInformation;
 import design.inherent.reform.owner.EditorActor;
 import design.inherent.reform.owner.PolicyRefusal;
@@ -101,23 +101,22 @@ public final class FormInformation<T> {
     }
   }
 
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe;
   private final FormEntryFacts<T> entryFacts;
 
   private FormInformation(
-      DocumentDefinition<T> definition,
-      BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe) {
+      Schema<T> definition, BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe) {
     this(definition, describe, null);
   }
 
   private FormInformation(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe,
       FormEntryFacts<T> entryFacts) {
     this.definition = Objects.requireNonNull(definition);
     this.describe = Objects.requireNonNull(describe);
-    if (entryFacts != null && entryFacts.definition() != definition)
+    if (entryFacts != null && entryFacts.schema() != definition)
       throw new IllegalArgumentException("Entry facts require the same actual definition");
     this.entryFacts = entryFacts;
   }
@@ -138,7 +137,7 @@ public final class FormInformation<T> {
    * file IO, source writes or expensive validation here. Refresh captures new observations.
    */
   public static <T> FormInformation<T> of(
-      DocumentDefinition<T> definition, Function<FieldInformation, Subject> describe) {
+      Schema<T> definition, Function<FieldInformation, Subject> describe) {
     Objects.requireNonNull(describe);
     return new FormInformation<>(definition, (information, editor) -> describe.apply(information));
   }
@@ -147,12 +146,11 @@ public final class FormInformation<T> {
    * Typed cached authoring state at the same exact captured revision; no parser or actor lookup.
    */
   public static <T> FormInformation<T> of(
-      DocumentDefinition<T> definition,
-      BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe) {
+      Schema<T> definition, BiFunction<FieldInformation, EditorActor.View<T>, Subject> describe) {
     return new FormInformation<>(definition, describe);
   }
 
-  DocumentDefinition<T> definition() {
+  Schema<T> schema() {
     return definition;
   }
 
@@ -162,8 +160,7 @@ public final class FormInformation<T> {
     if (editor
         .snapshot()
         .filter(
-            snapshot ->
-                snapshot.definition() == definition && information.target().matches(snapshot))
+            snapshot -> snapshot.schema() == definition && information.target().matches(snapshot))
         .isEmpty())
       throw new PolicyRefusal(
           "information.stale", "Refresh information for the current authoring state");

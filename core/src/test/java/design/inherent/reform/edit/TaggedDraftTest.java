@@ -2,11 +2,11 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.serialization.SourcePath;
@@ -41,9 +41,8 @@ class TaggedDraftTest {
           .variant("cavern", Cavern.class, CAVERN)
           .build();
   static final JsonLimits JSON = new JsonLimits(16384, 32, 2048, 1024, 128, 1024);
-  static final DocumentDefinition<Mode> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("fixture:tagged"), 1, TYPE, () -> new Land(7, List.of(1, 2)));
+  static final Schema<Mode> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:tagged"), 1, TYPE, () -> new Land(7, List.of(1, 2)));
   static final FieldPath LAND_PATH = FieldPath.ROOT.variant("land"),
       HEIGHT_PATH = LAND_PATH.field("height"),
       CAVERN_PATH = FieldPath.ROOT.variant("cavern");

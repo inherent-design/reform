@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTree;
@@ -50,9 +50,8 @@ class FileOwnerTest {
       RecordType.<Profile>builder(values -> new Profile(values.get(COUNT)))
           .field(COUNT, Profile::count)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("fixture:preferences"), 1, TYPE, () -> new Profile(1));
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:preferences"), 1, TYPE, () -> new Profile(1));
 
   private static <T> T await(CompletionStage<T> stage) throws Exception {
     return stage.toCompletableFuture().get(5, TimeUnit.SECONDS);
@@ -93,12 +92,12 @@ class FileOwnerTest {
       this(DEFINITION);
     }
 
-    Harness(DocumentDefinition<Profile> definition) throws Exception {
+    Harness(Schema<Profile> definition) throws Exception {
       this(definition, null);
     }
 
     Harness(
-        DocumentDefinition<Profile> definition,
+        Schema<Profile> definition,
         Function<OwnerContext, LiveApplication<Profile>> liveApplication)
         throws Exception {
       long nativeThread = nativeCall(() -> Thread.currentThread().threadId());
@@ -228,7 +227,7 @@ class FileOwnerTest {
               }
             });
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DEFINITION.id(),
             1,
             type,

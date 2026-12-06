@@ -1,9 +1,9 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftTree;
@@ -31,8 +31,8 @@ public final class FileFormatsExample {
   public record Counter(int count) {}
 
   public static final AtomicInteger DEFAULT_CALLS = new AtomicInteger();
-  public static final DocumentDefinition<Choices> CHOICES =
-      new DocumentDefinition<>(
+  public static final Schema<Choices> CHOICES =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":legacy_choices"),
           1,
           RecordTypes.record(Choices.class)
@@ -46,10 +46,10 @@ public final class FileFormatsExample {
             DEFAULT_CALLS.incrementAndGet();
             return new Choices(true, 4, "before");
           });
-  public static final DocumentDefinition<Counter> BARE = counter("legacy_bare");
-  public static final DocumentDefinition<Counter> CUSTOM = counter("legacy_custom");
-  public static final DocumentDefinition<Choices> BROKEN =
-      new DocumentDefinition<>(
+  public static final Schema<Counter> BARE = counter("legacy_bare");
+  public static final Schema<Counter> CUSTOM = counter("legacy_custom");
+  public static final Schema<Choices> BROKEN =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":legacy_broken"),
           1,
           CHOICES.type(),
@@ -62,8 +62,8 @@ public final class FileFormatsExample {
   private static ClientFileSettings<Counter> bare, custom;
   private static volatile Counter effectiveCounter;
 
-  private static DocumentDefinition<Counter> counter(String key) {
-    return new DocumentDefinition<>(
+  private static Schema<Counter> counter(String key) {
+    return Schema.of(
         DocumentId.parse(NativeExample.ID + ":" + key),
         1,
         RecordTypes.record(Counter.class)

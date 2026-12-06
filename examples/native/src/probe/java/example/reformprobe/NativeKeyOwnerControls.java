@@ -82,7 +82,7 @@ final class NativeKeyOwnerControls {
         nativeCall(
             () ->
                 DraftTree.from(
-                    owner.definition().type(),
+                    owner.schema().type(),
                     Map.of(KeyExample.PRIMARY.getName(), next),
                     DraftLimits.CONFIGURATION));
     return await(nativeCall(() -> session.prepare(read, draft)));
@@ -199,7 +199,7 @@ final class NativeKeyOwnerControls {
       verify(
           "canonical symbolic digit binding prepares without mutation: " + digit,
           () ->
-              prepared.document().equals(owner.definition().id())
+              prepared.document().equals(owner.schema().id())
                   && KeyExample.PRIMARY.isDefault()
                   && java.util.Arrays.equals(original, Files.readAllBytes(path)));
     }
@@ -389,7 +389,7 @@ final class NativeKeyOwnerControls {
         nativeCall(
             () ->
                 DraftTree.from(
-                    death.definition().type(), Map.of(name, next), DraftLimits.CONFIGURATION));
+                    death.schema().type(), Map.of(name, next), DraftLimits.CONFIGURATION));
     var dyingProposal = await(nativeCall(() -> death.prepare(observed, draft)));
     var prior = Files.readAllBytes(path);
     nativeCall(

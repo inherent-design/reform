@@ -2,11 +2,11 @@ package design.inherent.reform.storage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -270,7 +270,7 @@ class DocumentActionsTest {
               () ->
                   design.inherent.reform.presentation.ui.FieldBinding.bind(
                       scope, h.actions, FieldPath.ROOT.field("label"), LABEL.type()));
-      assertSame(h.actions.definition(), count.identity().definition());
+      assertSame(h.actions.schema(), count.identity().schema());
       assertEquals(h.actions.context(), count.identity().context());
       var edit =
           h.nativeCall(
@@ -1459,7 +1459,7 @@ class DocumentActionsTest {
     Harness(ValueType<Profile> rootType, DocumentReview.Limits reviewLimits) throws Exception {
       var nativeThread = nativeCall(() -> Thread.currentThread().threadId());
       var definition =
-          new DocumentDefinition<>(
+          Schema.of(
               DocumentId.parse("fixture:actions"),
               1,
               rootType,

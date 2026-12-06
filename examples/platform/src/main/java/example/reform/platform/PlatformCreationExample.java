@@ -1,9 +1,9 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.WorldRecipe;
 import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueTypes;
@@ -18,8 +18,8 @@ final class PlatformCreationExample {
 
   private static final FieldKey<Integer> SOIL =
       FieldKey.of("soil_depth", ValueTypes.integer(1, 64));
-  static final DocumentDefinition<Recipe> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Recipe> DEFINITION =
+      Schema.of(
           DocumentId.parse(PlatformServer.ID + ":creation"),
           1,
           RecordType.<Recipe>builder(values -> new Recipe(values.get(SOIL)))

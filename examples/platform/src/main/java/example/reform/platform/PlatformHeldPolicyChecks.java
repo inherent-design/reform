@@ -291,7 +291,7 @@ final class PlatformHeldPolicyChecks {
                     .register(
                         SettingsCommands.branch(
                             command,
-                            policy.definition().id(),
+                            policy.schema().id(),
                             new SettingsCommands.Binding<
                                 CommandSourceStack, PlatformData.Values>() {
                               @Override

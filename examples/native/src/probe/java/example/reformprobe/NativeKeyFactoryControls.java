@@ -298,7 +298,7 @@ final class NativeKeyFactoryControls {
             KeyExample.selections() == 1);
         check(
             "failed native registration has no substitute definition",
-            unavailable.definition().isEmpty());
+            unavailable.schema().isEmpty());
         check("failed native provider is not polled", failedSelections.get() == 1);
         check(
             "failed binding performs no native write",
@@ -336,7 +336,7 @@ final class NativeKeyFactoryControls {
         }
         check(
             "factory exposes actual admitted definition",
-            KeyExample.settings().definition().orElseThrow().id().equals(KeyExample.DOCUMENT));
+            KeyExample.settings().schema().orElseThrow().id().equals(KeyExample.DOCUMENT));
         check("generated native control is available", form.focusField(primary));
         press((Button) form.fieldControl(primary).orElseThrow());
         var popup = (KeyBindingScreen) client.screen;

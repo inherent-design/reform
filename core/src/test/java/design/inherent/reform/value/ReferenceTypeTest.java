@@ -3,11 +3,11 @@ package design.inherent.reform.value;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftTree;
@@ -34,7 +34,7 @@ class ReferenceTypeTest {
             .field(field, Profile::biome)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:profile"), 1, type, () -> new Profile("optional:missing"));
     var path = FieldPath.ROOT.field("biome");
     try (var session =
@@ -83,8 +83,7 @@ class ReferenceTypeTest {
         new Profile("optional:missing"),
         JsonInput.read("{}", JSON).decode(type).value().orElseThrow());
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:optional_ref"), 1, optional, java.util.Optional::empty);
+        Schema.of(DocumentId.parse("fixture:optional_ref"), 1, optional, java.util.Optional::empty);
     var draft =
         DraftTree.fromParsed(
             optional, JsonInput.read("\"optional:missing\"", JSON), DraftLimits.CONFIGURATION);

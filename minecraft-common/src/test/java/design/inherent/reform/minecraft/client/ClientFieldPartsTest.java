@@ -2,9 +2,9 @@ package design.inherent.reform.minecraft.client;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.minecraft.client.ui.UiText;
 import design.inherent.reform.minecraft.client.ui.Views;
@@ -513,7 +513,7 @@ class ClientFieldPartsTest {
               },
               h::parts)) {
         var parts = reference.get();
-        assertSame(h.actions.definition(), parts.binding().identity().definition());
+        assertSame(h.actions.schema(), parts.binding().identity().schema());
         h.actions
             .edit(
                 EntryPoint.GUI,
@@ -583,7 +583,7 @@ class ClientFieldPartsTest {
       try (var tree = MountedUiTree.field(h.scope, component, h::parts)) {
         var field = seen.get();
         assertSame(h.type, field.binding().identity().type());
-        assertSame(h.actions.definition(), field.binding().identity().definition());
+        assertSame(h.actions.schema(), field.binding().identity().schema());
         var result =
             field
                 .binding()
@@ -768,8 +768,7 @@ class ClientFieldPartsTest {
               ? ValueTypes.reference(ValueTypes.text(128), DocumentId.parse("example:choices"))
               : ValueTypes.text(128);
       path = directory.resolve("parts.json");
-      var definition =
-          new DocumentDefinition<>(DocumentId.parse("example:parts"), 1, type, () -> "original");
+      var definition = Schema.of(DocumentId.parse("example:parts"), 1, type, () -> "original");
       var store =
           new JsonStore<>(
               definition,

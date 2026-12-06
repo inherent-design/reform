@@ -1,7 +1,7 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientRegistration;
@@ -23,9 +23,8 @@ final class PlatformWorldDefaultsExample {
     optional.registerCommands("reformdefaults");
   }
 
-  private static DocumentDefinition<PlatformCreationExample.Recipe> definition(
-      String name, int depth) {
-    return new DocumentDefinition<>(
+  private static Schema<PlatformCreationExample.Recipe> definition(String name, int depth) {
+    return Schema.of(
         DocumentId.parse(PlatformServer.ID + ":" + name),
         1,
         PlatformCreationExample.DEFINITION.type(),

@@ -1,7 +1,7 @@
 package design.inherent.reform.importing;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.operation.DocumentImports;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -15,7 +15,7 @@ import java.util.Objects;
 public final class ImportCatalog<T> {
   public record Source(DocumentId id, String label, int maximumBytes) {}
 
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final Map<DocumentId, ImportSource> sources;
   private final List<Source> sourceChoices;
   private final List<ImportFormat<T>> formats;
@@ -23,14 +23,14 @@ public final class ImportCatalog<T> {
   private final DocumentImports.Limits limits;
 
   public ImportCatalog(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       List<? extends ImportSource> sources,
       List<? extends ImportFormat<T>> formats) {
     this(definition, sources, formats, DocumentImports.Limits.STANDARD, 64);
   }
 
   public ImportCatalog(
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       List<? extends ImportSource> sources,
       List<? extends ImportFormat<T>> formats,
       DocumentImports.Limits limits,
@@ -64,7 +64,7 @@ public final class ImportCatalog<T> {
               label(format.label()),
               format.maximumBytes(),
               Objects.requireNonNull(format.invalidDraftPolicy()));
-      if (format.definition() != definition
+      if (format.schema() != definition
           || choice.maximumBytes() < 1
           || choice.maximumBytes() > limits.maximumBytes()
           || parsers.putIfAbsent(choice.id(), format) != null)
@@ -84,7 +84,7 @@ public final class ImportCatalog<T> {
     return value;
   }
 
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 

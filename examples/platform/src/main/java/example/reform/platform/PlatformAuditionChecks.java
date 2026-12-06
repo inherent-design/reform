@@ -31,8 +31,8 @@ final class PlatformAuditionChecks implements PlatformFormProbe.Scene {
       FieldKey.of("models", ValueTypes.reference(ValueTypes.text(128), SOURCE));
   static final FieldKey<String> ARTWORK = FieldKey.of("artwork", MODELS.type());
   static final FieldKey<Integer> DISTANCE = FieldKey.of("distance", ValueTypes.integer(1, 256));
-  static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:audition_profiles"),
           1,
           RecordType.<Profile>builder(

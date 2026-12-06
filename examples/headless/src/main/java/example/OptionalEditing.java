@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.serialization.JsonInput;
@@ -34,7 +34,7 @@ final class OptionalEditing {
             .field(height, Profile::height)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("example:optional"), 1, type, () -> new Profile(Optional.empty()));
     var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
     var root = Files.createTempDirectory("reform-public-optional-");

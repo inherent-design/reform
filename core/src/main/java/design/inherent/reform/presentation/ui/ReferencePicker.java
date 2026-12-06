@@ -176,7 +176,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
       throw new IllegalArgumentException("Declare 1–16 picker roles");
     var admitted = new LinkedHashMap<String, PickerRole<T>>();
     for (var role : roles) {
-      var type = DraftTypes.declaredAt(document.definition().type(), role.field());
+      var type = DraftTypes.declaredAt(document.schema().type(), role.field());
       if (!(type.shape() instanceof ValueShape.Reference<?> reference)
           || !reference.source().equals(sourceId))
         throw new IllegalArgumentException(
@@ -331,7 +331,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
   public static <T, V> ReferencePicker<T, V> open(
       UiScope scope,
       FieldBinding<?, ?> field,
-      design.inherent.reform.definition.DocumentDefinition<T> definition,
+      design.inherent.reform.definition.Schema<T> definition,
       DocumentId source,
       Supplier<ReferenceActions<String, V>> sourceFactory,
       List<PickerRole<T>> roles,
@@ -379,7 +379,7 @@ public final class ReferencePicker<T, V> implements AutoCloseable {
             scope,
             document::requireInspection,
             field -> {
-              if (field.document(document.definition()) != document
+              if (field.document(document.schema()) != document
                   || roles.values().stream()
                       .noneMatch(role -> role.field().equals(field.identity().path())))
                 throw refusal(

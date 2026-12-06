@@ -771,8 +771,7 @@ final class PlatformComponentChecks implements PlatformFormProbe.Scene {
         check(
             "field parts bind the original definition and owner",
             fieldFactories == 1
-                && nativeFieldParts.binding().identity().definition()
-                    == boundEditor.actions().definition()
+                && nativeFieldParts.binding().identity().schema() == boundEditor.actions().schema()
                 && nativeFieldParts
                     .binding()
                     .identity()

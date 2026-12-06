@@ -1,8 +1,8 @@
 package design.inherent.reform.operation;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftRevision;
 import design.inherent.reform.edit.DraftTarget;
@@ -165,7 +165,7 @@ public final class DocumentImports<T> implements AutoCloseable {
   private final OwnerContext context;
   private final OwnerContext.Access access;
   private final EditorActor<T> actor;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final ImportSource source;
   private final DocumentId sourceId;
   private final int sourceMaximumBytes;
@@ -197,7 +197,7 @@ public final class DocumentImports<T> implements AutoCloseable {
     access.require(OwnerContext.Right.READ);
     if (!actor.context().equals(context.id()) || !access.context().equals(context.id()))
       throw new IllegalArgumentException("Import requires its actual editor context/access");
-    definition = actor.definition();
+    definition = actor.schema();
     sourceId = Objects.requireNonNull(source.id());
     sourceMaximumBytes = source.maximumBytes();
     checkLabel(source.label());
@@ -208,7 +208,7 @@ public final class DocumentImports<T> implements AutoCloseable {
       throw new IllegalArgumentException("Source/formats exceed import admission");
     var registered = new LinkedHashMap<DocumentId, Parser<T>>();
     for (var format : formats) {
-      if (format.definition() != definition
+      if (format.schema() != definition
           || format.maximumBytes() < 1
           || format.maximumBytes() > limits.maximumBytes())
         throw new IllegalArgumentException(

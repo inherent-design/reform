@@ -1,10 +1,10 @@
 package design.inherent.reform.presentation.ui;
 
 import com.mojang.serialization.JsonOps;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.DraftRevision;
@@ -25,8 +25,7 @@ import java.util.UUID;
 
 /** Borrows the actual owner and stable path. Closing releases only presentation observations. */
 public final class FieldBinding<T, V> implements AutoCloseable {
-  public record Identity<T, V>(
-      DocumentDefinition<T> definition, UUID context, FieldPath path, ValueType<V> type) {}
+  public record Identity<T, V>(Schema<T> schema, UUID context, FieldPath path, ValueType<V> type) {}
 
   private final UiScope scope;
   private final DocumentActions<T> actions;
@@ -49,10 +48,10 @@ public final class FieldBinding<T, V> implements AutoCloseable {
     parent.requireCurrent();
     this.actions = Objects.requireNonNull(actions);
     actions.requireInspection();
-    if (DraftTypes.declaredAt(actions.definition().type(), path) != type)
+    if (DraftTypes.declaredAt(actions.schema().type(), path) != type)
       throw new PolicyRefusal("field.type_mismatch", "Bind the exact declared field type.");
     identity =
-        new Identity<>(actions.definition(), actions.context(), Objects.requireNonNull(path), type);
+        new Identity<>(actions.schema(), actions.context(), Objects.requireNonNull(path), type);
     this.frontend = Objects.requireNonNull(frontend);
     scope = parent.child();
     try {
@@ -314,13 +313,12 @@ public final class FieldBinding<T, V> implements AutoCloseable {
     };
   }
 
-  <D> DocumentActions<D> document(DocumentDefinition<D> definition) {
+  <D> DocumentActions<D> document(Schema<D> schema) {
     scope.requireCurrent();
-    if (identity.definition() != definition)
+    if (identity.schema() != schema)
       throw new PolicyRefusal(
-          "field.definition_mismatch", "Use the field's exact document definition.");
-    @SuppressWarnings(
-        "unchecked") // Exact immutable definition identity binds the retained actor type.
+          "field.definition_mismatch", "Use the field's exact document schema.");
+    @SuppressWarnings("unchecked") // Exact immutable schema identity binds the retained actor type.
     var result = (DocumentActions<D>) actions;
     return result;
   }
@@ -378,8 +376,7 @@ public final class FieldBinding<T, V> implements AutoCloseable {
         disclosure = UiDisclosure.capture(actions::requireInspection);
         disclosedRevision = admittedRevision;
       }
-      if (current.definition() != identity.definition()
-          || !current.context().equals(identity.context()))
+      if (current.schema() != identity.schema() || !current.context().equals(identity.context()))
         throw new PolicyRefusal("field.owner_changed", "This field belongs to another owner.");
       if (!current.draft().contains(identity.path()))
         throw new PolicyRefusal("field.missing", "This field is no longer present in the draft.");

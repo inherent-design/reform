@@ -1,8 +1,8 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.reference.ReferenceActions;
 import design.inherent.reform.reference.ReferenceLimits;
 import java.util.HashSet;
@@ -42,7 +42,7 @@ public final class ClientReferenceTask<T, V> {
   }
 
   private final DocumentId route, source;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final Source<T, V> factory;
   private final ReferenceLimits limits;
   private final List<Selection> selections;
@@ -51,7 +51,7 @@ public final class ClientReferenceTask<T, V> {
 
   public ClientReferenceTask(
       DocumentId route,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentId source,
       ReferenceLimits limits,
       List<Selection> selections,
@@ -69,7 +69,7 @@ public final class ClientReferenceTask<T, V> {
 
   private ClientReferenceTask(
       DocumentId route,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       DocumentId source,
       ReferenceLimits limits,
       List<Selection> selections,
@@ -106,7 +106,7 @@ public final class ClientReferenceTask<T, V> {
     return route;
   }
 
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 
@@ -132,7 +132,7 @@ public final class ClientReferenceTask<T, V> {
 
   ReferenceTaskView<T, V> open(
       ClientEditor<?> actual, ClientViewContext scope, ClientEditingWorkflow workflow) {
-    var found = actual.actions().definition();
+    var found = actual.actions().schema();
     // The source's exact ValueType is the typed binding, not merely a matching text ID.
     if (!found.id().equals(definition.id())
         || found.schemaVersion() != definition.schemaVersion()

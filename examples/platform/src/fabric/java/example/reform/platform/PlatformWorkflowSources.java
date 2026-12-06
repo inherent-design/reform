@@ -1,9 +1,9 @@
 package example.reform.platform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.minecraft.client.ClientForm;
 import design.inherent.reform.minecraft.client.ClientRegistration;
@@ -26,7 +26,7 @@ public final class PlatformWorkflowSources {
     client =
         ClientFileSettings.clientJson(
             registration,
-            new DocumentDefinition<>(
+            Schema.of(
                 DocumentId.parse(PlatformServer.ID + ":workflow_client"),
                 1,
                 RecordTypes.record(ClientValues.class)
@@ -38,7 +38,7 @@ public final class PlatformWorkflowSources {
     defaults =
         ClientFileSettings.clientJson(
             registration,
-            new DocumentDefinition<>(
+            Schema.of(
                 DocumentId.parse(PlatformServer.ID + ":workflow_defaults"),
                 1,
                 RecordTypes.record(Defaults.class)

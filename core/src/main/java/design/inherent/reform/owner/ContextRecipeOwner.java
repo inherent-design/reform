@@ -1,8 +1,8 @@
 package design.inherent.reform.owner;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftBasis;
 import design.inherent.reform.edit.DraftLimits;
@@ -249,7 +249,7 @@ public final class ContextRecipeOwner<T, C, P> implements AutoCloseable {
     }
 
     @Override
-    public DocumentDefinition<T> definition() {
+    public Schema<T> schema() {
       return definition;
     }
 
@@ -623,7 +623,7 @@ public final class ContextRecipeOwner<T, C, P> implements AutoCloseable {
   private final Object identity = new Object();
   private final UUID identityId = UUID.randomUUID();
   private final OwnerContext context;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final SnapshotPolicy<P> compiledSnapshots;
   private final JsonLimits jsonLimits;
   private final DraftLimits draftLimits;
@@ -638,7 +638,7 @@ public final class ContextRecipeOwner<T, C, P> implements AutoCloseable {
 
   public ContextRecipeOwner(
       OwnerContext context,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       C original,
       Domain<T, C, P> domain,
       SnapshotPolicy<P> compiledSnapshots,
@@ -662,7 +662,7 @@ public final class ContextRecipeOwner<T, C, P> implements AutoCloseable {
    */
   public ContextRecipeOwner(
       OwnerContext context,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       C original,
       Domain<T, C, P> domain,
       SnapshotPolicy<P> compiledSnapshots,

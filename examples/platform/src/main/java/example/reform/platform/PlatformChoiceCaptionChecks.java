@@ -44,8 +44,8 @@ final class PlatformChoiceCaptionChecks implements PlatformFormProbe.Scene {
                           "OFF", "reform_platform_example.choice.off", "Off")))));
   private static final FieldKey<Integer> COUNT = FieldKey.of("count", ValueTypes.integer(0, 10));
   private static final FieldKey<Boolean> ENABLED = FieldKey.of("enabled", ValueTypes.bool());
-  private static final DocumentDefinition<Preferences> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Preferences> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:choice_preferences"),
           1,
           RecordType.<Preferences>builder(

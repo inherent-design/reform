@@ -1,8 +1,8 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftEdit;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -19,7 +19,7 @@ final class UnitsEditing {
   static void verify() throws Exception {
     var display = NumericDisplay.ticks(BigDecimal.valueOf(20));
     var type = ValueTypes.numericDisplay(ValueTypes.integer(0, 12000), display);
-    var definition = new DocumentDefinition<>(DocumentId.parse("example:units"), 1, type, () -> 20);
+    var definition = Schema.of(DocumentId.parse("example:units"), 1, type, () -> 20);
     var json = new JsonLimits(8192, 32, 1024, 512, 128, 4096);
     try (var session =
         EditSession.fromSource(

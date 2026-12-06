@@ -93,12 +93,11 @@ public final class ReferenceAudition<T> {
   public Plan<T> plan(DocumentActions<T> actual, DraftRevision expected) {
     requireCurrent(actual, expected);
     var snapshot = actual.view().snapshot().orElseThrow();
-    return new Plan<>(
-        actual.definition(), expected, snapshot.target(field), type, stamp, role, key);
+    return new Plan<>(actual.schema(), expected, snapshot.target(field), type, stamp, role, key);
   }
 
   public static final class Plan<T> {
-    private final DocumentDefinition<T> definition;
+    private final Schema<T> definition;
     private final DraftRevision expected;
     private final DraftTarget target;
     private final ValueType<?> type;
@@ -106,7 +105,7 @@ public final class ReferenceAudition<T> {
     private final String role, key;
 
     private Plan(
-        DocumentDefinition<T> definition,
+        Schema<T> definition,
         DraftRevision expected,
         DraftTarget target,
         ValueType<?> type,
@@ -142,8 +141,7 @@ public final class ReferenceAudition<T> {
         GraphicLedger.Allocation admittedBase) {
       if (inputs.limits().nativeBytes() != inputs.limits().inputBytes())
         throw new IllegalArgumentException("Use a dedicated captured-input ledger");
-      if (!expected.equals(base.target())
-          || base.observation().snapshot().definition() != definition)
+      if (!expected.equals(base.target()) || base.observation().snapshot().schema() != definition)
         throw new PolicyRefusal("preview.stale", "The base capture belongs to another draft");
       if (!base.report().valid() || base.candidate().isEmpty())
         throw new PolicyRefusal(

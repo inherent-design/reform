@@ -40,9 +40,8 @@ class ClientSectionPartsTest {
           .field(FIRST_KEY, Values::first)
           .field(SECOND_KEY, Values::second)
           .build();
-  private static final DocumentDefinition<Values> DEFINITION =
-      new DocumentDefinition<>(
-          DocumentId.parse("test:section"), 1, TYPE, () -> new Values("first", true));
+  private static final Schema<Values> DEFINITION =
+      Schema.of(DocumentId.parse("test:section"), 1, TYPE, () -> new Values("first", true));
   private static final FormTarget.Section GROUP = new FormTarget.Section("group:choices");
   private static final FormPresentation PRESENTATION =
       FormPresentation.EMPTY.withLayout(
@@ -65,8 +64,7 @@ class ClientSectionPartsTest {
                 retained.set(parts);
                 assertEquals(List.of(FIRST, SECOND), parts.fields());
                 assertSame(
-                    h.actions.definition(),
-                    parts.field(FIRST, TEXT).binding().identity().definition());
+                    h.actions.schema(), parts.field(FIRST, TEXT).binding().identity().schema());
                 assertThrows(
                     IllegalArgumentException.class, () -> parts.field(FIRST, ValueTypes.text(64)));
                 assertThrows(

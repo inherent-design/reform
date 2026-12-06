@@ -222,7 +222,7 @@ public final class DocumentConflicts<T> implements AutoCloseable {
               OwnerContext.Right.READ,
               Set.of(OperationDescriptor.Effect.INSPECT),
               entries,
-              Optional.of(actor.definition().id()));
+              Optional.of(actor.schema().id()));
       var reviewId = FieldKey.of("review", ValueTypes.text(36));
       var choices =
           FieldKey.of(
@@ -241,7 +241,7 @@ public final class DocumentConflicts<T> implements AutoCloseable {
               OwnerContext.Right.READ,
               Set.of(OperationDescriptor.Effect.EDIT_DRAFT),
               entries,
-              Optional.of(actor.definition().id()));
+              Optional.of(actor.schema().id()));
       scope.register(preview, (execution, ignored) -> prepare(execution));
       scope.register(resolve, this::resolvePrepared);
       scope.freeze();

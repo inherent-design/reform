@@ -1,8 +1,8 @@
 package design.inherent.reform.owner;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftTree;
 import design.inherent.reform.owner.CommitReceipt.Application;
@@ -206,9 +206,9 @@ public final class FileOwner<T> {
     }
 
     @Override
-    public DocumentDefinition<T> definition() {
+    public Schema<T> schema() {
       current();
-      return storage.definition();
+      return storage.schema();
     }
 
     @Override
@@ -665,7 +665,7 @@ public final class FileOwner<T> {
         storage,
         maximumOperations,
         applicationEffects,
-        new RuntimePolicy<>(storage.definition(), context::checkOwnerThread),
+        new RuntimePolicy<>(storage.schema(), context::checkOwnerThread),
         Mode.LIVE,
         Initialization.CREATE_DEFAULTS,
         liveApplication.orElse(null));
@@ -727,9 +727,9 @@ public final class FileOwner<T> {
     Objects.requireNonNull(active);
     if (maximumOperations < 1)
       throw new IllegalArgumentException("Document operation limit must be positive");
-    if (active.isPresent() && active.orElseThrow().definition() != storage.definition())
+    if (active.isPresent() && active.orElseThrow().schema() != storage.schema())
       throw new IllegalArgumentException("Active startup selection belongs to another definition");
-    var runtime = new RuntimePolicy<>(storage.definition(), context::checkOwnerThread);
+    var runtime = new RuntimePolicy<>(storage.schema(), context::checkOwnerThread);
     CompletionStage<?> prepared =
         active.isEmpty()
             ? CompletableFuture.completedStage(null)
@@ -771,7 +771,7 @@ public final class FileOwner<T> {
         storage,
         maximumOperations,
         ApplicationEffects.root(ApplicationEffects.Timing.NEW_WORLD, DEFAULTS_EXPLANATION),
-        new RuntimePolicy<>(storage.definition(), context::checkOwnerThread),
+        new RuntimePolicy<>(storage.schema(), context::checkOwnerThread),
         Mode.NEW_WORLD_DEFAULTS,
         initialization,
         null);
@@ -791,7 +791,7 @@ public final class FileOwner<T> {
         storage,
         maximumOperations,
         effects,
-        new RuntimePolicy<>(storage.definition(), context::checkOwnerThread),
+        new RuntimePolicy<>(storage.schema(), context::checkOwnerThread),
         Mode.STAGED_FILE,
         initialization,
         null);

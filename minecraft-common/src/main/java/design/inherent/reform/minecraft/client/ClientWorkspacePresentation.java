@@ -261,7 +261,7 @@ public record ClientWorkspacePresentation(
                     .noneMatch(
                         form ->
                             form.route().equals(owner.route())
-                                && form.document().equals(owner.definition().id())))
+                                && form.document().equals(owner.schema().id())))
                   issues.add(issue("Custom view requires its declared owner: " + id));
               });
     }
@@ -275,8 +275,7 @@ public record ClientWorkspacePresentation(
       if (forms.stream()
           .noneMatch(
               form ->
-                  form.route().equals(body.route())
-                      && form.document().equals(body.definition().id())))
+                  form.route().equals(body.route()) && form.document().equals(body.schema().id())))
         issues.add(issue("Reference task requires its declared owner: " + task.getKey()));
       if (body.graphic().isPresent()) {
         var policy = body.graphic().orElseThrow();

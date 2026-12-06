@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.EditSession;
@@ -38,7 +38,7 @@ final class NumericDomains {
             .field(b, Profile::belowOne)
             .build();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("example:numeric_domains"), 1, type, () -> new Profile(0.5, 0.5));
     var json = new JsonLimits(8192, 32, 1024, 512, 128, 4096);
     try (var editor =

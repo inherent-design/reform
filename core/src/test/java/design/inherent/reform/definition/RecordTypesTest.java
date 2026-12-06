@@ -115,7 +115,7 @@ public class RecordTypesTest {
         new ArrayList<>(
             List.of(new Scalars(false, (byte) 1, (short) 2, 3, 4L, 1, 2, "Original", Mode.LOUD)));
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:derived"), 1, type, () -> new Profile("Default", entries));
     entries.clear();
     assertEquals(1, definition.defaults().entries().size());
@@ -237,9 +237,7 @@ public class RecordTypesTest {
             .build();
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new DocumentDefinition<>(
-                DocumentId.parse("fixture:wrong"), 1, wrong, () -> new Counted(1, 2)));
+        () -> Schema.of(DocumentId.parse("fixture:wrong"), 1, wrong, () -> new Counted(1, 2)));
   }
 
   @Test

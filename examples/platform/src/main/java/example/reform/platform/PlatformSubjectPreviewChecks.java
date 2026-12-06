@@ -814,14 +814,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private OwnerContext readOnlyOwner;
   private OwnerContext.Access readOnlyAccess;
   private DocumentSession<PlatformAuditionChecks.Profile> readOnlySession;
-  private DocumentDefinition<PlatformAuditionChecks.Profile> readOnlyDefinition;
+  private Schema<PlatformAuditionChecks.Profile> readOnlyDefinition;
   private CompletableFuture<?> readOnlyInitialization, readOnlyEdit;
   private int readOnlyEditorOpens;
   private final JsonArray readOnlyProviderFacts = new JsonArray();
 
   private void initializeReadOnlySource() {
     readOnlyDefinition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("reform_platform_example:readonly_preview"),
             1,
             PlatformAuditionChecks.DEFINITION.type(),

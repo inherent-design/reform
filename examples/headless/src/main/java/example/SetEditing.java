@@ -1,8 +1,8 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.edit.EditSession;
@@ -16,8 +16,7 @@ import java.util.UUID;
 final class SetEditing {
   static void verify() throws Exception {
     var type = ValueTypes.set(ValueTypes.text(64), 16);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("example:selection"), 1, type, Set::of);
+    var definition = Schema.of(DocumentId.parse("example:selection"), 1, type, Set::of);
     var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
     try (var session =
         EditSession.fromSource(

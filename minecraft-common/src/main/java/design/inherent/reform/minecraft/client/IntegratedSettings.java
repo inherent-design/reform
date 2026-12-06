@@ -1,7 +1,7 @@
 package design.inherent.reform.minecraft.client;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.configuration.ServerSettings;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.owner.OwnerContext;
@@ -52,7 +52,7 @@ public final class IntegratedSettings {
       Component title,
       DocumentId route,
       int level,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       ClientFormOptions<T> options) {
     Objects.requireNonNull(route);
     Objects.requireNonNull(definition);
@@ -69,7 +69,7 @@ public final class IntegratedSettings {
       Component title,
       DocumentId route,
       int level,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       ClientFormOptions<T> options) {
     Objects.requireNonNull(route);
     Objects.requireNonNull(definition);
@@ -183,7 +183,7 @@ public final class IntegratedSettings {
         return;
       }
       try {
-        form.presentation().requireCompatible(document.definition().type());
+        form.presentation().requireCompatible(document.schema().type());
         context =
             new OwnerContext(
                 host.client()::execute,
@@ -273,7 +273,7 @@ public final class IntegratedSettings {
                 parent,
                 title,
                 text("integrated_context", "Integrated world policy · running world"),
-                document.definition(),
+                document.schema(),
                 actions,
                 SettingsScreen.SubmissionLabels.standard(actions.commitKind()));
         transferred = true;

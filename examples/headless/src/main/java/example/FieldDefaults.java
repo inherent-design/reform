@@ -1,10 +1,10 @@
 package example;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.serialization.JsonInput;
@@ -26,8 +26,7 @@ final class FieldDefaults {
             .field(height, Profile::height)
             .build();
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("example:field_defaults"), 1, type, () -> new Profile(4));
+        Schema.of(DocumentId.parse("example:field_defaults"), 1, type, () -> new Profile(4));
     var json = new JsonLimits(8192, 32, 1024, 512, 64, 1024);
     var root = Files.createTempDirectory("reform-public-defaults-");
     try {

@@ -29,8 +29,8 @@ public final class PlatformTaskChecks {
   private static final ValueType<String> REF = ValueTypes.reference(ValueTypes.text(128), SOURCE);
   private static final FieldKey<String> MODELS = FieldKey.of("models", REF),
       ARTWORK = FieldKey.of("artwork", REF);
-  private static final DocumentDefinition<Config> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Config> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:task_profiles"),
           1,
           RecordType.<Config>builder(values -> new Config(values.get(MODELS), values.get(ARTWORK)))

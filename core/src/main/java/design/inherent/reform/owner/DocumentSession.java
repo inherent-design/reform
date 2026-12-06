@@ -1,7 +1,7 @@
 package design.inherent.reform.owner;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftTree;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +26,7 @@ public interface DocumentSession<T> extends AutoCloseable {
 
   DocumentId document();
 
-  DocumentDefinition<T> definition();
+  Schema<T> schema();
 
   UUID context();
 

@@ -2,9 +2,9 @@ package design.inherent.reform.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldPath;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.serialization.JsonInput;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.serialization.SourcePath;
@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 class SetDraftTest {
   private static final JsonLimits JSON = new JsonLimits(16384, 32, 2048, 1024, 128, 1024);
   private static final ValueType<Set<Integer>> TYPE = ValueTypes.set(ValueTypes.integer(0, 100), 8);
-  private static final DocumentDefinition<Set<Integer>> DEFINITION =
-      new DocumentDefinition<>(DocumentId.parse("fixture:set"), 1, TYPE, Set::of);
+  private static final Schema<Set<Integer>> DEFINITION =
+      Schema.of(DocumentId.parse("fixture:set"), 1, TYPE, Set::of);
 
   private static DraftTree draft(String source) throws Exception {
     return DraftTree.fromParsed(TYPE, JsonInput.read(source, JSON), DraftLimits.CONFIGURATION);
@@ -46,8 +46,7 @@ class SetDraftTest {
             new ValueShape.Sequence(element, 8, true),
             list.snapshotPolicy());
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:unique_ordered"), 1, type, () -> List.of(1, 2));
+        Schema.of(DocumentId.parse("fixture:unique_ordered"), 1, type, () -> List.of(1, 2));
     var tree = DraftTree.from(type, definition.defaults(), DraftLimits.CONFIGURATION);
     var first = rows(tree).rows().getFirst();
     var moved = tree.change(FieldPath.ROOT, n -> ((DraftNode.Sequence) n).move(first.id(), 1));
@@ -151,8 +150,7 @@ class SetDraftTest {
     assertFalse(wrong.sameValue(tree));
     assertTrue(wrong.inspect(DEFINITION, JSON).candidate().isEmpty());
     var listType = ValueTypes.list(ValueTypes.integer(0, 100), 8);
-    var listDefinition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:list"), 1, listType, List::of);
+    var listDefinition = Schema.of(DocumentId.parse("fixture:list"), 1, listType, List::of);
     assertTrue(tree.inspect(listDefinition, JSON).candidate().isEmpty());
     var list =
         DraftTree.fromParsed(listType, JsonInput.read("[1,1]", JSON), DraftLimits.CONFIGURATION);
@@ -169,8 +167,7 @@ class SetDraftTest {
   @Test
   void nestedSetMapKeysAlignBothEntryAndMemberIdentities() throws Exception {
     var type = ValueTypes.entryMap(TYPE, ValueTypes.text(16), 4);
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:set_map"), 1, type, Map::of);
+    var definition = Schema.of(DocumentId.parse("fixture:set_map"), 1, type, Map::of);
     try (var session =
         EditSession.fromSource(
             definition,

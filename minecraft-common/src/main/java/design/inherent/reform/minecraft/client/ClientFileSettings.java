@@ -1,8 +1,8 @@
 package design.inherent.reform.minecraft.client;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.importing.ImportCatalog;
@@ -89,7 +89,7 @@ public final class ClientFileSettings<T> {
   private static final JsonLimits JSON = new JsonLimits(262144, 64, 16384, 32768, 128, 4096);
 
   private final ClientRegistration container;
-  private final DocumentDefinition<T> definition;
+  private final Schema<T> definition;
   private final TextStore<T> store;
   private final ApplicationEffects applicationEffects;
   private final Optional<LiveApplication<T>> liveApplication;
@@ -112,7 +112,7 @@ public final class ClientFileSettings<T> {
       Optional<Startup<T>> startup,
       Optional<Deferred> deferred) {
     this.container = container;
-    this.definition = store.definition();
+    this.definition = store.schema();
     this.store = store;
     this.applicationEffects = Objects.requireNonNull(applicationEffects);
     this.liveApplication = Objects.requireNonNull(liveApplication);
@@ -125,20 +125,17 @@ public final class ClientFileSettings<T> {
 
   /** Call from the owning physical-client mod's constructor, before native client setup. No IO. */
   public static <T> ClientFileSettings<T> clientJson(
-      ClientRegistration container, DocumentDefinition<T> definition) {
+      ClientRegistration container, Schema<T> definition) {
     return clientJson(container, definition, ApplicationEffects.OWNER_PUBLICATION);
   }
 
   /** Explicit immutable application metadata; it does not change persistence or add callbacks. */
   public static <T> ClientFileSettings<T> clientJson(
-      ClientRegistration container,
-      DocumentDefinition<T> definition,
-      ApplicationEffects applicationEffects) {
+      ClientRegistration container, Schema<T> definition, ApplicationEffects applicationEffects) {
     return clientFile(container, newJsonStore(container, definition), applicationEffects);
   }
 
-  private static <T> JsonStore<T> newJsonStore(
-      ClientRegistration container, DocumentDefinition<T> definition) {
+  private static <T> JsonStore<T> newJsonStore(ClientRegistration container, Schema<T> definition) {
     return new JsonStore<>(
         definition,
         new OwnedFile(
@@ -151,7 +148,7 @@ public final class ClientFileSettings<T> {
 
   /** New owned defaults initialize once; saves affect only explicitly selected later worlds. */
   public static <T> ClientFileSettings<T> newWorldDefaultsJson(
-      ClientRegistration container, DocumentDefinition<T> definition) {
+      ClientRegistration container, Schema<T> definition) {
     return newWorldDefaultsFile(
         container, newJsonStore(container, definition), FileOwner.Initialization.CREATE_DEFAULTS);
   }
@@ -188,7 +185,7 @@ public final class ClientFileSettings<T> {
   /** An existing owned JSON source retains its explicit filename and representation. No IO. */
   public static <T> ClientFileSettings<T> existingJson(
       ClientRegistration container,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       JsonStore.Format format,
       String... location) {
     return clientFile(
@@ -203,14 +200,14 @@ public final class ClientFileSettings<T> {
 
   /** Native-semantics UTF-8 properties with the supplied flat definition and filename. No IO. */
   public static <T> ClientFileSettings<T> properties(
-      ClientRegistration container, DocumentDefinition<T> definition, String... location) {
+      ClientRegistration container, Schema<T> definition, String... location) {
     return clientFile(container, propertiesStore(container, definition, location));
   }
 
   /** Selected startup inputs must be the consumer's actual immutable bootstrap selection. */
   public static <T> ClientFileSettings<T> startupProperties(
       ClientRegistration container,
-      DocumentDefinition<T> definition,
+      Schema<T> definition,
       Optional<Candidate<T>> selected,
       String... location) {
     return startupFile(container, propertiesStore(container, definition, location), selected);
@@ -221,7 +218,7 @@ public final class ClientFileSettings<T> {
       ClientRegistration container, TextStore<T> store, Optional<Candidate<T>> selected) {
     Objects.requireNonNull(store);
     Objects.requireNonNull(selected);
-    if (selected.isPresent() && selected.orElseThrow().definition() != store.definition())
+    if (selected.isPresent() && selected.orElseThrow().schema() != store.schema())
       throw new IllegalArgumentException("Selected startup inputs require the actual definition");
     return register(
         container,
@@ -233,7 +230,7 @@ public final class ClientFileSettings<T> {
   }
 
   private static <T> PropertiesStore<T> propertiesStore(
-      ClientRegistration container, DocumentDefinition<T> definition, String... location) {
+      ClientRegistration container, Schema<T> definition, String... location) {
     return new PropertiesStore<>(
         definition,
         new OwnedFile(configurationFile(container, location), JSON.maximumBytes()),
@@ -277,7 +274,7 @@ public final class ClientFileSettings<T> {
       Optional<Deferred> deferred) {
     Objects.requireNonNull(container);
     Objects.requireNonNull(store);
-    var definition = store.definition();
+    var definition = store.schema();
     if (!container.modId().equals(definition.id().namespace()))
       throw new IllegalArgumentException(
           "Client files must belong to their declaring mod namespace");
@@ -300,7 +297,7 @@ public final class ClientFileSettings<T> {
     return StorageBinding.relative(container.configurationDirectory(), location);
   }
 
-  public DocumentDefinition<T> definition() {
+  public Schema<T> schema() {
     return definition;
   }
 
@@ -555,7 +552,7 @@ public final class ClientFileSettings<T> {
       ImportCatalog<T> imports,
       ClientRegistration.CommandSource<S> source,
       Consumer<SettingsCommands.Reply> output) {
-    if (Objects.requireNonNull(imports).definition() != definition)
+    if (Objects.requireNonNull(imports).schema() != definition)
       throw new IllegalArgumentException("Command imports require the actual client definition");
     return commandBranch(literal, Optional.of(imports), source, output);
   }
@@ -600,7 +597,7 @@ public final class ClientFileSettings<T> {
   }
 
   public synchronized void registerCommands(String literal, ImportCatalog<T> imports) {
-    if (Objects.requireNonNull(imports).definition() != definition)
+    if (Objects.requireNonNull(imports).schema() != definition)
       throw new IllegalArgumentException("Command imports require the actual client definition");
     registerCommands(literal, Optional.of(imports));
   }

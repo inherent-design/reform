@@ -41,7 +41,7 @@ public record DraftRevision(
 
   public static DraftRevision of(EditSession.Snapshot<?> snapshot) {
     return new DraftRevision(
-        snapshot.definition().id(),
+        snapshot.schema().id(),
         snapshot.context(),
         snapshot.session(),
         snapshot.generation(),
@@ -50,7 +50,7 @@ public record DraftRevision(
   }
 
   public boolean matches(EditSession.Snapshot<?> snapshot) {
-    return document.equals(snapshot.definition().id())
+    return document.equals(snapshot.schema().id())
         && context.equals(snapshot.context())
         && session.equals(snapshot.session())
         && generation == snapshot.generation()

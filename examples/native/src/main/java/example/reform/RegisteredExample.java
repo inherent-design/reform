@@ -54,8 +54,8 @@ public final class RegisteredExample {
     metadataOnly =
         client.status().lifecycle() == ClientRegisteredSettings.Lifecycle.REGISTERED
             && common.status().lifecycle() == ClientRegisteredSettings.Lifecycle.REGISTERED
-            && client.definition().isEmpty()
-            && common.definition().isEmpty();
+            && client.schema().isEmpty()
+            && common.schema().isEmpty();
     reject(
         () ->
             ClientRegisteredSettings.registeredNeoForge(

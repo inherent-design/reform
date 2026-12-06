@@ -1,6 +1,6 @@
 package design.inherent.reform.owner;
 
-import design.inherent.reform.definition.DocumentDefinition;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.Candidate;
 import design.inherent.reform.validation.ValidationReport;
 import java.util.Objects;
@@ -14,7 +14,7 @@ import java.util.function.BooleanSupplier;
  */
 public final class RuntimePolicy<T> implements AutoCloseable {
   private record PublicationInput<T>(
-      DocumentDefinition<T> definition, Candidate<T> candidate, SettingsHandle.View<T> before) {}
+      Schema<T> schema, Candidate<T> candidate, SettingsHandle.View<T> before) {}
 
   private record EffectInputs<T>(T expected, T submitted) {}
 
@@ -51,18 +51,18 @@ public final class RuntimePolicy<T> implements AutoCloseable {
   }
 
   private final UUID context = UUID.randomUUID();
-  private DocumentDefinition<T> definition;
+  private Schema<T> schema;
   private Runnable ownerThread;
   private final SettingsHandle<T> handle;
   private boolean closed;
 
   /** No factory defaults are presented as loaded or effective values. */
-  public RuntimePolicy(DocumentDefinition<T> definition, Runnable ownerThread) {
-    this.definition = Objects.requireNonNull(definition);
+  public RuntimePolicy(Schema<T> schema, Runnable ownerThread) {
+    this.schema = Objects.requireNonNull(schema);
     this.ownerThread = Objects.requireNonNull(ownerThread);
     handle =
         new SettingsHandle<>(
-            definition.id(),
+            schema.id(),
             new SettingsHandle.View<>(
                 context,
                 new SettingsHandle.Revision(0),
@@ -112,9 +112,9 @@ public final class RuntimePolicy<T> implements AutoCloseable {
       SettingsHandle.Revision expected, Candidate<T> candidate, BooleanSupplier authorized) {
     require(authorized);
     requireRevision(expected);
-    if (Objects.requireNonNull(candidate).definition() != definition)
-      throw new PolicyRefusal("owner.definition", "Candidate belongs to another definition");
-    return new PublicationInput<>(definition, candidate, handle.view());
+    if (Objects.requireNonNull(candidate).schema() != schema)
+      throw new PolicyRefusal("owner.definition", "Candidate belongs to another schema");
+    return new PublicationInput<>(schema, candidate, handle.view());
   }
 
   private SettingsHandle.View<T> publishReady(
@@ -183,7 +183,7 @@ public final class RuntimePolicy<T> implements AutoCloseable {
       PublicationInput<T> input, Runnable current, boolean liveApplication) {
     try {
       current.run();
-      var descriptor = input.definition();
+      var descriptor = input.schema();
       var proposed = input.candidate().value();
       current.run();
       var validated = descriptor.validate(proposed);
@@ -252,9 +252,9 @@ public final class RuntimePolicy<T> implements AutoCloseable {
       SettingsHandle.Revision expected, Candidate<T> candidate, BooleanSupplier authorized) {
     require(authorized);
     requireRevision(expected);
-    if (Objects.requireNonNull(candidate).definition() != definition)
-      throw new PolicyRefusal("owner.definition", "Candidate belongs to another definition");
-    var descriptor = definition;
+    if (Objects.requireNonNull(candidate).schema() != schema)
+      throw new PolicyRefusal("owner.definition", "Candidate belongs to another schema");
+    var descriptor = schema;
     var proposed = candidate.value();
     activeThread();
     requireRevision(expected);
@@ -294,6 +294,6 @@ public final class RuntimePolicy<T> implements AutoCloseable {
             ValidationReport.VALID));
     closed = true;
     ownerThread = null;
-    definition = null;
+    schema = null;
   }
 }

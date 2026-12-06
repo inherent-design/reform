@@ -27,8 +27,7 @@ class DefinitionsTest {
             Codec.INT.withLifecycle(com.mojang.serialization.Lifecycle.stable()),
             new ValueShape.Custom("fixture:lifecycle"),
             SnapshotPolicy.<Integer>immutable());
-    var definition =
-        new DocumentDefinition<>(DocumentId.parse("fixture:lifecycle"), 1, type, () -> 1);
+    var definition = Schema.of(DocumentId.parse("fixture:lifecycle"), 1, type, () -> 1);
     assertEquals(com.mojang.serialization.Lifecycle.stable(), definition.encode(2).lifecycle());
   }
 
@@ -45,7 +44,7 @@ class DefinitionsTest {
     var type =
         ValueType.of(
             codec, new ValueShape.Custom("fixture:integer"), SnapshotPolicy.<Integer>immutable());
-    var definition = new DocumentDefinition<>(DocumentId.parse("fixture:single"), 1, type, () -> 1);
+    var definition = Schema.of(DocumentId.parse("fixture:single"), 1, type, () -> 1);
     calls.set(0);
     assertEquals("2", definition.encode(2).getOrThrow().toString());
     assertEquals(1, calls.get());
@@ -55,7 +54,7 @@ class DefinitionsTest {
   void failingRequiredValidatorIsUnavailableRatherThanSuccessful() {
     var fail = new AtomicBoolean();
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:failure"),
             1,
             ValueTypes.bool(),
@@ -87,8 +86,7 @@ class DefinitionsTest {
   @Test
   void oneDeclarationSuppliesCodecShapeAndStableSerializedIds() throws Exception {
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:ranges"), 1, RANGE, () -> new Range(2, 12));
+        Schema.of(DocumentId.parse("fixture:ranges"), 1, RANGE, () -> new Range(2, 12));
     var result = definition.decode(JsonInput.read("{\"minimum\":4,\"maximum\":15}", JSON));
     assertEquals(new Range(4, 15), result.value().orElseThrow());
     assertEquals(
@@ -127,7 +125,7 @@ class DefinitionsTest {
   @Test
   void completeCrossFieldDiagnosticsRetainRelatedLocations() throws Exception {
     var definition =
-        new DocumentDefinition<>(
+        Schema.of(
             DocumentId.parse("fixture:ranges"),
             1,
             RANGE,
@@ -165,8 +163,7 @@ class DefinitionsTest {
     var inner = new ArrayList<>(List.of("original"));
     var outer = new ArrayList<List<String>>(List.of(inner));
     var definition =
-        new DocumentDefinition<>(
-            DocumentId.parse("fixture:groups"), 1, type, () -> new Groups(outer));
+        Schema.of(DocumentId.parse("fixture:groups"), 1, type, () -> new Groups(outer));
     inner.set(0, "mutated");
     outer.clear();
     assertEquals(List.of(List.of("original")), definition.defaults().groups());
@@ -179,9 +176,7 @@ class DefinitionsTest {
   void definitionsRefuseInvalidDefaultsAndDuplicateRegistration() {
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new DocumentDefinition<>(
-                DocumentId.parse("fixture:ranges"), 1, RANGE, () -> new Range(-1, 5)));
+        () -> Schema.of(DocumentId.parse("fixture:ranges"), 1, RANGE, () -> new Range(-1, 5)));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -190,9 +185,7 @@ class DefinitionsTest {
                 .field(FieldKey.of("minimum", ValueTypes.bool()), value -> true));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new DocumentDefinition<>(
-                DocumentId.parse("fixture:ranges"), 0, RANGE, () -> new Range(0, 5)));
+        () -> Schema.of(DocumentId.parse("fixture:ranges"), 0, RANGE, () -> new Range(0, 5)));
   }
 
   @Test

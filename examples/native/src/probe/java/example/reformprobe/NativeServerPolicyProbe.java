@@ -4,8 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.configuration.ServerSettings;
 import design.inherent.reform.operation.DocumentActions;
 import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
@@ -192,7 +192,7 @@ final class NativeServerPolicyProbe {
                                 "a foreign output source cannot impersonate native console authority",
                                 () -> file.editor(source.withSource(CommandSource.NULL)));
                             var alias =
-                                new DocumentDefinition<>(
+                                Schema.of(
                                     DocumentId.parse(NativeExample.ID + ":server_alias"),
                                     1,
                                     ServerPolicyExample.DEFINITION.type(),
@@ -463,7 +463,7 @@ final class NativeServerPolicyProbe {
                       context.onOwner(
                           () -> {
                             var badDefinition =
-                                new DocumentDefinition<>(
+                                Schema.of(
                                     DocumentId.parse(NativeExample.ID + ":server_bad"),
                                     1,
                                     ServerPolicyExample.DEFINITION.type(),

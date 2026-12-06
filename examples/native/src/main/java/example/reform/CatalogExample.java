@@ -1,10 +1,10 @@
 package example.reform;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordTypes;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.minecraft.client.ClientFileSettings;
 import design.inherent.reform.neoforge.client.NeoForgeClientRegistration;
@@ -67,8 +67,8 @@ public final class CatalogExample {
   public static final FieldPath PROFILES = FieldPath.ROOT.field("profiles");
   public static final FieldPath GLOBAL = FieldPath.ROOT.field("global");
   public static final FieldPath EXTRA = FieldPath.ROOT.field("extra").append(FieldPath.Part.VALUE);
-  public static final DocumentDefinition<Profiles> DEFINITION =
-      new DocumentDefinition<>(
+  public static final Schema<Profiles> DEFINITION =
+      Schema.of(
           DocumentId.parse(NativeExample.ID + ":catalog"),
           1,
           TYPE,

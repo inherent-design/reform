@@ -748,15 +748,15 @@ final class NativeIntegratedPolicyControls {
   private <T> ClientForm policyForm(ServerSettings.Document<T> document, String title) {
     return IntegratedSettings.form(
         Component.literal(title),
-        document.definition().id(),
+        document.schema().id(),
         2,
-        document.definition(),
+        document.schema(),
         new ClientFormOptions<>(FormPresentation.EMPTY, Map.of()));
   }
 
   private boolean workspaceControls() throws Exception {
-    var fileRoute = file.definition().id();
-    var registeredRoute = registered.definition().id();
+    var fileRoute = file.schema().id();
+    var registeredRoute = registered.schema().id();
     switch (workspaceStage) {
       case 0 -> {
         workspace =

@@ -38,8 +38,8 @@ class ChoiceObservationTest {
           .field(MODE, Profile::mode)
           .field(COUNT, Profile::count)
           .build();
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("fixture:choice_observations"),
           1,
           TYPE,

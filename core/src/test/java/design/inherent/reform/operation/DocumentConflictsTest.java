@@ -2,11 +2,11 @@ package design.inherent.reform.operation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import design.inherent.reform.definition.DocumentDefinition;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.edit.ConflictReview;
 import design.inherent.reform.edit.DraftLimits;
 import design.inherent.reform.edit.DraftNode;
@@ -56,8 +56,8 @@ class DocumentConflictsTest {
   private static final FieldKey<Integer> MAX = FieldKey.of("maximum", ValueTypes.integer(0, 20));
   private static final FieldKey<List<String>> ROLES =
       FieldKey.of("roles", ValueTypes.list(ValueTypes.text(64), 8));
-  private static final DocumentDefinition<Profile> DEFINITION =
-      new DocumentDefinition<>(
+  private static final Schema<Profile> DEFINITION =
+      Schema.of(
           DocumentId.parse("example:conflicts"),
           1,
           RecordType.<Profile>builder(v -> new Profile(v.get(MIN), v.get(MAX), v.get(ROLES)))
@@ -404,8 +404,8 @@ class DocumentConflictsTest {
               return session.document();
             }
 
-            public DocumentDefinition<Profile> definition() {
-              return session.definition();
+            public Schema<Profile> schema() {
+              return session.schema();
             }
 
             public UUID context() {

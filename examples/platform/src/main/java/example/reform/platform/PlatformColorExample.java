@@ -54,8 +54,8 @@ final class PlatformColorExample {
           .field(PACKED, Palette::packed)
           .field(HEX, Palette::hex)
           .build();
-  static final DocumentDefinition<Palette> DEFINITION =
-      new DocumentDefinition<>(
+  static final Schema<Palette> DEFINITION =
+      Schema.of(
           DocumentId.parse("reform_platform_example:colors"),
           1,
           TYPE,

@@ -310,6 +310,41 @@ public final class ClientFileSettings<T> {
         Optional.ofNullable(current.receipt()));
   }
 
+  SettingsStatus<T> settingsStatus() {
+    var current = state.get();
+    var actual =
+        new Status<T>(
+            current.lifecycle(),
+            effective(current).map(SettingsHandle::view),
+            current.report(),
+            Optional.ofNullable(current.receipt()));
+    var latest =
+        current.owner() == null
+            ? Optional.<CommitReceipt<T>>empty()
+            : current.owner().lastReceipt();
+    return SettingsStatus.capture(
+        actual,
+        latest.or(() -> actual.initializationReceipt().map(value -> value)),
+        canRetryInitialization());
+  }
+
+  design.inherent.reform.owner.SavedObservation<T> savedObservation() {
+    var current = state.get();
+    return current.owner() == null
+        ? design.inherent.reform.owner.SavedObservation.unobserved()
+        : current.owner().savedObservation();
+  }
+
+  boolean canRetryInitialization() {
+    var current = state.get();
+    return current.lifecycle() == Lifecycle.UNAVAILABLE
+        && current.context() != null
+        && current.context().isOpen()
+        && current.access() != null
+        && current.access().isOpen()
+        && activeInitialization.get() == null;
+  }
+
   /**
    * First admitted initialization attempt, including unavailable/closed outcomes. Never block a
    * native thread.
@@ -624,6 +659,11 @@ public final class ClientFileSettings<T> {
   public CompletionStage<Status<T>> retryInitialization() {
     requireClientThread();
     var current = state.get();
+    if (current.lifecycle() == Lifecycle.CLOSED)
+      return CompletableFuture.failedStage(
+          new PolicyRefusal("client.closed", "This client settings context is closed"));
+    var active = activeInitialization.get();
+    if (active != null) return active.minimalCompletionStage();
     if (current.lifecycle() != Lifecycle.UNAVAILABLE || current.context() == null)
       return CompletableFuture.completedStage(status());
     return initialize(current);

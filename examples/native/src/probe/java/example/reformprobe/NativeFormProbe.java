@@ -207,7 +207,7 @@ public final class NativeFormProbe {
 
   private void registerReentrant(IEventBus bus, ModContainer probeContainer) {
     var definition =
-        new design.inherent.reform.definition.Schema<>(
+        design.inherent.reform.definition.Schema.of(
             design.inherent.reform.definition.DocumentId.parse(
                 probeContainer.getModId() + ":lifecycle"),
             1,
@@ -300,7 +300,7 @@ public final class NativeFormProbe {
               == example.reform.FileFormatsExample.VALIDATED_DEFAULTS,
           "File factory reconstructed previously validated definition defaults");
       var sameFile =
-          new design.inherent.reform.definition.Schema<>(
+          design.inherent.reform.definition.Schema.of(
               design.inherent.reform.definition.DocumentId.parse(NativeExample.ID + ":file_alias"),
               1,
               example.reform.FileFormatsExample.CHOICES.type(),
@@ -338,7 +338,7 @@ public final class NativeFormProbe {
                     throw new AssertionError("Foreign namespace entered provider");
                   }));
       var duplicate =
-          new design.inherent.reform.definition.Schema<>(
+          design.inherent.reform.definition.Schema.of(
               example.reform.KeyExample.DOCUMENT,
               1,
               NativeExample.DEFINITION.type(),
@@ -357,7 +357,7 @@ public final class NativeFormProbe {
                   NeoForgeClientRegistration.of(bus, probeContainer), NativeExample.DEFINITION));
       for (String path : List.of("../escape", "double//slash", "trailing./leaf", "con")) {
         var invalid =
-            new design.inherent.reform.definition.Schema<>(
+            design.inherent.reform.definition.Schema.of(
                 design.inherent.reform.definition.DocumentId.parse(NativeExample.ID + ":" + path),
                 1,
                 NativeExample.DEFINITION.type(),

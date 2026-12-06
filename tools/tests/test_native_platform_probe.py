@@ -15,6 +15,29 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class SubjectCatalogueEvidenceTests(unittest.TestCase):
+    def packet(self):
+        accepted = {"enabled": True, "kind": 1, "caption": "reviewed", "amount": 0.371}
+        return {"status": "PASS", "stage": 13, "presentationClosed": True, "authors": 1,
+                "customAuthors": 1, "checks": ["check-" + str(i) for i in range(16)],
+                "captures": ["invalid", "ready"], "facts": {
+                    "stage-2": {"inputs": {"Amount": "1e-"}, "accepted": {"amount": 0.2}},
+                    "stage-12": {"accepted": accepted, "display": accepted.copy()}}}
+
+    def test_native_scope_requires_observed_inputs_final_identity_and_closure(self):
+        self.assertTrue(platform.subject_catalogue_match(self.packet()))
+        for field in ["presentationClosed", "facts", "captures", "authors", "customAuthors", "checks"]:
+            value = self.packet();value.pop(field)
+            self.assertFalse(platform.subject_catalogue_match(value),field)
+        value = self.packet();value["facts"]["stage-2"]["inputs"]["Amount"] = "0.2"
+        self.assertFalse(platform.subject_catalogue_match(value))
+        value = self.packet();value["facts"]["stage-12"]["display"]["amount"] = 0.2
+        self.assertFalse(platform.subject_catalogue_match(value))
+        for malformed in [None, [], "PASS", {"stage-2": []}]:
+            value = self.packet();value["facts"] = malformed
+            self.assertFalse(platform.subject_catalogue_match(value))
+
+
 class ReviewFeedbackAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():

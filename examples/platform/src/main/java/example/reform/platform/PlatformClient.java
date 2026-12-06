@@ -757,6 +757,11 @@ public final class PlatformClient {
             stage = 36;
             return;
           }
+          if ("subject-catalogue".equals(isolatedScene)) {
+            pending = PlatformSubjectCatalogueChecks.run(clientRegistration).toCompletableFuture();
+            stage = 35;
+            return;
+          }
           if ("workflow-recovery".equals(isolatedScene)) {
             pending = PlatformWorkflowRecoveryChecks.run(clientRegistration).toCompletableFuture();
             stage = 35;
@@ -1000,9 +1005,11 @@ public final class PlatformClient {
         case 35 -> {
           if (!pending.isDone()) return;
           report.add(
-              "workflow-recovery".equals(isolatedScene)
-                  ? "workflowRecovery"
-                  : "setting-facts".equals(isolatedScene) ? "settingFacts" : "entrySlots",
+              "subject-catalogue".equals(isolatedScene)
+                  ? "subjectCatalogue"
+                  : "workflow-recovery".equals(isolatedScene)
+                      ? "workflowRecovery"
+                      : "setting-facts".equals(isolatedScene) ? "settingFacts" : "entrySlots",
               (JsonObject) pending.join());
           beginShutdown();
         }

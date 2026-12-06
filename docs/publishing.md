@@ -24,7 +24,7 @@ repositories {
     exclusiveContent {
         forRepository {
             ivy {
-                url = uri('https://github.com/mannie-exe/reform/releases/download')
+                url = uri('https://github.com/inherent-design/reform/releases/download')
                 patternLayout { artifact 'v[revision]/reform-[revision]-mc1.21.1-neoforge.[ext]' }
                 metadataSources { artifact() }
             }

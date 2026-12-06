@@ -21,7 +21,7 @@ The unpublished `0.6.2-dev.3` candidate passes offline two-worker `check build s
 
 Initial and reopened library-only dedicated boots pass on each target: eight zero wrapper exits, all observed native PIDs absent afterward, and all disposable fixtures removed. These runs do not qualify optical menu rendering. All thirty-three preceding JARs retain their recorded hashes.
 
-Provider controls cover the selected CurseForge Java read-back exclusion without changing submitted tags or relaxing other metadata checks. Modrinth verifies exact downloaded files before accepting restricted anonymous visibility, preserves original IDs on repeated verification, and refuses unreleased versions, rejected/withheld projects, and changed file hashes. Private delivery is reported as verified, independently of public visibility. Final stable, hosted, and provider-delivery qualification remains pending at this preparation boundary.
+Provider controls cover the selected CurseForge Java read-back exclusion without changing submitted tags or relaxing other metadata checks. Modrinth verifies exact downloaded files before accepting restricted anonymous visibility, preserves original IDs on repeated verification, and refuses unreleased versions, rejected/withheld projects, and changed file hashes. Private delivery is reported as verified, independently of public visibility. Stable 0.6.2 also passes the complete local check pipeline. Its runtime class inventories equal public 0.6.1 on every target, with the same square logo; only NeoForge 26.3 adds the declared default header. The final operator source has fifty-one provider controls. Clean-source, hosted, and provider-delivery qualification remain pending at this preparation boundary.
 
 ## Qualification scope
 

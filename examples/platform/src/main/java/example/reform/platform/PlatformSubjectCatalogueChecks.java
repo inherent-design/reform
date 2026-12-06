@@ -267,7 +267,9 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
         stage = 20;
       }
       case 12 -> {
-        check("subject interactions leave registered fixture sources unchanged", source.equals(sources()));
+        check(
+            "subject interactions leave registered fixture sources unchanged",
+            source.equals(sources()));
         caller.closeHost();
         closed = !caller.mount.isOpen() && !caller.owner.isOpen();
         check("borrowed host explicitly closes its owned presentation", closed);

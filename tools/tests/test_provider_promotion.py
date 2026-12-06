@@ -344,6 +344,28 @@ class Planning(unittest.TestCase):
                 adapter.compare({**value, 'gameVersions': tags}, entry)
             self.assertFalse(any(n.startswith('Java ') for n in caught.exception.details['expectedGameVersionNames']))
 
+    def test_curseforge_processing_record_is_not_compared_as_final_metadata(self):
+        entry = next(e for e in self.plan()['entries'] if e['provider'] == 'curseforge')
+        provider = Curseforge(Mock(), 'author', 'catalog')
+        value = {'id': 42, 'modId': entry['projectId'], 'fileName': entry['filename'],
+                 'displayName': entry['metadata']['displayName'], 'fileLength': entry['size'],
+                 'releaseType': 1, 'fileStatus': 1, 'gameVersions': [], 'hashes': [], 'dependencies': []}
+        provider.preflight = Mock()
+        provider.inventory = Mock(return_value=[value])
+        provider.catalog = Mock(return_value={'data': value})
+        observed = provider.reconcile(entry, {'providerId': 42})
+        self.assertEqual(provider.verify_public(entry, observed)['state'], 'pending')
+        provider.http.download.assert_not_called()
+        value['fileName'] = 'other.jar'
+        with self.assertRaisesRegex(Refused, 'identity conflict'):
+            provider.reconcile(entry, {'providerId': 42})
+        value['fileName'] = entry['filename']
+        value['fileStatus'] = 5
+        self.assertEqual(provider.verify_public(entry, provider.reconcile(entry, {'providerId': 42}))['state'], 'rejected')
+        value['fileStatus'] = 4
+        with self.assertRaisesRegex(Refused, 'game/loader/environment'):
+            provider.reconcile(entry, {'providerId': 42})
+
     def test_tag_moving_during_plan_is_refused(self):
         count = 0
         def api(path):

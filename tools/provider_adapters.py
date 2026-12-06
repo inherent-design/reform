@@ -181,7 +181,12 @@ class Curseforge:
             require(not receipt.get("providerId") or matches[0]["id"] == receipt["providerId"],
                     "CurseForge entry differs from the original acknowledged ID")
             current = self.catalog(f"mods/{entry['projectId']}/files/{matches[0]['id']}")["data"]
-            self.compare(current, entry)
+            require(current["id"] == matches[0]["id"] and current["modId"] == entry["projectId"]
+                    and current["fileName"] == entry["filename"], "CurseForge file identity conflict")
+            # Processing records can expose tags/hashes incrementally. They are
+            # not final metadata and cannot establish a verified delivery.
+            if current["fileStatus"] in {4, 10}:
+                self.compare(current, entry)
             return current
         return None
 

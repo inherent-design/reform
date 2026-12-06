@@ -21,6 +21,7 @@ public final class SubjectContext<S> {
   private final UiRead<S> displayedAccepted, display;
   private final UiRead<Stamp> acceptedStamp;
   private final Set<String> keys = new HashSet<>();
+  private final Map<String, Part<?>> bindings = new HashMap<>();
   private int controls;
   private boolean sealed;
   private final UUID incarnation = UUID.randomUUID();
@@ -90,7 +91,22 @@ public final class SubjectContext<S> {
   }
 
   public <V> UiBinding<V> binding(String key, ValueType<V> part, UiLens<S, V> lens) {
+    scope.requireCurrent();
+    var previous = bindings.get(key);
+    if (previous != null) {
+      if (previous.part != part || previous.lens != lens)
+        throw new PolicyRefusal(
+            "subject.binding_changed",
+            "This subject key already identifies a different type or lens declaration.");
+      return sameBinding(previous);
+    }
     return part(key, part, lens).binding;
+  }
+
+  @SuppressWarnings("unchecked")
+  private <V> UiBinding<V> sameBinding(Part<?> previous) {
+    // Callers first verify the exact original type and lens identities of this private slot.
+    return (UiBinding<V>) previous.binding;
   }
 
   private <V> Part<V> part(String key, ValueType<V> part, UiLens<S, V> lens) {
@@ -104,6 +120,7 @@ public final class SubjectContext<S> {
       child = scope.child();
       var target = new Part<>(child, part, lens);
       controls++;
+      bindings.put(key, target);
       return target;
     } catch (RuntimeException | Error failed) {
       keys.remove(key);
@@ -126,9 +143,17 @@ public final class SubjectContext<S> {
           "A subject slider needs the original declared numeric mapping");
     var target = part(key, type, lens);
     try {
-      return slider(target, label, help, type, tuning, Optional.empty());
+      return slider(
+          target,
+          label,
+          help,
+          type,
+          tuning,
+          Optional.empty(),
+          (design.inherent.reform.value.ValueShape.Scalar) type.shape());
     } catch (RuntimeException | Error failed) {
       keys.remove(key);
+      bindings.remove(key);
       controls--;
       cleanup(target.lifetime, failed);
       throw failed;
@@ -141,7 +166,8 @@ public final class SubjectContext<S> {
       UiText help,
       ValueType<V> type,
       UiRead<ScalarSliderParts.Tuning> tuning,
-      Optional<UiRead<Boolean>> inputClean) {
+      Optional<UiRead<Boolean>> inputClean,
+      design.inherent.reform.value.ValueShape.Scalar presentation) {
     var sourceKey =
         new UiReadKey<UiValueGesture.OwnedValue<Stamp, V>>(
             DocumentId.parse("reform:subject_owned_value"),
@@ -204,7 +230,8 @@ public final class SubjectContext<S> {
         source,
         command,
         tuning,
-        (attachment, gesture) -> new Projected<>(attachment, target, source, gesture));
+        (attachment, gesture) -> new Projected<>(attachment, target, source, gesture),
+        presentation);
   }
 
   <V> ViewSpec input(
@@ -214,6 +241,17 @@ public final class SubjectContext<S> {
       ValueType<V> valueType,
       UiLens<S, V> lens,
       NumberControlMode mode) {
+    return input(key, label, help, valueType, lens, mode, Optional.empty());
+  }
+
+  <V> ViewSpec input(
+      String key,
+      UiText label,
+      UiText help,
+      ValueType<V> valueType,
+      UiLens<S, V> lens,
+      NumberControlMode mode,
+      Optional<java.math.BigDecimal> step) {
     if (!(valueType.shape() instanceof design.inherent.reform.value.ValueShape.Scalar shape)
         || shape.kind() == design.inherent.reform.value.ValueShape.ScalarKind.BOOLEAN
         || shape.kind() == design.inherent.reform.value.ValueShape.ScalarKind.CHOICE)
@@ -221,6 +259,39 @@ public final class SubjectContext<S> {
     if (mode == NumberControlMode.SLIDER_WITH_INPUT
         && shape.numericDisplay().flatMap(display -> display.slider()).isEmpty())
       throw new IllegalArgumentException("A subject slider needs the original declared mapping");
+    var presentation = shape;
+    if (step.isPresent()) {
+      var mapping =
+          shape
+              .numericDisplay()
+              .orElseGet(
+                  () ->
+                      new design.inherent.reform.presentation.NumericDisplay(
+                          "value",
+                          List.of(
+                              new design.inherent.reform.presentation.NumericDisplay.Unit(
+                                  "value", "value", java.math.BigDecimal.ONE)),
+                          java.math.BigDecimal.ONE,
+                          Optional.empty(),
+                          design.inherent.reform.serialization.DecimalText.Limits.CONFIGURATION));
+      var changed =
+          new design.inherent.reform.presentation.NumericDisplay(
+              mapping.canonicalUnit(),
+              mapping.units(),
+              step.orElseThrow(),
+              mapping.referenceTicksPerSecond(),
+              mapping.limits(),
+              mapping.slider(),
+              mapping.captions());
+      presentation =
+          new design.inherent.reform.value.ValueShape.Scalar(
+              shape.kind(),
+              shape.domain(),
+              shape.maximumLength(),
+              shape.choices(),
+              Optional.of(changed),
+              shape.choiceDisplay());
+    }
     var target = part(key, valueType, lens);
     try {
       var raw =
@@ -228,7 +299,7 @@ public final class SubjectContext<S> {
               target.lifetime,
               target.binding,
               valueType,
-              shape,
+              presentation,
               () -> acceptedStamp.snapshot().value().toString(),
               acceptedStamp);
       var exact = Views.textInput("exact", raw.parts(label, help));
@@ -248,10 +319,13 @@ public final class SubjectContext<S> {
               ignored -> ScalarSliderParts.Tuning.DEFAULT);
       var slider =
           Views.scalarSlider(
-              "slider", slider(target, label, help, valueType, tuning, Optional.of(raw.clean())));
+              "slider",
+              slider(
+                  target, label, help, valueType, tuning, Optional.of(raw.clean()), presentation));
       return Views.column(key, List.of(slider, exact, feedback));
     } catch (RuntimeException | Error failed) {
       keys.remove(key);
+      bindings.remove(key);
       controls--;
       cleanup(target.lifetime, failed);
       throw failed;

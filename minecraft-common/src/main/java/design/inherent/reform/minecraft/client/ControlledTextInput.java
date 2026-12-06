@@ -16,6 +16,7 @@ abstract class ControlledTextInput extends FormEditBox implements NativeCaptured
   Runnable submit = () -> {};
   Runnable interrupted = () -> {};
   Supplier<Boolean> discard = () -> false;
+  java.util.function.IntPredicate step = ignored -> false;
   private int mutationDepth;
   private boolean synchronizing;
 
@@ -110,6 +111,7 @@ abstract class ControlledTextInput extends FormEditBox implements NativeCaptured
       submit = () -> {};
       interrupted = () -> {};
       discard = () -> false;
+      step = ignored -> false;
     }
   }
 }

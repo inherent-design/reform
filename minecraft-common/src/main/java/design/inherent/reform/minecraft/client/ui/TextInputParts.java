@@ -21,7 +21,40 @@ public record TextInputParts<S>(
     UiCommand<Void> submit,
     Optional<UiCommand<Void>> discard,
     Runnable interrupted,
-    int maximumCharacters) {
+    int maximumCharacters,
+    Optional<UiCommand<Step<S>>> step) {
+  /** Numeric interaction carries the actual displayed buffer basis, never a newly read target. */
+  public record Step<S>(S stamp, int direction) {
+    public Step {
+      Objects.requireNonNull(stamp);
+      if (direction != -1 && direction != 1)
+        throw new IllegalArgumentException("A numeric step has one direction");
+    }
+  }
+
+  public TextInputParts(
+      UiText label,
+      UiText help,
+      UiRead<UiTextBuffer.State<S>> value,
+      UiCommand<UiTextBuffer.Change<S>> changes,
+      UiRead<UiAvailability> editing,
+      UiCommand<Void> submit,
+      Optional<UiCommand<Void>> discard,
+      Runnable interrupted,
+      int maximumCharacters) {
+    this(
+        label,
+        help,
+        value,
+        changes,
+        editing,
+        submit,
+        discard,
+        interrupted,
+        maximumCharacters,
+        Optional.empty());
+  }
+
   public TextInputParts {
     Objects.requireNonNull(label);
     Objects.requireNonNull(help);
@@ -31,6 +64,7 @@ public record TextInputParts<S>(
     Objects.requireNonNull(submit);
     Objects.requireNonNull(discard);
     Objects.requireNonNull(interrupted);
+    Objects.requireNonNull(step);
     if (maximumCharacters < 1 || maximumCharacters > 4096)
       throw new IllegalArgumentException("Invalid single-line text allowance");
   }

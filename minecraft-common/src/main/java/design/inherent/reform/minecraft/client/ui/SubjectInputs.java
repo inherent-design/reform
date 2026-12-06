@@ -5,7 +5,9 @@ import com.mojang.serialization.JsonOps;
 import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.definition.FieldKey;
 import design.inherent.reform.definition.RecordType;
+import design.inherent.reform.edit.DraftNode;
 import design.inherent.reform.owner.PolicyRefusal;
+import design.inherent.reform.presentation.NumericInput;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.value.*;
 import java.math.BigDecimal;
@@ -199,8 +201,54 @@ final class SubjectInputs<V> {
                 });
           }
         };
+    var step =
+        new UiCommand<TextInputParts.Step<Stamp>>() {
+          public List<UiRead<?>> dependencies() {
+            return List.of(subject, displayed, rawRead());
+          }
+
+          public UiAvailability availability() {
+            return submit.availability();
+          }
+
+          public UiActionResult invoke(TextInputParts.Step<Stamp> request) {
+            return attempt(
+                () -> {
+                  var ready = availability();
+                  if (!ready.available())
+                    return new UiActionResult.Refused(ready.report(), Optional.empty());
+                  var current = displayed.snapshot().value();
+                  if (!current.stamp().equals(request.stamp()))
+                    return refuse(
+                        "subject.input_stale",
+                        "This numeric input changed; use its current value.");
+                  var value = parse(current.buffer().text());
+                  var change =
+                      NumericInput.open(shape, new DraftNode.Scalar(format(value)))
+                          .edit(current.buffer().text())
+                          .step(request.direction());
+                  if (!change.accepted()) return refuse("subject.step_refused", change.reason());
+                  raw.replace(
+                      new Raw(
+                          current.stamp().basis(),
+                          UiTextBuffer.atEnd(change.input().text()),
+                          true,
+                          false));
+                  return new UiActionResult.Applied();
+                });
+          }
+        };
     return new TextInputParts<>(
-        label, help, displayed, changes, editing, submit, Optional.of(discard), () -> {}, maximum);
+        label,
+        help,
+        displayed,
+        changes,
+        editing,
+        submit,
+        Optional.of(discard),
+        () -> {},
+        maximum,
+        shape.numericDisplay().isPresent() ? Optional.of(step) : Optional.empty());
   }
 
   UiRead<Boolean> clean() {

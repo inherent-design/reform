@@ -585,6 +585,7 @@ final class MountedUiTree implements AutoCloseable {
       try {
         var declared = new ArrayList<UiRead<?>>();
         switch (spec) {
+          case ViewSpec.Enabled enabled -> add(declared, List.of(enabled.condition()));
           case ViewSpec.Loading<?> loading -> add(declared, List.of(loading.state()));
           case ViewSpec.Errored errored -> {
             add(declared, errored.inputs());
@@ -738,6 +739,8 @@ final class MountedUiTree implements AutoCloseable {
               loadingValue = null;
             });
         switch (spec) {
+          case ViewSpec.Enabled enabled ->
+              children.add(new Node(enabled.content(), scope, propDisclosure, themePath));
           case ViewSpec.Theme layer ->
               children.add(new Node(layer.content(), scope, propDisclosure, themePath));
           case ViewSpec.Viewport viewport -> {
@@ -1815,6 +1818,13 @@ final class MountedUiTree implements AutoCloseable {
     private void rowsAvailable(
         List<Row> into, UiAvailability inherited, Node flow, UiDisclosure admission) {
       var childrenAvailability = inherited;
+      if (spec instanceof ViewSpec.Enabled enabled
+          && inherited.available()
+          && !enabled.condition().snapshot().value())
+        childrenAvailability =
+            UiAvailability.blocked(
+                "ui.presentation_disabled",
+                "This control is disabled by the current presentation condition.");
       if (repeated != null && repeated.problem != null) {
         var diagnosis = diagnostic(repeated.problem);
         childrenAvailability = new UiAvailability(false, diagnosis);
@@ -1860,7 +1870,11 @@ final class MountedUiTree implements AutoCloseable {
         child.rows(
             into,
             childrenAvailability,
-            spec instanceof ViewSpec.Actions ? this : spec instanceof ViewSpec.Theme ? flow : null,
+            spec instanceof ViewSpec.Actions
+                ? this
+                : (spec instanceof ViewSpec.Theme || spec instanceof ViewSpec.Enabled)
+                    ? flow
+                    : null,
             admission);
         if (spec instanceof ViewSpec.Row
             || spec instanceof ViewSpec.Browser
@@ -3601,6 +3615,8 @@ final class MountedUiTree implements AutoCloseable {
               if (!admission.allowed()
                   || nativeAttachmentPanel != null
                       && !nativeAttachmentPanel.nativeCallbackAllowed(node.id)) return;
+              if (rows.stream()
+                  .noneMatch(row -> row.node() == node && row.availability().available())) return;
               action.run();
               if (root.isOpen()) {
                 refresh(true);
@@ -3680,6 +3696,7 @@ final class MountedUiTree implements AutoCloseable {
       add(reads, parts.changes().dependencies());
       add(reads, parts.submit().dependencies());
       parts.discard().ifPresent(command -> add(reads, command.dependencies()));
+      parts.step().ifPresent(command -> add(reads, command.dependencies()));
       return List.copyOf(reads);
     }
 
@@ -3787,6 +3804,21 @@ final class MountedUiTree implements AutoCloseable {
                     poll();
                     if (!awaiting) execute(node, parts.submit(), null);
                   });
+      widget.step =
+          direction -> {
+            if (parts.step().isEmpty() || awaiting) return false;
+            var request = new TextInputParts.Step<>(displayed.stamp(), direction);
+            dispatch(
+                token,
+                node,
+                row.disclosure(),
+                hostGuard,
+                changed,
+                () -> {
+                  if (!awaiting) execute(node, parts.step().orElseThrow(), request);
+                });
+            return true;
+          };
       widget.interrupted = parts.interrupted();
       widget.discard =
           () -> {

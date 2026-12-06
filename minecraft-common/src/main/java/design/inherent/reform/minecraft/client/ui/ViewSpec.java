@@ -35,6 +35,15 @@ public sealed interface ViewSpec {
     }
   }
 
+  /** A presentation restriction only; original READ and effect authority remain mandatory. */
+  record Enabled(String key, UiRead<Boolean> condition, ViewSpec content) implements ViewSpec {
+    public Enabled {
+      key = identity(key);
+      Objects.requireNonNull(condition);
+      Objects.requireNonNull(content);
+    }
+  }
+
   @FunctionalInterface
   interface HostFactory {
     ViewSpec build(

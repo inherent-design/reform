@@ -245,6 +245,54 @@ class SubjectInputTest {
   }
 
   @Test
+  void exactNumericStepsRemainRawAndCarryTheirDisplayedBasis() {
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var root = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var type = ValueTypes.decimal(0, 1);
+      var form =
+          SubjectForms.of(
+              root,
+              DocumentId.parse("test:stepped_exact"),
+              type,
+              .2,
+              ui ->
+                  ui.number("amount", type, new UiLens<>(value -> value, (before, value) -> value))
+                      .step(.01));
+      var column = (ViewSpec.Column) ((ViewSpec.Column) form.content()).children().getFirst();
+      stepped(form, ((ViewSpec.TextInput<?>) column.children().getFirst()).parts());
+    }
+  }
+
+  private static <S> void stepped(SubjectForms.Form<Double> form, TextInputParts<S> parts) {
+    var step = parts.step().orElseThrow();
+    var old = parts.value().snapshot().value();
+    assertInstanceOf(
+        UiActionResult.Applied.class, step.invoke(new TextInputParts.Step<>(old.stamp(), 1)));
+    assertEquals("0.21", parts.value().snapshot().value().buffer().text());
+    assertEquals(.2, form.value().snapshot().value());
+    assertInstanceOf(
+        UiActionResult.Refused.class, step.invoke(new TextInputParts.Step<>(old.stamp(), 1)));
+    assertEquals("0.21", parts.value().snapshot().value().buffer().text());
+    assertInstanceOf(UiActionResult.Applied.class, parts.submit().invoke(null));
+    assertEquals(.21, form.value().snapshot().value());
+    pending(parts);
+    var incomplete = parts.value().snapshot().value();
+    assertInstanceOf(
+        UiActionResult.Refused.class,
+        step.invoke(new TextInputParts.Step<>(incomplete.stamp(), -1)));
+    assertEquals("1e-", parts.value().snapshot().value().buffer().text());
+    parts.discard().orElseThrow().invoke(null);
+    var current = parts.value().snapshot().value();
+    parts.changes().invoke(new UiTextBuffer.Change<>(current.stamp(), UiTextBuffer.atEnd("1")));
+    var maximum = parts.value().snapshot().value();
+    assertInstanceOf(
+        UiActionResult.Refused.class, step.invoke(new TextInputParts.Step<>(maximum.stamp(), 1)));
+    assertEquals("1", parts.value().snapshot().value().buffer().text());
+    assertEquals(.21, form.value().snapshot().value());
+  }
+
+  @Test
   void unsupportedTypesRefuseBeforeAllocatingAForm() {
     assertThrows(
         IllegalArgumentException.class,

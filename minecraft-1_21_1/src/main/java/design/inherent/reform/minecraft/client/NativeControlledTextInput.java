@@ -15,6 +15,11 @@ final class NativeControlledTextInput extends ControlledTextInput {
       submit.run();
       return true;
     }
+    if (active
+        && isFocused()
+        && acceptsInput()
+        && (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN)
+        && step.test(key == InputConstants.KEY_UP ? 1 : -1)) return true;
     return nativeEvent(() -> super.keyPressed(key, code, modifiers));
   }
 

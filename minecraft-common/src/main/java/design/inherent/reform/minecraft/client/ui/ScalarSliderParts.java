@@ -176,6 +176,19 @@ public final class ScalarSliderParts<V> {
       UiCommand<UiValueGesture.OwnerEdit<S, V>> command,
       UiRead<Tuning> tuning,
       java.util.function.BiFunction<UiScope, UiValueGesture<V>, UiValueGesture<V>> decorate) {
+    return owner(
+        label, help, type, source, command, tuning, decorate, (ValueShape.Scalar) type.shape());
+  }
+
+  static <S, V> ScalarSliderParts<V> owner(
+      UiText label,
+      UiText help,
+      ValueType<V> type,
+      UiRead<UiValueGesture.OwnedValue<S, V>> source,
+      UiCommand<UiValueGesture.OwnerEdit<S, V>> command,
+      UiRead<Tuning> tuning,
+      java.util.function.BiFunction<UiScope, UiValueGesture<V>, UiValueGesture<V>> decorate,
+      ValueShape.Scalar presentation) {
     Objects.requireNonNull(source);
     Objects.requireNonNull(command);
     Objects.requireNonNull(decorate);
@@ -220,7 +233,8 @@ public final class ScalarSliderParts<V> {
                 return new Source<>(
                     scalar(type, current), Optional.of(current), bound.availability());
               },
-              decorate.apply(scope, UiGestures.owner(scope, source, type, bound)));
+              decorate.apply(scope, UiGestures.owner(scope, source, type, bound)),
+              presentation);
         });
   }
 

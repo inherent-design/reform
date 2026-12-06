@@ -190,8 +190,19 @@ public final class SubjectForms {
       UiText help,
       ValueType<N> type,
       UiLens<S, N> lens,
-      NumberControlMode presentation)
+      NumberControlMode presentation,
+      Optional<N> step)
       implements Control<S> {
+    public NumberControl(
+        String key,
+        UiText label,
+        UiText help,
+        ValueType<N> type,
+        UiLens<S, N> lens,
+        NumberControlMode presentation) {
+      this(key, label, help, type, lens, presentation, Optional.empty());
+    }
+
     public NumberControl {
       identity(key);
       Objects.requireNonNull(label);
@@ -208,11 +219,34 @@ public final class SubjectForms {
       if (presentation == NumberControlMode.SLIDER_WITH_INPUT
           && scalar.numericDisplay().flatMap(display -> display.slider()).isEmpty())
         throw new IllegalArgumentException("A subject slider needs its original numeric mapping");
+      step = Objects.requireNonNull(step).map(type::freeze);
+      step.ifPresent(
+          value -> {
+            try {
+              if (new java.math.BigDecimal(value.toString()).signum() <= 0)
+                throw new IllegalArgumentException("A numeric interaction step must be positive");
+            } catch (NumberFormatException invalid) {
+              throw new IllegalArgumentException(
+                  "A numeric interaction step must be finite", invalid);
+            }
+          });
+    }
+
+    @Override
+    public Optional<N> step() {
+      return step.map(type::freeze);
     }
 
     public ViewSpec build(UiScope scope, SubjectContext<S> context) {
       scope.project(List.of(context.value()), () -> null);
-      return context.input(key, label, help, type, lens, presentation);
+      return context.input(
+          key,
+          label,
+          help,
+          type,
+          lens,
+          presentation,
+          step.map(value -> new java.math.BigDecimal(value.toString())));
     }
   }
 
@@ -263,6 +297,25 @@ public final class SubjectForms {
                 controls.stream()
                     .map(control -> control.build(context.scope().child(), context))
                     .toList()));
+  }
+
+  public static <S> Form<S> of(
+      UiScope parent,
+      DocumentId id,
+      ValueType<S> type,
+      S initial,
+      java.util.function.Consumer<SubjectBuilder<S>> author) {
+    Objects.requireNonNull(author);
+    return compose(
+        parent,
+        id,
+        type,
+        initial,
+        context -> {
+          var builder = new SubjectBuilder<>(context);
+          author.accept(builder);
+          return builder.finish();
+        });
   }
 
   /** Author one custom composition under the same controlled complete subject and lifetime. */

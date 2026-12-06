@@ -164,6 +164,10 @@ public final class Views {
     return new ViewSpec.FocusRegion(key, fallback, children);
   }
 
+  public static ViewSpec enabled(String key, UiRead<Boolean> condition, ViewSpec content) {
+    return new ViewSpec.Enabled(key, condition, content);
+  }
+
   public static ViewSpec action(String key, UiText label, UiText help, UiCommand<Void> command) {
     return new ViewSpec.Action(key, label, help, command);
   }

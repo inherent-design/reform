@@ -18,6 +18,7 @@ import java.util.*;
 record RecoveryRecord(
     int journalVersion,
     UUID operation,
+    int historyOrder,
     DocumentId document,
     String sourceKey,
     MigrationKind kind,
@@ -79,7 +80,8 @@ record RecoveryRecord(
       requireHash(hash);
     previousHash.ifPresent(RecoveryRecord::requireHash);
     restorePointHash.ifPresent(RecoveryRecord::requireHash);
-    if (journalVersion != 1
+    if (historyOrder < 1
+        || journalVersion != 1
         || historyRevision < 1
         || formatRevision < 1
         || originalBytes < 0
@@ -149,6 +151,7 @@ record RecoveryRecord(
 
   static <T> RecoveryRecord upgrade(
       UUID operation,
+      int historyOrder,
       UUID context,
       VersionedSource<T> source,
       VersionedSource.Prepared<T> prepared,
@@ -175,6 +178,7 @@ record RecoveryRecord(
     return new RecoveryRecord(
         1,
         operation,
+        historyOrder,
         source.schema().id(),
         sourceKey,
         MigrationKind.UPGRADE,
@@ -212,6 +216,7 @@ record RecoveryRecord(
 
   static RecoveryRecord restore(
       UUID operation,
+      int historyOrder,
       UUID context,
       VersionedSource<?> source,
       String original,
@@ -226,6 +231,7 @@ record RecoveryRecord(
     return new RecoveryRecord(
         1,
         operation,
+        historyOrder,
         source.schema().id(),
         sourceKey,
         MigrationKind.RESTORE,
@@ -303,6 +309,7 @@ record RecoveryRecord(
     return new RecoveryRecord(
         journalVersion,
         operation,
+        historyOrder,
         document,
         sourceKey,
         kind,
@@ -377,6 +384,7 @@ record RecoveryRecord(
     return new RecoveryRecord(
         1,
         zero,
+        1,
         id,
         hash,
         MigrationKind.UPGRADE,

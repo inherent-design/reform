@@ -13,6 +13,7 @@ public final class MigrationInspection {
   final Object issuer;
   final long epoch;
   final TextStore.Read<?> observed;
+  final Optional<RecoveryPointRef> restoreHold;
   private final DocumentId document;
   private final SchemaHistory.Classification classification;
   private final int expected;
@@ -23,13 +24,15 @@ public final class MigrationInspection {
       DocumentId document,
       int expected,
       TextStore.Read<?> observed,
-      SchemaHistory.Classification classification) {
+      SchemaHistory.Classification classification,
+      Optional<RecoveryPointRef> restoreHold) {
     this.issuer = Objects.requireNonNull(issuer);
     this.epoch = epoch;
     this.document = Objects.requireNonNull(document);
     this.expected = expected;
     this.observed = observed;
     this.classification = Objects.requireNonNull(classification);
+    this.restoreHold = Objects.requireNonNull(restoreHold);
     if (expected < 1) throw new IllegalArgumentException("Expected version must be positive");
   }
 
@@ -39,8 +42,10 @@ public final class MigrationInspection {
       DocumentId document,
       int expected,
       TextStore.Read<?> observed,
-      SchemaHistory.Classification classification) {
-    return new MigrationInspection(issuer, epoch, document, expected, observed, classification);
+      SchemaHistory.Classification classification,
+      Optional<RecoveryPointRef> restoreHold) {
+    return new MigrationInspection(
+        issuer, epoch, document, expected, observed, classification, restoreHold);
   }
 
   public DocumentId documentId() {

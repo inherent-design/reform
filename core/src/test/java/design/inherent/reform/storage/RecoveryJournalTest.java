@@ -64,6 +64,10 @@ class RecoveryJournalTest {
 
     VersionedSource.Prepared<Integer> preview() throws Exception {
       Files.writeString(store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+      return previewExisting();
+    }
+
+    VersionedSource.Prepared<Integer> previewExisting() throws Exception {
       var parsed = JsonInput.read(Files.readString(store.binding().path()), JSON);
       var draft = DraftTree.fromParsed(old.type(), parsed, JsonEnvelope.values(parsed, 1), DRAFT);
       var candidate = history.upgrade(1, draft, JSON, DRAFT, () -> {});
@@ -438,5 +442,132 @@ class RecoveryJournalTest {
                 UUID.randomUUID(), h.context, entry.point(), baseline, () -> {}));
     assertEquals(changed, Files.readString(h.store.binding().path()));
     assertEquals(1, h.journal.inventory().size());
+  }
+
+  @Test
+  void restoreHoldSurvivesFreshBindingsAndOnlyAnExactReviewedUpgradeClearsIt() throws Exception {
+    var h = new Fixture(root);
+    var prepared = h.preview();
+    var upgrade = h.journal.begin(UUID.randomUUID(), h.context, prepared, () -> {});
+    upgrade = h.append(upgrade, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    upgrade = settle(h, upgrade, h.source.write(prepared, () -> {}).persistence().state());
+    var restored =
+        h.journal.beginRestore(
+            UUID.randomUUID(), h.context, upgrade.point(), h.store.read(), () -> {});
+    var target = h.journal.prepareWrite(restored, h.store.read());
+    restored = h.append(restored, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    restored = settle(h, restored, h.source.write(target, () -> {}).persistence().state());
+    assertEquals(1, upgrade.historyOrder());
+    assertEquals(2, restored.historyOrder());
+    var expectedHold = Optional.of(restored.point());
+    var fresh = new Fixture(root);
+    assertEquals(
+        expectedHold, fresh.journal.restoreHold(fresh.journal.inventory(), fresh.store.read()));
+    var reviewed = fresh.previewExisting();
+    String original = Files.readString(fresh.store.binding().path());
+    assertEquals(
+        "migration.restore_hold",
+        assertThrows(
+                PolicyRefusal.class,
+                () -> fresh.journal.begin(UUID.randomUUID(), fresh.context, reviewed, () -> {}))
+            .report()
+            .issues()
+            .getFirst()
+            .code());
+    assertEquals(original, Files.readString(fresh.store.binding().path()));
+    var explicit =
+        fresh.journal.beginReviewed(
+            UUID.randomUUID(), fresh.context, reviewed, expectedHold, () -> {});
+    assertEquals(3, explicit.historyOrder());
+    assertEquals(Optional.of(restored.operationId()), explicit.clearsRestoreHold());
+    assertEquals(
+        expectedHold, fresh.journal.restoreHold(fresh.journal.inventory(), fresh.store.read()));
+    explicit =
+        fresh.append(explicit, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    explicit =
+        settle(fresh, explicit, fresh.source.write(reviewed, () -> {}).persistence().state());
+    assertTrue(explicit.confirmedSourceRecorded());
+    Files.writeString(
+        fresh.store.binding().path(),
+        original); // later external edit is not a new restore decision
+    assertTrue(fresh.journal.restoreHold(fresh.journal.inventory(), fresh.store.read()).isEmpty());
+    var again =
+        fresh.journal.beginRestore(
+            UUID.randomUUID(), fresh.context, upgrade.point(), fresh.store.read(), () -> {});
+    var noOp = fresh.journal.prepareWrite(again, fresh.store.read());
+    var unchanged = fresh.source.write(noOp, () -> {});
+    assertEquals(OwnedFile.Persistence.UNCHANGED, unchanged.persistence().state());
+    again = settle(fresh, again, unchanged.persistence().state());
+    assertEquals(4, again.historyOrder());
+    assertEquals(
+        Optional.of(again.point()),
+        fresh.journal.restoreHold(fresh.journal.inventory(), fresh.store.read()));
+  }
+
+  @Test
+  void metadataOnlyNewRestoreHoldInvalidatesAnEarlierReviewedSelection() throws Exception {
+    var h = new Fixture(root);
+    var prepared = h.preview();
+    var upgrade = h.journal.begin(UUID.randomUUID(), h.context, prepared, () -> {});
+    upgrade = h.append(upgrade, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    upgrade = settle(h, upgrade, h.source.write(prepared, () -> {}).persistence().state());
+    var first =
+        h.journal.beginRestore(
+            UUID.randomUUID(), h.context, upgrade.point(), h.store.read(), () -> {});
+    var target = h.journal.prepareWrite(first, h.store.read());
+    first = h.append(first, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    first = settle(h, first, h.source.write(target, () -> {}).persistence().state());
+    var oldHold = Optional.of(first.point());
+    var reviewed = h.previewExisting();
+    var second =
+        h.journal.beginRestore(
+            UUID.randomUUID(), h.context, upgrade.point(), h.store.read(), () -> {});
+    var same = h.journal.prepareWrite(second, h.store.read());
+    second = settle(h, second, h.source.write(same, () -> {}).persistence().state());
+    assertNotEquals(oldHold, Optional.of(second.point()));
+    var requested = UUID.randomUUID();
+    assertThrows(
+        PolicyRefusal.class,
+        () -> h.journal.beginReviewed(requested, h.context, reviewed, oldHold, () -> {}));
+    assertFalse(Files.exists(h.directory(requested)));
+    assertEquals(
+        reviewed.original().text().orElseThrow(), Files.readString(h.store.binding().path()));
+    assertEquals(3, h.journal.inventory().size());
+  }
+
+  @Test
+  void ambiguousPersistedOperationOrderIsHeldWithoutTouchingSourceOrMaterials() throws Exception {
+    var h = new Fixture(root);
+    var firstTarget = h.preview();
+    var first = h.journal.begin(UUID.randomUUID(), h.context, firstTarget, () -> {});
+    first = h.append(first, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    first = settle(h, first, h.source.write(firstTarget, () -> {}).persistence().state());
+    var secondTarget = h.preview();
+    var second = h.journal.begin(UUID.randomUUID(), h.context, secondTarget, () -> {});
+    second = h.append(second, MigrationPhase.WRITE_ENTERED, Optional.empty(), Optional.empty());
+    second = settle(h, second, h.source.write(secondTarget, () -> {}).persistence().state());
+    String source = Files.readString(h.store.binding().path());
+    var directory = h.directory(second.operationId());
+    String previous = null;
+    for (int sequence = 0; sequence <= second.sequence(); sequence++) {
+      var path =
+          directory.resolve(
+              sequence == 0
+                  ? "intent.json"
+                  : String.format(Locale.ROOT, "state-%03d.json", sequence));
+      var json = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+      json.addProperty("historyOrder", 1);
+      if (previous != null) json.addProperty("previousHash", previous);
+      byte[] bytes = json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      Files.write(path, bytes);
+      previous = RecoveryFiles.hash(bytes);
+    }
+    assertEquals(1, h.journal.read(second.operationId()).historyOrder());
+    assertThrows(PolicyRefusal.class, h.journal::inventory);
+    assertEquals(source, Files.readString(h.store.binding().path()));
+    assertEquals(
+        first.originalText(),
+        Files.readString(h.directory(first.operationId()).resolve("original.bin")));
+    assertEquals(second.targetText(), Files.readString(directory.resolve("target.bin")));
   }
 }

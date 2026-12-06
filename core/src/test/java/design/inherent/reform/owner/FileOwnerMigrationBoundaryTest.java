@@ -10,6 +10,7 @@ import design.inherent.reform.serialization.*;
 import design.inherent.reform.storage.*;
 import design.inherent.reform.value.ValueTypes;
 import java.nio.file.*;
+import java.util.Optional;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,10 @@ class FileOwnerMigrationBoundaryTest {
     final EditorActor<Integer> editor;
 
     Fixture() throws Exception {
+      this(Optional.empty());
+    }
+
+    Fixture(Optional<MigrationOptions> versioned) throws Exception {
       long thread = nativeCall(() -> Thread.currentThread().threadId());
       context =
           new OwnerContext(
@@ -97,8 +102,10 @@ class FileOwnerMigrationBoundaryTest {
                             effective.set(value);
                           })));
       session = nativeCall(() -> owner.open(access));
-      await(session.initialize());
       port = nativeCall(() -> owner.migrationPort(source, access));
+      if (versioned.isPresent())
+        nativeCall(() -> owner.migrations(source, versioned.orElseThrow(), access));
+      await(session.initialize());
       editor =
           nativeCall(
               () ->
@@ -439,6 +446,99 @@ class FileOwnerMigrationBoundaryTest {
       var points = actions.status().recoveryPoints();
       assertEquals(2, points.size());
       assertTrue(points.stream().allMatch(RecoveryPointSummary::settled));
+    }
+  }
+
+  @Test
+  void versionedMissingSourceUsesTheOriginalInitializerAndCachesTheActualCreatedVersion()
+      throws Exception {
+    try (var h = new Fixture(Optional.of(MigrationOptions.automatic()))) {
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.automatic(), h.access));
+      assertEquals(2, h.owner.handle().view().value().orElseThrow());
+      assertEquals(1, h.applications.get());
+      assertEquals(0, h.transforms.get());
+      assertEquals(SourceSchemaState.CURRENT, actions.status().source().orElseThrow().state());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+      assertEquals(0, FileOwner.InitializationTurn.class.getConstructors().length);
+    }
+  }
+
+  @Test
+  void reviewedInitializationRetainsOldBytesAndAutomaticInitializationUsesActualOwnerAuthority()
+      throws Exception {
+    try (var h = new Fixture()) {
+      String historical = "{\"schemaVersion\":1,\"values\":4}";
+      Files.writeString(h.store.binding().path(), historical);
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var denied = await(h.session.initialize());
+      assertEquals(CommitReceipt.Persistence.NOT_ATTEMPTED, denied.persistence());
+      assertTrue(
+          denied.persistenceReport().issues().stream()
+              .anyMatch(issue -> issue.code().equals("migration.requires_confirmation")));
+      assertEquals(historical, Files.readString(h.store.binding().path()));
+      assertEquals(0, h.transforms.get());
+      assertEquals(
+          SourceSchemaState.UPGRADE_AVAILABLE, actions.status().source().orElseThrow().state());
+      assertEquals(2, h.owner.handle().view().value().orElseThrow());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
+    }
+  }
+
+  @Test
+  void automaticUpgradeDoesNotUndoAnExplicitRestoreAcrossFreshOwnerInitialization()
+      throws Exception {
+    String historical = "{\"schemaVersion\":1,\"values\":4}";
+    try (var h = new Fixture()) {
+      Files.writeString(h.store.binding().path(), historical);
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.automatic(), h.access));
+      var initialization = await(h.session.initialize());
+      assertEquals(CommitReceipt.Persistence.SAVED, initialization.persistence());
+      assertEquals(CommitReceipt.Application.APPLIED, initialization.application());
+      assertEquals(1, h.transforms.get());
+      var upgraded = actions.status().lastReceipt().orElseThrow();
+      var current = result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.GUI)));
+      result(
+          h.nativeCall(
+              () ->
+                  actions.restore(
+                      OperationDescriptor.EntryPoint.GUI,
+                      upgraded.recoveryPoint().orElseThrow(),
+                      current)));
+      assertEquals(historical, Files.readString(h.store.binding().path()));
+    }
+    try (var fresh = new Fixture(Optional.of(MigrationOptions.automatic()))) {
+      var actions =
+          fresh.nativeCall(
+              () ->
+                  fresh.owner.migrations(fresh.source, MigrationOptions.automatic(), fresh.access));
+      assertEquals(historical, Files.readString(fresh.store.binding().path()));
+      assertEquals(0, fresh.transforms.get());
+      assertEquals(0, fresh.applications.get());
+      assertEquals(
+          SourceSchemaState.UPGRADE_AVAILABLE, actions.status().source().orElseThrow().state());
+      assertTrue(
+          actions.status().report().issues().stream()
+              .anyMatch(issue -> issue.code().equals("migration.restore_hold")));
+      assertTrue(fresh.editor.view().snapshot().isEmpty());
+    }
+  }
+
+  @Test
+  void unrelatedReadOnlyActorCannotBorrowAutomaticInitializerWriteAuthority() throws Exception {
+    try (var h = new Fixture()) {
+      String historical = "{\"schemaVersion\":1,\"values\":4}";
+      Files.writeString(h.store.binding().path(), historical);
+      h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.automatic(), h.access));
+      var readonly = h.nativeCall(() -> h.context.access(() -> true, () -> false));
+      var reader = h.nativeCall(() -> h.owner.open(readonly));
+      var refused = await(reader.initialize());
+      assertEquals(CommitReceipt.Persistence.NOT_ATTEMPTED, refused.persistence());
+      assertEquals(historical, Files.readString(h.store.binding().path()));
+      assertEquals(0, h.transforms.get());
+      assertFalse(Files.exists(root.resolve(".reform-recovery")));
     }
   }
 }

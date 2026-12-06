@@ -21,7 +21,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
       design.inherent.reform.definition.SchemaHistory.Classification classification,
       List<RecoveryJournal.Entry> points,
       ValidationReport report,
-      boolean historyReady) {}
+      boolean historyReady,
+      Optional<RecoveryPointRef> restoreHold) {}
 
   private record Restore(RecoveryPointRef point, MigrationInspection inspection) {}
 
@@ -116,6 +117,103 @@ public final class MigrationService<T> implements MigrationActions<T> {
           continuations.clear();
           restores.clear();
         });
+  }
+
+  /** Only a real FileOwner initializer can supply this one-shot turn. */
+  public CompletionStage<FileOwner.Receipt<T>> initialize(FileOwner<T>.InitializationTurn turn) {
+    Objects.requireNonNull(turn);
+    return context
+        .onOwner(
+            () -> {
+              turn.require(owner, OwnerContext.Right.READ);
+              return inspect(OperationDescriptor.EntryPoint.INTERNAL);
+            })
+        .thenCompose(MigrationService::completed)
+        .thenCompose(
+            inspection ->
+                context
+                    .onOwner(() -> initializeInspected(turn, inspection))
+                    .thenCompose(stage -> stage));
+  }
+
+  private CompletionStage<FileOwner.Receipt<T>> initializeInspected(
+      FileOwner<T>.InitializationTurn turn, MigrationInspection inspection) {
+    turn.require(owner, OwnerContext.Right.READ);
+    if (status.activeOperation().isPresent())
+      return CompletableFuture.completedStage(
+          turn.refused(
+              failure(
+                  "migration.recovery_pending",
+                  "A previous source operation needs inspection and reconciliation before initialization.",
+                  false)));
+    if (inspection.restoreHold.isPresent())
+      return CompletableFuture.completedStage(
+          turn.refused(
+              failure(
+                  "migration.restore_hold",
+                  "The restored source is retained; review and explicitly upgrade it when ready.",
+                  true)));
+    if (inspection.state() == SourceSchemaState.CURRENT
+        || inspection.state() == SourceSchemaState.MISSING)
+      return turn.exact(owner).thenCompose(this::refreshAfterExact);
+    if (inspection.state() != SourceSchemaState.UPGRADE_AVAILABLE)
+      return CompletableFuture.completedStage(turn.refused(inspection.report()));
+    if (options.policy() != MigrationPolicy.AUTO_DECLARED)
+      return CompletableFuture.completedStage(
+          turn.refused(
+              failure(
+                  options.policy() == MigrationPolicy.DISABLED
+                      ? "migration.disabled"
+                      : "migration.requires_confirmation",
+                  options.policy() == MigrationPolicy.DISABLED
+                      ? "Source migration is disabled for this owner."
+                      : "Review the declared upgrade before changing this source.",
+                  true)));
+    turn.require(owner, OwnerContext.Right.WRITE);
+    return completed(preview(OperationDescriptor.EntryPoint.INTERNAL))
+        .thenCompose(
+            review ->
+                context.onOwner(
+                    () -> {
+                      turn.require(owner, OwnerContext.Right.WRITE);
+                      var plan =
+                          review.plan().orElseThrow(() -> new PolicyRefusal(review.report()));
+                      if (plan.inspection.restoreHold.isPresent())
+                        throw new PolicyRefusal(
+                            "migration.restore_hold",
+                            "The restored source requires an explicit reviewed upgrade.");
+                      return commit(OperationDescriptor.EntryPoint.INTERNAL, plan);
+                    }))
+        .thenCompose(MigrationService::completed)
+        .thenApply(turn::migrated);
+  }
+
+  private CompletionStage<FileOwner.Receipt<T>> refreshAfterExact(FileOwner.Receipt<T> receipt) {
+    return owner
+        .serialized(
+            () ->
+                context
+                    .onOwner(
+                        () -> {
+                          owner.require(OwnerContext.Right.READ);
+                          return true;
+                        })
+                    .thenCompose(admitted -> observe(owner::current))
+                    .thenCompose(
+                        value ->
+                            context.onOwner(
+                                () -> {
+                                  owner.require(OwnerContext.Right.READ);
+                                  capture(value, false);
+                                  return receipt;
+                                })))
+        .exceptionally(unavailable -> receipt);
+  }
+
+  private static <R> CompletionStage<R> completed(OperationHandle<R> handle) {
+    return handle
+        .completion()
+        .thenApply(result -> result.result().orElseThrow(() -> new PolicyRefusal(result.report())));
   }
 
   private <R> OperationDescriptor<UUID, R> descriptor(String name, OwnerContext.Right right) {
@@ -262,7 +360,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
                     SourceSchemaState.UNAVAILABLE, OptionalInt.empty(), report),
                 List.of(),
                 report,
-                false);
+                false,
+                Optional.empty());
           }
           var classification =
               read.source().present()
@@ -287,7 +386,21 @@ public final class MigrationService<T> implements MigrationActions<T> {
                             false)));
           }
           current.run();
-          return new Observed(read, classification, points, report, historyReady);
+          var hold = journal.restoreHold(points, read);
+          if (hold.isPresent())
+            report =
+                report.and(
+                    new ValidationReport(
+                        List.of(
+                            new Issue(
+                                "migration.restore_hold",
+                                Issue.Severity.INFO,
+                                FieldPath.ROOT,
+                                List.of(),
+                                Map.of("operation", hold.orElseThrow().operationId().toString()),
+                                "This restored source is retained until you explicitly upgrade it.")),
+                        true));
+          return new Observed(read, classification, points, report, historyReady, hold);
         });
   }
 
@@ -299,6 +412,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
       epoch++;
       observedRevision = revision;
     }
+    if (value.read() != null) owner.observe(typed(value.read()));
+    else owner.observeUnavailable(value.classification().report());
     var inspection =
         MigrationInspection.observed(
             issuer,
@@ -306,7 +421,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
             source.schema().id(),
             source.schema().schemaVersion(),
             value.read(),
-            value.classification());
+            value.classification(),
+            value.restoreHold());
     boolean write = false;
     try {
       owner.require(OwnerContext.Right.WRITE);
@@ -592,8 +708,12 @@ public final class MigrationService<T> implements MigrationActions<T> {
                 .onWorker(
                     () -> {
                       checkpoint(execution);
-                      return journal.begin(
-                          operation, context.id(), plan.prepared, () -> checkpoint(execution));
+                      return journal.beginReviewed(
+                          operation,
+                          context.id(),
+                          plan.prepared,
+                          plan.inspection.restoreHold,
+                          () -> checkpoint(execution));
                     })
                 .thenCompose(
                     entry ->
@@ -690,7 +810,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
       boolean resuming) {
     var observedEntry = new java.util.concurrent.atomic.AtomicReference<>(initial);
     var observedPersistence =
-        new java.util.concurrent.atomic.AtomicReference<>(OwnedFile.Persistence.REFUSED);
+        new java.util.concurrent.atomic.AtomicReference<>(
+            initial.persistence().orElse(OwnedFile.Persistence.REFUSED));
     var originalReceipt = new java.util.concurrent.atomic.AtomicReference<CommitReceipt<T>>();
     return context
         .onOwner(
@@ -729,7 +850,10 @@ public final class MigrationService<T> implements MigrationActions<T> {
                         var relation = relation(inspection, entry);
                         OwnedFile.Persistence persistence;
                         if (relation == SourceRelation.TARGET)
-                          persistence = OwnedFile.Persistence.UNCHANGED;
+                          persistence =
+                              entry.originalHash().equals(entry.targetHash())
+                                  ? OwnedFile.Persistence.UNCHANGED
+                                  : OwnedFile.Persistence.SAVED;
                         else {
                           if (relation != SourceRelation.ORIGINAL) throw stale();
                           entry =

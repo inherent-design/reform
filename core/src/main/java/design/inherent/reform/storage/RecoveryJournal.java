@@ -23,7 +23,10 @@ public final class RecoveryJournal<T> {
     private final byte[] original, target;
     private final String lastHash;
     private final long byteCount;
-    private final boolean declarationsMatch, writeEntered, publicationPending;
+    private final boolean declarationsMatch,
+        writeEntered,
+        publicationPending,
+        confirmedSourceRecorded;
 
     private Entry(
         Object journal,
@@ -35,7 +38,8 @@ public final class RecoveryJournal<T> {
         long byteCount,
         boolean declarationsMatch,
         boolean writeEntered,
-        boolean publicationPending) {
+        boolean publicationPending,
+        boolean confirmedSourceRecorded) {
       this.journal = journal;
       this.intent = intent;
       this.last = last;
@@ -46,6 +50,16 @@ public final class RecoveryJournal<T> {
       this.declarationsMatch = declarationsMatch;
       this.writeEntered = writeEntered;
       this.publicationPending = publicationPending;
+      this.confirmedSourceRecorded = confirmedSourceRecorded;
+    }
+
+    public int historyOrder() {
+      return intent.historyOrder();
+    }
+
+    /** Historical recorded observation, never a substitute for current source readback. */
+    public boolean confirmedSourceRecorded() {
+      return confirmedSourceRecorded;
     }
 
     public UUID operationId() {
@@ -204,6 +218,11 @@ public final class RecoveryJournal<T> {
     }
     var result = new ArrayList<Entry>();
     for (var operation : operations) result.add(read(operation));
+    var orders = new HashSet<Integer>();
+    for (var entry : result)
+      if (!orders.add(entry.historyOrder()))
+        throw corrupt("Recovery history contains an ambiguous operation order.");
+    result.sort(Comparator.comparingInt(Entry::historyOrder));
     return List.copyOf(result);
   }
 
@@ -234,6 +253,7 @@ public final class RecoveryJournal<T> {
     String prior = RecoveryFiles.hash(intentBytes);
     boolean entered = false;
     boolean publishing = false;
+    boolean confirmed = false;
     for (int sequence = 1; sequence <= states; sequence++) {
       expected.add(String.format(Locale.ROOT, "state-%03d.json", sequence));
       byte[] bytes = files.readMetadata(operation, sequence);
@@ -246,6 +266,15 @@ public final class RecoveryJournal<T> {
         throw corrupt("Recovery sequence, basis, or predecessor digest does not match.");
       entered |= record.phase() == MigrationPhase.WRITE_ENTERED;
       publishing |= record.phase() == MigrationPhase.PUBLICATION_PENDING;
+      confirmed |=
+          record.phase() == MigrationPhase.SOURCE_CONFIRMED
+              && record
+                  .persistence()
+                  .filter(
+                      value ->
+                          value == OwnedFile.Persistence.SAVED
+                              || value == OwnedFile.Persistence.UNCHANGED)
+                  .isPresent();
       last = record;
       prior = RecoveryFiles.hash(bytes);
     }
@@ -282,7 +311,8 @@ public final class RecoveryJournal<T> {
         size,
         declarationsMatch(intent),
         entered,
-        publishing);
+        publishing,
+        confirmed);
   }
 
   /**
@@ -290,6 +320,17 @@ public final class RecoveryJournal<T> {
    */
   public Entry begin(
       UUID operation, UUID context, VersionedSource.Prepared<T> prepared, Runnable current)
+      throws IOException {
+    return beginReviewed(operation, context, prepared, Optional.empty(), current);
+  }
+
+  /** The exact reviewed hold selection is an observation, never WRITE authority. */
+  public Entry beginReviewed(
+      UUID operation,
+      UUID context,
+      VersionedSource.Prepared<T> prepared,
+      Optional<RecoveryPointRef> expectedHold,
+      Runnable current)
       throws IOException {
     Objects.requireNonNull(current).run();
     if (options.policy() == MigrationPolicy.DISABLED)
@@ -304,6 +345,11 @@ public final class RecoveryJournal<T> {
     if (!actual.source().revision().equals(prepared.original().revision())
         || !actual.source().text().equals(prepared.original().text()))
       throw new PolicyRefusal("migration.source_conflict", "The source changed after preview.");
+    var hold = restoreHold(retained, prepared.original().text().orElseThrow());
+    if (!hold.equals(Objects.requireNonNull(expectedHold)))
+      throw new PolicyRefusal(
+          "migration.restore_hold",
+          "The restore hold changed; review the current source before upgrading.");
     long occupied = retained.stream().mapToLong(Entry::byteCount).sum();
     int settled = (int) retained.stream().filter(Entry::settled).count();
     long reserved =
@@ -317,6 +363,7 @@ public final class RecoveryJournal<T> {
     var intent =
         RecoveryRecord.upgrade(
             operation,
+            nextOrder(retained),
             context,
             source,
             prepared,
@@ -324,7 +371,7 @@ public final class RecoveryJournal<T> {
             confidentiality.digest(),
             options,
             reserved,
-            Optional.empty());
+            hold.map(RecoveryPointRef::operationId));
     var bytes = intent.encode(options.limits()); // refuse metadata capacity before any file effect
     current.run();
     files.writeMaterial(operation, prepared, confidentiality, current);
@@ -409,6 +456,7 @@ public final class RecoveryJournal<T> {
     var intent =
         RecoveryRecord.restore(
             operation,
+            nextOrder(retained),
             context,
             source,
             original,
@@ -429,6 +477,38 @@ public final class RecoveryJournal<T> {
         Optional.empty(),
         Optional.empty(),
         current);
+  }
+
+  /** Pure projection of this binding's verified captured history and source snapshot. */
+  public Optional<RecoveryPointRef> restoreHold(List<Entry> retained, TextStore.Read<T> observed) {
+    if (!source.store().owns(observed)
+        || retained.stream().anyMatch(entry -> entry.journal != identity))
+      throw new PolicyRefusal(
+          "migration.foreign_plan",
+          "The history or source observation belongs to another binding.");
+    return observed.source().text().flatMap(text -> restoreHold(retained, text));
+  }
+
+  private Optional<RecoveryPointRef> restoreHold(List<Entry> retained, String observed) {
+    String actualHash = RecoveryFiles.hash(observed.getBytes(StandardCharsets.UTF_8));
+    Entry hold = null;
+    for (var entry :
+        retained.stream().sorted(Comparator.comparingInt(Entry::historyOrder)).toList()) {
+      if (entry.kind() == MigrationKind.RESTORE && entry.targetHash().equals(actualHash))
+        hold = entry;
+      if (hold != null
+          && entry.kind() == MigrationKind.UPGRADE
+          && entry.confirmedSourceRecorded()
+          && entry.clearsRestoreHold().filter(hold.operationId()::equals).isPresent()
+          && entry.originalHash().equals(hold.targetHash())) hold = null;
+    }
+    return Optional.ofNullable(hold).map(Entry::point);
+  }
+
+  private static int nextOrder(List<Entry> retained) {
+    int previous = retained.stream().mapToInt(Entry::historyOrder).max().orElse(0);
+    if (previous == Integer.MAX_VALUE) throw capacity("Recovery history order is exhausted.");
+    return previous + 1;
   }
 
   private Entry ownCurrent(Entry expected) throws IOException {

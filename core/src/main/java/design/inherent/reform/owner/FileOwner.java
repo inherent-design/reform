@@ -363,6 +363,21 @@ public final class FileOwner<T> {
      * Explicit admitted initialization. Opening a form or reading a missing file never does this.
      */
     public CompletionStage<Receipt<T>> initialize() {
+      var service = migrationActions;
+      if (service == null) return initializeExact();
+      var turn = new InitializationTurn(this);
+      return context
+          .onOwner(
+              () -> {
+                turn.begin(migrationPort);
+                return true;
+              })
+          .thenCompose(admitted -> service.initialize(turn))
+          .exceptionally(this::unattempted)
+          .whenComplete((result, failure) -> turn.close());
+    }
+
+    private CompletionStage<Receipt<T>> initializeExact() {
       if (initialization == Initialization.DEFER_MISSING)
         return lane.submit(
             () ->
@@ -657,6 +672,52 @@ public final class FileOwner<T> {
     }
   }
 
+  /** One real initializer invocation. This cannot be manufactured from an entry-point enum. */
+  public final class InitializationTurn implements AutoCloseable {
+    private final Session session;
+    private final AtomicBoolean started = new AtomicBoolean();
+    private volatile boolean open = true;
+
+    private InitializationTurn(Session session) {
+      this.session = session;
+    }
+
+    private void begin(MigrationPort expected) {
+      if (!started.compareAndSet(false, true))
+        throw new PolicyRefusal("owner.consumed", "The initialization turn was already entered.");
+      require(expected, OwnerContext.Right.READ);
+    }
+
+    public void require(MigrationPort expected, OwnerContext.Right right) {
+      if (!open || !started.get() || expected != migrationPort || session.access != expected.access)
+        throw new PolicyRefusal(
+            "owner.session", "Initialization must use its original actor and source binding.");
+      session.require(right);
+    }
+
+    public CompletionStage<Receipt<T>> exact(MigrationPort expected) {
+      require(expected, OwnerContext.Right.READ);
+      return session.initializeExact();
+    }
+
+    public Receipt<T> refused(ValidationReport report) {
+      return session.unattempted(new PolicyRefusal(report));
+    }
+
+    @SuppressWarnings("unchecked") // The retained service supplies this exact FileOwner's receipt.
+    public Receipt<T> migrated(design.inherent.reform.migration.MigrationReceipt<T> migration) {
+      var receipt = migration.originalReceipt();
+      if (receipt.isPresent() && receipt.orElseThrow() instanceof FileOwner.Receipt<?> actual)
+        return (Receipt<T>) actual;
+      return refused(migration.report());
+    }
+
+    @Override
+    public void close() {
+      open = false;
+    }
+  }
+
   /**
    * Internal bridge to this exact original owner. Only FileOwner can mint it; a migration service
    * borrows its context and source lane rather than allocating another owner or writer.
@@ -707,6 +768,16 @@ public final class FileOwner<T> {
       current();
       access.require(right);
       current();
+    }
+
+    public void observeUnavailable(ValidationReport report) {
+      require(OwnerContext.Right.READ);
+      sourceObservation.updateAndGet(before -> before.failed(report));
+    }
+
+    public void observe(TextStore.Read<T> observed) {
+      require(OwnerContext.Right.READ);
+      actor.observation(observed);
     }
 
     public SettingsHandle.Revision revision() {
@@ -803,7 +874,7 @@ public final class FileOwner<T> {
     }
   }
 
-  private design.inherent.reform.migration.MigrationActions<T> migrationActions;
+  private volatile design.inherent.reform.migration.MigrationService<T> migrationActions;
   private design.inherent.reform.migration.MigrationOptions migrationOptions;
 
   /** Configure one retained evolution service over this owner's exact source and actual access. */

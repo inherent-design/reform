@@ -235,7 +235,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
                             widget instanceof EditBox
                                 && widget.getMessage().getString().equals("Amount")));
         retiredNumber.insertText("9");
-        retiredAction.onPress();
+        NativeClientProbe.pressRetired(retiredAction);
         check("retired input callback cannot alter accepted state", value().amount() == .371);
         click(caller, toggle());
         next(8);

@@ -11,6 +11,7 @@ import design.inherent.reform.presentation.*;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.storage.*;
+import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.*;
 import java.nio.file.Path;
 import java.util.*;
@@ -50,6 +51,42 @@ class ClientSectionPartsTest {
               List.of(
                   new FormLayout.Group(
                       "choices", "test.choices", "Choices", "", List.of(FIRST, SECOND)))));
+
+  @Test
+  void saveFeedbackKeepsConfirmedEffectsWhenEditorAcknowledgementIsUnavailable() throws Exception {
+    try (var h = new Host(directory)) {
+      DocumentActions.result(
+              h.actions.edit(
+                  OperationDescriptor.EntryPoint.GUI,
+                  new DraftEdit(
+                      h.actions.view().snapshot().orElseThrow().target(FIRST).typing(),
+                      new DraftEdit.SetRaw("edited"))))
+          .toCompletableFuture()
+          .join();
+      var completed =
+          DocumentActions.result(h.actions.save(OperationDescriptor.EntryPoint.GUI))
+              .toCompletableFuture()
+              .join();
+      assertEquals(SaveResult.Acknowledgement.CONFIRMED, completed.acknowledgement());
+      var bytes = java.nio.file.Files.readAllBytes(directory.resolve("section.json"));
+      assertTrue(CommitFeedback.summary(SaveResult.of(completed)).getString().contains("Saved"));
+      // Presentation control only: actual closed-editor behaviour is qualified in core
+      // EditorActorTest.
+      var unavailable =
+          new EditorActor.Commit<>(
+              completed.receipt(),
+              ValidationReport.VALID,
+              completed.capturedDraft(),
+              Optional.empty(),
+              SaveResult.Acknowledgement.UNAVAILABLE);
+      var summary = CommitFeedback.summary(SaveResult.of(unavailable)).getString();
+      assertTrue(summary.contains("Saved"));
+      assertTrue(summary.contains("could not acknowledge"));
+      assertTrue(summary.contains("inspect the saved value"));
+      assertEquals(summary, CommitFeedback.details(unavailable).summary().getString());
+      assertArrayEquals(bytes, java.nio.file.Files.readAllBytes(directory.resolve("section.json")));
+    }
+  }
 
   @Test
   void authoredLayoutAcceptsOnlyTheAdmittedActiveSubsetWithoutInventingAnotherField() {

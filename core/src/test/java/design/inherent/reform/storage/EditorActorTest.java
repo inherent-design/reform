@@ -16,6 +16,7 @@ import design.inherent.reform.owner.CommitReceipt;
 import design.inherent.reform.owner.EditorActor;
 import design.inherent.reform.owner.FileOwner;
 import design.inherent.reform.owner.OwnerContext;
+import design.inherent.reform.owner.SaveResult;
 import design.inherent.reform.serialization.JsonLimits;
 import design.inherent.reform.validation.ValidationReport;
 import design.inherent.reform.value.ValueTypes;
@@ -259,6 +260,23 @@ class EditorActorTest {
   }
 
   @Test
+  void applicationOnlyCompletionDoesNotInventADraftAcknowledgementOrRepeatPersistence()
+      throws Exception {
+    try (var h = new Harness(true)) {
+      var before = Files.readString(h.path);
+      int writes = h.writes.get();
+      var completed = await(h.actor.applySaved(() -> {}));
+      var summary = SaveResult.of(completed);
+      assertEquals(
+          CommitReceipt.Persistence.NOT_ATTEMPTED, summary.receipt().orElseThrow().persistence());
+      assertEquals(SaveResult.Acknowledgement.NOT_ATTEMPTED, summary.acknowledgement());
+      assertTrue(summary.capturedDraft().isEmpty());
+      assertEquals(before, Files.readString(h.path));
+      assertEquals(writes, h.writes.get());
+    }
+  }
+
+  @Test
   void reviewedSaveChecksEveryIdentityBeforePreparingOrWriting() throws Exception {
     try (var h = new Harness(true)) {
       await(h.actor.setRaw(COUNT_PATH, "3"));
@@ -320,6 +338,15 @@ class EditorActorTest {
       var saved = await(h.actor.save(revision, () -> {}));
       assertEquals(CommitReceipt.Persistence.SAVED, saved.receipt().orElseThrow().persistence());
       assertFalse(h.actor.view().dirty());
+      var summary = SaveResult.of(saved);
+      assertSame(saved, summary.commit());
+      assertSame(saved.receipt().orElseThrow(), summary.receipt().orElseThrow());
+      assertSame(saved.editorReport(), summary.editorReport());
+      assertEquals(SaveResult.Acknowledgement.CONFIRMED, summary.acknowledgement());
+      assertEquals(revision, summary.capturedDraft().orElseThrow());
+      assertEquals(
+          DraftRevision.of(h.actor.view().snapshot().orElseThrow()),
+          summary.currentDraft().orElseThrow());
     }
   }
 
@@ -335,6 +362,12 @@ class EditorActorTest {
       h.releaseWrite.countDown();
       var saved = await(saving);
       assertEquals(CommitReceipt.Persistence.SAVED, saved.receipt().orElseThrow().persistence());
+      var summary = SaveResult.of(saved);
+      assertEquals(SaveResult.Acknowledgement.NEWER_DRAFT_RETAINED, summary.acknowledgement());
+      assertEquals(reviewed, summary.capturedDraft().orElseThrow());
+      assertEquals(
+          DraftRevision.of(h.actor.view().snapshot().orElseThrow()),
+          summary.currentDraft().orElseThrow());
       assertEquals(3, h.owner.handle().view().value().orElseThrow().count());
       assertTrue(Files.readString(h.path).contains("\"count\": 3"));
       assertTrue(h.actor.view().dirty());
@@ -465,8 +498,13 @@ class EditorActorTest {
       waitFor(h.written);
       h.actor.close();
       h.releaseWrite.countDown();
+      var completed = await(saving);
       assertEquals(
-          CommitReceipt.Persistence.SAVED, await(saving).receipt().orElseThrow().persistence());
+          CommitReceipt.Persistence.SAVED, completed.receipt().orElseThrow().persistence());
+      var summary = SaveResult.of(completed);
+      assertEquals(SaveResult.Acknowledgement.UNAVAILABLE, summary.acknowledgement());
+      assertTrue(summary.capturedDraft().isPresent());
+      assertTrue(summary.currentDraft().isEmpty());
       assertEquals(EditorActor.Availability.CLOSED, h.actor.view().availability());
       assertTrue(h.actor.view().snapshot().isEmpty());
       assertTrue(Files.readString(h.path).contains("\"count\": 3"));

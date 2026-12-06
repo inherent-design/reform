@@ -101,11 +101,13 @@ class EditSessionProperties {
         case 7 -> {
           if (pending != null) {
             model.baseline = model.submitted;
-            session.acknowledge(
-                pending,
-                new DraftTreeTest.Profile(
-                    "Initial", Integer.parseInt(model.submitted), List.of(10, 20)),
-                "saved-" + ++revision);
+            session
+                .acknowledge(
+                    pending,
+                    new DraftTreeTest.Profile(
+                        "Initial", Integer.parseInt(model.submitted), List.of(10, 20)),
+                    "saved-" + ++revision)
+                .state();
             pending = null;
             model.submitted = null;
           }

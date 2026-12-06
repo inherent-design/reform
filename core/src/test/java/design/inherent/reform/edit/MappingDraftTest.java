@@ -166,7 +166,8 @@ class MappingDraftTest {
     session.setRaw(part(b, FieldPath.Part.VALUE), "-");
     var actual = draft(TYPE, "{\"b\":2,\"a\":3}");
     assertEquals(
-        EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submitted, actual, "source-2"));
+        EditSession.Acknowledgement.ACCEPTED,
+        session.acknowledge(submitted, actual, "source-2").state());
     assertEquals(
         List.of(b.id(), a.id()),
         mapping(session.baseline()).rows().stream().map(DraftNode.Row::id).toList());
@@ -209,7 +210,7 @@ class MappingDraftTest {
     var submitted = session.prepareSubmission().submission().orElseThrow();
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(submitted, draft(type, "{\"b\":2,\"a\":1}"), "next"));
+        session.acknowledge(submitted, draft(type, "{\"b\":2,\"a\":1}"), "next").state());
     assertEquals(
         List.of(rows.get(1).id(), rows.getFirst().id()),
         mapping(session.snapshot().draft()).rows().stream().map(DraftNode.Row::id).toList());

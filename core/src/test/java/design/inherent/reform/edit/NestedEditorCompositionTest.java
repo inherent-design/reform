@@ -148,7 +148,9 @@ class NestedEditorCompositionTest {
       session.markInFlight(save);
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(save, draft(save.candidate().authoredJson()), "acknowledged"));
+          session
+              .acknowledge(save, draft(save.candidate().authoredJson()), "acknowledged")
+              .state());
       assertFalse(session.dirty());
       assertEquals(
           new Profile(List.of(Optional.empty(), Optional.empty()), 12),

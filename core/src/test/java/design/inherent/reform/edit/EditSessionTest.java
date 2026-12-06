@@ -41,6 +41,27 @@ class EditSessionTest {
   }
 
   @Test
+  void acknowledgementReportsActualRetainedInputRatherThanMerelyANewerVersion() {
+    try (var editor = session()) {
+      var submitted = submit(editor);
+      editor.setRaw(NAME, "Later");
+      var accepted = editor.acknowledge(submitted, submitted.candidate().draft(), "saved-2");
+      assertEquals(EditSession.Acknowledgement.ACCEPTED, accepted.state());
+      assertTrue(accepted.newerDraftRetained());
+      assertEquals("Later", value(editor).name());
+    }
+    try (var editor = session()) {
+      var submitted = submit(editor);
+      editor.setRaw(NAME, "Later");
+      assertTrue(editor.undo());
+      assertTrue(editor.snapshot().version() > submitted.draftVersion());
+      var accepted = editor.acknowledge(submitted, submitted.candidate().draft(), "saved-2");
+      assertEquals(EditSession.Acknowledgement.ACCEPTED, accepted.state());
+      assertFalse(accepted.newerDraftRetained());
+    }
+  }
+
+  @Test
   void typingCoalescesOnlyWithinItsExplicitFieldGroup() {
     var session = session();
     var group = session.beginGroup(COUNT);
@@ -147,7 +168,7 @@ class EditSessionTest {
         () -> session.stage(session.snapshot().target(FieldPath.ROOT), replacement, "Import"));
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(pending, pending.candidate().draft(), "saved-2"));
+        session.acknowledge(pending, pending.candidate().draft(), "saved-2").state());
     assertTrue(session.canRedo());
   }
 
@@ -224,8 +245,10 @@ class EditSessionTest {
     session.setRaw(NAME, "Later");
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(
-            submission, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "saved-2"));
+        session
+            .acknowledge(
+                submission, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "saved-2")
+            .state());
     assertEquals("Later", value(session).name());
     assertEquals(3, value(session).count());
     assertTrue(session.dirty());
@@ -234,8 +257,9 @@ class EditSessionTest {
     var submitted = submit(second);
     second.markInFlight(submitted);
     second.revert();
-    second.acknowledge(
-        submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "saved-2");
+    second
+        .acknowledge(submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "saved-2")
+        .state();
     assertEquals(2, value(second).count());
     assertTrue(second.dirty());
   }
@@ -247,8 +271,9 @@ class EditSessionTest {
     var submitted = submit(session);
     session.markInFlight(submitted);
     session.setRaw(COUNT, "1e+");
-    session.acknowledge(
-        submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "saved-2");
+    session
+        .acknowledge(submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "saved-2")
+        .state();
     assertEquals("1e+", ((DraftNode.Scalar) session.snapshot().draft().at(COUNT)).raw());
     assertEquals(EditSession.PreparationState.INVALID, session.prepareSubmission().state());
   }
@@ -266,8 +291,10 @@ class EditSessionTest {
     assertFalse(session.discardPrepared(submitted));
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(
-            submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "reconciled"));
+        session
+            .acknowledge(
+                submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "reconciled")
+            .state());
     assertFalse(session.dirty());
   }
 
@@ -279,15 +306,19 @@ class EditSessionTest {
     session.reload(new DraftTreeTest.Profile("Reloaded", 7, List.of()), "saved-7");
     assertEquals(
         EditSession.Acknowledgement.STALE,
-        session.acknowledge(
-            submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "late"));
+        session
+            .acknowledge(
+                submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "late")
+            .state());
     assertEquals(7, value(session).count());
     assertFalse(session.canUndo());
     var fresh = submit(session);
     session.close();
     assertEquals(
         EditSession.Acknowledgement.STALE,
-        session.acknowledge(fresh, new DraftTreeTest.Profile("Ignored", 1, List.of()), "closed"));
+        session
+            .acknowledge(fresh, new DraftTreeTest.Profile("Ignored", 1, List.of()), "closed")
+            .state());
     assertEquals(EditSession.PreparationState.CLOSED, session.prepareSubmission().state());
     assertThrows(IllegalStateException.class, () -> session.setRaw(COUNT, "1"));
   }
@@ -302,7 +333,7 @@ class EditSessionTest {
     assertFalse(second.failed(foreign, EditSession.Failure.REFUSED));
     assertEquals(
         EditSession.Acknowledgement.STALE,
-        second.acknowledge(foreign, foreign.candidate().value(), "foreign"));
+        second.acknowledge(foreign, foreign.candidate().value(), "foreign").state());
     assertEquals(
         EditSession.TargetState.FOREIGN,
         second.locate(foreign, SourcePath.ROOT.property("name")).state());
@@ -338,8 +369,10 @@ class EditSessionTest {
     var submitted = submit(session);
     session.markInFlight(submitted);
     session.setRaw(NAME, "Later");
-    session.acknowledge(
-        submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "normalized");
+    session
+        .acknowledge(
+            submitted, new DraftTreeTest.Profile("Initial", 3, List.of(10, 20)), "normalized")
+        .state();
     assertEquals("3", ((DraftNode.Scalar) session.snapshot().draft().at(COUNT)).raw());
     assertTrue(session.undo());
     assertFalse(session.dirty());
@@ -407,8 +440,10 @@ class EditSessionTest {
     session.setRaw(NAME, "Later");
     assertEquals(
         EditSession.Acknowledgement.REVIEW_REQUIRED,
-        session.acknowledge(
-            submitted, new DraftTreeTest.Profile("Initial", 4, List.of(10, 20)), "saved-2"));
+        session
+            .acknowledge(
+                submitted, new DraftTreeTest.Profile("Initial", 4, List.of(10, 20)), "saved-2")
+            .state());
     assertEquals("Later", value(session).name());
     assertEquals(3, value(session).count());
     var review = session.review().orElseThrow();
@@ -472,8 +507,10 @@ class EditSessionTest {
     long oldCost = session.historyCost();
     assertEquals(
         EditSession.Acknowledgement.INVALID_OBSERVATION,
-        session.acknowledge(
-            submitted, new DraftTreeTest.Profile("Initial", 1000, List.of(10, 20)), "saved-2"));
+        session
+            .acknowledge(
+                submitted, new DraftTreeTest.Profile("Initial", 1000, List.of(10, 20)), "saved-2")
+            .state());
     assertEquals(before, session.snapshot());
     assertSame(oldBaseline, session.baseline());
     assertEquals(oldCost, session.historyCost());
@@ -488,8 +525,10 @@ class EditSessionTest {
     assertEquals(retained, session.snapshot());
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(
-            submitted, new DraftTreeTest.Profile("Initial", 1000, List.of(10, 20)), "saved-2"));
+        session
+            .acknowledge(
+                submitted, new DraftTreeTest.Profile("Initial", 1000, List.of(10, 20)), "saved-2")
+            .state());
     assertEquals(1000, value(session).count());
     assertFalse(session.canUndo());
   }
@@ -513,16 +552,17 @@ class EditSessionTest {
     var saved = new DraftTreeTest.Profile("Initial", 1000, List.of(10, 20));
     assertEquals(
         EditSession.Acknowledgement.INVALID_OBSERVATION,
-        session.acknowledge(submitted, saved, "saved-2"));
+        session.acknowledge(submitted, saved, "saved-2").state());
     assertEquals(before, session.snapshot());
     session.discardHistory();
     assertEquals(
         EditSession.Acknowledgement.INVALID_OBSERVATION,
-        session.acknowledge(submitted, saved, "saved-2"));
+        session.acknowledge(submitted, saved, "saved-2").state());
     session.setRaw(NAME, "Small");
     session.discardHistory();
     assertEquals(
-        EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submitted, saved, "saved-2"));
+        EditSession.Acknowledgement.ACCEPTED,
+        session.acknowledge(submitted, saved, "saved-2").state());
     assertEquals("Small", value(session).name());
     assertEquals(1000, value(session).count());
     assertTrue(session.dirty());
@@ -536,8 +576,10 @@ class EditSessionTest {
     session.markInFlight(submitted);
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(
-            submitted, new DraftTreeTest.Profile("Initial", 4, List.of(10, 20)), "saved-2"));
+        session
+            .acknowledge(
+                submitted, new DraftTreeTest.Profile("Initial", 4, List.of(10, 20)), "saved-2")
+            .state());
     assertEquals(4, value(session).count());
     assertTrue(session.undo());
     assertEquals(2, value(session).count());

@@ -65,7 +65,8 @@ class OptionalProperties {
       var observed =
           DraftTree.fromParsed(type, JsonInput.read(source, limits), DraftLimits.CONFIGURATION);
       assertEquals(
-          EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submission, observed, "two"));
+          EditSession.Acknowledgement.ACCEPTED,
+          session.acknowledge(submission, observed, "two").state());
       var raw = (DraftNode.OptionalValue) session.snapshot().draft().root();
       assertEquals(expected.present(), raw.present());
       assertEquals(expected.raw(), ((DraftNode.Scalar) raw.value()).raw());

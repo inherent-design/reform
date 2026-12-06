@@ -213,7 +213,8 @@ class UnitDraftTest {
       var submission = s.prepareSubmission().submission().orElseThrow();
       edit(s, FieldPath.ROOT, new DraftEdit.SetUnitRaw("tiny", "0.2"));
       var later = s.snapshot().draft().root();
-      assertEquals(EditSession.Acknowledgement.ACCEPTED, s.acknowledge(submission, 0.2, "two"));
+      assertEquals(
+          EditSession.Acknowledgement.ACCEPTED, s.acknowledge(submission, 0.2, "two").state());
       assertEquals(later, s.snapshot().draft().root());
       assertTrue(s.dirty());
       assertTrue(s.snapshot().inspect().candidate().isEmpty());

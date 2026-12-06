@@ -119,7 +119,9 @@ class OptionalDraftTest {
       session.setRaw(CONTENT, "9");
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submission, draft("{\"name\":\"b\",\"height\":null}"), "two"));
+          session
+              .acknowledge(submission, draft("{\"name\":\"b\",\"height\":null}"), "two")
+              .state());
       assertEquals("9", ((DraftNode.Scalar) session.snapshot().draft().at(CONTENT)).raw());
       assertFalse(session.dirty());
       session.edit(OPTION, n -> ((DraftNode.OptionalValue) n).withPresent(true), "Restore");
@@ -163,7 +165,7 @@ class OptionalDraftTest {
       session.setRaw(contents.row(rows.getFirst().id()), "-");
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submission, Optional.of(List.of(1, 2)), "two"));
+          session.acknowledge(submission, Optional.of(List.of(1, 2)), "two").state());
       assertEquals(
           rows.stream().map(DraftNode.Row::id).toList(),
           ((DraftNode.Sequence) session.baseline().at(contents))

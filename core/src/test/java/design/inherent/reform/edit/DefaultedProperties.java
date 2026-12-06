@@ -66,7 +66,8 @@ class DefaultedProperties {
           DraftTree.fromParsed(
               type, JsonInput.read(nativeSource, limits), DraftLimits.CONFIGURATION);
       assertEquals(
-          EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submission, observed, "two"));
+          EditSession.Acknowledgement.ACCEPTED,
+          session.acknowledge(submission, observed, "two").state());
       var node = (DraftNode.Defaulted) session.snapshot().draft().at(path);
       assertEquals(expected.overridden(), node.overridden());
       assertEquals(expected.raw(), ((DraftNode.Scalar) node.value()).raw());

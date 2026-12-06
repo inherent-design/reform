@@ -122,7 +122,7 @@ class SetDraftTest {
       session.setRaw(FieldPath.ROOT.row(before.getFirst().id()), "-");
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submitted, draft("[2,1]"), "two"));
+          session.acknowledge(submitted, draft("[2,1]"), "two").state());
       assertEquals(
           List.of(before.get(1).id(), before.getFirst().id()),
           rows(session.baseline()).rows().stream().map(DraftNode.Row::id).toList());
@@ -186,7 +186,8 @@ class SetDraftTest {
               JsonInput.read("[{\"key\":[2,1.00],\"value\":\"island\"}]", JSON),
               DraftLimits.CONFIGURATION);
       assertEquals(
-          EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submitted, observed, "two"));
+          EditSession.Acknowledgement.ACCEPTED,
+          session.acknowledge(submitted, observed, "two").state());
       assertEquals(
           entry.id(), ((DraftNode.Mapping) session.baseline().root()).rows().getFirst().id());
       assertEquals(

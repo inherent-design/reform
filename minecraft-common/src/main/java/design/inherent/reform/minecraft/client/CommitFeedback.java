@@ -2,6 +2,7 @@ package design.inherent.reform.minecraft.client;
 
 import design.inherent.reform.owner.CommitReceipt;
 import design.inherent.reform.owner.EditorActor;
+import design.inherent.reform.owner.SaveResult;
 import design.inherent.reform.validation.ValidationReport;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,27 @@ final class CommitFeedback {
 
   static OperationScreen.Outcome details(EditorActor.Commit<?> result) {
     var rows = new ArrayList<OperationScreen.Detail>();
+    var summary = SaveResult.of(result);
+    rows.add(
+        new OperationScreen.Detail(
+            text("editor_acknowledgement", "Editor acknowledgement"),
+            acknowledgement(summary.acknowledgement())));
+    summary
+        .capturedDraft()
+        .ifPresent(
+            value ->
+                rows.add(
+                    OperationScreen.Detail.technical(
+                        text("submitted_draft", "Submitted draft"),
+                        Component.literal(value.toString()))));
+    summary
+        .currentDraft()
+        .ifPresent(
+            value ->
+                rows.add(
+                    OperationScreen.Detail.technical(
+                        text("acknowledged_current_draft", "Draft observed at acknowledgement"),
+                        Component.literal(value.toString()))));
     rows.add(
         new OperationScreen.Detail(
             text("result_scope", "Result scope"),
@@ -79,12 +101,7 @@ final class CommitFeedback {
         rows,
         text("editor_diagnostics", "Editor acknowledgement diagnostics"),
         result.editorReport());
-    return new OperationScreen.Outcome(
-        result
-            .receipt()
-            .map(CommitFeedback::summary)
-            .orElseGet(() -> text("receipt_absent", "No owner receipt")),
-        rows);
+    return new OperationScreen.Outcome(summary(summary), rows);
   }
 
   private static void report(
@@ -104,6 +121,40 @@ final class CommitFeedback {
               text("diagnostic_details", "Diagnostic details"),
               Component.literal(issue.severity() + " · " + issue.code() + "\n" + issue.path())));
     }
+  }
+
+  static Component summary(SaveResult<?> result) {
+    var value =
+        result
+            .receipt()
+            .map(CommitFeedback::summary)
+            .orElseGet(() -> text("receipt_absent", "No owner receipt"))
+            .copy();
+    if (result.acknowledgement() == SaveResult.Acknowledgement.NEWER_DRAFT_RETAINED)
+      value.append(" · ").append(text("later_draft_retained", "Later edits remain in the editor."));
+    if (result.acknowledgement() == SaveResult.Acknowledgement.UNAVAILABLE)
+      value
+          .append(" · ")
+          .append(
+              text(
+                  "editor_acknowledgement_unavailable",
+                  "The editor could not acknowledge this result. Keep the draft and inspect the saved value before saving again."));
+    if (!result.editorReport().issues().isEmpty())
+      value.append("\n").append(result.editorReport().issues().getFirst().fallback());
+    return value;
+  }
+
+  private static Component acknowledgement(SaveResult.Acknowledgement value) {
+    return switch (value) {
+      case NOT_ATTEMPTED ->
+          text("editor_acknowledgement_not_attempted", "No draft acknowledgement was attempted");
+      case CONFIRMED -> text("editor_acknowledgement_confirmed", "Submitted draft acknowledged");
+      case NEWER_DRAFT_RETAINED ->
+          text(
+              "editor_acknowledgement_later", "Submitted draft acknowledged; later edits retained");
+      case UNAVAILABLE ->
+          text("editor_acknowledgement_missing", "Editor acknowledgement is unavailable");
+    };
   }
 
   static Component summary(CommitReceipt<?> receipt) {

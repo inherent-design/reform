@@ -162,7 +162,7 @@ class TaggedDraftTest {
       session.setRaw(CAVERN_PATH.field("open"), "true");
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submission, new Land(7, List.of(1, 2)), "two"));
+          session.acknowledge(submission, new Land(7, List.of(1, 2)), "two").state());
       assertEquals("7", ((DraftNode.Scalar) session.snapshot().draft().at(HEIGHT_PATH)).raw());
       assertEquals(
           "true",
@@ -196,7 +196,7 @@ class TaggedDraftTest {
       session.setRaw(HEIGHT_PATH, "-");
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submission, new Land(7, List.of(1, 2)), "two"));
+          session.acknowledge(submission, new Land(7, List.of(1, 2)), "two").state());
       assertEquals(
           new Cavern(true), session.snapshot().inspect().candidate().orElseThrow().value());
       assertEquals("-", ((DraftNode.Scalar) session.snapshot().draft().at(HEIGHT_PATH)).raw());

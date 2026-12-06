@@ -32,8 +32,9 @@ class TaggedProperties {
           editActive ? later == 101 ? "-" : String.valueOf(later) : String.valueOf(submitted);
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(
-              submission, new TaggedDraftTest.Land(submitted, List.of(1, 2)), "two"));
+          session
+              .acknowledge(submission, new TaggedDraftTest.Land(submitted, List.of(1, 2)), "two")
+              .state());
       assertEquals(
           expectedRaw,
           ((DraftNode.Scalar) session.snapshot().draft().at(TaggedDraftTest.HEIGHT_PATH)).raw());

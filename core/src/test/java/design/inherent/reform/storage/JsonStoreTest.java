@@ -282,8 +282,9 @@ class JsonStoreTest {
     var observed = result.observation().orElseThrow();
     assertEquals(
         EditSession.Acknowledgement.ACCEPTED,
-        session.acknowledge(
-            submission, observed.draft().orElseThrow(), observed.source().revision()));
+        session
+            .acknowledge(submission, observed.draft().orElseThrow(), observed.source().revision())
+            .state());
     assertEquals(new Profile(3, "Default"), store.read().candidate().orElseThrow().value());
     assertEquals(
         new Profile(3, "Later"), session.snapshot().inspect().candidate().orElseThrow().value());

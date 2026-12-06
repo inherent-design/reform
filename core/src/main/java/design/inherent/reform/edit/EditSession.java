@@ -37,6 +37,18 @@ public final class EditSession<T> implements AutoCloseable {
     OBSERVATION_UNAVAILABLE
   }
 
+  /** The original acknowledgement decision plus whether it actually retained later input. */
+  public record AcknowledgementResult(Acknowledgement state, boolean newerDraftRetained) {
+    public AcknowledgementResult {
+      Objects.requireNonNull(state);
+      if (newerDraftRetained
+          && state != Acknowledgement.ACCEPTED
+          && state != Acknowledgement.REVIEW_REQUIRED)
+        throw new IllegalArgumentException(
+            "Only an admitted acknowledgement can retain later input");
+    }
+  }
+
   public enum Failure {
     UNATTEMPTED,
     REFUSED,
@@ -514,10 +526,10 @@ public final class EditSession<T> implements AutoCloseable {
   }
 
   /** Supply only an actual observed backend result; this model performs no write or rollback. */
-  public Acknowledgement acknowledge(
+  public AcknowledgementResult acknowledge(
       Submission<T> submission, DraftTree observed, String newRevision) {
     thread();
-    if (!current(submission)) return Acknowledgement.STALE;
+    if (!current(submission)) return new AcknowledgementResult(Acknowledgement.STALE, false);
     revision(newRevision);
     final DraftTree actualTree, next;
     final List<History> nextUndo, nextRedo;
@@ -569,6 +581,7 @@ public final class EditSession<T> implements AutoCloseable {
     } catch (RuntimeException unavailable) {
       return unavailableObservation();
     }
+    boolean retainedLaterInput = !current.sameInput(submission.candidate().draft());
     baseline = actualTree;
     current = next;
     sourceRevision = newRevision;
@@ -583,16 +596,18 @@ public final class EditSession<T> implements AutoCloseable {
     redo.clear();
     redo.addAll(nextRedo);
     trimHistory();
-    return needsReview ? Acknowledgement.REVIEW_REQUIRED : Acknowledgement.ACCEPTED;
+    return new AcknowledgementResult(
+        needsReview ? Acknowledgement.REVIEW_REQUIRED : Acknowledgement.ACCEPTED,
+        retainedLaterInput);
   }
 
   private static boolean hasBasis(History history) {
     return history.before().basis().isPresent() || history.after().basis().isPresent();
   }
 
-  public Acknowledgement acknowledge(Submission<T> submission, T actual, String newRevision) {
+  public AcknowledgementResult acknowledge(Submission<T> submission, T actual, String newRevision) {
     thread();
-    if (!current(submission)) return Acknowledgement.STALE;
+    if (!current(submission)) return new AcknowledgementResult(Acknowledgement.STALE, false);
     final DraftTree observed;
     try {
       observed = DraftTree.from(schema.type(), actual, limits);
@@ -602,9 +617,9 @@ public final class EditSession<T> implements AutoCloseable {
     return acknowledge(submission, observed, newRevision);
   }
 
-  private Acknowledgement unavailableObservation() {
+  private AcknowledgementResult unavailableObservation() {
     pendingState = PendingState.OBSERVATION_UNAVAILABLE;
-    return Acknowledgement.INVALID_OBSERVATION;
+    return new AcknowledgementResult(Acknowledgement.INVALID_OBSERVATION, false);
   }
 
   /** A save receipt can be known even when a qualified authorized readback is unavailable. */

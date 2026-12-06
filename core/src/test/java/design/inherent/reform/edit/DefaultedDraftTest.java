@@ -42,7 +42,7 @@ class DefaultedDraftTest {
       session.markInFlight(submitted);
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submitted, draft("{\"name\":\"b\",\"height\":4}"), "two"));
+          session.acknowledge(submitted, draft("{\"name\":\"b\",\"height\":4}"), "two").state());
       var current = (DraftNode.Defaulted) session.snapshot().draft().at(HEIGHT_PATH);
       assertTrue(current.overridden());
       assertEquals("4", ((DraftNode.Scalar) current.value()).raw());
@@ -76,7 +76,9 @@ class DefaultedDraftTest {
       var submitted = session.prepareSubmission().submission().orElseThrow();
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submitted, draft("{\"name\":\"b\",\"values\":[1,2]}"), "two"));
+          session
+              .acknowledge(submitted, draft("{\"name\":\"b\",\"values\":[1,2]}"), "two")
+              .state());
       var current = (DraftNode.Defaulted) session.snapshot().draft().at(field);
       var actual = ((DraftNode.Sequence) current.value()).rows();
       assertTrue(
@@ -209,7 +211,7 @@ class DefaultedDraftTest {
       session.setRaw(HEIGHT_VALUE, "7");
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submitted, draft("{\"name\":\"a\"}"), "two"));
+          session.acknowledge(submitted, draft("{\"name\":\"a\"}"), "two").state());
       assertFalse(((DraftNode.Defaulted) session.baseline().at(HEIGHT_PATH)).overridden());
       assertEquals(7, session.snapshot().inspect().candidate().orElseThrow().value().height());
       session.undo();
@@ -232,7 +234,7 @@ class DefaultedDraftTest {
       assertFalse(submitted.candidate().authoredJson().contains("values"));
       assertEquals(
           EditSession.Acknowledgement.ACCEPTED,
-          session.acknowledge(submitted, draft("{\"name\":\"b\"}"), "two"));
+          session.acknowledge(submitted, draft("{\"name\":\"b\"}"), "two").state());
       assertEquals("7", ((DraftNode.Scalar) session.snapshot().draft().at(HEIGHT_VALUE)).raw());
       assertEquals(
           "9", ((DraftNode.Scalar) session.snapshot().draft().at(values.row(row.id()))).raw());
@@ -305,7 +307,8 @@ class DefaultedDraftTest {
       var submitted = session.prepareSubmission().submission().orElseThrow();
       var observed = draft("{\"name\":\"a\"}");
       assertEquals(
-          EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submitted, observed, "two"));
+          EditSession.Acknowledgement.ACCEPTED,
+          session.acknowledge(submitted, observed, "two").state());
       assertEquals(
           before.stream().map(DraftNode.Row::id).toList(),
           ((DraftNode.Sequence) session.baseline().at(contents))

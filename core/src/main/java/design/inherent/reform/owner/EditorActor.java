@@ -172,7 +172,35 @@ public final class EditorActor<T> implements AutoCloseable {
   }
 
   /** A receipt remains valid even if the editor closes before its acknowledgement can be shown. */
-  public record Commit<T>(Optional<CommitReceipt<T>> receipt, ValidationReport editorReport) {}
+  public record Commit<T>(
+      Optional<CommitReceipt<T>> receipt,
+      ValidationReport editorReport,
+      Optional<DraftRevision> capturedDraft,
+      Optional<DraftRevision> currentDraft,
+      SaveResult.Acknowledgement acknowledgement) {
+    public Commit {
+      Objects.requireNonNull(receipt);
+      Objects.requireNonNull(editorReport);
+      Objects.requireNonNull(capturedDraft);
+      Objects.requireNonNull(currentDraft);
+      Objects.requireNonNull(acknowledgement);
+      if ((acknowledgement == SaveResult.Acknowledgement.CONFIRMED
+              || acknowledgement == SaveResult.Acknowledgement.NEWER_DRAFT_RETAINED)
+          && (capturedDraft.isEmpty() || currentDraft.isEmpty() || receipt.isEmpty()))
+        throw new IllegalArgumentException(
+            "Confirmed acknowledgement needs its original receipt and draft identities");
+    }
+
+    /** Non-submission completions, including application-only recovery, acknowledge no draft. */
+    public Commit(Optional<CommitReceipt<T>> receipt, ValidationReport editorReport) {
+      this(
+          receipt,
+          editorReport,
+          Optional.empty(),
+          Optional.empty(),
+          SaveResult.Acknowledgement.NOT_ATTEMPTED);
+    }
+  }
 
   /** Identified draft validation; later typing does not turn this into a different result. */
   public record Validation(
@@ -241,11 +269,22 @@ public final class EditorActor<T> implements AutoCloseable {
     final Submission<T> submission;
     final OwnerObservation<T> baseline;
     final AtomicBoolean commitInvoked = new AtomicBoolean();
+    final java.util.concurrent.atomic.AtomicReference<Commit<T>> completionObservation =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    final DraftRevision capturedDraft;
 
     CommitPlan(Model model, Submission<T> submission) {
       this.model = model;
       this.submission = submission;
       baseline = model.source;
+      capturedDraft =
+          new DraftRevision(
+              submission.candidate().schema().id(),
+              submission.context(),
+              submission.session(),
+              submission.generation(),
+              submission.draftVersion(),
+              submission.sourceRevision());
     }
   }
 
@@ -712,7 +751,8 @@ public final class EditorActor<T> implements AutoCloseable {
                                             selected.pending,
                                             observed.document().draft().orElseThrow(),
                                             observed.document().revision());
-                                    if (accepted == EditSession.Acknowledgement.INVALID_OBSERVATION)
+                                    if (accepted.state()
+                                        == EditSession.Acknowledgement.INVALID_OBSERVATION)
                                       return publish(selected);
                                     selected.pending = null;
                                     selected.source = observed;
@@ -969,6 +1009,7 @@ public final class EditorActor<T> implements AutoCloseable {
                                   if (selected != plan.model)
                                     throw new PolicyRefusal(
                                         "editor.changed", "Submission belongs to an older editor");
+                                  var acknowledgement = SaveResult.Acknowledgement.NOT_ATTEMPTED;
                                   if (failed != null) {
                                     boolean unknown =
                                         plan.commitInvoked.get() && !knownRefusal(failed);
@@ -979,20 +1020,42 @@ public final class EditorActor<T> implements AutoCloseable {
                                             : EditSession.Failure.UNATTEMPTED);
                                     if (!unknown) selected.pending = null;
                                     selected.operationReport = report(failed);
-                                  } else accept(selected, plan.submission, receipt);
+                                  } else
+                                    acknowledgement = accept(selected, plan.submission, receipt);
+                                  var completed =
+                                      new Commit<>(
+                                          Optional.ofNullable(receipt),
+                                          failed == null ? ValidationReport.VALID : report(failed),
+                                          Optional.of(plan.capturedDraft),
+                                          Optional.of(DraftRevision.of(selected.editor.snapshot())),
+                                          acknowledgement);
+                                  plan.completionObservation.set(completed);
                                   publish(selected);
-                                  return new Commit<>(
-                                      Optional.ofNullable(receipt),
-                                      failed == null ? ValidationReport.VALID : report(failed));
+                                  return completed;
                                 })
                                 .exceptionally(
-                                    unavailable ->
-                                        new Commit<>(
-                                            Optional.ofNullable(receipt), report(unavailable))))
+                                    unavailable -> {
+                                      var observed = plan.completionObservation.get();
+                                      return observed == null
+                                          ? new Commit<>(
+                                              Optional.ofNullable(receipt),
+                                              report(unavailable),
+                                              Optional.of(plan.capturedDraft),
+                                              Optional.empty(),
+                                              SaveResult.Acknowledgement.UNAVAILABLE)
+                                          : new Commit<>(
+                                              observed.receipt(),
+                                              observed.editorReport().and(report(unavailable)),
+                                              observed.capturedDraft(),
+                                              observed.currentDraft(),
+                                              observed.acknowledgement());
+                                    }))
                     .thenCompose(stage -> stage));
   }
 
-  private void accept(Model selected, Submission<T> submission, CommitReceipt<T> receipt) {
+  private SaveResult.Acknowledgement accept(
+      Model selected, Submission<T> submission, CommitReceipt<T> receipt) {
+    var acknowledgement = SaveResult.Acknowledgement.NOT_ATTEMPTED;
     selected.lastReceipt = receipt;
     selected.operationReport = receipt.persistenceReport().and(receipt.applicationReport());
     if (receipt.acknowledgesBaseline()) {
@@ -1002,14 +1065,21 @@ public final class EditorActor<T> implements AutoCloseable {
         var accepted =
             selected.editor.acknowledge(
                 submission, source.document().draft().orElseThrow(), source.document().revision());
-        if (accepted == EditSession.Acknowledgement.ACCEPTED
-            || accepted == EditSession.Acknowledgement.REVIEW_REQUIRED) {
+        if (accepted.state() == EditSession.Acknowledgement.ACCEPTED
+            || accepted.state() == EditSession.Acknowledgement.REVIEW_REQUIRED) {
+          acknowledgement =
+              accepted.newerDraftRetained()
+                  ? SaveResult.Acknowledgement.NEWER_DRAFT_RETAINED
+                  : SaveResult.Acknowledgement.CONFIRMED;
           selected.source = source;
           selected.conflictSourceAvailable = true;
           selected.observationReport = source.document().report();
           selected.pending = null;
-        }
-      } else selected.editor.observationUnavailable(submission);
+        } else acknowledgement = SaveResult.Acknowledgement.UNAVAILABLE;
+      } else {
+        selected.editor.observationUnavailable(submission);
+        acknowledgement = SaveResult.Acknowledgement.UNAVAILABLE;
+      }
     } else if (receipt.baselineOutcomeUnknown()) {
       selected.editor.failed(submission, EditSession.Failure.UNKNOWN);
     } else {
@@ -1031,6 +1101,7 @@ public final class EditorActor<T> implements AutoCloseable {
                 }
               });
     }
+    return acknowledgement;
   }
 
   @Override

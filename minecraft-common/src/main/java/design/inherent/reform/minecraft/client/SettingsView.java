@@ -4780,15 +4780,21 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                     () -> {
                       saving = false;
                       if (failed != null) notice = failure(failed);
-                      else if (!result.editorReport().valid())
-                        notice = first(result.editorReport());
-                      else
+                      else {
+                        var summary = design.inherent.reform.owner.SaveResult.of(result);
+                        notice = CommitFeedback.summary(summary);
                         result
                             .receipt()
                             .ifPresent(
                                 receipt -> {
-                                  notice = CommitFeedback.summary(receipt);
-                                  if (receipt.acknowledgesBaseline()) synchronize(before);
+                                  if (receipt.acknowledgesBaseline()
+                                      && (summary.acknowledgement()
+                                              == design.inherent.reform.owner.SaveResult
+                                                  .Acknowledgement.CONFIRMED
+                                          || summary.acknowledgement()
+                                              == design.inherent.reform.owner.SaveResult
+                                                  .Acknowledgement.NEWER_DRAFT_RETAINED))
+                                    synchronize(before);
                                   var after = actions.view();
                                   boolean finished =
                                       receipt.application() == CommitReceipt.Application.APPLIED
@@ -4802,6 +4808,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                                       && isCurrent()
                                       && !closed
                                       && receipt.acknowledgesBaseline()
+                                      && summary.acknowledgement()
+                                          == design.inherent.reform.owner.SaveResult.Acknowledgement
+                                              .CONFIRMED
                                       && receipt.persistenceReport().valid()
                                       && receipt.applicationReport().valid()
                                       && finished
@@ -4815,6 +4824,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                                       && !after.dirty()
                                       && !unsent()) finish();
                                 });
+                      }
                       if (isCurrent()) {
                         if (layoutChanged(actions.view())) rebuildWidgets();
                         else feedback();

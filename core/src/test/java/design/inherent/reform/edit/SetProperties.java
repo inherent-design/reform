@@ -45,7 +45,8 @@ class SetProperties {
       for (var row : rows.reversed())
         reversed.add(Integer.parseInt(((DraftNode.Scalar) row.value()).raw()));
       assertEquals(
-          EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submitted, reversed, "two"));
+          EditSession.Acknowledgement.ACCEPTED,
+          session.acknowledge(submitted, reversed, "two").state());
       assertEquals(
           rows.reversed().stream().map(DraftNode.Row::id).toList(),
           ((DraftNode.Sequence) session.baseline().root())

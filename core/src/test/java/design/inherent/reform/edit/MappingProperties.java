@@ -194,7 +194,8 @@ class MappingProperties {
         reversed.put(key, input.get(key));
       }
       assertEquals(
-          EditSession.Acknowledgement.ACCEPTED, session.acknowledge(submitted, reversed, "second"));
+          EditSession.Acknowledgement.ACCEPTED,
+          session.acknowledge(submitted, reversed, "second").state());
       assertEquals(
           rows.reversed().stream().map(DraftNode.Row::id).toList(),
           ((DraftNode.Mapping) session.baseline().root())

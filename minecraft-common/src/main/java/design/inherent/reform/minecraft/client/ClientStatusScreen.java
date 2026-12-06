@@ -33,6 +33,8 @@ public final class ClientStatusScreen extends NativeFormScreen {
   private FormChrome chrome;
   private Object widgets;
   private boolean closed;
+  private final Optional<ClientMigrationControls<?>> migration;
+  private Object migrationStamp;
 
   public ClientStatusScreen(
       Screen parent,
@@ -43,6 +45,16 @@ public final class ClientStatusScreen extends NativeFormScreen {
     this(parent, title, state, editor, retry, () -> {}, () -> {});
   }
 
+  ClientStatusScreen(
+      Screen parent,
+      Component title,
+      Supplier<State> state,
+      Supplier<Screen> editor,
+      Optional<Runnable> retry,
+      Optional<ClientMigrationControls<?>> migration) {
+    this(parent, title, state, editor, retry, () -> {}, () -> {}, migration);
+  }
+
   public ClientStatusScreen(
       Screen parent,
       Component title,
@@ -51,7 +63,20 @@ public final class ClientStatusScreen extends NativeFormScreen {
       Optional<Runnable> retry,
       Runnable enter,
       Runnable retire) {
+    this(parent, title, state, editor, retry, enter, retire, Optional.empty());
+  }
+
+  private ClientStatusScreen(
+      Screen parent,
+      Component title,
+      Supplier<State> state,
+      Supplier<Screen> editor,
+      Optional<Runnable> retry,
+      Runnable enter,
+      Runnable retire,
+      Optional<ClientMigrationControls<?>> migration) {
     super(title, parent);
+    this.migration = Objects.requireNonNull(migration);
     this.parent = parent;
     this.state = Objects.requireNonNull(state);
     this.editor = Objects.requireNonNull(editor);
@@ -119,6 +144,14 @@ public final class ClientStatusScreen extends NativeFormScreen {
     diagnostics = chrome.panel();
     chrome.mountActions(this::addRenderableWidget, diagnostics);
     diagnostics.row(Component.empty(), message(displayed));
+    migration.ifPresent(
+        body ->
+            body.append(
+                diagnostics,
+                theme(),
+                () ->
+                    !closed && widgets == generation && NativeScreens.current(minecraft) == this));
+    migrationStamp = migration.map(ClientMigrationControls::stamp).orElse(null);
     diagnostics.finish(scroll);
     addRenderableWidget(diagnostics);
   }
@@ -132,12 +165,22 @@ public final class ClientStatusScreen extends NativeFormScreen {
     if (closed || NativeScreens.current(minecraft) != this) return;
     var current = state.get();
     if (current.ready()) NativeScreens.open(minecraft, editor.get());
-    else if (!current.equals(displayed)) rebuildWidgets();
+    else if (!current.equals(displayed)
+        || !Objects.equals(
+            migrationStamp, migration.map(ClientMigrationControls::stamp).orElse(null)))
+      rebuildWidgets();
   }
 
   @Override
   public Component getNarrationMessage() {
-    return title.copy().append(". ").append(message(state.get()));
+    return title
+        .copy()
+        .append(". ")
+        .append(message(state.get()))
+        .append(
+            migration
+                .map(body -> Component.literal(". ").append(body.narration()))
+                .orElseGet(Component::empty));
   }
 
   @Override
@@ -156,6 +199,7 @@ public final class ClientStatusScreen extends NativeFormScreen {
   @Override
   public void removed() {
     closed = true;
+    migration.ifPresent(ClientMigrationControls::close);
     retire.run();
   }
 }

@@ -505,12 +505,19 @@ public final class ClientFileSettings<T> {
   public ClientForm form(Component title, ClientFormOptions<T> options) {
     options.presentation().requireCompatible(definition.type());
     var label = Objects.requireNonNull(title).copy();
-    return ClientForm.bound(
-        definition.id(),
-        label,
-        this::statusDisplay,
-        parent -> screen(parent, label, options),
-        Optional.of(this::retryInitialization));
+    var form =
+        ClientForm.bound(
+            definition.id(),
+            label,
+            this::statusDisplay,
+            parent -> screen(parent, label, options),
+            Optional.of(this::retryInitialization));
+    return versioned.isEmpty()
+        ? form
+        : form.withMigrationRecovery(
+            () ->
+                new ClientMigrationControls<>(
+                    this::migrations, this::retryInitialization, options.presentation()));
   }
 
   public Screen screen(Screen parent, Component title, FormPresentation presentation) {
@@ -543,7 +550,12 @@ public final class ClientFileSettings<T> {
           title,
           this::statusDisplay,
           () -> screen(parent, title, options),
-          Optional.of(this::retryInitialization));
+          Optional.of(this::retryInitialization),
+          versioned.isEmpty()
+              ? Optional.empty()
+              : Optional.of(
+                  new ClientMigrationControls<>(
+                      this::migrations, this::retryInitialization, options.presentation())));
     current.context().requireOwner();
     return ClientEditors.open(
         current.context(),

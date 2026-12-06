@@ -281,4 +281,32 @@ class ClientReformRegistrationTest {
         () -> client.startupChoices(source, Optional.of(foreign), MigrationOptions.reviewed()));
     assertEquals(1, registration.setups.size());
   }
+
+  @Test
+  void unavailableRecoveryBodySurvivesAuthoredFormAliasesWithoutOpeningAnotherOwner()
+      throws Exception {
+    var registration = new Registration();
+    var client = ClientReform.using(registration);
+    var current = schema(registration.modId(), "recoverable");
+    var history =
+        SchemaHistory.current(current, new DocumentId(registration.modId(), "history"), 1).build();
+    var settings = client.preferences(history, MigrationOptions.reviewed());
+    var form = settings.form(net.minecraft.network.chat.Component.literal("Settings"));
+    var alias =
+        form.atRoute(new DocumentId(registration.modId(), "alternate"))
+            .withEntryMetadata(Map.of())
+            .withEntryFacts(Map.of());
+    assertEquals(form.document(), alias.document());
+    var body = alias.recoveryBody().orElseThrow();
+    var before = body.stamp();
+    assertEquals(before, body.stamp());
+    body.close();
+    body.close();
+    assertEquals(1, registration.setups.size());
+    assertEquals(ClientFileSettings.Lifecycle.REGISTERED, settings.status().lifecycle());
+    assertFalse(settings.initialization().toCompletableFuture().isDone());
+    try (var files = Files.list(root)) {
+      assertEquals(0, files.count());
+    }
+  }
 }

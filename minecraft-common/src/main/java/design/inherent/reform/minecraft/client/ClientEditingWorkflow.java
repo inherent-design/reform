@@ -97,6 +97,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
 
   private static final class Entry {
     final ClientForm form;
+    final Optional<ClientMigrationControls<?>> migration;
     ClientEditor<?> editor;
     ClientForm.PendingEditor opening;
     CompletableFuture<ClientEditor<?>> waiting;
@@ -104,6 +105,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
 
     Entry(ClientForm form) {
       this.form = form;
+      migration = form.recoveryBody();
     }
   }
 
@@ -1737,6 +1739,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     }
     for (var entry : entries.values()) {
       try {
+        entry.migration.ifPresent(ClientMigrationControls::close);
         if (entry.opening != null) entry.opening.cancel().run();
         if (entry.editor != null) entry.editor.close();
       } catch (RuntimeException | Error failed) {
@@ -2854,7 +2857,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
     private net.minecraft.client.gui.components.CycleButton<Filter> viewFilter;
     private FormPanel panel;
     private List<DocumentState> displayed = List.of();
-    private List<Boolean> displayedRecovery = List.of();
+    private List<RecoveryAvailability> displayedRecovery = List.of();
     private List<ContributionState> displayedOperations = List.of();
     private Language language;
     private List<ClientWorkflowLayout.Category> categoryPath;
@@ -3298,6 +3301,8 @@ public final class ClientEditingWorkflow implements AutoCloseable {
             var route = item.getKey();
             view.discardDocument(() -> confirmDiscard(route));
             view.compose(panel, item.getValue());
+            if (bound.editor.view().availability() != EditorActor.Availability.READY)
+              bound.migration.ifPresent(body -> body.append(panel, theme(), () -> current(token)));
             mount(
                 view,
                 new FormGeometry.Placement(
@@ -3323,6 +3328,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
                     ? text("opening_failed", "The current owner could not open this editor.")
                     : state.summary(),
                 retry);
+            bound.migration.ifPresent(body -> body.append(panel, theme(), () -> current(token)));
           }
         }
         if (metadata == null && layout != null && !isHome()) {
@@ -4492,9 +4498,15 @@ public final class ClientEditingWorkflow implements AutoCloseable {
           || focusRoute != null && !focusRoute.equals(actionRoute)) rebuildWidgets();
     }
 
-    private List<Boolean> recoveryAvailability() {
+    private record RecoveryAvailability(boolean retry, Object migration) {}
+
+    private List<RecoveryAvailability> recoveryAvailability() {
       return entries.values().stream()
-          .map(entry -> entry.editor == null && entry.opening == null && entry.form.canRetry())
+          .map(
+              entry ->
+                  new RecoveryAvailability(
+                      entry.editor == null && entry.opening == null && entry.form.canRetry(),
+                      entry.migration.map(ClientMigrationControls::stamp)))
           .toList();
     }
 

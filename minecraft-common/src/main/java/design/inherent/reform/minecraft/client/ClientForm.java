@@ -47,6 +47,7 @@ public final class ClientForm {
   private final Optional<Function<Screen, PendingScreen>> pending;
   private final Map<FieldPath, ClientEntryMetadata> entryMetadata;
   private final Map<FieldPath, ClientEntryFacts> entryFacts;
+  private final Optional<Supplier<ClientMigrationControls<?>>> migrationRecovery;
 
   private ClientForm(
       DocumentId document,
@@ -81,6 +82,31 @@ public final class ClientForm {
       Optional<Function<Screen, PendingScreen>> pending,
       Map<FieldPath, ClientEntryMetadata> entryMetadata,
       Map<FieldPath, ClientEntryFacts> entryFacts) {
+    this(
+        document,
+        route,
+        title,
+        availability,
+        opener,
+        recovery,
+        pending,
+        entryMetadata,
+        entryFacts,
+        Optional.empty());
+  }
+
+  private ClientForm(
+      DocumentId document,
+      DocumentId route,
+      Component title,
+      Supplier<Availability> availability,
+      Function<Screen, ? extends Screen> opener,
+      Optional<Runnable> recovery,
+      Optional<Function<Screen, PendingScreen>> pending,
+      Map<FieldPath, ClientEntryMetadata> entryMetadata,
+      Map<FieldPath, ClientEntryFacts> entryFacts,
+      Optional<Supplier<ClientMigrationControls<?>>> migrationRecovery) {
+    this.migrationRecovery = Objects.requireNonNull(migrationRecovery);
     this.document = Objects.requireNonNull(document);
     this.route = Objects.requireNonNull(route);
     this.title = Objects.requireNonNull(title).copy();
@@ -153,7 +179,16 @@ public final class ClientForm {
   /** A navigation alias leaves the checked owner identity and actual source unchanged. */
   public ClientForm atRoute(DocumentId route) {
     return new ClientForm(
-        document, route, title, availability, opener, recovery, pending, entryMetadata, entryFacts);
+        document,
+        route,
+        title,
+        availability,
+        opener,
+        recovery,
+        pending,
+        entryMetadata,
+        entryFacts,
+        migrationRecovery);
   }
 
   /** Declare entry facts without opening this form or changing its original owner. */
@@ -167,7 +202,16 @@ public final class ClientForm {
                 "Entry metadata may be declared only once per field");
         });
     return new ClientForm(
-        document, route, title, availability, opener, recovery, pending, merged, entryFacts);
+        document,
+        route,
+        title,
+        availability,
+        opener,
+        recovery,
+        pending,
+        merged,
+        entryFacts,
+        migrationRecovery);
   }
 
   /** Static, bounded owner declarations. Dynamic observations belong to FormEntryFacts. */
@@ -180,7 +224,34 @@ public final class ClientForm {
             throw new IllegalArgumentException("Setting facts may be declared only once per field");
         });
     return new ClientForm(
-        document, route, title, availability, opener, recovery, pending, entryMetadata, merged);
+        document,
+        route,
+        title,
+        availability,
+        opener,
+        recovery,
+        pending,
+        entryMetadata,
+        merged,
+        migrationRecovery);
+  }
+
+  ClientForm withMigrationRecovery(Supplier<ClientMigrationControls<?>> factory) {
+    return new ClientForm(
+        document,
+        route,
+        title,
+        availability,
+        opener,
+        recovery,
+        pending,
+        entryMetadata,
+        entryFacts,
+        Optional.of(factory));
+  }
+
+  Optional<ClientMigrationControls<?>> recoveryBody() {
+    return migrationRecovery.map(Supplier::get);
   }
 
   public Map<FieldPath, ClientEntryFacts> entryFacts() {

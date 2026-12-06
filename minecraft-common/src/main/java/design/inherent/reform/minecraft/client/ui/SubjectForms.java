@@ -6,6 +6,7 @@ import design.inherent.reform.presentation.ViewStateKey;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.value.*;
 import java.util.*;
+import net.minecraft.network.chat.Component;
 
 /** Independent typed preview controls over one complete local subject, never a settings draft. */
 public final class SubjectForms {
@@ -157,10 +158,63 @@ public final class SubjectForms {
                   : value.changes().invoke(type.freeze(choice.get().value()));
             }
           };
+      var detailInputs = new ArrayList<UiRead<?>>(help.dependencies());
+      detailInputs.add(value.value());
+      var details =
+          scope.derive(
+              new UiReadKey<Component>(
+                  DocumentId.parse("reform:subject_choice_details"),
+                  new SnapshotPolicy<>() {
+                    public Component freeze(Component value, SnapshotContext context) {
+                      return value.copy();
+                    }
+
+                    public boolean equivalent(Component a, Component b) {
+                      return a.equals(b);
+                    }
+                  },
+                  SnapshotContext.Limits.CONFIGURATION,
+                  16384,
+                  text -> 128L + text.getString().length() * 2L),
+              detailInputs,
+              in -> {
+                var current = in.value(value.value());
+                var body = help.resolve().copy();
+                if (choices.stream()
+                    .noneMatch(choice -> type.equivalent(current, choice.value()))) {
+                  var encoded =
+                      type.codec()
+                          .encodeStart(
+                              com.mojang.serialization.JsonOps.INSTANCE, type.freeze(current))
+                          .getOrThrow()
+                          .toString();
+                  var missing =
+                      Component.translatableWithFallback(
+                          "reform.subject.choice_missing",
+                          "Current value is not in the available choices: %s",
+                          encoded);
+                  if (!body.getString().isEmpty()) body.append("\n");
+                  body.append(missing);
+                }
+                if (body.getString().length() > 4096)
+                  throw new PolicyRefusal(
+                      "subject.choice_detail_budget",
+                      "These choice details exceed the inline text allowance. Use a custom presentation to inspect the complete value.");
+                return body;
+              });
+      // An unsupported initial presentation refuses before a partially usable form can escape.
+      scope.project(List.of(details), () -> details.snapshot().value());
       return Views.choiceList(
           key,
           new ChoiceListParts(
-              label, help, options, activeBinding, selected, accept, visibleRows, 1));
+              label,
+              UiText.from(details, text -> text),
+              options,
+              activeBinding,
+              selected,
+              accept,
+              visibleRows,
+              1));
     }
   }
 

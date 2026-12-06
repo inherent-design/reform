@@ -55,6 +55,80 @@ class SubjectFormsTest {
   }
 
   @Test
+  void unknownChoiceRetainsItsActualValueAndExplainsTheMissingSelection() {
+    var type = ValueTypes.text(32);
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var form =
+          SubjectForms.of(
+              scope,
+              DocumentId.parse("test:missing_subject_choice"),
+              type,
+              "orphan",
+              List.of(
+                  new SubjectForms.Select<>(
+                      "choice",
+                      text("Choice"),
+                      text("Select an available value"),
+                      type,
+                      new UiLens<>(value -> value, (before, value) -> value),
+                      List.of(new ControlChoice<>("known", text("Known"), "known")),
+                      1)));
+      var list =
+          ((ViewSpec.ChoiceList) ((ViewSpec.Column) form.content()).children().getFirst()).parts();
+      assertEquals("orphan", form.value().snapshot().value());
+      assertTrue(list.accepted().snapshot().value().isEmpty());
+      var missing =
+          scope.project(list.help().dependencies(), () -> list.help().resolve().getString());
+      assertTrue(
+          missing.contains("orphan"),
+          "The actual missing value must remain available in control feedback");
+      assertTrue(missing.contains("not in the available choices"));
+      assertTrue(missing.contains("Select an available value"));
+      assertInstanceOf(UiActionResult.Applied.class, list.accept().invoke("known"));
+      assertEquals("known", form.value().snapshot().value());
+      var repaired =
+          scope.project(list.help().dependencies(), () -> list.help().resolve().getString());
+      assertFalse(repaired.contains("orphan"));
+      assertEquals("Select an available value", repaired);
+    }
+  }
+
+  @Test
+  void missingChoiceDetailsRefuseTheirInlineBudgetWithoutReplacingTheValue() {
+    var type = ValueTypes.text(4096);
+    var original = "x".repeat(4000);
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var scope = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var before = scope.usage();
+      var refused =
+          assertThrows(
+              design.inherent.reform.owner.PolicyRefusal.class,
+              () ->
+                  SubjectForms.of(
+                      scope,
+                      DocumentId.parse("test:missing_detail_budget"),
+                      type,
+                      original,
+                      List.of(
+                          new SubjectForms.Select<>(
+                              "choice",
+                              text("Choice"),
+                              text("p".repeat(200)),
+                              type,
+                              new UiLens<>(value -> value, (previous, value) -> value),
+                              List.of(new ControlChoice<>("known", text("Known"), "known")),
+                              1))));
+      assertEquals("subject.choice_detail_budget", refused.report().issues().getFirst().code());
+      assertEquals(before, scope.usage());
+      assertTrue(scope.isOpen());
+      assertEquals(4000, original.length());
+    }
+  }
+
+  @Test
   void mountedListFocusDoesNotAcceptAndThreeIndependentControlsCoverTwelveSubjects() {
     try (var context =
         new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD)) {

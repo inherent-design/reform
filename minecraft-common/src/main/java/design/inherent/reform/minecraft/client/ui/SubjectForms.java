@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Independent typed preview controls over one complete local subject, never a settings draft. */
 public final class SubjectForms {
-  public sealed interface Control<S> permits Toggle, Select {
+  public sealed interface Control<S> permits Toggle, Select, Text, NumberControl {
     String key();
 
     ViewSpec build(UiScope scope, SubjectContext<S> context);
@@ -161,6 +161,58 @@ public final class SubjectForms {
           key,
           new ChoiceListParts(
               label, help, options, activeBinding, selected, accept, visibleRows, 1));
+    }
+  }
+
+  public record Text<S>(
+      String key, UiText label, UiText help, ValueType<String> type, UiLens<S, String> lens)
+      implements Control<S> {
+    public Text {
+      identity(key);
+      Objects.requireNonNull(label);
+      Objects.requireNonNull(help);
+      Objects.requireNonNull(type);
+      Objects.requireNonNull(lens);
+      if (!(type.shape() instanceof ValueShape.Scalar scalar)
+          || scalar.kind() != ValueShape.ScalarKind.TEXT)
+        throw new IllegalArgumentException("A subject text input needs its original text type");
+    }
+
+    public ViewSpec build(UiScope scope, SubjectContext<S> context) {
+      scope.project(List.of(context.value()), () -> null);
+      return context.input(key, label, help, type, lens, NumberControlMode.INPUT);
+    }
+  }
+
+  public record NumberControl<S, N extends Number>(
+      String key,
+      UiText label,
+      UiText help,
+      ValueType<N> type,
+      UiLens<S, N> lens,
+      NumberControlMode presentation)
+      implements Control<S> {
+    public NumberControl {
+      identity(key);
+      Objects.requireNonNull(label);
+      Objects.requireNonNull(help);
+      Objects.requireNonNull(type);
+      Objects.requireNonNull(lens);
+      Objects.requireNonNull(presentation);
+      if (!(type.shape() instanceof ValueShape.Scalar scalar)
+          || scalar.kind() == ValueShape.ScalarKind.TEXT
+          || scalar.kind() == ValueShape.ScalarKind.BOOLEAN
+          || scalar.kind() == ValueShape.ScalarKind.CHOICE)
+        throw new IllegalArgumentException(
+            "A subject numeric input needs its original numeric scalar");
+      if (presentation == NumberControlMode.SLIDER_WITH_INPUT
+          && scalar.numericDisplay().flatMap(display -> display.slider()).isEmpty())
+        throw new IllegalArgumentException("A subject slider needs its original numeric mapping");
+    }
+
+    public ViewSpec build(UiScope scope, SubjectContext<S> context) {
+      scope.project(List.of(context.value()), () -> null);
+      return context.input(key, label, help, type, lens, presentation);
     }
   }
 

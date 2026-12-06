@@ -19,6 +19,7 @@ public final class SubjectContext<S> {
   // A transient display projection has no accepted-value or persistence authority.
   private final UiLocal<Optional<S>> projection;
   private final UiRead<S> displayedAccepted, display;
+  private final UiRead<Stamp> acceptedStamp;
   private final Set<String> keys = new HashSet<>();
   private int controls;
   private boolean sealed;
@@ -47,6 +48,16 @@ public final class SubjectContext<S> {
             new ViewStateKey<>(DocumentId.parse("reform:subject_value"), type),
             List.of(accepted),
             in -> in.value(accepted));
+    acceptedStamp =
+        scope.derive(
+            new UiReadKey<>(
+                DocumentId.parse("reform:subject_stamp"),
+                design.inherent.reform.value.SnapshotPolicy.immutable(),
+                design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+                128,
+                ignored -> 64),
+            List.of(accepted),
+            ignored -> stamp());
     display =
         scope.derive(
             new ViewStateKey<>(DocumentId.parse("reform:subject_display"), type),
@@ -115,58 +126,130 @@ public final class SubjectContext<S> {
           "A subject slider needs the original declared numeric mapping");
     var target = part(key, type, lens);
     try {
-      var sourceKey =
-          new UiReadKey<UiValueGesture.OwnedValue<Stamp, V>>(
-              DocumentId.parse("reform:subject_owned_value"),
-              new design.inherent.reform.value.SnapshotPolicy<>() {
-                public UiValueGesture.OwnedValue<Stamp, V> freeze(
-                    UiValueGesture.OwnedValue<Stamp, V> value,
-                    design.inherent.reform.value.SnapshotContext context) {
-                  return new UiValueGesture.OwnedValue<>(
-                      value.stamp(), type.freeze(value.value(), context));
-                }
+      return slider(target, label, help, type, tuning, Optional.empty());
+    } catch (RuntimeException | Error failed) {
+      keys.remove(key);
+      controls--;
+      cleanup(target.lifetime, failed);
+      throw failed;
+    }
+  }
 
-                public boolean equivalent(
-                    UiValueGesture.OwnedValue<Stamp, V> a, UiValueGesture.OwnedValue<Stamp, V> b) {
-                  return a.stamp().equals(b.stamp()) && type.equivalent(a.value(), b.value());
-                }
-              },
-              design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
-              scope.limits().maximumStateBytes(),
-              value -> 64L + target.partCapture.capture(value.value()).retainedBytes());
-      var source =
+  private <V> ScalarSliderParts<V> slider(
+      Part<V> target,
+      UiText label,
+      UiText help,
+      ValueType<V> type,
+      UiRead<ScalarSliderParts.Tuning> tuning,
+      Optional<UiRead<Boolean>> inputClean) {
+    var sourceKey =
+        new UiReadKey<UiValueGesture.OwnedValue<Stamp, V>>(
+            DocumentId.parse("reform:subject_owned_value"),
+            new design.inherent.reform.value.SnapshotPolicy<>() {
+              public UiValueGesture.OwnedValue<Stamp, V> freeze(
+                  UiValueGesture.OwnedValue<Stamp, V> value,
+                  design.inherent.reform.value.SnapshotContext context) {
+                return new UiValueGesture.OwnedValue<>(
+                    value.stamp(), type.freeze(value.value(), context));
+              }
+
+              public boolean equivalent(
+                  UiValueGesture.OwnedValue<Stamp, V> a, UiValueGesture.OwnedValue<Stamp, V> b) {
+                return a.stamp().equals(b.stamp()) && type.equivalent(a.value(), b.value());
+              }
+            },
+            design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+            scope.limits().maximumStateBytes(),
+            value -> 64L + target.partCapture.capture(value.value()).retainedBytes());
+    var source =
+        target.lifetime.derive(
+            sourceKey,
+            List.of(accepted),
+            in ->
+                new UiValueGesture.OwnedValue<>(
+                    stamp(), target.lens.get().apply(in.value(accepted))));
+    var command =
+        new UiCommand<UiValueGesture.OwnerEdit<Stamp, V>>() {
+          public List<UiRead<?>> dependencies() {
+            return inputClean
+                .<List<UiRead<?>>>map(clean -> List.of(displayedAccepted, target.read, clean))
+                .orElseGet(() -> List.of(displayedAccepted, target.read));
+          }
+
+          public UiAvailability availability() {
+            var ready = target.binding.changes().availability();
+            if (!ready.available() || inputClean.isEmpty()) return ready;
+            return inputClean.orElseThrow().snapshot().value()
+                ? ready
+                : UiAvailability.blocked(
+                    "subject.input_pending",
+                    "Accept or discard the exact input before using its slider.");
+          }
+
+          public UiActionResult invoke(UiValueGesture.OwnerEdit<Stamp, V> edit) {
+            target.lifetime.requireCurrent();
+            var ready = availability();
+            if (!ready.available())
+              return new UiActionResult.Refused(ready.report(), Optional.empty());
+            if (!stamp().equals(edit.stamp()))
+              return refused(
+                  "subject.stale", "The complete subject changed; start a new edit.", null);
+            return target.binding.changes().invoke(edit.value());
+          }
+        };
+    return ScalarSliderParts.owner(
+        label,
+        help,
+        type,
+        source,
+        command,
+        tuning,
+        (attachment, gesture) -> new Projected<>(attachment, target, source, gesture));
+  }
+
+  <V> ViewSpec input(
+      String key,
+      UiText label,
+      UiText help,
+      ValueType<V> valueType,
+      UiLens<S, V> lens,
+      NumberControlMode mode) {
+    if (!(valueType.shape() instanceof design.inherent.reform.value.ValueShape.Scalar shape)
+        || shape.kind() == design.inherent.reform.value.ValueShape.ScalarKind.BOOLEAN
+        || shape.kind() == design.inherent.reform.value.ValueShape.ScalarKind.CHOICE)
+      throw new IllegalArgumentException("Use an original text or numeric scalar for exact input");
+    if (mode == NumberControlMode.SLIDER_WITH_INPUT
+        && shape.numericDisplay().flatMap(display -> display.slider()).isEmpty())
+      throw new IllegalArgumentException("A subject slider needs the original declared mapping");
+    var target = part(key, valueType, lens);
+    try {
+      var raw =
+          new SubjectInputs<>(
+              target.lifetime,
+              target.binding,
+              valueType,
+              shape,
+              () -> acceptedStamp.snapshot().value().toString(),
+              acceptedStamp);
+      var exact = Views.textInput("exact", raw.parts(label, help));
+      var feedback =
+          Views.text(
+              "feedback", UiText.of(net.minecraft.network.chat.Component.empty()), raw.feedback());
+      if (mode == NumberControlMode.INPUT) return Views.column(key, List.of(exact, feedback));
+      var tuning =
           target.lifetime.derive(
-              sourceKey,
-              List.of(accepted),
-              in ->
-                  new UiValueGesture.OwnedValue<>(
-                      stamp(), target.lens.get().apply(in.value(accepted))));
-      var command =
-          new UiCommand<UiValueGesture.OwnerEdit<Stamp, V>>() {
-            public List<UiRead<?>> dependencies() {
-              return List.of(displayedAccepted, target.read);
-            }
-
-            public UiAvailability availability() {
-              return target.binding.changes().availability();
-            }
-
-            public UiActionResult invoke(UiValueGesture.OwnerEdit<Stamp, V> edit) {
-              target.lifetime.requireCurrent();
-              if (!stamp().equals(edit.stamp()))
-                return refused(
-                    "subject.stale", "The complete subject changed; start a new edit.", null);
-              return target.binding.changes().invoke(edit.value());
-            }
-          };
-      return ScalarSliderParts.owner(
-          label,
-          help,
-          type,
-          source,
-          command,
-          tuning,
-          (attachment, gesture) -> new Projected<>(attachment, target, source, gesture));
+              new UiReadKey<>(
+                  DocumentId.parse("reform:subject_slider_tuning"),
+                  design.inherent.reform.value.SnapshotPolicy.immutable(),
+                  design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+                  128,
+                  ignored -> 64),
+              List.of(),
+              ignored -> ScalarSliderParts.Tuning.DEFAULT);
+      var slider =
+          Views.scalarSlider(
+              "slider", slider(target, label, help, valueType, tuning, Optional.of(raw.clean())));
+      return Views.column(key, List.of(slider, exact, feedback));
     } catch (RuntimeException | Error failed) {
       keys.remove(key);
       controls--;

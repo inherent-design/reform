@@ -30,6 +30,12 @@ public final class ClientEditor<T> implements AutoCloseable {
   }
 
   public static <T> ClientEditor<T> retain(SettingsScreen<T> screen) {
+    ClientSettingsRuntime.requireClientThread();
+    var retained = Objects.requireNonNull(screen).content().retainedEditor();
+    if (retained != null) {
+      if (!retained.isOpen()) throw new PolicyRefusal("editor.closed", "This editor is closed");
+      return retained;
+    }
     return new ClientEditor<>(screen);
   }
 
@@ -95,6 +101,13 @@ public final class ClientEditor<T> implements AutoCloseable {
   /** The same retained fields and draft, without treating their presentation as another screen. */
   public SettingsForm<T> form() {
     return presentation();
+  }
+
+  /** Canonical parts from this retained editor's actual admitted field and native input. */
+  public <V> ClientFieldParts<V> field(
+      design.inherent.reform.presentation.ui.UiScope scope,
+      design.inherent.reform.definition.FieldRef<T, V> field) {
+    return presentation().fieldParts(scope, Objects.requireNonNull(field));
   }
 
   SettingsView<T> presentation() {

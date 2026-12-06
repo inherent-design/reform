@@ -58,6 +58,28 @@ public sealed class FieldView<T, V> permits NumberFieldView {
         .toList();
   }
 
+  /** Original scalar raw-input representations; captions never become stored identities. */
+  public final java.util.Map<String, UiText> scalarChoices() {
+    var values = new java.util.LinkedHashMap<String, UiText>();
+    for (var choice : choices) {
+      var encoded =
+          field
+              .type()
+              .codec()
+              .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, choice.value())
+              .result()
+              .orElseThrow(
+                  () -> new IllegalArgumentException("A declared choice could not be encoded"));
+      if (!encoded.isJsonPrimitive())
+        throw new IllegalArgumentException(
+            "A standard choice needs an original scalar representation");
+      String raw = encoded.getAsJsonPrimitive().getAsString();
+      if (values.putIfAbsent(raw, choice.label()) != null)
+        throw new IllegalArgumentException("Static choice values must be distinct");
+    }
+    return java.util.Collections.unmodifiableMap(values);
+  }
+
   public FieldView<T, V> label(Component value) {
     return new FieldView<>(field, kind, Optional.of(text(value)), help, choices);
   }

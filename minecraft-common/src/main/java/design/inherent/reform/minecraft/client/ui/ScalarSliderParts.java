@@ -70,8 +70,43 @@ public final class ScalarSliderParts<V> {
 
   public static <V> ScalarSliderParts<V> field(
       UiText label, UiText help, FieldBinding<?, V> field, UiRead<Tuning> tuning) {
+    return field(
+        label,
+        help,
+        field,
+        tuning,
+        ((ValueShape.Scalar) field.identity().type().shape()).numericDisplay().orElseThrow());
+  }
+
+  /** Interaction-only mapping over the same exact field domain and original gesture owner. */
+  public static <V> ScalarSliderParts<V> field(
+      UiText label,
+      UiText help,
+      FieldBinding<?, V> field,
+      UiRead<Tuning> tuning,
+      design.inherent.reform.presentation.NumericDisplay display) {
     Objects.requireNonNull(field);
     var type = field.identity().type();
+    var scalar = (ValueShape.Scalar) type.shape();
+    var original = scalar.numericDisplay().orElseThrow();
+    if (!original.canonicalUnit().equals(display.canonicalUnit())
+        || !original.units().equals(display.units())
+        || !original.referenceTicksPerSecond().equals(display.referenceTicksPerSecond())
+        || !original.captions().equals(display.captions())
+        || !original.limits().equals(display.limits())
+        || !original.slider().equals(display.slider()))
+      throw new IllegalArgumentException(
+          "Change interaction step without replacing the original numeric meaning");
+    var presentation =
+        new ValueShape.Scalar(
+            scalar.kind(),
+            scalar.domain(),
+            scalar.maximumLength(),
+            scalar.choices(),
+            Optional.of(display),
+            scalar.choiceDisplay());
+    if (display.slider().isEmpty())
+      throw new IllegalArgumentException("A slider mapping is required");
     return new ScalarSliderParts<>(
         label,
         help,
@@ -81,7 +116,7 @@ public final class ScalarSliderParts<V> {
             new Control<>(
                 scope,
                 type,
-                field.state(),
+                List.of(field.state()),
                 () -> {
                   var state = field.state().snapshot().value();
                   var available = state.editing();
@@ -94,7 +129,8 @@ public final class ScalarSliderParts<V> {
                             "gesture.input_pending", "Wait for the current input.");
                   return new Source<>(state.draft(), state.value(), available);
                 },
-                field.gesture(scope)));
+                field.gesture(scope),
+                presentation));
   }
 
   /**
@@ -204,6 +240,7 @@ public final class ScalarSliderParts<V> {
   public static final class Control<V> {
     private final UiScope scope;
     private final ValueType<V> type;
+    private final ValueShape.Scalar shape;
     private final List<UiRead<?>> sources;
     private final java.util.function.Supplier<Source<V>> current;
     private final UiValueGesture<V> gesture;
@@ -224,6 +261,17 @@ public final class ScalarSliderParts<V> {
         List<UiRead<?>> sources,
         java.util.function.Supplier<Source<V>> current,
         UiValueGesture<V> gesture) {
+      this(scope, type, sources, current, gesture, (ValueShape.Scalar) type.shape());
+    }
+
+    private Control(
+        UiScope scope,
+        ValueType<V> type,
+        List<UiRead<?>> sources,
+        java.util.function.Supplier<Source<V>> current,
+        UiValueGesture<V> gesture,
+        ValueShape.Scalar shape) {
+      this.shape = shape;
       this.scope = scope;
       this.type = type;
       this.sources = List.copyOf(sources);
@@ -270,9 +318,7 @@ public final class ScalarSliderParts<V> {
         return current;
       try {
         var selected =
-            NumericInput.open(
-                    (ValueShape.Scalar) type.shape(), new DraftNode.Scalar(current.canonical()))
-                .select(displayUnit);
+            NumericInput.open(shape, new DraftNode.Scalar(current.canonical())).select(displayUnit);
         if (!selected.accepted())
           return unavailable(
               current, UiAvailability.blocked("gesture.unit_unavailable", selected.reason()));
@@ -334,7 +380,7 @@ public final class ScalarSliderParts<V> {
             UiAvailability.blocked(
                 "gesture.value_invalid", "Repair the exact numeric input first."),
             interaction.phase());
-      var input = NumericInput.open((ValueShape.Scalar) type.shape(), scalar);
+      var input = NumericInput.open(shape, scalar);
       var available = state.availability();
       if (state.value().isEmpty() || input.position().isEmpty())
         available =
@@ -422,10 +468,7 @@ public final class ScalarSliderParts<V> {
                     || !state.capture().equals(Optional.of(capture)))
                   throw new PolicyRefusal(
                       "gesture.stale_capture", "This gesture is no longer current.");
-                var input =
-                    NumericInput.open(
-                        (ValueShape.Scalar) type.shape(),
-                        scalar(type, state.proposal().orElseThrow()));
+                var input = NumericInput.open(shape, scalar(type, state.proposal().orElseThrow()));
                 var change = mapping.apply(input);
                 if (!change.accepted())
                   throw new PolicyRefusal("gesture.numeric_mapping", change.reason());

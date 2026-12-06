@@ -252,6 +252,12 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
     return this;
   }
 
+  SettingsScreen<T> withFieldViews(
+      Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fields) {
+    view.withFieldViews(fields);
+    return this;
+  }
+
   /** Optional measured field artwork and eyebrow, declared before activation. */
   public SettingsScreen<T> withEntries(Map<FieldPath, ClientEntryPresentation> entries) {
     view.withEntries(entries);

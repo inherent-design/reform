@@ -35,7 +35,7 @@ public final class FieldViews {
 
   public static <T, V> FieldView<T, V> choice(
       FieldRef<T, V> field, List<ControlChoice<V>> choices) {
-    Objects.requireNonNull(field);
+    scalar(field);
     if (choices.isEmpty() || choices.size() > 128)
       throw new IllegalArgumentException("Static choices need one to 128 entries");
     var keys = new HashSet<String>();
@@ -50,7 +50,10 @@ public final class FieldViews {
                       c.key(), c.label(), capture.capture(c.value()).value());
                 })
             .toList();
-    return new FieldView<>(field, FieldView.Kind.CHOICE, Optional.empty(), Optional.empty(), owned);
+    var declaration =
+        new FieldView<>(field, FieldView.Kind.CHOICE, Optional.empty(), Optional.empty(), owned);
+    declaration.scalarChoices();
+    return declaration;
   }
 
   private static ValueShape.Scalar scalar(FieldRef<?, ?> field) {

@@ -43,6 +43,45 @@ public final class NumberFieldView<T, N extends Number> extends FieldView<T, N> 
             "Slider presentation needs an original declared mapping");
       display.requireSliderBounds(scalar.domain(), scalar.kind());
     }
+    inputShape();
+  }
+
+  /**
+   * Presentation-only shape; the original type, codec, validation, and stored unit remain
+   * authoritative.
+   */
+  public ValueShape.Scalar inputShape() {
+    var scalar = (ValueShape.Scalar) field().type().shape();
+    if (step.isEmpty()) return scalar;
+    var mapping =
+        scalar
+            .numericDisplay()
+            .orElseGet(
+                () ->
+                    new design.inherent.reform.presentation.NumericDisplay(
+                        "value",
+                        List.of(
+                            new design.inherent.reform.presentation.NumericDisplay.Unit(
+                                "value", "value", BigDecimal.ONE)),
+                        BigDecimal.ONE,
+                        Optional.empty(),
+                        design.inherent.reform.serialization.DecimalText.Limits.CONFIGURATION));
+    var changed =
+        new design.inherent.reform.presentation.NumericDisplay(
+            mapping.canonicalUnit(),
+            mapping.units(),
+            new BigDecimal(step.orElseThrow().toString()),
+            mapping.referenceTicksPerSecond(),
+            mapping.limits(),
+            presentation == NumberControlMode.INPUT ? Optional.empty() : mapping.slider(),
+            mapping.captions());
+    return new ValueShape.Scalar(
+        scalar.kind(),
+        scalar.domain(),
+        scalar.maximumLength(),
+        scalar.choices(),
+        Optional.of(changed),
+        scalar.choiceDisplay());
   }
 
   public Optional<N> step() {

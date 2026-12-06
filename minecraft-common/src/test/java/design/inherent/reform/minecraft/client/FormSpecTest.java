@@ -1,0 +1,157 @@
+package design.inherent.reform.minecraft.client;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import design.inherent.reform.definition.*;
+import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.presentation.*;
+import design.inherent.reform.value.*;
+import java.util.*;
+import net.minecraft.network.chat.Component;
+import org.junit.jupiter.api.Test;
+
+/** Construction uses original layout admission; no native screen is opened by these checks. */
+class FormSpecTest {
+  public record Values(boolean enabled, String caption, int count) {}
+
+  private final FieldKey<Boolean> enabled = FieldKey.of("enabled", ValueTypes.bool());
+  private final FieldKey<String> caption = FieldKey.of("caption", ValueTypes.text(64));
+  private final FieldKey<Integer> count = FieldKey.of("count", ValueTypes.integer(0, 100));
+  private final ValueType<Values> type =
+      RecordType.<Values>builder(v -> new Values(v.get(enabled), v.get(caption), v.get(count)))
+          .field(enabled, Values::enabled)
+          .field(caption, Values::caption)
+          .field(count, Values::count)
+          .build();
+  private final Schema<Values> schema =
+      Schema.of(DocumentId.parse("test:form"), 1, type, () -> new Values(true, "", 3));
+
+  @Test
+  void builtPacketOwnsDeclarationsAndTextWithoutAllocatingAnEditor() {
+    var title = Component.literal("Preferences");
+    var field = FieldViews.toggle(schema.field(enabled));
+    var builder =
+        FormSpec.forSchema(schema)
+            .title(title)
+            .section("general", Component.literal("General"), field);
+    var first = builder.build();
+    title.append(" changed");
+    builder
+        .title(Component.literal("Other"))
+        .section("extra", Component.literal("Extra"), FieldViews.number(schema.field(count)));
+    assertEquals("Preferences", first.title().getString());
+    assertEquals(1, first.options().fields().size());
+    assertEquals(1, first.options().presentation().layout().groups().size());
+    assertSame(schema, first.schema());
+    assertSame(field, first.options().fields().get(schema.field(enabled).path()));
+    assertFalse(first.options().fields().containsKey(schema.field(caption).path()));
+    assertEquals(2, builder.build().options().fields().size());
+  }
+
+  @Test
+  void equivalentForeignSchemaAndDuplicatePlacementRefuse() {
+    var other = Schema.of(schema.id(), 1, type, () -> new Values(true, "", 3));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            FormSpec.forSchema(schema)
+                .title(Component.literal("Preferences"))
+                .section(
+                    "general",
+                    Component.literal("General"),
+                    FieldViews.toggle(other.field(enabled))));
+    var field = FieldViews.toggle(schema.field(enabled));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            FormSpec.forSchema(schema)
+                .title(Component.literal("Preferences"))
+                .section("general", Component.literal("General"), field, field)
+                .build());
+    assertThrows(IllegalArgumentException.class, () -> FormSpec.forSchema(schema).build());
+  }
+
+  @Test
+  void advancedControlConflictCannotSilentlyChooseARenderer() {
+    var field = schema.field(enabled);
+    var advanced =
+        new ClientFormOptions<Values>(FormPresentation.EMPTY, Map.of())
+            .withControl(
+                field.path(),
+                binding -> {
+                  throw new AssertionError("Construction must not run control factories");
+                });
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            FormSpec.forSchema(schema)
+                .title(Component.literal("Preferences"))
+                .options(advanced)
+                .section("general", Component.literal("General"), FieldViews.toggle(field))
+                .build());
+  }
+
+  @Test
+  void fluentAdvancedOptionsKeepCompiledFieldPacket() {
+    var spec =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section(
+                "general", Component.literal("General"), FieldViews.toggle(schema.field(enabled)))
+            .build();
+    var amended =
+        spec.options()
+            .withDefaults(Component.literal("Defaults"), Component.literal("Restore defaults"));
+    assertEquals(spec.options().fields(), amended.fields());
+    assertEquals(
+        spec.options().fields(), amended.withInformation(ignored -> Optional.empty()).fields());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            amended.withControl(
+                schema.field(enabled).path(),
+                binding -> {
+                  throw new AssertionError("No factory execution");
+                }));
+  }
+
+  @Test
+  void interactionStepUsesOriginalUnitlessDraftActionsAndPreservesInvalidInputAndUndo() {
+    var ref = schema.field(count);
+    var declaration = FieldViews.number(ref).step(2);
+    var input =
+        NumericInput.open(
+            declaration.inputShape(), new design.inherent.reform.edit.DraftNode.Scalar("3"));
+    var step = input.step(1);
+    assertTrue(step.accepted());
+    var action = SettingsView.numericEdit(ref.type().shape(), step.input(), true);
+    assertInstanceOf(design.inherent.reform.edit.DraftEdit.SelectScalar.class, action);
+    var limits = design.inherent.reform.edit.DraftLimits.CONFIGURATION;
+    var json = new design.inherent.reform.serialization.JsonLimits(8192, 32, 1024, 1024, 64, 4096);
+    try (var editor =
+        design.inherent.reform.edit.EditSession.fromDraft(
+            schema,
+            UUID.randomUUID(),
+            "one",
+            design.inherent.reform.edit.DraftTree.from(type, new Values(true, "", 3), limits),
+            json,
+            limits)) {
+      editor.execute(
+          new design.inherent.reform.edit.DraftEdit(editor.snapshot().target(ref.path()), action));
+      assertEquals(5, editor.snapshot().inspect().candidate().orElseThrow().value().count());
+      var invalid = SettingsView.numericEdit(ref.type().shape(), step.input().edit("-"), false);
+      editor.execute(
+          new design.inherent.reform.edit.DraftEdit(
+              editor.snapshot().target(ref.path()).typing(), invalid));
+      assertTrue(editor.snapshot().inspect().candidate().isEmpty());
+      assertEquals(
+          "-",
+          ((design.inherent.reform.edit.DraftNode.Scalar) editor.snapshot().draft().at(ref.path()))
+              .raw());
+      assertTrue(editor.undo());
+      assertEquals(5, editor.snapshot().inspect().candidate().orElseThrow().value().count());
+      assertTrue(editor.undo());
+      assertEquals(3, editor.snapshot().inspect().candidate().orElseThrow().value().count());
+    }
+  }
+}

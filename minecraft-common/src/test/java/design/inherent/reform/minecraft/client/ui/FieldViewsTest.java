@@ -52,6 +52,12 @@ class FieldViewsTest {
     assertTrue(original.step().isEmpty());
     assertEquals(0.1, changed.step().orElseThrow());
     assertEquals(NumberControlMode.INPUT, changed.presentation());
+    assertEquals(
+        new java.math.BigDecimal("0.1"),
+        changed.inputShape().numericDisplay().orElseThrow().step());
+    assertEquals(
+        ((ValueShape.Scalar) original.field().type().shape()).domain(),
+        changed.inputShape().domain());
     assertEquals(0.371, changed.field().type().freeze(0.371));
     assertThrows(IllegalArgumentException.class, () -> original.step(0.0));
     assertThrows(IllegalArgumentException.class, () -> original.step(Double.NaN));
@@ -66,6 +72,7 @@ class FieldViewsTest {
     var second = new ControlChoice<>("on", UiText.of(Component.literal("On")), true);
     var input = new ArrayList<>(List.of(first, second));
     var declaration = FieldViews.choice(schema.field(enabled), input);
+    assertEquals(List.of("false", "true"), List.copyOf(declaration.scalarChoices().keySet()));
     input.clear();
     assertEquals(
         List.of("off", "on"), declaration.choices().stream().map(ControlChoice::key).toList());

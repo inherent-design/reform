@@ -39,6 +39,16 @@ public interface EditableSettings<T> {
 
   ClientForm form(Component title, ClientFormOptions<T> options);
 
+  default ClientForm form(FormSpec<T> spec) {
+    spec.requireSchema(schema());
+    return form(spec.title(), spec.options());
+  }
+
+  default Screen screen(Screen parent, FormSpec<T> spec) {
+    spec.requireSchema(schema());
+    return screen(parent, spec.title(), spec.options());
+  }
+
   void registerMenu(Component title);
 
   void registerMenu(Component title, FormPresentation presentation);

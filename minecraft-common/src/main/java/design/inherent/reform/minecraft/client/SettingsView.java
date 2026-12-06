@@ -281,6 +281,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           design.inherent.reform.presentation.graphics.GraphicLimits, Integer, ClientGraphicHost>
       graphics;
 
+  ClientEditor<T> retainedEditor() {
+    return retainedEditor;
+  }
+
   void bindRetainedEditor(ClientEditor<T> editor) {
     if (retainedEditor != null)
       throw new IllegalStateException("A form can have one retained editor");
@@ -309,6 +313,21 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     componentScope =
         design.inherent.reform.presentation.ui.UiScope.borrow(
             componentLifetime, design.inherent.reform.presentation.ui.UiLimits.STANDARD);
+  }
+
+  <V> ClientFieldParts<V> fieldParts(
+      design.inherent.reform.presentation.ui.UiScope scope,
+      design.inherent.reform.definition.FieldRef<T, V> ref) {
+    ClientSettingsRuntime.requireClientThread();
+    scope.requireCurrent();
+    actions.requireInspection();
+    if (ref.schema() != definition)
+      throw new IllegalArgumentException("Use a field from the actual editor schema");
+    var field = composedFields.get(ref.path());
+    if (closed || !bodyVisible || !visibleFields.contains(ref.path()) || field == null)
+      throw new design.inherent.reform.owner.PolicyRefusal(
+          "field.unavailable", "This field has no admitted current native surface.");
+    return field.bindParts(scope, inputLabel(ref.path()), ref.type());
   }
 
   private final Map<FieldPath, ComposedField> composedFields = new LinkedHashMap<>();
@@ -507,6 +526,19 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
 
   private Throwable controlFailure;
   private boolean customRebuild;
+  private Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fieldViews =
+      Map.of();
+
+  void withFieldViews(
+      Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fields) {
+    if (activated || requested || closed)
+      throw new IllegalStateException("Field views must be declared before activation");
+    for (var field : fields.values())
+      if (field.field().schema() != definition)
+        throw new IllegalArgumentException("Use field views from the exact editor schema");
+    fieldViews = Map.copyOf(fields);
+  }
+
   private Map<FieldPath, ClientEntryPresentation> entryPresentations = Map.of();
   private Map<FieldPath, ClientEntryMetadata> entryMetadata = Map.of();
   private final Map<FieldPath, FormPanel.EntryArtwork> entryArtwork = new LinkedHashMap<>();
@@ -2890,7 +2922,11 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     visibleFields.add(path);
     var control = controls.get(path);
     var raw = raw(node);
-    boolean cycle = field.cycling();
+    boolean cycle =
+        field.cycling()
+            || (fieldViews.containsKey(path)
+                && fieldViews.get(path).kind()
+                    == design.inherent.reform.minecraft.client.ui.FieldView.Kind.CHOICE);
     if (control == null
         || !control.shape().equals(shape)
         || control.cycle() != cycle
@@ -3143,13 +3179,21 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       composed.widgets = List.copyOf(row);
       composed.nativeWidgets = List.copyOf(nativeRow);
       composed.append();
-    } else
+    } else {
+      var composed = composedFields.get(path);
+      if (composed == null) {
+        composed = new ComposedField(path, label, row, nativeRow, true);
+        composedFields.put(path, composed);
+      }
+      composed.widgets = List.copyOf(row);
+      composed.nativeWidgets = List.copyOf(nativeRow);
       panel.relatedField(
           key(path),
           relationship(path),
           label,
           fieldHelp(path),
           row.toArray(AbstractWidget[]::new));
+    }
     var control = controls.get(path);
     if (control != null && control.quantity() != null)
       panel.tryKeepTogether(control.quantity().less, control.quantity().more);
@@ -3164,7 +3208,16 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private Component fieldHelp(FieldPath path) {
-    var purpose = FieldLabels.help(definition.id(), path, presentation).orElse(Component.empty());
+    var declared = fieldViews.get(path);
+    var purpose =
+        declared == null
+            ? FieldLabels.help(definition.id(), path, presentation).orElse(Component.empty())
+            : declared
+                .help()
+                .orElseGet(
+                    () ->
+                        FieldLabels.help(definition.id(), path, presentation)
+                            .orElse(Component.empty()));
     var entry = entryPresentations.get(path);
     if (entry != null && entry.leading().isPresent()) {
       var description = entry.leading().orElseThrow().description();
@@ -3344,6 +3397,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private Component inputLabel(FieldPath path) {
+    var declared = fieldViews.get(path);
+    if (declared != null && declared.label().isPresent()) return declared.label().orElseThrow();
     return FieldLabels.input(definition.id(), path, title, presentation);
   }
 
@@ -3996,18 +4051,36 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
             ? reference.element().shape()
             : declared;
     if (shape instanceof ValueShape.Scalar scalar) {
+      var selected = fieldViews.get(path);
+      var authoredChoices =
+          selected == null
+              ? java.util.Map.<String, design.inherent.reform.minecraft.client.ui.UiText>of()
+              : selected.scalarChoices();
       var choices =
-          scalar.kind() == ValueShape.ScalarKind.BOOLEAN
-              ? List.of("false", "true")
-              : scalar.choices();
+          !authoredChoices.isEmpty()
+              ? List.copyOf(authoredChoices.keySet())
+              : scalar.kind() == ValueShape.ScalarKind.BOOLEAN
+                  ? List.of("false", "true")
+                  : scalar.choices();
       if (cycle) {
         java.util.function.Function<String, Component> caption =
-            value ->
-                scalar.kind() == ValueShape.ScalarKind.BOOLEAN
-                    ? value.equals("true") ? text("on", "On") : text("off", "Off")
-                    : design.inherent.reform.minecraft.ChoiceComponents.label(
-                        scalar.choiceDisplay().flatMap(display -> display.caption(value)),
-                        Component.literal(value));
+            value -> {
+              var captionText = authoredChoices.get(value);
+              if (captionText != null) {
+                ensureComponentScope();
+                return componentScope.project(captionText.dependencies(), captionText::resolve);
+              }
+              if (!authoredChoices.isEmpty())
+                return text("choice_unavailable", "Unavailable choice")
+                    .copy()
+                    .append(": ")
+                    .append(value);
+              return scalar.kind() == ValueShape.ScalarKind.BOOLEAN
+                  ? value.equals("true") ? text("on", "On") : text("off", "Off")
+                  : design.inherent.reform.minecraft.ChoiceComponents.label(
+                      scalar.choiceDisplay().flatMap(display -> display.caption(value)),
+                      Component.literal(value));
+            };
         var button =
             NativeCycles.<String>builder(caption, raw, choices)
                 .displayOnlyValue()
@@ -4044,7 +4117,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         return new Control(button, button::setValue, true, declared, true, target, token, null);
       }
       Quantity quantity =
-          scalar.numericDisplay().isPresent() && node instanceof DraftNode.Scalar value
+          (scalar.numericDisplay().isPresent()
+                      || (fieldViews.get(path)
+                              instanceof
+                              design.inherent.reform.minecraft.client.ui.NumberFieldView<?, ?>
+                                  number
+                          && number.step().isPresent()))
+                  && node instanceof DraftNode.Scalar value
               ? quantity(
                   scalar, value, path, label, token, retained == null ? null : retained.quantity())
               : null;
@@ -4180,6 +4259,9 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       Component label,
       Object token,
       Quantity retained) {
+    if (fieldViews.get(path)
+        instanceof design.inherent.reform.minecraft.client.ui.NumberFieldView<?, ?> selected)
+      shape = selected.inputShape();
     var quantity = new Quantity(retained == null ? NumericInput.open(shape, node) : retained.input);
     var mapping = quantity.input.display();
     var rememberedPosition = inputPositions.get(path);
@@ -4250,7 +4332,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                     .append(text("nominal_tick_rate", "nominal ticks per second"))
                     .append(": " + rate));
     quantity.units.setTooltip(Tooltip.create(hint));
-    if (mapping.slider().isPresent()) {
+    if (mapping.slider().isPresent()
+        && (!(fieldViews.get(path)
+                instanceof
+                design.inherent.reform.minecraft.client.ui.NumberFieldView<?, ?> selected)
+            || selected.presentation()
+                == design.inherent.reform.minecraft.client.ui.NumberControlMode
+                    .SLIDER_WITH_INPUT)) {
       quantitySlider(
           quantity,
           path,
@@ -4291,7 +4379,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
               design.inherent.reform.minecraft.client.ui.UiText.of(label),
               design.inherent.reform.minecraft.client.ui.UiText.of(Component.empty()),
               bindField(scope, path, type),
-              tuning);
+              tuning,
+              quantity.input.display());
       var model = parts.attach(scope);
       quantity.sliderScope = scope;
       quantity.sliderControl = model;
@@ -4345,6 +4434,16 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     if (quantity != null && quantity.sliderScope != null) quantity.sliderScope.close();
   }
 
+  static DraftEdit.Action numericEdit(ValueShape original, NumericInput input, boolean selected) {
+    if (original instanceof ValueShape.Scalar scalar && scalar.numericDisplay().isEmpty())
+      return selected
+          ? new DraftEdit.SelectScalar(input.expected().raw())
+          : new DraftEdit.SetRaw(input.text());
+    return selected
+        ? new DraftEdit.SelectUnitScalar(input.unit(), input.text())
+        : input.action().orElseThrow();
+  }
+
   private void changeQuantity(
       FieldPath path, Object token, NumericInput.Change change, boolean stage) {
     var control = controls.get(path);
@@ -4365,9 +4464,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
             || !Objects.equals(local.get(path), change.input().text());
     if (change.accepted() && changed) advancePreviewInput();
     if (change.accepted() && stage) {
-      if (changed)
-        structural(
-            path, new DraftEdit.SelectUnitScalar(change.input().unit(), change.input().text()));
+      if (changed) structural(path, numericEdit(control.shape(), change.input(), true));
       else feedback();
       return;
     }
@@ -4414,7 +4511,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
             ? control.shape() instanceof ValueShape.Custom
                 ? new DraftEdit.SetCustomJson(value)
                 : new DraftEdit.SetRaw(value)
-            : control.quantity().input.action().orElseThrow();
+            : numericEdit(control.shape(), control.quantity().input, false);
     pendingEdits++;
     notice = null;
     UiActionResult admission;
@@ -5159,6 +5256,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     entryGraphics.clear();
     entryArtwork.clear();
     entryPresentations = Map.of();
+    fieldViews = Map.of();
     entryMetadata = Map.of();
     staticEntryFacts = Map.of();
     entryFactsSnapshot = Map.of();

@@ -202,6 +202,45 @@ class ScalarSliderPartsTest {
           assertInstanceOf(UiActionResult.Refused.class, control.commit(abandoned));
           assertEquals(7, field.state().snapshot().value().value().orElseThrow());
         }
+        // A form interaction hint changes only proposal spacing, not type identity or its writer.
+        var display = ((ValueShape.Scalar) NUMBER.shape()).numericDisplay().orElseThrow();
+        var coarse =
+            new NumericDisplay(
+                display.canonicalUnit(),
+                display.units(),
+                java.math.BigDecimal.valueOf(5),
+                display.referenceTicksPerSecond(),
+                display.limits(),
+                display.slider(),
+                display.captions());
+        try (var leaf = root.child()) {
+          var stepped =
+              ScalarSliderParts.field(LABEL, HELP, field, tuning(leaf), coarse).attach(leaf);
+          var capture = stepped.begin().capture().orElseThrow();
+          applied(stepped.step(capture, 1));
+          assertEquals("12", stepped.presentation().canonical());
+          assertEquals(7, field.state().snapshot().value().value().orElseThrow());
+          var pending = assertInstanceOf(UiActionResult.Pending.class, stepped.commit(capture));
+          DocumentActions.result(pending.operation()).toCompletableFuture().join();
+          root.refreshObservations();
+          assertEquals(12, field.state().snapshot().value().value().orElseThrow());
+          assertSame(NUMBER, field.identity().type());
+          assertArrayEquals(original, Files.readAllBytes(directory.resolve("slider.json")));
+          DocumentActions.result(actions.undo(OperationDescriptor.EntryPoint.GUI))
+              .toCompletableFuture()
+              .join();
+          root.refreshObservations();
+          assertEquals(7, field.state().snapshot().value().value().orElseThrow());
+        }
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                ScalarSliderParts.field(
+                    LABEL,
+                    HELP,
+                    field,
+                    tuning(root.child()),
+                    NumericDisplay.ticks(java.math.BigDecimal.valueOf(20)).withSlider()));
         // Exercise the same original field through the mounted typed-editor factory too.
         // A local-only mounted slider does not qualify this binding/construction path.
         var editor =

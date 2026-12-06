@@ -163,6 +163,10 @@ public abstract class TextStore<T> {
     return draftLimits;
   }
 
+  final int sourceByteLimit() {
+    return file.maximumBytes();
+  }
+
   /** Pure bounded preparation for this store's exact definition and serialization limits. */
   public DraftTree.Inspection<T> inspectDraft(DraftTree draft) {
     return new DraftTree(draft.root(), draftLimits).inspect(definition, jsonLimits);

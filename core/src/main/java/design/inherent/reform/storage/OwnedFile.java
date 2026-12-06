@@ -105,6 +105,10 @@ public final class OwnedFile {
     return binding;
   }
 
+  int maximumBytes() {
+    return maximumBytes;
+  }
+
   public Snapshot read() throws IOException {
     return LOCKS.withLock(binding.lockKey(), this::readLocked);
   }

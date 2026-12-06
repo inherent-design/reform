@@ -67,6 +67,10 @@ public final class NativeFile {
     return revision;
   }
 
+  byte[] copyBytes() {
+    return bytes.clone();
+  }
+
   public boolean same(NativeFile other) {
     return Arrays.equals(bytes, other.bytes);
   }

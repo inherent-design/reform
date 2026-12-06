@@ -101,6 +101,10 @@ public final class VersionedSource<T> {
     return formatRevision;
   }
 
+  boolean owns(Prepared<?> prepared) {
+    return prepared.source == this;
+  }
+
   /**
    * Pure preparation through the original encoder, followed by independent format/schema/draft
    * readback. This creates no recovery material, file, publication, or confirmation authority.

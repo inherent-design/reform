@@ -181,18 +181,23 @@ public final class SubjectForms {
   }
 
   public static final class Form<S> {
-    private final UiLocal<S> value;
+    private final UiRead<S> value, display;
     private final ViewSpec content;
     private final ValueType<S> type;
 
-    private Form(UiLocal<S> value, ViewSpec content, ValueType<S> type) {
+    private Form(UiRead<S> value, UiRead<S> display, ViewSpec content, ValueType<S> type) {
       this.value = value;
+      this.display = display;
       this.content = content;
       this.type = type;
     }
 
     public UiRead<S> value() {
       return value;
+    }
+
+    public UiRead<S> displayValue() {
+      return display;
     }
 
     public ValueType<S> type() {
@@ -213,15 +218,44 @@ public final class SubjectForms {
       if (!keys.add(control.key())) throw new IllegalArgumentException("Duplicate subject control");
     var scope = parent.child();
     try {
-      var value = scope.local(new ViewStateKey<>(id, type), initial);
+      var value = scope.child().local(new ViewStateKey<>(id, type), initial);
       var content =
           Views.column(
               "subject-controls",
               controls.stream().map(control -> control.build(scope.child(), value)).toList());
-      return new Form<>(value, content, type);
+      var read =
+          scope.derive(
+              new ViewStateKey<>(DocumentId.parse("reform:subject_value"), type),
+              List.of(value),
+              in -> in.value(value));
+      return new Form<>(read, read, content, type);
     } catch (RuntimeException | Error failure) {
       scope.close();
       throw failure;
+    }
+  }
+
+  /** Author one custom composition under the same controlled complete subject and lifetime. */
+  public static <S> Form<S> compose(
+      UiScope parent,
+      DocumentId id,
+      ValueType<S> type,
+      S initial,
+      java.util.function.Function<SubjectContext<S>, ViewSpec> author) {
+    Objects.requireNonNull(author);
+    var scope = parent.child();
+    try {
+      var context = new SubjectContext<>(scope, id, type, initial);
+      var content = Objects.requireNonNull(author.apply(context));
+      context.seal();
+      return new Form<>(context.value(), context.displayValue(), content, type);
+    } catch (RuntimeException | Error failed) {
+      try {
+        scope.close();
+      } catch (RuntimeException | Error cleanup) {
+        if (cleanup != failed) failed.addSuppressed(cleanup);
+      }
+      throw failed;
     }
   }
 

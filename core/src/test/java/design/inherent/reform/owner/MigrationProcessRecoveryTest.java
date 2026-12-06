@@ -348,6 +348,13 @@ class MigrationProcessRecoveryTest {
     String absent = run(directory, "inspect");
     assertTrue(absent.contains("RELATION MISSING"), absent);
     assertEquals(missing, snapshot(directory));
+    Files.createDirectory(directory.resolve("settings.json"));
+    var unreadableBefore = snapshot(directory);
+    String unreadable = run(directory, "inspect");
+    assertTrue(unreadable.contains("RELATION UNAVAILABLE"), unreadable);
+    assertTrue(unreadable.contains("HISTORY_DISCOVERED 1"), unreadable);
+    assertTrue(Files.isDirectory(directory.resolve("settings.json")));
+    assertEquals(unreadableBefore, snapshot(directory));
     evidence(
         "fresh-authority",
         Map.of(
@@ -360,7 +367,11 @@ class MigrationProcessRecoveryTest {
             "missing",
             missing,
             "absent",
-            absent));
+            absent,
+            "unreadableBefore",
+            unreadableBefore,
+            "unreadable",
+            unreadable));
   }
 
   @Test

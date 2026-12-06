@@ -11,6 +11,7 @@ import design.inherent.reform.storage.*;
 import design.inherent.reform.value.ValueTypes;
 import java.nio.file.*;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.junit.jupiter.api.Test;
@@ -214,6 +215,161 @@ class FileOwnerMigrationBoundaryTest {
           throw new AssertionError(interrupted);
         }
       }
+    }
+  }
+
+  @Test
+  void unreadableCurrentSourceDoesNotHideItsVerifiedRecoveryInventory() throws Exception {
+    try (var h = new Fixture()) {
+      var prepared = historicalPreparation(h);
+      var journal = new RecoveryJournal<>(h.source, "live-settings", MigrationOptions.reviewed());
+      UUID operation = UUID.randomUUID();
+      journal.begin(operation, h.context.id(), prepared, () -> {});
+      Files.delete(h.store.binding().path());
+      Files.createDirectory(h.store.binding().path());
+      var actions =
+          h.nativeCall(() -> h.owner.migrations(h.source, MigrationOptions.reviewed(), h.access));
+      var before = fileTree(root);
+      var inspected =
+          result(h.nativeCall(() -> actions.inspect(OperationDescriptor.EntryPoint.COMMAND)));
+      assertEquals(SourceSchemaState.UNAVAILABLE, inspected.state());
+      assertEquals(1, actions.status().recoveryPoints().size());
+      assertEquals(operation, actions.status().recoveryPoints().getFirst().point().operationId());
+      assertTrue(actions.status().canReconcile());
+      assertFalse(actions.status().canRestore());
+      var reconciled =
+          result(
+              h.nativeCall(
+                  () -> actions.reconcile(OperationDescriptor.EntryPoint.COMMAND, operation)));
+      assertEquals(SourceRelation.UNAVAILABLE, reconciled.relation());
+      assertTrue(reconciled.resumePlan().isEmpty());
+      assertEquals(before, fileTree(root));
+      assertTrue(Files.isDirectory(h.store.binding().path()));
+      assertEquals(2, h.effective.get());
+    }
+  }
+
+  @Test
+  void versionedInitializationPreservesStartupStagedAndFutureDefaultsRoles() throws Exception {
+    try (var h = new Fixture()) {
+      long nativeThread = h.nativeCall(() -> Thread.currentThread().threadId());
+      for (String kind :
+          java.util.List.of("startup-selected", "startup-unknown", "staged", "defaults")) {
+        var old =
+            Schema.of(DocumentId.parse("test:" + kind), 1, ValueTypes.integer(0, 100), () -> 1);
+        var current = Schema.of(old.id(), 2, ValueTypes.integer(0, 100), () -> 2);
+        var transforms = new AtomicInteger();
+        var history =
+            SchemaHistory.current(current, DocumentId.parse("test:" + kind + "-history"), 1)
+                .stepValues(
+                    old,
+                    current,
+                    DocumentId.parse("test:" + kind + "-step"),
+                    1,
+                    value -> {
+                      assertNotEquals(nativeThread, Thread.currentThread().threadId());
+                      transforms.incrementAndGet();
+                      return value + 1;
+                    })
+                .build();
+        var store =
+            new JsonStore<>(
+                current,
+                new OwnedFile(StorageBinding.relative(root, kind + ".json"), 8192),
+                JsonStore.Format.NEW_ENVELOPE,
+                JSON,
+                DraftLimits.CONFIGURATION);
+        Files.writeString(store.binding().path(), "{\"schemaVersion\":1,\"values\":4}");
+        var source = VersionedSource.bind(store, history, SchemaSourceFormat.envelope());
+        var boot =
+            kind.equals("startup-selected")
+                ? Optional.of(
+                    DraftTree.from(current.type(), 77, DraftLimits.CONFIGURATION)
+                        .inspect(current, JSON)
+                        .candidate()
+                        .orElseThrow())
+                : Optional.<design.inherent.reform.edit.Candidate<Integer>>empty();
+        var owner =
+            await(
+                h.nativeCall(
+                    () -> {
+                      if (kind.startsWith("startup"))
+                        return FileOwner.startup(h.context, store, 8, boot);
+                      return CompletableFuture.completedStage(
+                          kind.equals("defaults")
+                              ? FileOwner.newWorldDefaults(
+                                  h.context, store, 8, FileOwner.Initialization.DEFER_MISSING)
+                              : FileOwner.stagedFile(
+                                  h.context,
+                                  store,
+                                  8,
+                                  FileOwner.Initialization.CREATE_DEFAULTS,
+                                  ApplicationEffects.root(
+                                      ApplicationEffects.Timing.GAME_RESTART,
+                                      "Applied at the next process start.")));
+                    }));
+        var access = h.nativeCall(() -> h.context.access(() -> true, () -> true));
+        var actions =
+            h.nativeCall(() -> owner.migrations(source, MigrationOptions.automatic(), access));
+        var session = h.nativeCall(() -> owner.open(access));
+        var initialized = await(session.initialize());
+        assertEquals(CommitReceipt.Persistence.SAVED, initialized.persistence(), kind);
+        assertEquals(CommitReceipt.Application.STAGED, initialized.application(), kind);
+        assertEquals(5, owner.savedObservation().value().orElseThrow(), kind);
+        assertEquals(5, store.read().candidate().orElseThrow().value(), kind);
+        assertEquals(1, transforms.get(), kind);
+        assertEquals(
+            SourceSchemaState.CURRENT, actions.status().source().orElseThrow().state(), kind);
+        if (kind.equals("startup-selected"))
+          assertEquals(77, owner.handle().view().value().orElseThrow());
+        else if (kind.equals("startup-unknown"))
+          assertTrue(owner.handle().view().value().isEmpty());
+        else if (kind.equals("defaults"))
+          assertEquals(5, owner.handle().view().value().orElseThrow());
+        else assertThrows(IllegalStateException.class, owner::handle);
+        assertEquals(
+            kind.equals("defaults")
+                ? CommitReceipt.RequirementKind.NEW_WORLD
+                : CommitReceipt.RequirementKind.GAME_RESTART,
+            initialized.requirements().getFirst().kind(),
+            kind);
+        assertEquals(2, h.effective.get());
+        assertEquals(1, h.applications.get());
+        session.close();
+      }
+    }
+  }
+
+  @Test
+  void versionedDeferredDefaultsRemainUnsavedWithoutAnInventedActiveFallback() throws Exception {
+    try (var h = new Fixture()) {
+      var store =
+          new JsonStore<>(
+              h.schema,
+              new OwnedFile(StorageBinding.relative(root, "missing-defaults.json"), 8192),
+              JsonStore.Format.NEW_ENVELOPE,
+              JSON,
+              DraftLimits.CONFIGURATION);
+      var source = VersionedSource.bind(store, h.history, SchemaSourceFormat.envelope());
+      var owner =
+          h.nativeCall(
+              () ->
+                  FileOwner.newWorldDefaults(
+                      h.context, store, 8, FileOwner.Initialization.DEFER_MISSING));
+      var access = h.nativeCall(() -> h.context.access(() -> true, () -> true));
+      var actions =
+          h.nativeCall(() -> owner.migrations(source, MigrationOptions.automatic(), access));
+      var session = h.nativeCall(() -> owner.open(access));
+      var initialized = await(session.initialize());
+      assertEquals(CommitReceipt.Persistence.NOT_ATTEMPTED, initialized.persistence());
+      assertEquals(CommitReceipt.Application.STAGED, initialized.application());
+      assertFalse(Files.exists(store.binding().path()));
+      assertTrue(owner.savedObservation().value().isEmpty());
+      assertTrue(owner.handle().view().value().isEmpty());
+      assertEquals(SourceSchemaState.MISSING, actions.status().source().orElseThrow().state());
+      assertEquals(
+          2, initialized.observation().orElseThrow().document().candidate().orElseThrow().value());
+      session.close();
     }
   }
 

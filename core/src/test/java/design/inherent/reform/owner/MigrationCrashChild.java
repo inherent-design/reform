@@ -165,6 +165,14 @@ public final class MigrationCrashChild {
           return;
         }
         if (entries.size() != 1) throw new AssertionError("Expected original operation");
+        if (before.state() == SourceSchemaState.UNAVAILABLE) {
+          if (actions.status().recoveryPoints().size() != 1
+              || !actions.status().canReconcile()
+              || actions.status().canRestore())
+            throw new AssertionError(
+                "Unreadable source hid verified recovery or offered restoration without a readable baseline");
+          System.out.println("HISTORY_DISCOVERED 1");
+        }
         var entry = entries.getFirst();
         if (!entry.settled()) {
           var reconciled =

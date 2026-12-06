@@ -411,28 +411,25 @@ public final class MigrationService<T> implements MigrationActions<T> {
         () -> {
           current.run();
           TextStore.Read<T> read;
+          SchemaHistory.Classification classification;
           try {
             read = source.store().read();
+            classification =
+                read.source().present()
+                    ? source.classify(read.source().text().orElseThrow())
+                    : new SchemaHistory.Classification(
+                        SourceSchemaState.MISSING, OptionalInt.empty(), ValidationReport.VALID);
           } catch (IOException unavailable) {
-            var report =
-                failure(
-                    "storage.unavailable",
-                    "The source could not be read; preserve it and inspect its access.",
-                    false);
-            return new Observed(
-                null,
+            read = null;
+            classification =
                 new SchemaHistory.Classification(
-                    SourceSchemaState.UNAVAILABLE, OptionalInt.empty(), report),
-                List.of(),
-                report,
-                false,
-                Optional.empty());
+                    SourceSchemaState.UNAVAILABLE,
+                    OptionalInt.empty(),
+                    failure(
+                        "storage.unavailable",
+                        "The source could not be read; preserve it and inspect its access.",
+                        false));
           }
-          var classification =
-              read.source().present()
-                  ? source.classify(read.source().text().orElseThrow())
-                  : new SchemaHistory.Classification(
-                      SourceSchemaState.MISSING, OptionalInt.empty(), ValidationReport.VALID);
           List<RecoveryJournal.Entry> points = List.of();
           ValidationReport report = classification.report();
           boolean historyReady = false;
@@ -451,7 +448,8 @@ public final class MigrationService<T> implements MigrationActions<T> {
                             false)));
           }
           current.run();
-          var hold = journal.restoreHold(points, read);
+          var hold =
+              read == null ? Optional.<RecoveryPointRef>empty() : journal.restoreHold(points, read);
           if (hold.isPresent())
             report =
                 report.and(

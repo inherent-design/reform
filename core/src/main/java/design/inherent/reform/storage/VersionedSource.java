@@ -207,7 +207,9 @@ public final class VersionedSource<T> {
               : SourceSchemaState.UNSUPPORTED,
           OptionalInt.of(version),
           failure(
-              "migration.unsupported_version",
+              version > schema().schemaVersion()
+                  ? "migration.too_new"
+                  : "migration.unsupported_version",
               "The source has no declared migration route.",
               true));
     try {
@@ -220,7 +222,7 @@ public final class VersionedSource<T> {
       return history.classify(version, draft, store.valueLimits());
     } catch (RuntimeException refused) {
       return new SchemaHistory.Classification(
-          SourceSchemaState.INVALID,
+          SourceSchemaState.UNAVAILABLE,
           OptionalInt.of(version),
           failure("migration.draft_limit", "The historical draft could not be admitted.", false));
     }

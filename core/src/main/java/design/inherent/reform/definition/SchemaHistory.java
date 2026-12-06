@@ -260,7 +260,7 @@ public final class SchemaHistory<T> {
               schemas.get(version).type(), source, SourcePath.ROOT.property("values"), draftLimits);
     } catch (RuntimeException refused) {
       return new Classification(
-          SourceSchemaState.INVALID,
+          SourceSchemaState.UNAVAILABLE,
           OptionalInt.of(version),
           report("migration.draft_limit", "The source draft could not be admitted.", false));
     }
@@ -281,7 +281,7 @@ public final class SchemaHistory<T> {
             ? version == current.schemaVersion()
                 ? SourceSchemaState.CURRENT
                 : SourceSchemaState.UPGRADE_AVAILABLE
-            : SourceSchemaState.INVALID,
+            : report.complete() ? SourceSchemaState.INVALID : SourceSchemaState.UNAVAILABLE,
         OptionalInt.of(version),
         report);
   }
@@ -295,7 +295,9 @@ public final class SchemaHistory<T> {
                 : SourceSchemaState.UNSUPPORTED,
             OptionalInt.of(version),
             report(
-                "migration.unsupported_version",
+                version > current.schemaVersion()
+                    ? "migration.too_new"
+                    : "migration.unsupported_version",
                 "The observed schema version has no admitted migration route.",
                 true)));
   }

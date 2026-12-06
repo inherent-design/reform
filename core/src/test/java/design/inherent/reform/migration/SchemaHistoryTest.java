@@ -304,6 +304,12 @@ class SchemaHistoryTest {
     assertEquals(0, calls.get());
     code("input.required", () -> upgrade(history, 1, "{}"));
     assertEquals(0, calls.get());
+    var tiny = new DraftLimits(1, 1, 1, 0, 0);
+    var bounded =
+        history.classifyEnvelope(
+            JsonInput.read("{\"schemaVersion\":1,\"values\":{\"distance\":4}}", JSON), JSON, tiny);
+    assertEquals(SourceSchemaState.UNAVAILABLE, bounded.state());
+    assertFalse(bounded.report().complete());
   }
 
   @Test
@@ -653,13 +659,23 @@ class SchemaHistoryTest {
                         true));
     var history =
         SchemaHistory.current(v2, HISTORY, 1)
-            .stepValues(noisy, v2, step("a"), 1, value -> value)
+            .stepValues(
+                noisy,
+                v2,
+                step("a"),
+                1,
+                value -> {
+                  calls.incrementAndGet();
+                  return value;
+                })
             .limits(new MigrationLimits(2, 1, 1, 1, 65536, 8))
             .build();
     var result = history.classify(1, draft(noisy, "{\"distance\":1}"), JSON);
-    assertEquals(SourceSchemaState.INVALID, result.state());
+    assertEquals(SourceSchemaState.UNAVAILABLE, result.state());
     assertEquals("migration.diagnostic_limit", result.report().issues().getFirst().code());
     assertFalse(result.report().complete());
+    code("migration.diagnostic_limit", () -> upgrade(history, 1, "{\"distance\":1}"));
+    assertEquals(0, calls.get());
   }
 
   private static void assertState(

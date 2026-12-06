@@ -54,6 +54,9 @@ class VersionedSourceTest {
     assertEquals(
         SourceSchemaState.TOO_NEW, source.classify("{\"schemaVersion\":4,\"values\":4}").state());
     assertEquals(
+        "migration.too_new",
+        source.classify("{\"schemaVersion\":4,\"values\":4}").report().issues().getFirst().code());
+    assertEquals(
         SourceSchemaState.UNSUPPORTED,
         source.classify("{\"schemaVersion\":2,\"values\":4}").state());
     assertFalse(Files.exists(store.binding().path().getParent()));
@@ -436,6 +439,37 @@ class VersionedSourceTest {
             .issues()
             .getFirst()
             .code());
+  }
+
+  @Test
+  void incompleteValidationIsUnavailableRatherThanReportedAsInvalidData() throws Exception {
+    var incomplete =
+        Schema.of(
+            ID,
+            3,
+            CURRENT.type(),
+            CURRENT::defaults,
+            value ->
+                value == 8
+                    ? design.inherent.reform.validation.ValidationReport.VALID
+                    : new design.inherent.reform.validation.ValidationReport(List.of(), false));
+    var history = SchemaHistory.current(incomplete, DocumentId.parse("test:incomplete"), 1).build();
+    var store =
+        new JsonStore<>(
+            incomplete,
+            new OwnedFile(StorageBinding.relative(root, "incomplete.json"), 8192),
+            JsonStore.Format.NEW_ENVELOPE,
+            JSON,
+            DRAFT);
+    var source = VersionedSource.bind(store, history, SchemaSourceFormat.envelope());
+    var text = "{\"schemaVersion\":3,\"values\":1}";
+    var result = source.classify(text);
+    assertEquals(SourceSchemaState.UNAVAILABLE, result.state());
+    assertFalse(result.report().complete());
+    assertEquals(
+        SourceSchemaState.UNAVAILABLE,
+        history.classifyEnvelope(JsonInput.read(text, JSON), JSON, DRAFT).state());
+    assertFalse(Files.exists(store.binding().path()));
   }
 
   @Test

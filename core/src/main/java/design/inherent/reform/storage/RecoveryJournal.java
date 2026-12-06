@@ -16,7 +16,6 @@ import java.util.*;
  * serialize calls on their existing lane. This class never writes a configuration source.
  */
 public final class RecoveryJournal<T> {
-  /** Verified retained material, not a write, resume, or confirmation capability. */
   /** Internal boundary evidence: recovery preparation was admitted, but did not finish. */
   public static final class PreparationFailure extends IOException {
     private static final long serialVersionUID = 1L;
@@ -32,6 +31,7 @@ public final class RecoveryJournal<T> {
     }
   }
 
+  /** Verified retained material, not a write, resume, or confirmation capability. */
   public static final class Entry {
     private final Object journal;
     private final RecoveryRecord intent, last;

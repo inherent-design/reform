@@ -44,7 +44,13 @@ record RecoveryRecord(
     Optional<OwnedFile.Persistence> persistence,
     Optional<CommitReceipt.Application> application,
     List<MigrationStepDescriptor> steps,
-    String confidentialityHash) {
+    String confidentialityHash,
+    Optional<UUID> restorePointOperation,
+    Optional<String> restorePointHash,
+    Optional<UUID> clearsRestoreHold,
+    int reservedStateRecords,
+    int reservedMetadataBytes,
+    long reservedBytes) {
 
   RecoveryRecord {
     Objects.requireNonNull(operation);
@@ -63,12 +69,16 @@ record RecoveryRecord(
     Objects.requireNonNull(phase);
     Objects.requireNonNull(persistence);
     Objects.requireNonNull(application);
+    Objects.requireNonNull(restorePointOperation);
+    Objects.requireNonNull(restorePointHash);
+    Objects.requireNonNull(clearsRestoreHold);
     steps = List.copyOf(steps);
     for (String hash :
         List.of(
             sourceKey, historyDigest, formatDigest, originalHash, targetHash, confidentialityHash))
       requireHash(hash);
     previousHash.ifPresent(RecoveryRecord::requireHash);
+    restorePointHash.ifPresent(RecoveryRecord::requireHash);
     if (journalVersion != 1
         || historyRevision < 1
         || formatRevision < 1
@@ -77,7 +87,17 @@ record RecoveryRecord(
         || originalBytes > 8 * 1024 * 1024
         || targetBytes > 8 * 1024 * 1024
         || sequence < 0
-        || sequence > 32
+        || reservedStateRecords < 8
+        || reservedStateRecords > 32
+        || reservedMetadataBytes < 1
+        || reservedMetadataBytes > 65536
+        || reservedBytes < 1
+        || reservedBytes > 8L * 1024 * 1024
+        || reservedBytes
+            != (long) originalBytes
+                + targetBytes
+                + ((long) reservedStateRecords + 1) * reservedMetadataBytes
+        || sequence > reservedStateRecords
         || steps.size() > 31
         || fromVersion.isPresent() && fromVersion.orElseThrow() < 1
         || toVersion.isPresent() && toVersion.orElseThrow() < 1)
@@ -90,6 +110,15 @@ record RecoveryRecord(
     if (fromState == SourceSchemaState.UNVERSIONED && fromVersion.isPresent()
         || toState == SourceSchemaState.UNVERSIONED && toVersion.isPresent())
       throw new IllegalArgumentException("An unversioned source has no observed version");
+    var recognized =
+        Set.of(
+            SourceSchemaState.CURRENT,
+            SourceSchemaState.UPGRADE_AVAILABLE,
+            SourceSchemaState.UNSUPPORTED,
+            SourceSchemaState.TOO_NEW);
+    if (recognized.contains(fromState) && fromVersion.isEmpty()
+        || recognized.contains(toState) && toVersion.isEmpty())
+      throw new IllegalArgumentException("A recognized source state needs its observed version");
     if (kind == MigrationKind.UPGRADE
         && (fromVersion.isEmpty()
             || toVersion.isEmpty()
@@ -98,6 +127,19 @@ record RecoveryRecord(
             || toState != SourceSchemaState.CURRENT))
       throw new IllegalArgumentException(
           "An upgrade needs positive declared historical and current versions");
+    if (kind == MigrationKind.UPGRADE
+        && (restorePointOperation.isPresent() || restorePointHash.isPresent()))
+      throw new IllegalArgumentException("An upgrade is not a restore selection");
+    if (kind == MigrationKind.RESTORE
+        && (restorePointOperation.isEmpty()
+            || restorePointHash.isEmpty()
+            || restorePointOperation.orElseThrow().equals(operation)
+            || !restorePointHash.orElseThrow().equals(targetHash)
+            || clearsRestoreHold.isPresent()
+            || !steps.isEmpty()))
+      throw new IllegalArgumentException("A restore must link its exact selected recovery point");
+    if (clearsRestoreHold.filter(operation::equals).isPresent())
+      throw new IllegalArgumentException("A cleared restore hold must name an earlier operation");
   }
 
   private static void requireHash(String hash) {
@@ -164,7 +206,13 @@ record RecoveryRecord(
         persisted,
         applied,
         steps,
-        confidentialityHash);
+        confidentialityHash,
+        restorePointOperation,
+        restorePointHash,
+        clearsRestoreHold,
+        reservedStateRecords,
+        reservedMetadataBytes,
+        reservedBytes);
   }
 
   private static final Schema<RecoveryRecord> SCHEMA =
@@ -176,6 +224,9 @@ record RecoveryRecord(
           .defaults(example())
           .limits(new DerivationLimits(16, 256, 255, 31))
           .register(UUID.class, ValueTypes.uuid())
+          .register(
+              new TypeRef<Optional<UUID>>() {},
+              ValueTypes.optional(ValueTypes.uuid(), ValueShape.OptionalEncoding.NULL_OR_VALUE))
           .register(
               new TypeRef<Optional<Integer>>() {},
               ValueTypes.optional(
@@ -229,7 +280,13 @@ record RecoveryRecord(
         Optional.empty(),
         Optional.empty(),
         List.of(new MigrationStepDescriptor(id, 1, 1, 2, MigrationStep.Kind.DRAFT_AWARE)),
-        hash);
+        hash,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        32,
+        65536,
+        33L * 65536);
   }
 
   byte[] encode(MigrationLimits limits) {

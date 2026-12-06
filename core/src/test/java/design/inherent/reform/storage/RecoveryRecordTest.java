@@ -33,6 +33,9 @@ class RecoveryRecordTest {
     assertEquals(1, copy.journalVersion());
     assertEquals(Optional.of(1), copy.fromVersion());
     assertEquals(Optional.of(2), copy.toVersion());
+    assertEquals(32, copy.reservedStateRecords());
+    assertEquals(65536, copy.reservedMetadataBytes());
+    assertEquals(33L * 65536, copy.reservedBytes());
     assertEquals(MigrationStep.Kind.DRAFT_AWARE, copy.steps().getFirst().kind());
     assertThrows(UnsupportedOperationException.class, () -> copy.steps().clear());
   }
@@ -58,6 +61,9 @@ class RecoveryRecordTest {
     var fractional = JsonParser.parseString(json).getAsJsonObject();
     fractional.addProperty("sequence", 1.5);
     variants.add(fractional.toString());
+    var badReservation = JsonParser.parseString(json).getAsJsonObject();
+    badReservation.addProperty("reservedBytes", 1);
+    variants.add(badReservation.toString());
     for (var value : variants) {
       var failed =
           assertThrows(
@@ -125,6 +131,10 @@ class RecoveryRecordTest {
         JsonParser.parseString(new String(example().encode(LIMITS), StandardCharsets.UTF_8))
             .getAsJsonObject();
     json.addProperty("kind", "RESTORE");
+    json.addProperty("operation", UUID.randomUUID().toString());
+    json.addProperty("restorePointOperation", new UUID(0, 0).toString());
+    json.addProperty("restorePointHash", "0".repeat(64));
+    json.add("steps", new com.google.gson.JsonArray());
     json.addProperty("fromState", "INVALID");
     json.addProperty("toState", "UNVERSIONED");
     json.add("fromVersion", JsonNull.INSTANCE);

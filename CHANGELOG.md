@@ -2,6 +2,19 @@
 
 <!-- git-cliff: end of header -->
 
+## 0.6.2
+
+### Fixes
+
+- **release:** Initialize publication state from canonical repository URL
+- **release:** Reconcile JSON receipts and prove pre-entry recovery
+- **release:** Retain accepted IDs and bounded metadata conflict details
+- **release:** Verify private deliveries and package menu banner
+
+### Documentation
+
+- Record provider metadata verification limits
+
 ## 0.6.1
 
 ### Features

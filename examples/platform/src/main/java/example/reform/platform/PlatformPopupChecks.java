@@ -971,9 +971,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
               .show(
                   Component.literal("Excess state"),
                   popup -> {
-                    popup
-                        .scope()
-                        .local("excess", ValueTypes.text(1_048_576), "x".repeat(1_048_576));
+                    for (int i = 0; i <= UiLimits.STANDARD.maximumStates(); i++)
+                      popup.scope().local("excess-" + i, ValueTypes.bool(), false);
                     throw new AssertionError("Over-budget state admitted");
                   },
                   PopupOptions.dialog());

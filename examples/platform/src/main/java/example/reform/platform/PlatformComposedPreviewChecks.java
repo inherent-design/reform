@@ -136,6 +136,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private long frame;
   private boolean complete, holdUses, holdArmed, heldChecked;
   private boolean resourceRead = true, semanticDescriptions = true, privateMetadataWithdrawn;
+  private int semanticStage = -1;
+  private long semanticFrame;
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
 
@@ -324,6 +326,25 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     return PlatformFrameObservations.sequence() >= frame + 3;
   }
 
+  private boolean descriptionsSettled() {
+    if (semanticStage != stage) {
+      semanticStage = stage;
+      semanticFrame = PlatformFrameObservations.sequence();
+    }
+    return PlatformFrameObservations.sequence() >= semanticFrame + 4;
+  }
+
+  private void description(String expected) {
+    var actual = narration(viewport("Applied A"));
+    var row = new JsonObject();
+    row.addProperty("event", "comparison-description");
+    row.addProperty("stage", stage);
+    row.addProperty("expected", expected);
+    row.addProperty("actual", actual);
+    observations.add(row);
+    semanticDescriptions &= actual.contains(expected);
+  }
+
   private boolean operationDone() {
     return operation != null && operation.isDone();
   }
@@ -494,7 +515,17 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       case 3 -> {
         if (!painted()
             || !composition.framePorts().keySet().equals(Set.of("a"))
-            || draws.getOrDefault("a", 0) < 2) return false;
+            || draws.getOrDefault("a", 0) < 2
+            || composition
+                .state()
+                .snapshot()
+                .value()
+                .branches()
+                .getLast()
+                .preparation()
+                .report()
+                .valid()
+            || !descriptionsSettled()) return false;
         check(
             "invalid B cannot prevent initial applied A",
             baselinePreparations == 1 && candidatePreparations == 0);
@@ -504,8 +535,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         check(
             "baseline records loaded provenance",
             composition.framePorts().get("a").stamp().kind() == GraphicSourceStamp.Kind.LOADED);
-        semanticDescriptions &=
-            narration(viewport("Applied A")).contains("Candidate preview unavailable.");
+        description("Candidate preview unavailable.");
         observe("invalid-b-baseline");
         next(4);
         driver.capture("composed-applied-only.png", () -> edit(9));
@@ -524,6 +554,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             driver.progress("waiting B: " + composition.state().snapshot() + " draws=" + draws);
           return false;
         }
+        if (!descriptionsSettled()) return false;
         check(
             "repaired B uses validated draft provenance",
             composition.framePorts().get("b").stamp().kind() == GraphicSourceStamp.Kind.DRAFT);
@@ -534,8 +565,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             "focused viewports name the two semantic roles",
             narration(viewport("Applied A")).contains("Applied baseline")
                 && narration(viewport("Candidate B")).contains("Preview-only candidate"));
-        semanticDescriptions &=
-            narration(viewport("Applied A")).contains("Comparing a preview-only candidate.");
+        description("Comparing a preview-only candidate.");
         observe("different-inputs");
         next(6);
         driver.capture("composed-initial.png", () -> {});
@@ -728,7 +758,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       case 13 -> {
         if (!painted()
             || composition.state().snapshot().value().branches().getLast().visibility()
-                != PreviewCompositionState.Visibility.EQUAL_HIDDEN) return false;
+                != PreviewCompositionState.Visibility.EQUAL_HIDDEN
+            || !descriptionsSettled()) return false;
         check(
             "proven equal inputs release redundant B without discarding draft",
             composition.framePorts().keySet().equals(Set.of("a"))
@@ -740,9 +771,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                     .offer(new GraphicFrame(oldPorts.get("b").stamp(), 100, mesh(0)))
                     .admission()
                 == GraphicFrameQueue.Admission.REFUSED);
-        semanticDescriptions &=
-            narration(viewport("Applied A"))
-                .contains("The candidate uses the same prepared inputs as the applied baseline.");
+        description("The candidate uses the same prepared inputs as the applied baseline.");
         observe("equal-hidden");
         next(14);
         driver.capture("composed-equal.png", () -> {});
@@ -773,6 +802,13 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 15 -> {
         if (!operationDone()) return false;
+        if (!widgets(workflow.screen()).stream()
+            .anyMatch(widget -> widget.getMessage().getString().equals("Candidate B"))) {
+          if (++stableFrames % 40 == 0)
+            driver.progress(
+                "waiting readmitted candidate attachment: " + composition.state().snapshot());
+          return false;
+        }
         var requested = composition.prepare("b").invoke(null);
         check(
             "explicit candidate preparation is admitted at stage " + stage + ": " + requested,

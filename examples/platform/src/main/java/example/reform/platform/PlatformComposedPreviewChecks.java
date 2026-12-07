@@ -62,8 +62,33 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     row.addProperty("event", "native-press-return");
     row.addProperty("targetB", widget == scene.dragged);
     row.addProperty("accepted", accepted);
-    if (widget instanceof AbstractWidget nativeWidget)
+    if (widget instanceof AbstractWidget nativeWidget) {
       row.addProperty("target", nativeWidget.getMessage().getString());
+      row.addProperty("active", nativeWidget.active);
+      row.addProperty("visible", nativeWidget.visible);
+      try {
+        var owner = widget.getClass().getSuperclass();
+        var field = owner.getDeclaredField("navigation");
+        field.setAccessible(true);
+        var input = field.get(widget);
+        var bounds = input.getClass().getDeclaredMethod("bounds");
+        bounds.setAccessible(true);
+        row.addProperty("rasterBounds", String.valueOf(bounds.invoke(input)));
+        var viewField = input.getClass().getDeclaredField("view");
+        viewField.setAccessible(true);
+        var view = viewField.get(input);
+        var admission = view.getClass().getDeclaredMethod("navigationSource");
+        admission.setAccessible(true);
+        row.addProperty("sourceAdmitted", admission.invoke(view) != null);
+        for (var key : List.of("visible", "presentationAllowed", "ended", "state")) {
+          var value = view.getClass().getDeclaredField(key);
+          value.setAccessible(true);
+          row.addProperty("view_" + key, String.valueOf(value.get(view)));
+        }
+      } catch (ReflectiveOperationException failure) {
+        throw new AssertionError("Passive navigation discriminator failed", failure);
+      }
+    }
     scene.observations.add(row);
     scene.driver.progress(row.toString());
   }

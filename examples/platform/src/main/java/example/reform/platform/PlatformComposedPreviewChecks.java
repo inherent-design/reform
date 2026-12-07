@@ -429,6 +429,42 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     driver.progress(row.toString());
   }
 
+  private void observeGeneration() throws ReflectiveOperationException {
+    observe("generation-wait");
+    var field = composition.getClass().getDeclaredField("controllers");
+    field.setAccessible(true);
+    var row = new JsonObject();
+    row.addProperty("event", "generation-controller-state");
+    row.addProperty("actualResources", resources().toString());
+    var values = new JsonArray();
+    for (var controller : (List<?>) field.get(composition)) {
+      var value = new JsonObject();
+      for (var name :
+          List.of(
+              "mounted",
+              "activated",
+              "pending",
+              "explicitRequired",
+              "prepareOnEntry",
+              "resources",
+              "disclosedResources",
+              "failure",
+              "view")) {
+        var member = controller.getClass().getDeclaredField(name);
+        member.setAccessible(true);
+        value.addProperty(name, String.valueOf(member.get(controller)));
+      }
+      var disclosure = controller.getClass().getDeclaredField("statusDisclosure");
+      disclosure.setAccessible(true);
+      value.addProperty(
+          "disclosure", ((UiDisclosure) disclosure.get(controller)).refusal().toString());
+      values.add(value);
+    }
+    row.add("controllers", values);
+    observations.add(row);
+    driver.progress(row.toString());
+  }
+
   private void observe(String event) {
     var row = new JsonObject();
     row.addProperty("event", event);
@@ -835,8 +871,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 18 -> {
         var state = composition.state().snapshot();
-        if (++stableFrames % 20 == 0)
-          driver.progress("waiting actual applied generation replacement: " + state);
+        if (++stableFrames % 20 == 0) observeGeneration();
         if (stableFrames > 60)
           check("actual applied generation replacement prepares without an implicit Retry", false);
         var current = composition.framePorts().get("a");

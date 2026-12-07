@@ -1984,6 +1984,11 @@ def author_starter_match(value):
             and len(value.get("captures", [])) >= 2)
 
 
+POPUP_CAPTURES = frozenset("platform-popup-" + name + ".png" for name in
+                           ("dialog-wide", "dialog-narrow", "nested", "anchored", "parent-restored",
+                            "borrowed", "canonical-field", "scaled"))
+
+
 def popup_hosts_match(value):
     if not isinstance(value, dict) or value.get("status") != "PASS":
         return False
@@ -2019,7 +2024,7 @@ def popup_hosts_match(value):
             and isinstance(checks, list) and required <= set(checks)
             and [row.get("phase") for row in rows] == ["wide", "narrow", "nested", "anchored", "closed"]
             and all(row.get("subject") == "kept" for row in rows)
-            and len(value.get("captures", [])) == 8)
+            and len(value.get("captures", [])) == len(POPUP_CAPTURES))
 
 
 def segmented_match(value):
@@ -2983,11 +2988,9 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             if isolated_scene == "popup-hosts":
-                roles = {"platform-popup-" + name + ".png" for name in
-                         ("dialog-wide", "dialog-narrow", "nested", "anchored", "parent-restored", "borrowed", "canonical-field")}
                 for key in ("popupHosts", "sceneFailure"):
                     if isinstance(native.get(key), dict):
-                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), POPUP_CAPTURES, reopen)
             if isolated_scene == "segmented":
                 roles = {"platform-segmented-" + name + ".png" for name in ("wide", "narrow", "heading", "heading-reloaded")}
                 for key in ("segmented", "sceneFailure"):

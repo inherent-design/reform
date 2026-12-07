@@ -2988,6 +2988,22 @@ class SegmentedQualificationTests(unittest.TestCase):
 
 
 class PopupHostQualificationTests(unittest.TestCase):
+    def test_all_eight_actual_capture_roles_are_retained_and_foreign_roles_refuse(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary) / 'fixture'
+            reports = Path(temporary) / 'reports'
+            fixture.mkdir(); reports.mkdir()
+            roles = platform.POPUP_CAPTURES
+            self.assertEqual(8, len(roles))
+            for name in roles:
+                (fixture / name).write_bytes(b'fixture image payload')
+            for reopen in (False, True):
+                kept = retain_captures(fixture, reports, sorted(roles), roles, reopen)
+                self.assertEqual(8, len(kept))
+                self.assertTrue(all((reports / row['file']).is_file() for row in kept))
+            with self.assertRaises(ValueError):
+                retain_captures(fixture, reports, ['foreign.png'], roles, False)
+
     def packet(self):
         checks = [
             'saved background callback cannot act while covered',

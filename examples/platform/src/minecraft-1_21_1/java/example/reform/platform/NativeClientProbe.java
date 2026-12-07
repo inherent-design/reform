@@ -154,6 +154,10 @@ final class NativeClientProbe {
     return screen.mouseDragged(x, y, button, dx, dy);
   }
 
+  static boolean tooltipAbsent(net.minecraft.client.gui.components.AbstractWidget widget) {
+    return widget.getTooltip() == null;
+  }
+
   /** Actual held-key observation; an event modifier flag does not set GLFW key state. */
   static boolean shiftDown() {
     return net.minecraft.client.gui.screens.Screen.hasShiftDown();

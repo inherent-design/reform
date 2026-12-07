@@ -184,6 +184,19 @@ final class NativeClientProbe {
     return screen.mouseDragged(new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0)), dx, dy);
   }
 
+  static boolean tooltipAbsent(net.minecraft.client.gui.components.AbstractWidget widget) {
+    try {
+      // Passive fixture observation: this version exposes the holder getter, not a widget getter.
+      var field =
+          net.minecraft.client.gui.components.AbstractWidget.class.getDeclaredField("tooltip");
+      field.setAccessible(true);
+      return ((net.minecraft.client.gui.components.WidgetTooltipHolder) field.get(widget)).get()
+          == null;
+    } catch (ReflectiveOperationException failed) {
+      throw new AssertionError("Native tooltip observation is unavailable", failed);
+    }
+  }
+
   /** Actual held-key observation; an event modifier flag does not set GLFW key state. */
   static boolean shiftDown() {
     return (InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)

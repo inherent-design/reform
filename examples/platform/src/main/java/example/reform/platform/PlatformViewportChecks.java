@@ -361,7 +361,8 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
       case 2 -> {
         if (NativeClientProbe.shiftDown()) return false;
         check(
-            "viewport does not install redundant navigation tooltip", widget.getTooltip() == null);
+            "viewport does not install redundant navigation tooltip",
+            NativeClientProbe.tooltipAbsent(widget));
         check(
             "shared navigation help is a readable list",
             ClientGraphicHost.navigationHelp()

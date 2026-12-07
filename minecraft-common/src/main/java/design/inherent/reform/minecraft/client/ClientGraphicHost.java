@@ -306,6 +306,9 @@ public final class ClientGraphicHost implements AutoCloseable {
     private Component semanticDescription = Component.empty();
     private design.inherent.reform.presentation.ui.UiDisclosure descriptionDisclosure =
         design.inherent.reform.presentation.ui.UiDisclosure.OPEN;
+    private Component comparisonDescription = Component.empty();
+    private design.inherent.reform.presentation.ui.UiDisclosure comparisonDisclosure =
+        design.inherent.reform.presentation.ui.UiDisclosure.OPEN;
 
     void presentationAllowed(boolean allowed) {
       ClientSettingsRuntime.requireClientThread();
@@ -318,6 +321,13 @@ public final class ClientGraphicHost implements AutoCloseable {
       ClientSettingsRuntime.requireClientThread();
       semanticDescription = ClientReferenceTask.caption(description, 4096, true);
       descriptionDisclosure = Objects.requireNonNull(disclosure);
+    }
+
+    void comparisonDescription(
+        Component description, design.inherent.reform.presentation.ui.UiDisclosure disclosure) {
+      ClientSettingsRuntime.requireClientThread();
+      comparisonDescription = ClientReferenceTask.caption(description, 4096, true);
+      comparisonDisclosure = Objects.requireNonNull(disclosure);
     }
 
     private View(
@@ -704,6 +714,10 @@ public final class ClientGraphicHost implements AutoCloseable {
                   && descriptionDisclosure.allowed()
                   && !semanticDescription.getString().isBlank())
                 message.append("\n").append(semanticDescription);
+              if (readable()
+                  && comparisonDisclosure.allowed()
+                  && !comparisonDescription.getString().isBlank())
+                message.append("\n").append(comparisonDescription);
               if (hasFlexibleRaster()
                   && rasterRendered
                   && raster != null

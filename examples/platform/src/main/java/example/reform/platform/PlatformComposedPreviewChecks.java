@@ -752,12 +752,14 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         var retainedViewport = viewport("Applied A");
         resourceRead = false;
         try {
-          privateMetadataWithdrawn =
-              composition.state().snapshot() instanceof UiObservation.Unavailable<?>;
+          try {
+            privateMetadataWithdrawn =
+                composition.state().snapshot() instanceof UiObservation.Unavailable<?>;
+          } catch (PolicyRefusal denied) {
+            privateMetadataWithdrawn = true;
+          }
           var deniedText = NativeClientProbe.narration(retainedViewport::updateNarration);
           privateMetadataWithdrawn &= !deniedText.contains("same prepared inputs");
-        } catch (PolicyRefusal denied) {
-          privateMetadataWithdrawn = true;
         } finally {
           resourceRead = true;
         }

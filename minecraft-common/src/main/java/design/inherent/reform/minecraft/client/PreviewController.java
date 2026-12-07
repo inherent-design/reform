@@ -174,7 +174,16 @@ public final class PreviewController<T, S> implements AutoCloseable {
         candidateShown =
             scope.observe(
                 shownKey,
-                () -> new UiObservation.Available<>(shownKey.capture(!candidateHidden), revision));
+                new UiRead<>() {
+                  public UiObservation<Boolean> snapshot() {
+                    return new UiObservation.Available<>(
+                        shownKey.capture(!candidateHidden), revision);
+                  }
+
+                  public UiDisclosure disclosure() {
+                    return compositionDisclosure;
+                  }
+                });
         key =
             new UiReadKey<>(
                 DocumentId.parse("reform:preview_composition"),
@@ -218,6 +227,8 @@ public final class PreviewController<T, S> implements AutoCloseable {
                                       : "Preview-only candidate")
                               .append("\n")
                               .append(message(value)))));
+          controller.comparisonDescription =
+              new PreviewDescription(UiText.from(state, Composition::comparisonMessage));
           controller.afterUpdate = this::refresh;
         }
         scope.onRetire(this::close);
@@ -265,8 +276,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
         pumpPhase();
         settlePresentation();
         // Source callbacks publish a captured lease; they must not recursively read other UiReads.
-        compositionDisclosure =
+        var disclosure =
             scope.captureDisclosure(controllers.stream().map(PreviewController::state).toList());
+        if (!compositionDisclosure.sameAdmission(disclosure)) compositionDisclosure = disclosure;
         var next = observe();
         if (!(cached instanceof UiObservation.Available<PreviewCompositionState>)
             || !next.equals(cached.value()))
@@ -280,6 +292,40 @@ public final class PreviewController<T, S> implements AutoCloseable {
                     .report();
         cached = new UiObservation.Unavailable<>(report, Optional.of(failed), ++revision);
       }
+    }
+
+    private static Component comparisonMessage(PreviewCompositionState value) {
+      if (value.branches().size() == 1)
+        return Component.translatableWithFallback(
+            "reform.preview.baseline_only", "No candidate is declared.");
+      var candidate = value.branches().getLast();
+      if (candidate.visibility() == PreviewCompositionState.Visibility.EQUAL_HIDDEN)
+        return Component.translatableWithFallback(
+            "reform.preview.candidate_equal",
+            "The candidate uses the same prepared inputs as the applied baseline.");
+      if (candidate.visibility() == PreviewCompositionState.Visibility.WAITING_PHASE)
+        return Component.translatableWithFallback(
+            "reform.preview.candidate_phase_waiting", "Candidate waiting for a shared phase.");
+      return switch (candidate.preparation().phase()) {
+        case READY ->
+            Component.translatableWithFallback(
+                "reform.preview.comparing_candidate", "Comparing a preview-only candidate.");
+        case UNAVAILABLE, REFUSED, FAILED ->
+            Component.translatableWithFallback(
+                "reform.preview.candidate_unavailable", "Candidate preview unavailable.");
+        case DEBOUNCING, WAITING_INSPECTION, QUEUED, PREPARING ->
+            Component.translatableWithFallback(
+                "reform.preview.candidate_preparing", "Preparing candidate preview.");
+        case STALE ->
+            Component.translatableWithFallback(
+                "reform.preview.candidate_stale", "Candidate preview is out of date.");
+        case CLOSED ->
+            Component.translatableWithFallback(
+                "reform.preview.candidate_closed", "Candidate preview has ended.");
+        default ->
+            Component.translatableWithFallback(
+                "reform.preview.candidate_unprepared", "No prepared candidate preview.");
+      };
     }
 
     /**
@@ -632,6 +678,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private boolean prepareOnEntry;
   private boolean commandEntry, compositionHidden, managedComposition;
   private PreviewDescription description;
+  private PreviewDescription comparisonDescription;
   private Runnable afterUpdate = () -> {};
   private final SubjectForms.Form<S> subjects;
   private final Component title;
@@ -644,6 +691,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private UiDisclosure statusDisclosure = UiDisclosure.OPEN;
   private ReferenceAudition<T> disclosedAudition;
   private DraftRevision disclosedRevision;
+  private ReferenceStamp disclosedResources;
   private boolean privateBasis;
   private long revision = 1, subjectRevision, deadline;
   private boolean mounted, activated, pending, ended, explicitRequired;
@@ -883,15 +931,23 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private void describe() {
-    if (view == null || description == null) return;
+    if (view == null) return;
+    describe(description, view::description);
+    describe(comparisonDescription, view::comparisonDescription);
+  }
+
+  private void describe(
+      PreviewDescription description,
+      java.util.function.BiConsumer<Component, UiDisclosure> publish) {
+    if (description == null) return;
     var text = description.text();
     var disclosure = scope.captureDisclosure(text.dependencies());
     try {
       if (disclosure.allowed())
-        view.description(scope.project(text.dependencies(), text::resolve), disclosure);
-      else view.description(Component.empty(), disclosure);
+        publish.accept(scope.project(text.dependencies(), text::resolve), disclosure);
+      else publish.accept(Component.empty(), disclosure);
     } catch (RuntimeException failed) {
-      view.description(
+      publish.accept(
           Component.translatableWithFallback(
               "reform.preview.description_unavailable", "Preview description unavailable."),
           UiDisclosure.OPEN);
@@ -1468,6 +1524,17 @@ public final class PreviewController<T, S> implements AutoCloseable {
     var selected = privateBasis ? audition : null;
     var expected =
         selected == null ? null : DraftRevision.of(editor.view().snapshot().orElseThrow());
+    ReferenceStamp observedResources;
+    PolicyRefusal resourceRefusal;
+    try {
+      observedResources = Objects.requireNonNull(source.resourceStamp());
+      resourceRefusal = null;
+    } catch (PolicyRefusal refused) {
+      observedResources = null;
+      resourceRefusal = refused;
+    }
+    var expectedResources = observedResources;
+    var deniedResources = resourceRefusal;
     boolean sameBasis =
         selected == null
             ? disclosedAudition == null
@@ -1476,8 +1543,12 @@ public final class PreviewController<T, S> implements AutoCloseable {
     boolean readmitted =
         selected == null
             && !statusDisclosure.allowed()
+            && deniedResources == null
             && (editor == null || editor.actions().mayInspect());
-    if (!next.equals(cached.value()) || !sameBasis || readmitted) {
+    if (!next.equals(cached.value())
+        || !sameBasis
+        || !Objects.equals(expectedResources, disclosedResources)
+        || readmitted) {
       statusDisclosure =
           UiDisclosure.capture(
               () -> {
@@ -1486,9 +1557,14 @@ public final class PreviewController<T, S> implements AutoCloseable {
                   actual.requireInspection();
                   if (selected != null) selected.requireCurrent(actual, expected);
                 }
+                if (deniedResources != null) throw deniedResources;
+                if (!expectedResources.equals(source.resourceStamp()))
+                  throw new PolicyRefusal(
+                      "preview.resources_stale", "The preview resources have changed.");
               });
       disclosedAudition = selected;
       disclosedRevision = expected;
+      disclosedResources = expectedResources;
       cached = new UiObservation.Available<>(statusKey.capture(next), ++revision);
     }
   }

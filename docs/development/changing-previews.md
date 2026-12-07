@@ -22,6 +22,8 @@ For an inline settings comparison, `FormBuilder.custom(section, key, factory)` s
 
 EQUAL hides and retires the redundant candidate interest while retaining its original draft, controls, and diagnostics. A changed subject, draft/native input, or resource generation invalidates that decision. Repair, Undo, Revert, and fallback may restore equality; saving alone never establishes applied-state equality. Source/READ withdrawal must not expose an old private comparison.
 
+`ClientGraphicSource.resourceStamp()` returns cached identity and checks current inspection admission. It must perform no IO, compilation, preparation, or cleanup. A nonprivate `PolicyRefusal` withdraws access immediately, including retained metadata and focused descriptions. Restoring access does not revive an old publication; the original controller must admit a fresh one. Comparison details require both sources, while the baseline's own role and status retain their independent admission.
+
 ## Prepare reusable resources
 
 Return `GraphicScenePreparation.ChangingReady` with immutable `GraphicMotionData`: exact request stamp, initial mesh, frozen material/texture tables, finite `GraphicGeometryCapacity`, camera, and bounded facts. Decode resources and prepare domain inputs in the existing admitted capture/work stages. The renderer uses the existing native mesh adapters and render-use retirement; it is not another rendering backend.
@@ -48,6 +50,6 @@ Closing or source replacement revokes frame admission and drops never-submitted 
 
 ## Focused descriptions
 
-Composed viewports supply small applied-baseline/preview-only-candidate role and preparation summaries. `PreviewDescription(UiText)` lets the original controller add bounded localized text with declared cached dependencies before mounting. It is composed on the original native viewport, not attached through another Slot or an inflated heading.
+Composed viewports supply applied-baseline/preview-only-candidate roles, their own preparation status, and a short comparison summary: no candidate, comparing, equal, preparing, stale, unavailable, or waiting for a shared phase. `PreviewDescription(UiText)` lets the original controller add bounded localized text with declared cached dependencies before mounting. It is composed on the original native viewport, not attached through another Slot or an inflated heading.
 
 Describe role, source status, equality, invalidity, or unavailability. Existing focused controls can describe values such as paused or lid position. Do not infer colors, shapes, artistic differences, or every potential visual state. READ loss withdraws private details. Frame/time/camera motion does not create a continuous narration announcement; audible output requires its own observation.

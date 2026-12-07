@@ -13,5 +13,10 @@ public interface ClientGraphicSource<S> {
 
   GraphicLimits limits();
 
+  /**
+   * Current cached resource identity and READ admission. Return the exact stamp without IO,
+   * compilation, preparation, or cleanup; throw a nonprivate PolicyRefusal when inspection is not
+   * admitted. Hosts also check this during exposure to withhold an old publication immediately.
+   */
   ReferenceStamp resourceStamp();
 }

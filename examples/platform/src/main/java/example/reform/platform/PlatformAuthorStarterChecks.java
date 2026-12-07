@@ -106,6 +106,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
   private boolean editorReady() {
     return screen() instanceof SettingsScreen<?> host
         && host.editorView().availability() == EditorActor.Availability.READY
+        && button(host, "Done").active
         && widgets(host).stream()
             .anyMatch(w -> w instanceof EditBox && w.getMessage().getString().equals("Distance"));
   }
@@ -301,7 +302,8 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
       }
       case 19 -> {
         if (!(screen() instanceof SettingsScreen<?> host)
-            || host.editorView().availability() != EditorActor.Availability.READY) return false;
+            || host.editorView().availability() != EditorActor.Availability.READY
+            || !button(host, "Done").active) return false;
         form = screen();
         check(
             "choice presentation retains the actual source and complete accepted domain",

@@ -428,11 +428,18 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 4 -> {
         if (!operationDone()) return false;
-        composition.prepare("b").invoke(null);
+        var requested = composition.prepare("b").invoke(null);
+        check(
+            "explicit candidate preparation is admitted at stage " + stage,
+            !(requested instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused));
         next(5);
       }
       case 5 -> {
-        if (!painted() || !twoReady() || draws.getOrDefault("b", 0) < 2) return false;
+        if (!painted() || !twoReady() || draws.getOrDefault("b", 0) < 2) {
+          if (++stableFrames % 40 == 0)
+            driver.progress("waiting B: " + composition.state().snapshot() + " draws=" + draws);
+          return false;
+        }
         check(
             "repaired B uses validated draft provenance",
             composition.framePorts().get("b").stamp().kind() == GraphicSourceStamp.Kind.DRAFT);
@@ -621,7 +628,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 12 -> {
         if (!operationDone()) return false;
-        composition.prepare("b").invoke(null);
+        var requested = composition.prepare("b").invoke(null);
+        check(
+            "explicit candidate preparation is admitted at stage " + stage,
+            !(requested instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused));
         next(13);
       }
       case 13 -> {
@@ -650,7 +660,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 15 -> {
         if (!operationDone()) return false;
-        composition.prepare("b").invoke(null);
+        var requested = composition.prepare("b").invoke(null);
+        check(
+            "explicit candidate preparation is admitted at stage " + stage,
+            !(requested instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused));
         next(16);
       }
       case 16 -> {

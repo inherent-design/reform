@@ -1169,6 +1169,13 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         .anyMatch(target -> ClientSectionParts.paths(presentation, target).contains(path));
   }
 
+  void withSectionTitles(Map<FormTarget.Section, Component> titles) {
+    if (activated || requested || closed)
+      throw new IllegalStateException("Declare section titles before activation");
+    for (var target : titles.keySet()) ClientSectionParts.paths(presentation, target);
+    catalog.withSectionTitles(titles);
+  }
+
   void withSections(Map<FormTarget.Section, ClientSectionComponent<T>> sections) {
     if (activated || requested || closed)
       throw new IllegalStateException("Declare section components before activation");
@@ -3921,9 +3928,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
           panel.scoped(
               scopedTheme,
               () -> {
-                panel.beginGroup(
-                    scoped(box.id()),
-                    Component.translatableWithFallback(box.translationKey(), box.label()));
+                panel.beginGroup(scoped(box.id()), catalog.sectionTitle(box));
                 if (!box.help().isBlank())
                   panel.row(
                       Component.empty(),

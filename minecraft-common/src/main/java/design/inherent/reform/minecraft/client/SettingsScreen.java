@@ -257,6 +257,12 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
     return this;
   }
 
+  /** Structured section titles, declared before activation and resolved in the current language. */
+  public SettingsScreen<T> withSectionTitles(Map<FormTarget.Section, Component> titles) {
+    view.withSectionTitles(titles);
+    return this;
+  }
+
   SettingsScreen<T> withFieldViews(
       Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fields) {
     view.withFieldViews(fields);

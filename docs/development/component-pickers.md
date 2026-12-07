@@ -2,6 +2,16 @@
 
 Use a source-backed picker inside a mounted component or generated field. [Reference sources](references.md) owns lookup and source admission; this guide owns component assembly. The examples are fragments using previously declared field, source, and role bindings.
 
+## A small horizontal choice
+
+Use `Views.segmentedChoice(key, new SegmentedChoiceParts<>(label, help, exactType, binding, choices))` for two to eight fixed, mutually exclusive values. `binding` is the original `UiBinding<V>`, and each `ControlChoice<V>` has a stable key, title, and value admitted by the exact type. Duplicate keys or equivalent values refuse. For larger or source-backed collections, use a choice list or reference picker.
+
+The row is one native focus target. Left and Right request the adjacent value; Home and End request the first and last values. Endpoints clamp without wrapping or repeating the current action. Clicking a segment requests that value. Enter and Space do not repeat an already selected effect. Modified shortcuts remain available to the host.
+
+Selection follows the original accepted read after each command, including successive keys before a parent remount. A refused or pending request does not select its proposal. An accepted value outside the declared choices remains unselected and is identified in narration; it is never replaced with the first choice. Disabled presentation, unavailable commands, changed source values, hidden branches, and retired hosts retain their normal dispatch guards. This control adds no draft, persistence, operation engine, or history service.
+
+The row keeps one horizontal line through reflow. Complete titles remain available in native tooltips and narration when assigned cells are narrower than their preferred size. Use short, distinct titles and visible help for the group. This value-selecting row does not add directional navigation to arbitrary action grids.
+
 ## List, query, and attached work
 
 `Views.choiceList(key, ChoiceListParts)` mounts one native focus target, rather than a button for every entry. Its bounded `ChoiceListData` window carries stable keys, titles, supplemental detail, enabled state, and an optional source-supplied total. Duplicate keys, more than 4096 admitted metadata entries, and a total smaller than the window refuse. The finite window allowance does not narrow the source domain. A missing total is unknown, and a current window index is not a global position.

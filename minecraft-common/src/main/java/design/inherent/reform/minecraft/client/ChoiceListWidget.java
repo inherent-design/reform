@@ -19,7 +19,8 @@ final class ChoiceListWidget extends NativeChoiceWidget {
   private Optional<String> selected = Optional.empty();
   private ClientTheme theme = ClientTheme.standard();
   private int first, rowHeight = 20, shown = 4, overscan = 2;
-  private boolean dragging;
+  private boolean dragging, segmented;
+  private long acceptedRevision;
   private Runnable viewportChanged = () -> {};
   private design.inherent.reform.minecraft.client.ui.ChoiceListParts.Boundary boundary;
 
@@ -72,6 +73,7 @@ final class ChoiceListWidget extends NativeChoiceWidget {
       ClientTheme theme,
       Consumer<String> navigate,
       BiConsumer<String, Boolean> accept) {
+    segmented = false;
     shown = rows;
     overscan = extra;
     this.theme = theme;
@@ -80,6 +82,34 @@ final class ChoiceListWidget extends NativeChoiceWidget {
     acceptance = accept;
     setHeight(shown * rowHeight);
     observe(next, activeKey, acceptedKeys);
+  }
+
+  void prepareSegments(
+      ChoiceListData next, Optional<String> value, ClientTheme theme, Consumer<String> request) {
+    segmented = true;
+    first = 0;
+    shown = 8;
+    overscan = 0;
+    this.theme = theme;
+    rowHeight = Math.max(20, theme.values().value(Role.CONTROL_HEIGHT));
+    navigation = ignored -> {};
+    acceptance = (key, keyboard) -> request.accept(key);
+    setHeight(rowHeight);
+    observe(next, value, value.map(Set::of).orElse(Set.of()));
+  }
+
+  void acceptedRevision(long revision) {
+    acceptedRevision = revision;
+  }
+
+  long acceptedRevision() {
+    return acceptedRevision;
+  }
+
+  int segmentPreferredWidth() {
+    var font = Minecraft.getInstance().font;
+    return data.items().size()
+        * data.items().stream().mapToInt(i -> font.width(i.title()) + 12).max().orElse(20);
   }
 
   /** Authoritative readback after a command, even when the parent rebuild waits for a frame. */
@@ -149,6 +179,7 @@ final class ChoiceListWidget extends NativeChoiceWidget {
 
   /** Commit only the final placed viewport; tentative measurement never moves the row anchor. */
   void assignedViewportHeight() {
+    if (segmented) return;
     int next = Math.clamp(getHeight() / rowHeight, 1, 12);
     if (shown == next) return;
     shown = next;
@@ -190,6 +221,10 @@ final class ChoiceListWidget extends NativeChoiceWidget {
 
   @Override
   protected void drawList(FormCanvas canvas) {
+    if (segmented) {
+      drawSegments(canvas);
+      return;
+    }
     var values = theme.values();
     canvas.fill(getX(), getY(), getRight(), getBottom(), values.value(Role.SURFACE_FORM));
     canvas.enableScissor(getX(), getY(), Math.max(getX(), getRight() - 7), getBottom());
@@ -232,9 +267,86 @@ final class ChoiceListWidget extends NativeChoiceWidget {
     }
   }
 
+  private void drawSegments(FormCanvas canvas) {
+    var values = theme.values();
+    var font = Minecraft.getInstance().font;
+    int count = data.items().size();
+    for (int i = 0; i < count; i++) {
+      var item = data.items().get(i);
+      int left = getX() + getWidth() * i / count;
+      int right = getX() + getWidth() * (i + 1) / count;
+      boolean chosen = selected.filter(item.key()::equals).isPresent();
+      canvas.fill(
+          left,
+          getY(),
+          right,
+          getBottom(),
+          values.value(chosen ? Role.SURFACE_SELECTED : Role.SURFACE_FORM));
+      int border = values.value(isFocused() ? Role.FOCUS : Role.LINE);
+      canvas.hLine(left, right - 1, getY(), border);
+      canvas.hLine(left, right - 1, getBottom() - 1, border);
+      canvas.vLine(left, getY(), getBottom() - 1, border);
+      canvas.vLine(right - 1, getY(), getBottom() - 1, border);
+      // Keep the complete title available when the assigned cell is narrower than its offer.
+      canvas.enableScissor(left + 2, getY() + 1, right - 2, getBottom() - 1);
+      try {
+        theme.draw(
+            canvas,
+            font,
+            active ? ClientTheme.TextRole.VALUE : ClientTheme.TextRole.SUPPORT,
+            Component.literal(item.title()),
+            left + Math.max(4, (right - left - font.width(item.title())) / 2),
+            getY() + (getHeight() - font.lineHeight) / 2,
+            false);
+      } finally {
+        canvas.disableScissor();
+      }
+    }
+  }
+
+  @Override
+  protected boolean listKey(int key, boolean fine, boolean shortcut) {
+    return segmented && (fine || shortcut) ? false : listKey(key);
+  }
+
+  @Override
+  protected Component listUsage() {
+    return segmented
+        ? Component.translatableWithFallback(
+            "reform.ui.segmented_usage",
+            "Use Left and Right to select. Home selects the first choice; End selects the last.")
+        : super.listUsage();
+  }
+
+  private boolean segmentKey(int key) {
+    int direction =
+        switch (key) {
+          case InputConstants.KEY_LEFT, InputConstants.KEY_HOME -> -1;
+          case InputConstants.KEY_RIGHT, InputConstants.KEY_END -> 1;
+          default -> 0;
+        };
+    if (direction == 0) return key == InputConstants.KEY_RETURN || key == InputConstants.KEY_SPACE;
+    int current = selected.map(k -> indexOf(data, k)).orElse(-1);
+    int next =
+        key == InputConstants.KEY_HOME
+            ? 0
+            : key == InputConstants.KEY_END
+                ? data.items().size() - 1
+                : current < 0 ? (direction > 0 ? 0 : data.items().size() - 1) : current + direction;
+    for (; next >= 0 && next < data.items().size(); next += direction) {
+      if (data.items().get(next).enabled()) {
+        String value = data.items().get(next).key();
+        if (!selected.filter(value::equals).isPresent()) accept(value, true);
+        break;
+      }
+    }
+    return true;
+  }
+
   @Override
   protected boolean listKey(int key) {
     if (!active || !isFocused()) return false;
+    if (segmented) return segmentKey(key);
     if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_SPACE) {
       selected.ifPresent(keyValue -> accept(keyValue, true));
       return true;
@@ -289,6 +401,14 @@ final class ChoiceListWidget extends NativeChoiceWidget {
   protected boolean listClick(double x, double y, int button) {
     if (!active || button != InputConstants.MOUSE_BUTTON_LEFT || !isMouseOver(x, y)) return false;
     setFocused(true);
+    if (segmented) {
+      int at = (int) ((x - getX()) * data.items().size() / Math.max(1, getWidth()));
+      if (at >= 0
+          && at < data.items().size()
+          && !selected.filter(data.items().get(at).key()::equals).isPresent())
+        accept(data.items().get(at).key(), false);
+      return true;
+    }
     if (x >= getRight() - 7 && data.items().size() > shown) {
       dragging = true;
       scrollTo(y);
@@ -342,6 +462,11 @@ final class ChoiceListWidget extends NativeChoiceWidget {
   @Override
   protected Component listNarration() {
     var text = getMessage().copy();
+    if (segmented && selected.isEmpty())
+      text.append(
+          Component.translatableWithFallback(
+              "reform.ui.segmented_unrepresented",
+              ". The current value is not among these choices."));
     selected.ifPresent(
         key -> {
           int i = indexOf(data, key);

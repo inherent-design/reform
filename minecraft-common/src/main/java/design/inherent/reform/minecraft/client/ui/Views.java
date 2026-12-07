@@ -269,6 +269,11 @@ public final class Views {
     return new ViewSpec.Switch(key, cases, fallback, exclusive);
   }
 
+  /** One native focus target; arrows request values through the original binding. */
+  public static <V> ViewSpec segmentedChoice(String key, SegmentedChoiceParts<V> parts) {
+    return new ViewSpec.SegmentedChoice<>(key, parts);
+  }
+
   public static ViewSpec choiceList(String key, ChoiceListParts parts) {
     return new ViewSpec.ChoiceList(key, parts);
   }

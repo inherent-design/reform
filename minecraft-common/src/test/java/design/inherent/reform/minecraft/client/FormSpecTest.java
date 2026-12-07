@@ -27,6 +27,67 @@ class FormSpecTest {
       Schema.of(DocumentId.parse("test:form"), 1, type, () -> new Values(true, "", 3));
 
   @Test
+  void sectionTitleBuiltBeforeLanguageLoadRemainsTranslatableInNavigation() {
+    var original = net.minecraft.locale.Language.getInstance();
+    var key = "fixture.section.late";
+    var title = Component.translatable(key, "value");
+    var spec =
+        FormSpec.forSchema(schema)
+            .title(Component.literal("Preferences"))
+            .section("general", title, FieldViews.toggle(schema.field(enabled)))
+            .build();
+    title.append(" mutation");
+    var index = new FormNavigationIndex(spec.options().presentation(), schema.id());
+    index.withSectionTitles(spec.options().sectionTitles());
+    try {
+      for (var translated : List.of("Loaded %s", "Reloaded %s")) {
+        net.minecraft.locale.Language.inject(
+            new net.minecraft.locale.Language() {
+              public String getOrDefault(String candidate, String fallback) {
+                return candidate.equals(key)
+                    ? translated
+                    : original.getOrDefault(candidate, fallback);
+              }
+
+              public boolean has(String candidate) {
+                return candidate.equals(key) || original.has(candidate);
+              }
+
+              public boolean isDefaultRightToLeft() {
+                return false;
+              }
+
+              public net.minecraft.util.FormattedCharSequence getVisualOrder(
+                  net.minecraft.network.chat.FormattedText text) {
+                return original.getVisualOrder(text);
+              }
+            });
+        var model =
+            new FormModel(
+                type,
+                design.inherent.reform.edit.DraftTree.from(
+                    type,
+                    new Values(true, "", 3),
+                    design.inherent.reform.edit.DraftLimits.CONFIGURATION));
+        assertEquals(
+            translated.startsWith("Loaded"),
+            index.project(model, new UUID(0, 1), 1),
+            "Language reload retains the selected navigation destination");
+        var section =
+            index.targets().stream()
+                .filter(t -> t.id().equals(new FormTarget.Section("group:general")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(translated.replace("%s", "value"), section.title().getString());
+        assertTrue(section.search().contains(translated.substring(0, translated.indexOf(' '))));
+      }
+    } finally {
+      index.close();
+      net.minecraft.locale.Language.inject(original);
+    }
+  }
+
+  @Test
   void builtPacketOwnsDeclarationsAndTextWithoutAllocatingAnEditor() {
     var title = Component.literal("Preferences");
     var field = FieldViews.toggle(schema.field(enabled));
@@ -42,6 +103,7 @@ class FormSpecTest {
     assertEquals("Preferences", first.title().getString());
     assertEquals(1, first.options().fields().size());
     assertEquals(1, first.options().presentation().layout().groups().size());
+    assertEquals("General", first.options().presentation().layout().groups().getFirst().label());
     assertSame(schema, first.schema());
     assertSame(field, first.options().fields().get(schema.field(enabled).path()));
     assertFalse(first.options().fields().containsKey(schema.field(caption).path()));
@@ -103,6 +165,23 @@ class FormSpecTest {
         spec.options()
             .withDefaults(Component.literal("Defaults"), Component.literal("Restore defaults"));
     assertEquals(spec.options().fields(), amended.fields());
+    var section = new FormTarget.Section("group:general");
+    assertEquals("General", amended.sectionTitles().get(section).getString());
+    var exposed =
+        (net.minecraft.network.chat.MutableComponent) amended.sectionTitles().get(section);
+    exposed.append(" mutated");
+    assertEquals(
+        "General",
+        amended
+            .withInformation(ignored -> Optional.empty())
+            .sectionTitles()
+            .get(section)
+            .getString());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            amended.withSectionTitle(
+                new FormTarget.Section("group:missing"), Component.literal("Missing")));
     assertEquals(
         spec.options().fields(), amended.withInformation(ignored -> Optional.empty()).fields());
     assertThrows(

@@ -137,6 +137,7 @@ public sealed interface ViewSpec {
           || control instanceof Disclosure
           || control instanceof QueryInput
           || control instanceof TextInput<?>
+          || control instanceof SegmentedChoice<?>
           || control instanceof ChoiceList
           || control instanceof Toggle
           || control instanceof ScalarSlider<?>
@@ -196,6 +197,13 @@ public sealed interface ViewSpec {
       Objects.requireNonNull(surface);
       Objects.requireNonNull(parts);
       parts.suggestions().requireField(surface.field().binding());
+    }
+  }
+
+  record SegmentedChoice<V>(String key, SegmentedChoiceParts<V> parts) implements ViewSpec {
+    public SegmentedChoice {
+      key = identity(key);
+      Objects.requireNonNull(parts);
     }
   }
 

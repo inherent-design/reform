@@ -765,6 +765,11 @@ public final class PlatformClient {
             stage = 35;
             return;
           }
+          if ("segmented".equals(isolatedScene)) {
+            pending = PlatformSegmentedChecks.run(clientRegistration).toCompletableFuture();
+            stage = 35;
+            return;
+          }
           if ("subject-catalogue".equals(isolatedScene)) {
             pending = PlatformSubjectCatalogueChecks.run(clientRegistration).toCompletableFuture();
             stage = 35;
@@ -1028,21 +1033,23 @@ public final class PlatformClient {
         case 35 -> {
           if (!pending.isDone()) return;
           report.add(
-              "author-starter".equals(isolatedScene)
-                  ? "authorStarter"
-                  : "subject-proposals".equals(isolatedScene)
-                      ? "subjectProposals"
-                      : "subject-catalogue".equals(isolatedScene)
-                          ? "subjectCatalogue"
-                          : "managed-hosts".equals(isolatedScene)
-                              ? "managedHosts"
-                              : "versioned-settings".equals(isolatedScene)
-                                  ? "versionedSettings"
-                                  : "workflow-recovery".equals(isolatedScene)
-                                      ? "workflowRecovery"
-                                      : "setting-facts".equals(isolatedScene)
-                                          ? "settingFacts"
-                                          : "entrySlots",
+              "segmented".equals(isolatedScene)
+                  ? "segmented"
+                  : "author-starter".equals(isolatedScene)
+                      ? "authorStarter"
+                      : "subject-proposals".equals(isolatedScene)
+                          ? "subjectProposals"
+                          : "subject-catalogue".equals(isolatedScene)
+                              ? "subjectCatalogue"
+                              : "managed-hosts".equals(isolatedScene)
+                                  ? "managedHosts"
+                                  : "versioned-settings".equals(isolatedScene)
+                                      ? "versionedSettings"
+                                      : "workflow-recovery".equals(isolatedScene)
+                                          ? "workflowRecovery"
+                                          : "setting-facts".equals(isolatedScene)
+                                              ? "settingFacts"
+                                              : "entrySlots",
               (JsonObject) pending.join());
           beginShutdown();
         }

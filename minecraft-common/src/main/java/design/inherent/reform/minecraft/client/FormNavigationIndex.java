@@ -43,11 +43,24 @@ final class FormNavigationIndex {
   private UUID session;
   private long generation;
   private Component failure;
+  private java.util.Map<FormTarget.Section, Component> sectionTitles = java.util.Map.of();
 
   FormNavigationIndex(FormPresentation presentation, DocumentId document) {
     this.presentation = Objects.requireNonNull(presentation);
     this.definition = presentation.catalog();
     this.document = Objects.requireNonNull(document);
+  }
+
+  void withSectionTitles(java.util.Map<FormTarget.Section, Component> titles) {
+    sectionTitles = SectionTitles.capture(titles);
+    language = null;
+  }
+
+  Component sectionTitle(FormComposition.Box box) {
+    var authored = sectionTitles.get(new FormTarget.Section(box.id()));
+    return authored == null
+        ? Component.translatableWithFallback(box.translationKey(), box.label())
+        : authored.copy();
   }
 
   /** Report metadata changes without reading an owner, decoding values or creating widgets. */
@@ -280,7 +293,7 @@ final class FormNavigationIndex {
                 match == null ? searchText(title, help) : match.search());
       } else {
         var box = (FormComposition.Box) entry.target().orElseThrow();
-        var title = Component.translatableWithFallback(box.translationKey(), box.label());
+        var title = sectionTitle(box);
         var help =
             language.has(box.translationKey() + ".help") || !box.help().isBlank()
                 ? Component.translatableWithFallback(box.translationKey() + ".help", box.help())

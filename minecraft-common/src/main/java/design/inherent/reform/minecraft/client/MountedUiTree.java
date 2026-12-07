@@ -79,6 +79,7 @@ final class MountedUiTree implements AutoCloseable {
     ACTION,
     DISCLOSURE,
     CHOICE_LIST,
+    SEGMENTED_CHOICE,
     QUERY_INPUT,
     TEXT_INPUT,
     TOGGLE,
@@ -514,6 +515,7 @@ final class MountedUiTree implements AutoCloseable {
     private final java.util.Set<String> collapsedIds = new HashSet<>();
     private UiCommand<Void> disclosureCommand;
     private ChoiceListWidget listWidget;
+    private long segmentedRevision;
     private Optional<String> listAnchor = Optional.empty();
     private NativeQueryInput queryWidget;
     private TextMount<?> textMount;
@@ -604,6 +606,11 @@ final class MountedUiTree implements AutoCloseable {
             add(declared, action.label().dependencies());
             add(declared, action.help().dependencies());
             add(declared, action.command().dependencies());
+          }
+          case ViewSpec.SegmentedChoice<?> choice -> {
+            add(declared, choice.parts().label().dependencies());
+            add(declared, choice.parts().help().dependencies());
+            add(declared, choice.parts().dependencies());
           }
           case ViewSpec.ChoiceList list -> {
             var parts = list.parts();
@@ -1844,6 +1851,7 @@ final class MountedUiTree implements AutoCloseable {
                 || current.kind() == Kind.DISCLOSURE
                 || current.kind() == Kind.FIELD
                 || current.kind() == Kind.CHOICE_LIST
+                || current.kind() == Kind.SEGMENTED_CHOICE
                 || current.kind() == Kind.PREVIEW
                 || current.kind() == Kind.SCALAR_SLIDER
                 || current.kind() == Kind.TIME_LANE
@@ -1906,6 +1914,7 @@ final class MountedUiTree implements AutoCloseable {
                     || row.kind() == Kind.DISCLOSURE
                     || row.kind() == Kind.FIELD
                     || row.kind() == Kind.CHOICE_LIST
+                    || row.kind() == Kind.SEGMENTED_CHOICE
                     || row.kind() == Kind.PREVIEW
                     || row.kind() == Kind.SCALAR_SLIDER
                     || row.kind() == Kind.TIME_LANE
@@ -1987,6 +1996,19 @@ final class MountedUiTree implements AutoCloseable {
                           text.title().resolve(),
                           text.body().resolve(),
                           UiAvailability.READY);
+                    }
+                    case ViewSpec.SegmentedChoice<?> choice -> {
+                      var parts = choice.parts();
+                      segmentedRevision = parts.binding().value().snapshot().revision();
+                      listData = parts.data();
+                      listActive = parts.selected();
+                      listAccepted = listActive.map(java.util.Set::of).orElse(java.util.Set.of());
+                      yield new Row(
+                          this,
+                          Kind.SEGMENTED_CHOICE,
+                          parts.label().resolve(),
+                          parts.help().resolve(),
+                          parts.changes().availability());
                     }
                     case ViewSpec.ChoiceList list -> {
                       var parts = list.parts();
@@ -2529,6 +2551,7 @@ final class MountedUiTree implements AutoCloseable {
                               || row.kind() == Kind.DISCLOSURE
                               || row.kind() == Kind.FIELD
                               || row.kind() == Kind.CHOICE_LIST
+                              || row.kind() == Kind.SEGMENTED_CHOICE
                               || row.kind() == Kind.PREVIEW
                               || row.kind() == Kind.SCALAR_SLIDER
                               || row.kind() == Kind.TIME_LANE
@@ -3042,6 +3065,50 @@ final class MountedUiTree implements AutoCloseable {
                         ? Component.empty()
                         : report(row.availability().report()),
                     widgets.toArray(net.minecraft.client.gui.components.AbstractWidget[]::new));
+              }
+              case SEGMENTED_CHOICE -> {
+                var node = row.node();
+                var parts = ((ViewSpec.SegmentedChoice<?>) node.spec).parts();
+                if (node.listWidget == null) node.listWidget = new ChoiceListWidget(row.label());
+                var widget = node.listWidget;
+                widget.setMessage(row.label());
+                widget.active = !blocksIndependentControls() && row.availability().available();
+                var data = node.listData;
+                widget.prepareSegments(
+                    data,
+                    node.listActive,
+                    scopedTheme,
+                    key -> {
+                      var expected = widget.observedActive();
+                      long expectedRevision = widget.acceptedRevision();
+                      dispatch(
+                          token,
+                          node,
+                          row.disclosure(),
+                          hostGuard,
+                          changed,
+                          () -> execute(node, parts.changes(), key),
+                          () ->
+                              retainedChoice(node, data, key)
+                                  && node.listActive.equals(expected)
+                                  && node.segmentedRevision == expectedRevision);
+                    });
+                widget.acceptedRevision(node.segmentedRevision);
+                var help = row.body().copy();
+                if (!row.availability().available())
+                  join(help, report(row.availability().report()));
+                if (node.lastResult instanceof UiActionResult.Refused refused)
+                  join(help, report(refused.report()));
+                // Full labels remain available through the original native tooltip and narration.
+                var titles = Component.empty();
+                for (var item : data.items()) {
+                  if (!titles.getString().isEmpty()) titles.append(" | ");
+                  titles.append(item.title());
+                }
+                widget.setTooltip(Tooltip.create(titles));
+                ControlSizing.offer(
+                    widget, Math.max(widget.segmentPreferredWidth(), 80), widget.getHeight());
+                panel.blockField(node.id, row.label(), help, widget);
               }
               case CHOICE_LIST -> {
                 var node = row.node();
@@ -3593,6 +3660,7 @@ final class MountedUiTree implements AutoCloseable {
               // may cross that projection refresh; other controls retain their attachment fence.
               if (attachment != token
                   && (!(node.spec instanceof ViewSpec.ChoiceList
+                          || node.spec instanceof ViewSpec.SegmentedChoice<?>
                           || node.spec instanceof ViewSpec.TextInput<?>
                           || node.spec instanceof ViewSpec.ScalarSlider<?>
                           || node.spec instanceof ViewSpec.TimeLane<?>
@@ -3634,6 +3702,8 @@ final class MountedUiTree implements AutoCloseable {
       return;
     }
     node.listWidget.observe(node.listData, node.listActive, node.listAccepted);
+    if (node.spec instanceof ViewSpec.SegmentedChoice<?>)
+      node.listWidget.acceptedRevision(node.segmentedRevision);
   }
 
   private void requireDisclosure(UiDisclosure admission) {

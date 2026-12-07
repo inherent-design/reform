@@ -29,7 +29,8 @@ public record ClientFormOptions<T>(
     Map<FieldPath, ClientEntryPresentation> entries,
     Map<FieldPath, ClientFieldComponent> components,
     Map<design.inherent.reform.presentation.FormTarget.Section, ClientSectionComponent<T>> sections,
-    Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fields) {
+    Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fields,
+    Map<design.inherent.reform.presentation.FormTarget.Section, Component> sectionTitles) {
   /** Presentation of the whole-document Defaults action; it changes no owner operation. */
   public record DefaultsPresentation(Component label, Component help) {
     public DefaultsPresentation {
@@ -62,6 +63,8 @@ public record ClientFormOptions<T>(
     Objects.requireNonNull(sections);
     if (sections.size() > 64) throw new IllegalArgumentException("Too many section contributions");
     sections = Map.copyOf(sections);
+    sectionTitles = SectionTitles.capture(sectionTitles);
+    for (var target : sectionTitles.keySet()) ClientSectionParts.paths(presentation, target);
     fields = Map.copyOf(fields);
     if (fields.size() > 256) throw new IllegalArgumentException("Too many declared field views");
     for (var entry : fields.entrySet()) {
@@ -85,6 +88,64 @@ public record ClientFormOptions<T>(
     if (controls.size() > 256) throw new IllegalArgumentException("Too many custom field controls");
     if (referenceTitles.size() > 128)
       throw new IllegalArgumentException("Too many titled reference sources");
+  }
+
+  public ClientFormOptions(
+      FormPresentation presentation,
+      Map<DocumentId, ? extends ReferenceActions<String, ?>> references,
+      Function<Schema<T>, FieldEditors<T>> editors,
+      Function<Schema<T>, Optional<ImportCatalog<T>>> imports,
+      Function<Schema<T>, Optional<FormInformation<T>>> information,
+      Optional<DefaultsPresentation> defaults,
+      Map<DocumentId, ReferenceTitles> referenceTitles,
+      Map<FieldPath, ClientControlAdapter> controls,
+      Map<FieldPath, ClientEntryPresentation> entries,
+      Map<FieldPath, ClientFieldComponent> components,
+      Map<design.inherent.reform.presentation.FormTarget.Section, ClientSectionComponent<T>>
+          sections,
+      Map<FieldPath, design.inherent.reform.minecraft.client.ui.FieldView<T, ?>> fields) {
+    this(
+        presentation,
+        references,
+        editors,
+        imports,
+        information,
+        defaults,
+        referenceTitles,
+        controls,
+        entries,
+        components,
+        sections,
+        fields,
+        Map.of());
+  }
+
+  @Override
+  public Map<design.inherent.reform.presentation.FormTarget.Section, Component> sectionTitles() {
+    return SectionTitles.capture(sectionTitles);
+  }
+
+  /**
+   * Retain an authored title for language loading and reload, without changing section identity.
+   */
+  public ClientFormOptions<T> withSectionTitle(
+      design.inherent.reform.presentation.FormTarget.Section target, Component title) {
+    var titles = new java.util.LinkedHashMap<>(sectionTitles);
+    titles.put(Objects.requireNonNull(target), Objects.requireNonNull(title));
+    return new ClientFormOptions<>(
+        presentation,
+        references,
+        editors,
+        imports,
+        information,
+        defaults,
+        referenceTitles,
+        controls,
+        entries,
+        components,
+        sections,
+        fields,
+        titles);
   }
 
   public ClientFormOptions(
@@ -268,6 +329,7 @@ public record ClientFormOptions<T>(
     form.withControls(controls);
     form.withComponents(components);
     form.withSections(sections);
+    form.withSectionTitles(sectionTitles);
     form.withEntries(entries);
     form.withFieldViews(fields);
     if (!fields.isEmpty()) ClientEditor.retain(form);
@@ -288,7 +350,8 @@ public record ClientFormOptions<T>(
         entries,
         components,
         sections,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   /** Label and visible help for document defaults, independent of per-field Default controls. */
@@ -305,7 +368,8 @@ public record ClientFormOptions<T>(
         entries,
         components,
         sections,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   /** Opt into titled selectors for this source; raw IDs remain explicitly editable. */
@@ -324,7 +388,8 @@ public record ClientFormOptions<T>(
         entries,
         components,
         sections,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   /** Replace or wrap one declared scalar control without replacing its owner or edit pipeline. */
@@ -344,7 +409,8 @@ public record ClientFormOptions<T>(
         entries,
         components,
         sections,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   /**
@@ -376,7 +442,8 @@ public record ClientFormOptions<T>(
         entries,
         selected,
         sections,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   /** Compose all canonical fields in one actual generated group or range. */
@@ -399,7 +466,8 @@ public record ClientFormOptions<T>(
         entries,
         components,
         selected,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   /**
@@ -421,7 +489,8 @@ public record ClientFormOptions<T>(
         selected,
         components,
         sections,
-        fields);
+        fields,
+        sectionTitles);
   }
 
   ClientFormOptions<T> declared(
@@ -441,6 +510,7 @@ public record ClientFormOptions<T>(
         entries,
         components,
         sections,
-        declared);
+        declared,
+        sectionTitles);
   }
 }

@@ -2974,3 +2974,14 @@ class NativeItemShutdownTests(unittest.TestCase):
                 value = self.complete()
                 value[key] = wrong
                 self.assertFalse(platform.complete_native_item_shutdown(value), (key, wrong))
+
+
+class SegmentedQualificationTests(unittest.TestCase):
+    def test_match_requires_actual_values_and_complete_scope(self):
+        checks = ["late-loaded section title reaches native navigation", "language reload relabels native navigation"] + [f"check-{i}" for i in range(13)]
+        value = dict(status="PASS", closed=True, stage=14, authors=1, calls=9, checks=checks,
+                     observations=[dict(accepted=v, calls=c) for v,c in zip((2,2,0,1), (3,4,6,9))], captures=[{}, {}, {}, {}])
+        self.assertTrue(platform.segmented_match(value))
+        for key, bad in (("authors",2), ("calls",10), ("closed",False), ("captures", []), ("observations", [])):
+            changed = dict(value); changed[key] = bad
+            self.assertFalse(platform.segmented_match(changed), key)

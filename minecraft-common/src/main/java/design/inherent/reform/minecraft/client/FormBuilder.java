@@ -252,6 +252,10 @@ public final class FormBuilder<T> {
     var presentation = options.presentation().withLayout(layout);
     presentation.requireCompatible(schema.type());
     var compiled = options.declared(presentation, fields);
+    for (var section : sections)
+      compiled =
+          compiled.withSectionTitle(
+              new FormTarget.Section("group:" + section.key()), section.title());
     var capturedGroups = List.copyOf(this.groups);
     var capturedRows = List.copyOf(rows);
     var capturedRestrictions = new LinkedHashMap<String, Restrictions<T>>();

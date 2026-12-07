@@ -709,6 +709,10 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                       }
                     });
         cachedAnchor = PopupAnchor.cached(borrowed.mount, observedGeometry);
+        // Observe registers a cached source; the host owns its first loading/update turn.
+        next(301);
+      }
+      case 301 -> {
         cachedPopup =
             borrowed.popups.show(
                 Component.literal("Private cached anchor"),

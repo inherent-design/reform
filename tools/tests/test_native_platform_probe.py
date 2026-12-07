@@ -15,6 +15,34 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class SubjectProposalEvidenceTests(unittest.TestCase):
+    def packet(self):
+        values = (0.2, 0.371, 0.2, 0.727, 0.8, 0.9, 0.9)
+        consumed = [dict(request=str(i), subject=v, geometry=str(v)) for i, v in enumerate(values)]
+        rows = [dict(phase=phase, preparations=count, request=str(count - 1), drawn=True,
+                     accepted=accepted, display=values[count - 1], output=output)
+                for phase, count, accepted, output in (
+                    ("initial", 1, 0.2, "ACCEPTED"), ("proposal", 2, 0.2, "PROPOSAL"),
+                    ("restored", 3, 0.2, "ACCEPTED"), ("released", 4, 0.727, "ACCEPTED"),
+                    ("late-refused", 6, 0.727, "PROPOSAL"), ("resources", 7, 0.9, "ACCEPTED"))]
+        return dict(status="PASS", stage=17, consumed=consumed, observations=rows,
+                    drawn=["0", "1", "2", "3", "5", "6"], obsolete="4", captures=[{}, {}])
+
+    def test_consumed_and_drawn_inputs_count_more_than_a_ready_label(self):
+        self.assertTrue(platform.subject_proposals_match(self.packet()))
+        for key in ("status", "stage", "consumed", "observations", "drawn", "obsolete", "captures"):
+            value = self.packet(); value.pop(key)
+            self.assertFalse(platform.subject_proposals_match(value), key)
+        value = self.packet(); value["drawn"].append("4")
+        self.assertFalse(platform.subject_proposals_match(value))
+        value = self.packet(); value["observations"][3]["preparations"] += 1
+        self.assertFalse(platform.subject_proposals_match(value))
+        value = self.packet(); value["observations"][1]["accepted"] = 0.371
+        self.assertFalse(platform.subject_proposals_match(value))
+        value = self.packet(); value["consumed"][1]["geometry"] = value["consumed"][0]["geometry"]
+        self.assertFalse(platform.subject_proposals_match(value))
+
+
 class ManagedHostsEvidenceTests(unittest.TestCase):
     def packet(self):
         required = ["a closed parent cannot revive from its old child's return",

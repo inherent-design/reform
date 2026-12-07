@@ -19,7 +19,9 @@ import net.minecraft.network.chat.Component;
 public final class PreviewController<T, S> implements AutoCloseable {
   public enum Automatic {
     DISABLED,
-    ACCEPTED_CHANGES
+    ACCEPTED_CHANGES,
+    /** Accepted changes and quiet transient subject feedback after explicit preparation. */
+    SUBJECT_PROPOSALS
   }
 
   public enum Phase {
@@ -39,6 +41,12 @@ public final class PreviewController<T, S> implements AutoCloseable {
     CLOSED
   }
 
+  public enum SubjectOutput {
+    NONE,
+    ACCEPTED,
+    PROPOSAL
+  }
+
   public record State(
       Phase phase,
       ClientGraphicHost.State host,
@@ -46,7 +54,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
       boolean cancelable,
       ValidationReport report,
       String basisLabel,
-      GraphicSourceStamp.Kind basis) {}
+      GraphicSourceStamp.Kind basis,
+      SubjectOutput subjectOutput,
+      boolean subjectProposed) {}
 
   /**
    * One presentation attachment. Hiding releases its actual view while retaining local controls.
@@ -114,6 +124,8 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private final Map<ReferencePicker<T, ?>, UUID> observedSelections = new IdentityHashMap<>();
   private PreviewInputStamp input;
   private ReferenceStamp resources;
+  private SubjectPresentation observedSubject;
+  private SubjectPreviewInput<S> requestedSubject;
   private GraphicCamera camera;
   private ValidationReport failure = ValidationReport.VALID;
   private Component basisDescription = currentDraft();
@@ -176,7 +188,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
                       false,
                       ValidationReport.VALID,
                       basisLabel,
-                      GraphicSourceStamp.Kind.DRAFT)),
+                      GraphicSourceStamp.Kind.DRAFT,
+                      SubjectOutput.NONE,
+                      false)),
               revision);
       status =
           scope.observe(
@@ -382,7 +396,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       observedSelections.put(selection, accepted.operation());
       if (state.stamp().filter(accepted.source()::equals).isPresent()
           && accepted.after().matches(editor.view().snapshot().orElseThrow())
-          && automatic == Automatic.ACCEPTED_CHANGES
+          && automaticUpdates()
           && !explicitRequired) schedule();
     }
   }
@@ -405,7 +419,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       basisDescription = ClientReferenceTask.caption(description, 1024, false);
       privateBasis = true;
       cancelledPending = false;
-      if (automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
+      if (automaticUpdates() && !explicitRequired) schedule();
       else if (view != null) view.invalidate();
       return new UiActionResult.Applied();
     } catch (PolicyRefusal refused) {
@@ -425,7 +439,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     audition = null;
     basisDescription = currentDraft();
     privateBasis = false;
-    if (mounted && automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
+    if (mounted && automaticUpdates() && !explicitRequired) schedule();
     else if (view != null) view.invalidate();
     return new UiActionResult.Applied();
   }
@@ -542,6 +556,8 @@ public final class PreviewController<T, S> implements AutoCloseable {
         cancelledPending = false;
         failure = ValidationReport.VALID;
         subjectRevision = subjects.value().snapshot().revision();
+        observedSubject = subjects.presentation().snapshot().value();
+        requestedSubject = null;
         input = currentInput();
         resources = provider.resourceStamp();
         if (picker != null) inspectionGesture = picker.inspectionGestures().snapshot().value();
@@ -565,15 +581,30 @@ public final class PreviewController<T, S> implements AutoCloseable {
       }
       if (audition != null) audition.requireCurrent(editor.actions(), next.draft());
       var subject = subjects.value().snapshot();
-      if (subject.revision() != subjectRevision) {
+      var presentation = subjects.presentation().snapshot().value();
+      if (automatic == Automatic.SUBJECT_PROPOSALS) {
+        if (!Objects.equals(observedSubject, presentation)) {
+          cancelledPending = false;
+          // Exact confirmed release may promote the existing immutable request. Draft/resources
+          // still pass through the host's original currentness checks; equality is not authority.
+          boolean retained =
+              requestedSubject != null && requestedSubject.current() && view.hasCurrentRequest();
+          if (!retained) {
+            if (activated && !explicitRequired) schedule();
+            else view.invalidate();
+          }
+        }
+        if (!Objects.equals(input, next) && activated && !explicitRequired) schedule();
+      } else if (subject.revision() != subjectRevision) {
         cancelledPending = false;
-        subjectRevision = subject.revision();
-        if (automatic == Automatic.ACCEPTED_CHANGES && !explicitRequired) schedule();
+        if (automaticUpdates() && !explicitRequired) schedule();
         else view.invalidate();
       } else if (!Objects.equals(input, next)
           && activated
-          && automatic == Automatic.ACCEPTED_CHANGES
+          && automaticUpdates()
           && !explicitRequired) schedule();
+      subjectRevision = subject.revision();
+      observedSubject = presentation;
       input = next;
       if (pending && clock.getAsLong() - deadline >= 0) {
         pending = false;
@@ -640,7 +671,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       cancelledPending = false;
       failure = ValidationReport.VALID;
       if ((roleGesture || nextGesture != inspectionGesture)
-          && automatic == Automatic.ACCEPTED_CHANGES
+          && automaticUpdates()
           && !explicitRequired) schedule();
       else if (view != null) view.invalidate();
     }
@@ -652,6 +683,11 @@ public final class PreviewController<T, S> implements AutoCloseable {
     return editor
         .presentation()
         .previewInputStamp(DraftRevision.of(editor.view().snapshot().orElseThrow()));
+  }
+
+  private boolean automaticUpdates() {
+    return automatic == Automatic.ACCEPTED_CHANGES
+        || automatic == Automatic.SUBJECT_PROPOSALS && activated;
   }
 
   private void schedule() {
@@ -670,11 +706,21 @@ public final class PreviewController<T, S> implements AutoCloseable {
     waitingInspection = false;
     if (view == null)
       throw new PolicyRefusal("preview.hidden", "Open this preview before preparing it.");
-    var frozen = subjects.value().snapshot().value();
+    var captured =
+        automatic == Automatic.SUBJECT_PROPOSALS
+            ? SubjectPreviewInput.capture(scope, subjects)
+            : null;
+    var frozen = captured == null ? subjects.value().snapshot().value() : captured.subject();
     if (auditionRequested && audition == null)
       throw new PolicyRefusal(
           "preview.reference_unresolved", "Inspect a resolved profile before preparing it.");
-    attempt = auditionRequested ? view.request(frozen, audition) : view.request(frozen);
+    attempt =
+        captured == null
+            ? (auditionRequested ? view.request(frozen, audition) : view.request(frozen))
+            : view.requestControlled(
+                frozen, auditionRequested ? audition : null, captured::current);
+    requestedSubject = captured;
+    observedSubject = subjects.presentation().snapshot().value();
     activated = true;
     failure = ValidationReport.VALID;
     subjectRevision = subjects.value().snapshot().revision();
@@ -715,6 +761,8 @@ public final class PreviewController<T, S> implements AutoCloseable {
       view = null;
     }
     attempt = null;
+    requestedSubject = null;
+    observedSubject = null;
     if (!ended) publish();
   }
 
@@ -760,7 +808,14 @@ public final class PreviewController<T, S> implements AutoCloseable {
             mounted && cancelable,
             report,
             basisLabel,
-            auditionRequested ? GraphicSourceStamp.Kind.AUDITION : GraphicSourceStamp.Kind.DRAFT);
+            auditionRequested ? GraphicSourceStamp.Kind.AUDITION : GraphicSourceStamp.Kind.DRAFT,
+            hostState == ClientGraphicHost.State.READY && requestedSubject != null
+                ? (subjects.presentation().snapshot().value().control().isPresent()
+                    ? SubjectOutput.PROPOSAL
+                    : SubjectOutput.ACCEPTED)
+                : SubjectOutput.NONE,
+            automatic == Automatic.SUBJECT_PROPOSALS
+                && subjects.presentation().snapshot().value().control().isPresent());
     var selected = privateBasis ? audition : null;
     var expected =
         selected == null ? null : DraftRevision.of(editor.view().snapshot().orElseThrow());
@@ -830,7 +885,10 @@ public final class PreviewController<T, S> implements AutoCloseable {
           case QUEUED -> "Preview preparation queued…";
           case PREPARING -> "Preparing preview…";
           case CANCELLING -> "Waiting for preparation to stop…";
-          case READY -> "Preview ready.";
+          case READY ->
+              state.subjectOutput() == SubjectOutput.PROPOSAL
+                  ? "Drag proposal preview ready."
+                  : "Preview ready.";
           case STALE -> "The preview changed. Prepare it again.";
           case UNAVAILABLE -> "Preview unavailable.";
           case REFUSED -> "Preview preparation refused.";
@@ -840,7 +898,12 @@ public final class PreviewController<T, S> implements AutoCloseable {
         };
     var result =
         Component.translatableWithFallback(
-            "reform.ui.preview_" + state.phase().name().toLowerCase(Locale.ROOT), caption);
+            "reform.ui.preview_"
+                + state.phase().name().toLowerCase(Locale.ROOT)
+                + (state.phase() == Phase.READY && state.subjectOutput() == SubjectOutput.PROPOSAL
+                    ? "_proposal"
+                    : ""),
+            caption);
     for (var issue : state.report().issues()) result.append("\n").append(issue.fallback());
     return result;
   }

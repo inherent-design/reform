@@ -13,6 +13,7 @@ import design.inherent.reform.reference.ReferenceStamp;
 import design.inherent.reform.validation.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -381,7 +382,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     }
 
     public Attempt request(S subject) {
-      return requestInput(subject, null);
+      return requestInput(subject, null, () -> true);
     }
 
     /** Explicitly audition one actual inspected reference against the complete retained draft. */
@@ -391,11 +392,31 @@ public final class ClientGraphicHost implements AutoCloseable {
       if (provider == null || provider.inputs() != ClientGraphicProvider.Inputs.DRAFT_AND_AUDITION)
         throw new PolicyRefusal(
             "preview.audition_unsupported", "This provider supports draft previews only");
-      return requestInput(subject, audition);
+      return requestInput(subject, audition, () -> true);
     }
 
-    private Attempt requestInput(S subject, ReferenceAudition<T> audition) {
+    // Only the library's subject coordinator can add this currentness restriction. It grants
+    // neither READ nor preparation authority and cannot bypass the original draft/resource checks.
+    Attempt requestControlled(S subject, ReferenceAudition<T> audition, BooleanSupplier current) {
+      if (audition != null
+          && (provider == null
+              || provider.inputs() != ClientGraphicProvider.Inputs.DRAFT_AND_AUDITION))
+        throw new PolicyRefusal(
+            "preview.audition_unsupported", "This provider supports draft previews only");
+      return requestInput(subject, audition, Objects.requireNonNull(current));
+    }
+
+    boolean hasCurrentRequest() {
       requireOpen();
+      return latest != null && latest.current();
+    }
+
+    private Attempt requestInput(
+        S subject, ReferenceAudition<T> audition, BooleanSupplier current) {
+      requireOpen();
+      if (!current.getAsBoolean())
+        throw new PolicyRefusal(
+            "preview.subject_stale", "This subject proposal is no longer current.");
       if (ended || !visible)
         throw new PolicyRefusal("preview.closed", "This preview is closed or hidden");
       cancelNavigation();
@@ -415,7 +436,7 @@ public final class ClientGraphicHost implements AutoCloseable {
       }
       var frozen = descriptor.input().freeze(Objects.requireNonNull(subject));
       var resources = Objects.requireNonNull(source.resourceStamp());
-      var request = new Request<T, S>(this, input, resources, frozen, audition);
+      var request = new Request<T, S>(this, input, resources, frozen, audition, current);
       var old = latest;
       var previous = pending.put(id, request);
       latest = request;
@@ -818,6 +839,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     private final S subject;
     private final Map<DocumentId, ReferenceStamp> observedReferences;
     private final ReferenceAudition<T> audition;
+    private final BooleanSupplier subjectCurrent;
     private DraftGraphicCapture<T> draftCapturing;
     private DraftGraphicCapture.Use<T> draftUse;
     private AuditionCapture<T> auditionCapturing;
@@ -832,12 +854,14 @@ public final class ClientGraphicHost implements AutoCloseable {
         PreviewInputStamp initial,
         ReferenceStamp resources,
         S subject,
-        ReferenceAudition<T> audition) {
+        ReferenceAudition<T> audition,
+        BooleanSupplier subjectCurrent) {
       this.view = view;
       this.initial = initial;
       this.resources = resources;
       this.subject = subject;
       this.audition = audition;
+      this.subjectCurrent = subjectCurrent;
       observedReferences =
           view.editor == null ? Map.of() : view.editor.presentation().previewReferenceStamps();
     }
@@ -856,6 +880,7 @@ public final class ClientGraphicHost implements AutoCloseable {
           || view.latest != this
           || !view.readable()) return false;
       try {
+        if (!subjectCurrent.getAsBoolean()) return false;
         if (audition != null) audition.requireCurrent(view.editor.actions(), initial.draft());
         return resources.equals(view.source.resourceStamp())
             && (view.editor == null

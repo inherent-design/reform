@@ -145,6 +145,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
 
   public static void draw(
       Object graphic, Object outcome, GraphicCamera camera, int x, int y, int width, int height) {
+    PlatformSubjectProposalChecks.draw(graphic, outcome);
     var active = observing;
     if (active != null
         && graphic instanceof PreparedGraphic prepared

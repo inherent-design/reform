@@ -764,6 +764,11 @@ public final class PlatformClient {
             stage = 35;
             return;
           }
+          if ("subject-proposals".equals(isolatedScene)) {
+            pending = PlatformSubjectProposalChecks.run(clientRegistration).toCompletableFuture();
+            stage = 35;
+            return;
+          }
           if ("managed-hosts".equals(isolatedScene)) {
             pending = PlatformManagedHostChecks.run(clientRegistration).toCompletableFuture();
             stage = 35;
@@ -1017,17 +1022,19 @@ public final class PlatformClient {
         case 35 -> {
           if (!pending.isDone()) return;
           report.add(
-              "subject-catalogue".equals(isolatedScene)
-                  ? "subjectCatalogue"
-                  : "managed-hosts".equals(isolatedScene)
-                      ? "managedHosts"
-                      : "versioned-settings".equals(isolatedScene)
-                          ? "versionedSettings"
-                          : "workflow-recovery".equals(isolatedScene)
-                              ? "workflowRecovery"
-                              : "setting-facts".equals(isolatedScene)
-                                  ? "settingFacts"
-                                  : "entrySlots",
+              "subject-proposals".equals(isolatedScene)
+                  ? "subjectProposals"
+                  : "subject-catalogue".equals(isolatedScene)
+                      ? "subjectCatalogue"
+                      : "managed-hosts".equals(isolatedScene)
+                          ? "managedHosts"
+                          : "versioned-settings".equals(isolatedScene)
+                              ? "versionedSettings"
+                              : "workflow-recovery".equals(isolatedScene)
+                                  ? "workflowRecovery"
+                                  : "setting-facts".equals(isolatedScene)
+                                      ? "settingFacts"
+                                      : "entrySlots",
               (JsonObject) pending.join());
           beginShutdown();
         }

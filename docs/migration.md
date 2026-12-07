@@ -20,10 +20,10 @@ Declare applicability and application requirements from the actual owner. Cached
 
 The reviewed [icon catalog](development/icons.md) contains 8×8 fact glyphs and separate 12×12 action/source assets. Symbols supplement meaningful text, tooltips, and narration; they confer no application behavior or authority.
 
-Workflows now reveal unavailable whole-document diagnostics and the original admitted Retry without creating a parallel editor. Repeated failure retains the source; an explicit successful retry opens the same owner's editor. Recovery eligibility refreshes independently of the caption. Custom availability callbacks must remain bounded and truthful; see [workflow recovery](development/workspace-navigation.md#typed-destination-links).
+Workflows reveal unavailable whole-document diagnostics and the original admitted Retry without creating a parallel editor. Repeated failure retains the source; an explicit successful retry opens the same owner's editor. Recovery eligibility refreshes independently of the caption. Custom availability callbacks must remain bounded and truthful; see [workflow recovery](development/workspace-navigation.md#typed-destination-links).
 
 ## Preserve original ownership
 
-No new settings-file migration is required by these presentation APIs. Keep definitions, codecs, saved paths, defaults, validation, history, permissions, and application timing with their original owners. Check invalid raw drafts, unavailable sources, recovery, retained focus, narrow layouts, saving, and fresh reopening where affected. A compile or an admitted version does not establish runtime effects.
+No new settings-file migration is required by these presentation APIs. Keep schemas, codecs, saved paths, defaults, validation, history, permissions, and application timing with their original owners. Check invalid raw drafts, unavailable sources, recovery, retained focus, narrow layouts, saving, and fresh reopening where affected. A compile or an admitted version does not establish runtime effects.
 
 Earlier component grammar and custom-JSON adoption guidance remains in the [0.5 transition](migration-0.5.0.md). Published entries, artifacts, versions, and licenses retain their historical meanings.

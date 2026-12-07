@@ -187,7 +187,8 @@ public final class PlatformClient {
           || "errors".equals(isolatedScene)
           || "loading".equals(isolatedScene)
           || "caller-browser".equals(isolatedScene)
-          || "caller-graphics".equals(isolatedScene))
+          || "caller-graphics".equals(isolatedScene)
+          || "subject-proposals".equals(isolatedScene))
         PlatformWorkflowExample.register(registration);
       if ("pickers".equals(isolatedScene)
           || "queries".equals(isolatedScene)

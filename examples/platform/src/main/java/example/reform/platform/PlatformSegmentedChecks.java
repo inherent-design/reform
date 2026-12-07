@@ -56,6 +56,17 @@ final class PlatformSegmentedChecks implements PlatformFormProbe.Scene {
     preferences = Objects.requireNonNull(registered, "Register preferences at mod startup");
     spec =
         FormSpec.forSchema(schema)
+            .options(
+                new ClientFormOptions<>(
+                    FormPresentation.EMPTY.withCatalog(
+                        new FormCatalog(
+                            List.of(
+                                new FormCatalog.Section(
+                                    FieldPath.ROOT,
+                                    "fixture.segmented.root",
+                                    "All settings",
+                                    "")))),
+                    Map.of()))
             .title(Component.literal("Retained heading"))
             .section(
                 "general",
@@ -381,19 +392,19 @@ final class PlatformSegmentedChecks implements PlatformFormProbe.Scene {
       case 9 -> {
         if (settings.editorView().availability() != EditorActor.Availability.READY
             || settings.editorView().snapshot().isEmpty()) return false;
-        check(
-            "late-loaded section title reaches native navigation",
-            navigation(settings, "Localized value") != null);
-        click(settings, navigation(settings, "Localized value"));
-        next(10);
+        driver.capture("segmented-heading.png", () -> next(10));
+        stage = 99;
       }
       case 10 -> {
         geometry(settings);
         check(
             "same original editor renders the retained section",
             settings.editorView().availability() == EditorActor.Availability.READY);
-        driver.capture("segmented-heading.png", () -> next(11));
-        stage = 99;
+        check(
+            "late-loaded section title reaches native navigation",
+            navigation(settings, "Localized value") != null);
+        click(settings, navigation(settings, "Localized value"));
+        next(11);
       }
       case 11 -> {
         language("Reloaded");

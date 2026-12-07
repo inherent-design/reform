@@ -49,6 +49,9 @@ public interface EditableSettings<T> {
     return screen(parent, spec.title(), spec.options());
   }
 
+  /** Register this exact schema's complete authored packet without opening an editor. */
+  void registerMenu(FormSpec<T> spec);
+
   void registerMenu(Component title);
 
   void registerMenu(Component title, FormPresentation presentation);

@@ -472,6 +472,11 @@ public final class ClientFileSettings<T> {
   }
 
   /** Explicit native menu registration; an existing owner factory is never replaced. */
+  public void registerMenu(FormSpec<T> spec) {
+    Objects.requireNonNull(spec).requireSchema(definition);
+    container.registerMenu(parent -> screen(parent, spec.title(), spec.options()));
+  }
+
   public void registerMenu(Component title) {
     registerMenu(title, FormPresentation.EMPTY);
   }

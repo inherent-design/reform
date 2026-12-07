@@ -204,6 +204,10 @@ public final class ClientReform {
       return original.form(title, options);
     }
 
+    public final void registerMenu(FormSpec<T> spec) {
+      original.registerMenu(spec);
+    }
+
     public final void registerMenu(Component title) {
       original.registerMenu(title);
     }

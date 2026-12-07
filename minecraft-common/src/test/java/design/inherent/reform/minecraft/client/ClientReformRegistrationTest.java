@@ -90,6 +90,34 @@ class ClientReformRegistrationTest {
   }
 
   @Test
+  void authoredMenuRegistersWithoutIoAndForeignSchemaRefusesBeforeRegistration() throws Exception {
+    var registration = new Registration();
+    var schema = schema(registration.modId(), "authored_menu");
+    var preferences = ClientReform.using(registration).preferences(schema);
+    var form =
+        FormSpec.forSchema(schema)
+            .title(net.minecraft.network.chat.Component.literal("Preferences"))
+            .section(
+                "general",
+                net.minecraft.network.chat.Component.literal("General"),
+                design.inherent.reform.minecraft.client.ui.FieldViews.toggle(
+                    schema.field("enabled", Boolean.class)))
+            .build();
+    var foreign =
+        FormSpec.forSchema(schema(registration.modId(), "authored_menu"))
+            .title(net.minecraft.network.chat.Component.literal("Foreign"))
+            .build();
+    assertThrows(IllegalArgumentException.class, () -> preferences.registerMenu(foreign));
+    assertEquals(0, registration.menuCount);
+    preferences.registerMenu(form);
+    assertEquals(1, registration.menuCount);
+    assertEquals(ClientFileSettings.Lifecycle.REGISTERED, preferences.status().lifecycle());
+    try (var files = Files.list(root)) {
+      assertEquals(0, files.count());
+    }
+  }
+
+  @Test
   void ordinaryDeclarationRetainsOneExactSchemaAndRefusesDuplicateOwners() throws Exception {
     var registration = new Registration();
     var client = ClientReform.using(registration);

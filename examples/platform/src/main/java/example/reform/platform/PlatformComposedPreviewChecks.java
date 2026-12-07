@@ -150,7 +150,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private int preparationsBeforeHide, preparationsBeforeScale;
   private final int originalScale;
   private final Language originalLanguage = Language.getInstance();
-  private boolean lifecycleVerified, localizedScaled;
+  private boolean lifecycleVerified, localizedScaled, obsoleteBatchInvalidated;
   private static final String LOCALIZED_TITLE =
       "Localized applied preview from the currently loaded resource generation";
 
@@ -539,7 +539,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     observations.add(row);
   }
 
-  private void offer(long revision, double angle) {
+  private PreviewFrameBatch.Outcome offer(long revision, double angle) {
     var frames = new LinkedHashMap<String, GraphicFrame>();
     composition
         .framePorts()
@@ -553,6 +553,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       check(
           "actual held native uses defer the complete phase",
           outcome.admission() == GraphicFrameQueue.Admission.DEFERRED);
+    return outcome;
   }
 
   public boolean tick() throws Exception {
@@ -842,6 +843,51 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       case 11 -> {
         if (!painted()) return false;
         NativeClientProbe.resize(client, 1600, 1000);
+        holdUses = true;
+        next(92);
+      }
+      case 92 -> {
+        if (!painted()
+            || prepared.size() != 2
+            || prepared.values().stream()
+                .anyMatch(graphic -> graphic.state().outstandingUses() == 0)) return false;
+        var outcome = offer(42, .6);
+        check(
+            "two-branch replacement waits behind actual native uses",
+            outcome.admission() == GraphicFrameQueue.Admission.DEFERRED
+                && composition.state().snapshot().value().pendingPhase());
+        edit(77);
+        next(93);
+      }
+      case 93 -> {
+        if (!operationDone()
+            || !painted()
+            || !composition.framePorts().keySet().equals(Set.of("a"))
+            || composition.state().snapshot().value().pendingPhase()) return false;
+        check(
+            "candidate removal invalidates the obsolete complete batch",
+            composition.framePorts().get("a") == oldPorts.get("a")
+                && oldPorts.get("a").state().installed() == 41
+                && oldPorts.get("b").state().closed());
+        obsoleteBatchInvalidated = true;
+        holdUses = false;
+        next(94);
+      }
+      case 94 -> {
+        if (!painted()) return false;
+        var a = composition.framePorts().get("a");
+        var outcome =
+            composition.offerFrames(
+                new PreviewFrameBatch(43, Map.of("a", new GraphicFrame(a.stamp(), 43, mesh(.2)))));
+        check(
+            "remaining baseline admits a fresh independent phase",
+            outcome.admission() != GraphicFrameQueue.Admission.REFUSED);
+        next(95);
+      }
+      case 95 -> {
+        var a = composition.framePorts().get("a");
+        if (!painted() || a == null || a.state().submitted() != 43) return false;
+        observe("obsolete-batch-invalidated");
         edit(7);
         next(12);
       }
@@ -964,8 +1010,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             composition
                     .offerFrames(
                         new PreviewFrameBatch(
-                            42,
-                            Map.of("a", new GraphicFrame(replacedSubject.stamp(), 42, mesh(0)))))
+                            44,
+                            Map.of("a", new GraphicFrame(replacedSubject.stamp(), 44, mesh(0)))))
                     .admission()
                 == GraphicFrameQueue.Admission.REFUSED);
         next(20);
@@ -1130,6 +1176,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     result.addProperty("privateMetadataWithdrawn", privateMetadataWithdrawn);
     result.addProperty("lifecycleVerified", lifecycleVerified);
     result.addProperty("localizedScaled", localizedScaled);
+    result.addProperty("obsoleteBatchInvalidated", obsoleteBatchInvalidated);
     if (graphics != null) {
       var ownership = new JsonObject();
       ownership.add("native", new Gson().toJsonTree(graphics.nativeOwnership()));

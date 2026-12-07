@@ -16,6 +16,8 @@ Static `Ready` contributions remain static. A composition does not turn a fixed 
 
 For an inline settings comparison, `FormBuilder.custom(section, key, factory)` supplies the original editor to a companion component while the actual form continues to update. An auxiliary caller host must preserve that form's native-input acknowledgment as well as its actor lifetime. A completed actor edit alone does not authorize a capture while retained native input remains unsynchronized; repair or settle that input through its original form.
 
+Commands that inspect preview currentness must declare every cached read they use. In particular, checking a subject-backed request can read the original `subject.presentation()` as well as its value and the composition state. Include that presentation dependency in the original command; a ready port count does not grant currentness admission. This also lets a projected drag invalidate old requests without changing the accepted subject.
+
 ## Hide only proven identical inputs
 
 `composition.equivalence(policy)` is optional and must be declared before mounting. UNKNOWN is the default. The pure policy compares admitted cached branch observations and returns EQUAL, DIFFERENT, or UNKNOWN. Supply complete effective-input identities from the actual capture, including geometry/material/texture/adaptation content and resource generation. Display names or resource IDs alone cannot prove equality.

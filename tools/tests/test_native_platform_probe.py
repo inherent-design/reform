@@ -673,11 +673,11 @@ class ViewportNavigationAdmissionTests(unittest.TestCase):
         return dict(status="PASS", passed=True, stage=10, preparations=3, documentOwners=0,
                     draws=20, finalNativeBytes=0, finalNativeResources=0,
                     finalInputBytes=0, finalInputResources=0, finalOutputBytes=0,
-                    finalOutputResources=0, checks=["native action"] * 40,
+                    finalOutputResources=0, checks=["native action"] * 40 + ["plain wheel stays unhandled for the parent", "plain wheel leaves the camera unchanged", "actual Shift is held for viewport wheel", "actual Shift-left drag pans horizontally", "released Shift restores parent wheel admission", "viewport does not install redundant navigation tooltip"],
                     inactiveWindowTicks=0, inputObservations=[dict(
                         viewState="READY", windowActive=True, sameScreen=True, sameChild=True,
                         widgetActive=True, widgetVisible=True, viewVisible=True,
-                        currentPrepared=True, admitted=True) for _ in range(10)],
+                        currentPrepared=True, admitted=True) for _ in range(11)],
                     pixelSamples=[dict(label=label, coloredPixels=200, regionPixels=400)
                                   for label in ("initial", "navigated", "reflow")],
                     samples=[dict(label=label, draws=3, camera=dict(

@@ -184,6 +184,12 @@ final class NativeClientProbe {
     return screen.mouseDragged(new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0)), dx, dy);
   }
 
+  /** Actual held-key observation; an event modifier flag does not set GLFW key state. */
+  static boolean shiftDown() {
+    return (InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+        || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT));
+  }
+
   static int shiftModifier() {
     return InputConstants.MOD_SHIFT;
   }

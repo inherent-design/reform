@@ -154,6 +154,11 @@ final class NativeClientProbe {
     return screen.mouseDragged(x, y, button, dx, dy);
   }
 
+  /** Actual held-key observation; an event modifier flag does not set GLFW key state. */
+  static boolean shiftDown() {
+    return net.minecraft.client.gui.screens.Screen.hasShiftDown();
+  }
+
   static int shiftModifier() {
     return 1;
   }

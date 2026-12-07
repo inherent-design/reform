@@ -14,7 +14,6 @@ abstract class NativeGraphicWidget extends AbstractWidget implements NativeCaptu
   void navigation(GraphicViewportInput input) {
     if (navigation != null) throw new IllegalStateException("This viewport already has input");
     navigation = java.util.Objects.requireNonNull(input);
-    setTooltip(net.minecraft.client.gui.components.Tooltip.create(GraphicViewportInput.help()));
   }
 
   @Override
@@ -73,7 +72,15 @@ abstract class NativeGraphicWidget extends AbstractWidget implements NativeCaptu
   public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
     return navigation == null
         ? super.mouseScrolled(x, y, horizontal, vertical)
-        : navigation.wheel(x, y, horizontal, vertical);
+        : navigation.wheel(
+            x,
+            y,
+            horizontal,
+            vertical,
+            (com.mojang.blaze3d.platform.InputConstants.isKeyDown(
+                    com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT)
+                || com.mojang.blaze3d.platform.InputConstants.isKeyDown(
+                    com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT)));
   }
 
   @Override

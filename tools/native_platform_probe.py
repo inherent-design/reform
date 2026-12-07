@@ -355,9 +355,14 @@ def viewport_navigation_match(facts):
             or type(facts.get("draws")) is not int or facts["draws"] < 6
             or not isinstance(facts.get("checks"), list) or len(facts["checks"]) < 40):
         return False
+    required = {"plain wheel stays unhandled for the parent", "plain wheel leaves the camera unchanged",
+                "actual Shift is held for viewport wheel", "actual Shift-left drag pans horizontally",
+                "released Shift restores parent wheel admission", "viewport does not install redundant navigation tooltip"}
+    if not required.issubset(facts["checks"]):
+        return False
     inputs = facts.get("inputObservations")
     if (type(facts.get("inactiveWindowTicks")) is not int or not 0 <= facts["inactiveWindowTicks"] <= 600
-            or not isinstance(inputs, list) or len(inputs) != 10):
+            or not isinstance(inputs, list) or len(inputs) != 11):
         return False
     for row in inputs:
         if (not isinstance(row, dict) or row.get("viewState") != "READY"

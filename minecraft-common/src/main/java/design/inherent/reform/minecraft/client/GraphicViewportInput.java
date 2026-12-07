@@ -18,7 +18,15 @@ final class GraphicViewportInput {
   static Component help() {
     return Component.translatableWithFallback(
         "reform.preview.navigation",
-        "Left-drag orbits; right-drag or Shift/Ctrl/Command-left-drag pans. Modifiers are read when the drag starts. Middle-drag or the wheel zooms. Arrow keys pan; Shift-arrow keys rotate. Plus/Minus zoom. F frames, R resets. Escape cancels a drag.");
+        "• Drag: Orbit.\n"
+            + "• Shift/Ctrl/Command-drag or right-drag: Pan.\n"
+            + "• Shift-scroll or middle-drag: Zoom.\n"
+            + "• Arrow keys: Pan.\n"
+            + "• Shift-arrow keys: Rotate.\n"
+            + "• Plus/Minus: Zoom.\n"
+            + "• F: Frame subject.\n"
+            + "• R: Reset view.\n"
+            + "• Escape: Cancel a drag.");
   }
 
   private enum Mode {
@@ -235,8 +243,9 @@ final class GraphicViewportInput {
     view.endNavigation(this);
   }
 
-  boolean wheel(double x, double y, double horizontal, double vertical) {
-    if (!Double.isFinite(x)
+  boolean wheel(double x, double y, double horizontal, double vertical, boolean zoomModifier) {
+    if (!zoomModifier
+        || !Double.isFinite(x)
         || !Double.isFinite(y)
         || !Double.isFinite(horizontal)
         || !Double.isFinite(vertical)

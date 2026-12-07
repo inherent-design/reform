@@ -311,7 +311,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         && view.camera().equals(drawn);
   }
 
-  public boolean tick() {
+  public boolean tick() throws Exception {
     if (pendingPixels != null) {
       if (!pendingPixels.isDone()) return false;
       var observation = pendingPixels.join();
@@ -327,12 +327,15 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
     }
     // Overlay readiness is not window focus. Wait for actual foreground admission, never spoof it.
     // This uses the original driver budget; a withdrawn window cannot admit test input.
-    if (stage > 0 && stage < 10 && !client.isWindowActive()) {
+    if (stage > 0 && (stage < 10 || stage == 20 || stage == 21) && !client.isWindowActive()) {
       inactiveWindowTicks++;
       return false;
     }
     switch (stage) {
       case 0 -> {
+        Files.writeString(
+            client.gameDirectory.toPath().resolve(".reform-viewport-pid"),
+            Long.toString(ProcessHandle.current().pid()));
         owner =
             new OwnerContext(
                 client::execute,
@@ -356,6 +359,15 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         capture("initial", () -> stage++);
       }
       case 2 -> {
+        if (NativeClientProbe.shiftDown()) return false;
+        check(
+            "viewport does not install redundant navigation tooltip", widget.getTooltip() == null);
+        check(
+            "shared navigation help is a readable list",
+            ClientGraphicHost.navigationHelp()
+                .getString()
+                .lines()
+                .allMatch(line -> line.startsWith("• ")));
         original = view.camera();
         begin(InputConstants.MOUSE_BUTTON_LEFT);
         drag(InputConstants.MOUSE_BUTTON_LEFT, widget.getWidth() + 30, 12);
@@ -376,6 +388,22 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         near("middle drag zooms", view.camera().zoom(), original.zoom() * Math.sqrt(1.2));
         release(InputConstants.MOUSE_BUTTON_MIDDLE);
         original = view.camera();
+        check("plain wheel stays unhandled for the parent", !screen.mouseScrolled(x(), y(), 0, .5));
+        check("plain wheel leaves the camera unchanged", view.camera().equals(original));
+        Files.writeString(client.gameDirectory.toPath().resolve(".reform-viewport-shift"), "hold");
+        stage = 20;
+      }
+      case 20 -> {
+        if (!NativeClientProbe.shiftDown()) return false;
+        original = view.camera();
+        begin(InputConstants.MOUSE_BUTTON_LEFT);
+        drag(InputConstants.MOUSE_BUTTON_LEFT, widget.getWidth() / 2.0, widget.getHeight() / 2.0);
+        near("actual Shift-left drag pans horizontally", view.camera().panX(), original.panX() + 1);
+        near("actual Shift-left drag pans vertically", view.camera().panY(), original.panY() - 1);
+        near("actual Shift-left drag preserves orbit yaw", view.camera().yaw(), original.yaw());
+        release(InputConstants.MOUSE_BUTTON_LEFT);
+        original = view.camera();
+        check("actual Shift is held for viewport wheel", NativeClientProbe.shiftDown());
         check(
             "fractional wheel is consumed once by the viewport",
             screen.mouseScrolled(
@@ -389,6 +417,17 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
             "wheel preserves vertical cursor anchor",
             view.camera().panY(),
             .5 + (original.panY() - .5) * ratio);
+        Files.writeString(
+            client.gameDirectory.toPath().resolve(".reform-viewport-shift"), "release");
+        stage = 21;
+      }
+      case 21 -> {
+        if (NativeClientProbe.shiftDown()) return false;
+        original = view.camera();
+        check(
+            "released Shift restores parent wheel admission",
+            !screen.mouseScrolled(x(), y(), 0, .5));
+        check("released Shift wheel preserves camera", view.camera().equals(original));
         key("f");
         near("frame clears pan", view.camera().panX(), 0);
         near("frame restores fit zoom", view.camera().zoom(), GraphicCamera.STANDARD.zoom());
@@ -416,7 +455,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
         check("modified shortcut does not reset camera", view.camera().equals(original));
         check("navigation does not prepare again", preparations == 1);
         sample("navigated");
-        capture("navigated", () -> stage++);
+        capture("navigated", () -> stage = 3);
       }
       case 3 -> {
         original = view.camera();

@@ -2,6 +2,8 @@
 
 Use a preview controller to connect prepared graphics to a mounted view. [Preview preparation](previews.md) owns capture and work; [rendering adapters](preview-rendering.md) owns graphic data and native resources. The controller borrows those services rather than creating a second evaluator or draft.
 
+Use `ClientGraphicHost.navigationHelp()` for the shared visible instructions and narration. Plain left-drag orbits, Shift-left-drag pans, and Shift-wheel zooms. Ordinary wheel input remains available to the enclosing form's scroll handler. Navigation help is a multiline list below the preview, without a duplicate hover tooltip covering its content. Alternate mouse buttons and keyboard controls remain available through that shared help.
+
 ## Local subject controls and previews
 
 `UiBindings.lens(scope, local, partKey, lens)` projects one typed part of a complete local value. `UiLens` supplies pure get/replace functions. Replacement reads the latest complete state, preserves unrelated values through that declared function, and passes the result through the original local codec and aggregate budget before changing it. Pure callbacks cannot edit another local. A field-shaped local value is still presentation state, with no document writer or persistence capability.

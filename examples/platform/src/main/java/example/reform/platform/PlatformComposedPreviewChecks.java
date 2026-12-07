@@ -916,6 +916,12 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                     .admission()
                 == GraphicFrameQueue.Admission.REFUSED);
         observe("generation-replaced");
+        next(19);
+        driver.capture("composed-generation.png", () -> {});
+      }
+      case 19 -> {
+        if (!painted()) return false;
+        var current = composition.framePorts().get("a");
         composition.close();
         NativeScreens.open(client, parent);
         workflow.close();

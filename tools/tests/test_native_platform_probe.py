@@ -3057,8 +3057,10 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "previewing never writes settings", "actual held native uses defer the complete phase",
                   "focused descriptions include invalid distinct and equal comparison states",
                   "resource READ withdrawal immediately withholds cached metadata and private description",
+                  "same provider ID with changed resource bytes replaces applied A",
+                  "old generation port refuses late frames",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
-        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")]
+        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation")]
         return dict(status="PASS", stage=17, phases=40, checks=checks,
                     semanticDescriptions=True, privateMetadataWithdrawn=True,
                     observations=[{} for _ in names], captures=[dict(file="first-"+name, sha256="a"*64) for name in names],

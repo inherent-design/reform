@@ -2003,6 +2003,8 @@ def composed_previews_match(value):
                 "rapid grouped poses coalesce without claiming rendered work",
                 "focused descriptions include invalid distinct and equal comparison states",
                 "resource READ withdrawal immediately withholds cached metadata and private description",
+                "same provider ID with changed resource bytes replaces applied A",
+                "old generation port refuses late frames",
                 "previewing never writes settings"}
     checks = value.get("checks")
     rows = value.get("observations")
@@ -2014,7 +2016,7 @@ def composed_previews_match(value):
     if not all(isinstance(ownership.get(role), dict) and ownership[role].get("bytes") == 0
                and ownership[role].get("resources") == 0 for role in ("native", "input", "output")):
         return False
-    names = {"platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")}
+    names = {"platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation")}
     captures, frames = value.get("captures"), value.get("captureFrames")
     if not isinstance(captures, list) or len(captures) != len(names) or not isinstance(frames, dict):
         return False

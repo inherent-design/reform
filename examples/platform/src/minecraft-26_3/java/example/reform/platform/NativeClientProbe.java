@@ -173,7 +173,9 @@ final class NativeClientProbe {
   }
 
   static boolean pointerDown(Screen screen, double x, double y, int button) {
-    return screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0)), false);
+    return screen.mouseClicked(
+        new MouseButtonEvent(x, y, new MouseButtonInfo(button, shiftDown() ? shiftModifier() : 0)),
+        false);
   }
 
   static boolean pointerUp(Screen screen, double x, double y, int button) {

@@ -81,18 +81,42 @@ class VersionedSettingsEvidenceTests(unittest.TestCase):
                                  file=json.dumps(dict(schemaVersion=2 if ready else 1,
                                                       values=dict(distance=8 if ready else 7,
                                                                   label="historical")))))
-        return dict(status="PASS", transforms=2, observations=rows,
-                    checks=["observed " + str(i) for i in range(16)], captures=[{}, {}, {}, {}])
+        recoveries = []
+        import hashlib
+        for index, path in enumerate(("generated", "workflow")):
+            before = json.dumps(dict(schemaVersion=2, values=dict(distance=8, label="historical")))
+            recoveries.append(dict(path=path, beforeText=before,
+                restoredText=json.dumps(dict(schemaVersion=1, values=dict(distance=7, label="historical"))),
+                backupHash=hashlib.sha256(before.encode()).hexdigest(), initialAutomaticHold=False,
+                keyboard=True, sameEditorBack=True, narrowWidth=320, effectiveScale=3,
+                narration="Settings recovery. Saved source version 1",
+                selectedPoint=f"00000000-0000-0000-0000-{index + 1:012d}",
+                restoreOperation=f"00000000-0000-0000-0000-{index + 3:012d}"))
+        return dict(status="PASS", transforms=2, observations=rows, recoveries=recoveries,
+                    extendedRecovery=True, automaticReopen=False,
+                    alreadyCurrentText=json.dumps(dict(schemaVersion=2, values=dict(distance=12, label="current"))),
+                    checks=["observed " + str(i) for i in range(26)], captures=[{} for _ in range(8)])
 
     def test_both_native_owner_paths_require_exact_original_and_target_bytes(self):
         self.assertTrue(platform.versioned_settings_match(self.packet()))
-        for field in ("transforms", "observations", "captures", "checks"):
+        for field in ("transforms", "observations", "captures", "checks", "extendedRecovery", "automaticReopen", "recoveries", "alreadyCurrentText"):
             value = self.packet(); value.pop(field)
             self.assertFalse(platform.versioned_settings_match(value), field)
         value = self.packet(); value["observations"][2]["file"] = '{"schemaVersion":2}'
         self.assertFalse(platform.versioned_settings_match(value))
         value = self.packet(); value["observations"][3]["transforms"] = 3
         self.assertFalse(platform.versioned_settings_match(value))
+
+    def test_restore_identity_exact_backup_and_actual_auto_hold_are_required(self):
+        for key, invalid in (("selectedPoint", "not-an-operation"), ("backupHash", "0" * 64),
+                             ("keyboard", False), ("sameEditorBack", False),
+                             ("restoredText", '{"schemaVersion":2}')):
+            value = self.packet(); value["recoveries"][0][key] = invalid
+            self.assertFalse(platform.versioned_settings_match(value), key)
+        value = self.packet(); value["automaticReopen"] = True
+        self.assertFalse(platform.versioned_settings_match(value))
+        for row in value["recoveries"]: row["initialAutomaticHold"] = True
+        self.assertTrue(platform.versioned_settings_match(value))
 
 
 class SubjectCatalogueEvidenceTests(unittest.TestCase):

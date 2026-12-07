@@ -1896,7 +1896,34 @@ def versioned_settings_match(value):
                 return False
     except (KeyError, TypeError, ValueError):
         return False
-    return value.get("transforms") == 2 and len(value.get("checks", [])) >= 16 and len(value.get("captures", [])) == 4
+    try:
+        import uuid
+        if value.get("extendedRecovery") is not True or not isinstance(value.get("automaticReopen"), bool):
+            return False
+        current = json.loads(value["alreadyCurrentText"])
+        if current != {"schemaVersion": 2, "values": {"distance": 12, "label": "current"}}:
+            return False
+        recoveries = value["recoveries"]
+        if not isinstance(recoveries, list) or len(recoveries) != 2:
+            return False
+        for row, path in zip(recoveries, ("generated", "workflow")):
+            before = row["beforeText"]
+            if (row["path"] != path or row["keyboard"] is not True or row["sameEditorBack"] is not True
+                    or row["initialAutomaticHold"] is not value["automaticReopen"]
+                    or not 1 <= row["narrowWidth"] <= 440 or row["effectiveScale"] < 2):
+                return False
+            if json.loads(before) != {"schemaVersion": 2, "values": {"distance": 8, "label": "historical"}}:
+                return False
+            if json.loads(row["restoredText"]) != {"schemaVersion": 1, "values": {"distance": 7, "label": "historical"}}:
+                return False
+            if row["backupHash"] != hashlib.sha256(before.encode()).hexdigest():
+                return False
+            selected, actual = uuid.UUID(row["selectedPoint"]), uuid.UUID(row["restoreOperation"])
+            if selected == actual or "Settings recovery" not in row["narration"] or "Opening editor" in row["narration"]:
+                return False
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+    return value.get("transforms") == 2 and len(value.get("checks", [])) >= 26 and len(value.get("captures", [])) == 8
 
 
 def subject_proposals_match(value):
@@ -2890,7 +2917,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             if isolated_scene == "versioned-settings":
                 roles = {"platform-versioned-" + str(index) + "-" + phase + ".png"
-                         for index in (0, 1) for phase in ("preview", "ready")}
+                         for index in (0, 1) for phase in ("preview", "ready", "recovery-narrow", "restored")}
                 for key in ("versionedSettings", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

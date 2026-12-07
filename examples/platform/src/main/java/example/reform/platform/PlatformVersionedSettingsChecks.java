@@ -22,6 +22,10 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
   private static final String ORIGINAL =
       "{\"schemaVersion\":1,\"values\":{\"distance\":7,\"label\":\"historical\"}}\n";
 
+  private static final String CURRENT_ORIGINAL =
+      " { \"schemaVersion\" : 2, \"values\" : { \"distance\" : 12, \"label\" : \"current\" } }\n";
+  private static boolean automaticReopen;
+
   private record Source(
       ClientPreferences<PlatformData.Values> settings,
       FormSpec<PlatformData.Values> form,
@@ -32,7 +36,16 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
 
   static void register(ClientRegistration registration) {
     var reform = ClientReform.using(registration);
-    for (String name : List.of("migration_generated", "migration_workflow")) {
+    try {
+      automaticReopen =
+          JsonParser.parseString(Files.readString(Path.of("platform-input.json")))
+              .getAsJsonObject()
+              .get("reopen")
+              .getAsBoolean();
+    } catch (java.io.IOException failed) {
+      throw new IllegalStateException("Missing fixture input", failed);
+    }
+    for (String name : List.of("migration_generated", "migration_workflow", "migration_current")) {
       var old = PlatformData.definition(name);
       var current = Schema.of(old.id(), 2, old.type(), () -> new PlatformData.Values(9, "current"));
       var history =
@@ -54,7 +67,11 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
               .resolve("reform_platform_example/" + name + ".json");
       try {
         Files.createDirectories(path.getParent());
-        Files.writeString(path, ORIGINAL);
+        if (!Files.exists(path))
+          Files.writeString(
+              path,
+              name.equals("migration_current") ? CURRENT_ORIGINAL : ORIGINAL,
+              StandardOpenOption.CREATE_NEW);
       } catch (java.io.IOException failed) {
         throw new IllegalStateException("Cannot prepare historical fixture", failed);
       }
@@ -77,7 +94,9 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
                   reform
                       .sources()
                       .versionedJson(history, "reform_platform_example", name + ".json"),
-                  MigrationOptions.reviewed()),
+                  automaticReopen || name.equals("migration_current")
+                      ? MigrationOptions.automatic()
+                      : MigrationOptions.reviewed()),
               form,
               path));
     }
@@ -91,7 +110,16 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
-  private final JsonArray checks = new JsonArray(), observations = new JsonArray();
+  private final JsonArray checks = new JsonArray(),
+      observations = new JsonArray(),
+      recoveries = new JsonArray();
+  private final int originalWidth, originalHeight, originalScale;
+  private final double originalEffectiveScale;
+  private Screen readyHost, recoveryScreen;
+  private Button retiredReview;
+  private RecoveryPointRef selectedRestore;
+  private JsonObject recoveryObservation;
+  private boolean initialHold;
   private ClientEditingWorkflow workflow;
   private Screen screen;
   private int stage, index, inspectedTransforms, readyTicks;
@@ -102,6 +130,10 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
 
   private PlatformVersionedSettingsChecks(PlatformFormProbe.Driver driver) {
     this.driver = driver;
+    originalWidth = client.getWindow().getScreenWidth();
+    originalHeight = client.getWindow().getScreenHeight();
+    originalScale = client.options.guiScale().get();
+    originalEffectiveScale = client.getWindow().getGuiScale();
   }
 
   private Source source() {
@@ -132,6 +164,68 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
     PlatformWidgets.click(NativeScreens.current(client), available(label).orElseThrow());
   }
 
+  private void key(String name) {
+    var host = NativeScreens.current(client);
+    NativeClientProbe.key(host, "key.keyboard." + name, true);
+    NativeClientProbe.key(host, "key.keyboard." + name, false);
+  }
+
+  private Button selectedRestoreButton() {
+    var points = source().settings().migrations().orElseThrow().status().recoveryPoints();
+    if (selectedRestore == null)
+      selectedRestore =
+          points.stream()
+              .filter(p -> p.kind() == MigrationKind.UPGRADE && p.fromVersion().orElse(-1) == 1)
+              .findFirst()
+              .orElseThrow()
+              .point();
+    int ordinal =
+        java.util.stream.IntStream.range(0, points.size())
+            .filter(i -> points.get(i).point().equals(selectedRestore))
+            .findFirst()
+            .orElseThrow();
+    var buttons =
+        widgets(NativeScreens.current(client)).stream()
+            .filter(Button.class::isInstance)
+            .map(Button.class::cast)
+            .filter(b -> b.getMessage().getString().equals("Review restore"))
+            .toList();
+    check(
+        "each actual recovery row retains its selector " + index, buttons.size() == points.size());
+    // Geometry locates the current row; the actual stored receipt below must confirm its stable
+    // UUID.
+    return buttons.get(ordinal);
+  }
+
+  private void checkRestoreLink(MigrationReceipt<?> receipt) throws Exception {
+    var config = source().path().getParent().getParent();
+    try (var found =
+        Files.find(
+            config,
+            8,
+            (p, attributes) ->
+                attributes.isRegularFile()
+                    && !Files.isSymbolicLink(p)
+                    && p.getFileName().toString().equals("intent.json")
+                    && p.getParent()
+                        .getFileName()
+                        .toString()
+                        .equals(receipt.operationId().toString()))) {
+      var exact = found.limit(2).toList();
+      check(
+          "restore has one actual bounded journal intent " + index,
+          exact.size() == 1 && Files.size(exact.getFirst()) <= 65536);
+      var intent = JsonParser.parseString(Files.readString(exact.getFirst())).getAsJsonObject();
+      check(
+          "native selector restores the exact reviewed point UUID " + index,
+          intent
+                  .get("restorePointOperation")
+                  .getAsString()
+                  .equals(selectedRestore.operationId().toString())
+              && intent.get("targetHash").getAsString().equals(selectedRestore.originalHash()));
+    }
+  }
+
   private void observe(String phase) throws Exception {
     var observation = new JsonObject();
     observation.addProperty("path", index == 0 ? "generated" : "workflow");
@@ -147,7 +241,21 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
     if (stage != 0 && stage != 99 && PlatformFrameObservations.sequence() - frame < 4) return false;
     switch (stage) {
       case 0 -> {
-        if (!source().settings().initialization().toCompletableFuture().isDone()) return false;
+        if (!source().settings().initialization().toCompletableFuture().isDone()
+            || !sources.get(2).settings().initialization().toCompletableFuture().isDone())
+          return false;
+        check(
+            "already-current source initializes without rewriting its exact text " + index,
+            sources.get(2).settings().status().lifecycle() == ClientFileSettings.Lifecycle.READY
+                && Files.readString(sources.get(2).path()).equals(CURRENT_ORIGINAL)
+                && sources.get(2).settings().active().value().orElseThrow().distance() == 12);
+        initialHold =
+            automaticReopen
+                && source().settings().status().report().issues().stream()
+                    .anyMatch(i -> i.code().equals("migration.restore_hold"));
+        check(
+            "fresh automatic initialization respects the actual historical restore hold " + index,
+            !automaticReopen || initialHold);
         check(
             "historical source remains unavailable without invented defaults " + index,
             source().settings().status().lifecycle() == ClientFileSettings.Lifecycle.UNAVAILABLE
@@ -288,8 +396,130 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         check(
             "ready current source still admits explicit restore review " + index,
             source().settings().migrations().orElseThrow().status().canRestore());
+        readyHost = host;
         var recovery = ownerAction(host, "Settings recovery…");
         check("ready editor exposes original recovery controls " + index, recovery.active);
+        PlatformWidgets.click(actionHost(host), recovery);
+        next(10);
+      }
+      case 10 -> {
+        if (!NativeScreens.current(client).getTitle().getString().startsWith("Settings recovery")
+            || available("Review restore").isEmpty()) return false;
+        recoveryScreen = NativeScreens.current(client);
+        retiredReview = selectedRestoreButton();
+        check(
+            "ready recovery does not discard the original editor " + index,
+            Files.readString(source().path()).equals(confirmedText));
+        client.options.guiScale().set(3);
+        NativeClientProbe.resize(client, 480, 360);
+        NativeClientProbe.reflow(client);
+        next(11);
+      }
+      case 11 -> {
+        if (client.getWindow().getScreenWidth() != 480
+            || client.getWindow().getScreenHeight() != 360) return false;
+        check(
+            "recovery retains its screen through real narrow and scaled reflow " + index,
+            NativeScreens.current(client) == recoveryScreen
+                && recoveryScreen.width <= 440
+                && client.getWindow().getGuiScale() > originalEffectiveScale);
+        NativeClientProbe.pressRetired(retiredReview);
+        next(12);
+      }
+      case 12 -> {
+        if (available("Review restore").isEmpty()) return false;
+        check(
+            "retired recovery-row callback cannot prepare a restore " + index,
+            available("Restore saved settings").isEmpty()
+                && Files.readString(source().path()).equals(confirmedText));
+        check(
+            "ready recovery narration stays on its actual task " + index,
+            recoveryScreen.getNarrationMessage().getString().contains("Settings recovery")
+                && !recoveryScreen.getNarrationMessage().getString().contains("Opening editor"));
+        var review = selectedRestoreButton();
+        check(
+            "recovery selector remains keyboard reachable after reflow " + index,
+            focus(recoveryScreen, review));
+        key("space");
+        driver.capture("versioned-" + index + "-recovery-narrow.png", () -> next(13));
+        stage = 99;
+      }
+      case 13 -> {
+        if (available("Restore saved settings").isEmpty()) return false;
+        check(
+            "restore review keeps current bytes unchanged before confirmation " + index,
+            Files.readString(source().path()).equals(confirmedText)
+                && transforms == inspectedTransforms + 1);
+        var restore = available("Restore saved settings").orElseThrow();
+        check(
+            "actual restore confirmation is keyboard reachable " + index,
+            focus(recoveryScreen, restore));
+        key("space");
+        next(14);
+      }
+      case 14 -> {
+        var status = source().settings().migrations().orElseThrow().status();
+        if (status.lastReceipt().isEmpty()
+            || status.lastReceipt().orElseThrow().kind() != MigrationKind.RESTORE
+            || status.lastReceipt().orElseThrow().phase() != MigrationPhase.SETTLED
+            || available("Preview upgrade").isEmpty()) return false;
+        var receipt = status.lastReceipt().orElseThrow();
+        check(
+            "native restore preserves exact historical bytes and backs up the current source "
+                + index,
+            Files.readString(source().path()).equals(ORIGINAL)
+                && receipt.persistence()
+                    == design.inherent.reform.storage.OwnedFile.Persistence.SAVED
+                && receipt.recoveryPoint().orElseThrow().originalHash().equals(sha(confirmedText)));
+        checkRestoreLink(receipt);
+        check(
+            "historical restore never fabricates a qualified current active value " + index,
+            source().settings().active().value().map(v -> v.distance() == 8).orElse(true));
+        recoveryObservation = new JsonObject();
+        recoveryObservation.addProperty("path", index == 0 ? "generated" : "workflow");
+        recoveryObservation.addProperty("selectedPoint", selectedRestore.operationId().toString());
+        recoveryObservation.addProperty("restoreOperation", receipt.operationId().toString());
+        recoveryObservation.addProperty("beforeText", confirmedText);
+        recoveryObservation.addProperty("restoredText", Files.readString(source().path()));
+        recoveryObservation.addProperty(
+            "backupHash", receipt.recoveryPoint().orElseThrow().originalHash());
+        recoveryObservation.addProperty("initialAutomaticHold", initialHold);
+        recoveryObservation.addProperty("keyboard", true);
+        recoveryObservation.addProperty("narrowWidth", recoveryScreen.width);
+        recoveryObservation.addProperty("effectiveScale", client.getWindow().getGuiScale());
+        recoveryObservation.addProperty(
+            "narration", recoveryScreen.getNarrationMessage().getString());
+        client.options.guiScale().set(originalScale);
+        NativeClientProbe.resize(client, originalWidth, originalHeight);
+        NativeClientProbe.reflow(client);
+        next(15);
+      }
+      case 15 -> {
+        if (client.getWindow().getScreenWidth() != originalWidth
+            || client.getWindow().getScreenHeight() != originalHeight) return false;
+        check(
+            "recovery stays open at actual ready status after restore and resize " + index,
+            NativeScreens.current(client) == recoveryScreen
+                && Files.readString(source().path()).equals(ORIGINAL));
+        driver.capture(
+            "versioned-" + index + "-restored.png",
+            () -> {
+              key("escape");
+              next(16);
+            });
+        stage = 99;
+      }
+      case 16 -> {
+        if (NativeScreens.current(client) != readyHost) return false;
+        check(
+            "recovery Back retains the same editor and historical source " + index,
+            Files.readString(source().path()).equals(ORIGINAL)
+                && actionsIdentity
+                    == (workflow == null
+                        ? ((SettingsForm<?>) readyHost).editingActions()
+                        : workflow.editor(source().settings().schema().id()).actions()));
+        recoveryObservation.addProperty("sameEditorBack", true);
+        recoveries.add(recoveryObservation);
         if (workflow != null) {
           workflow.close();
           workflow = null;
@@ -298,6 +528,7 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         if (index == 0) {
           index = 1;
           readyTicks = 0;
+          selectedRestore = null;
           next(0);
         } else {
           complete = true;
@@ -316,13 +547,31 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
     result.add("checks", checks.deepCopy());
     result.add("observations", observations.deepCopy());
     result.addProperty("transforms", transforms);
+    result.add("recoveries", recoveries.deepCopy());
+    result.addProperty("extendedRecovery", true);
+    result.addProperty("automaticReopen", automaticReopen);
+    result.addProperty("alreadyCurrentText", CURRENT_ORIGINAL);
     result.addProperty(
         "scope",
-        "Generated and workflow historical initialization, read-only preview, explicit upgrade and one editor; no restore/fault/GPU or physical-input claim");
+        "Generated/workflow explicit upgrade, keyboard restore, exact history/hold, real narrow/scaled recovery and same editor; no physical input/spoken audio/GPU claim");
     return result;
   }
 
+  private static String sha(String text) throws Exception {
+    return java.util.HexFormat.of()
+        .formatHex(
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+  }
+
+  public int tickBudget() {
+    return 3000;
+  }
+
   public void close() {
+    client.options.guiScale().set(originalScale);
+    NativeClientProbe.resize(client, originalWidth, originalHeight);
+    NativeClientProbe.reflow(client);
     if (workflow != null) workflow.close();
     NativeScreens.open(client, parent);
   }

@@ -61,7 +61,9 @@ Measured peak native ownership is 5,308,600 bytes and fifteen resources on the l
 
 The original aggregate-disclosure refusal, missing comparison/READ checks, and same-key revoked-branch duplicate attachment remain retained negative controls. The latter now retires the revoked attachment before borrowing its replacement; unchanged valid admissions still retain their mounted node. Corrected observer failures include premature cached-state inspection, a duplicate subject declaration, a dropped container, and historical input/capture assumptions. They are not attributed to product defects.
 
-Original-consumer custom-rig playback and its domain Save-only/Reload/apply transitions remain under tandem qualification. Final source reconstruction and final-snapshot checks are recorded separately before the complete immutable handoff. No full GFX acceptance, public release, or installed-instance change follows from the scoped results above.
+Final required verification passes 2,883 Java executions with zero failures/errors and thirty existing modern-target skips, plus 335 Python tool tests. A fresh Git source archive assembles offline with build caching disabled; all eleven emitted core/platform runtime/source and remapping-input JARs match the frozen first outputs byte for byte. The configured scan covers all five inventories (478 packages), with zero blocking findings, thirty reviewed host advisories, and zero source secrets. This is not a whole-game security certification.
+
+Original-consumer custom-rig playback and its domain Save-only/Reload/apply transitions remain under tandem qualification. No full GFX acceptance, public release, or installed-instance change follows from the scoped results above.
 
 ## Current published coverage
 

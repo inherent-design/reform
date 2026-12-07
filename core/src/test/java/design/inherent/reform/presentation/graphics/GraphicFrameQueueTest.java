@@ -150,10 +150,14 @@ class GraphicFrameQueueTest {
     assertEquals(
         GraphicFrameQueue.Admission.DEFERRED,
         queue.offer(new GraphicFrame(data.stamp(), 2, mesh(2, MATERIAL))).admission());
+    var oversizedVertices = new ArrayList<>(data.initialMesh().vertices());
+    oversizedVertices.add(data.initialMesh().vertices().getFirst());
+    var oversized = new GraphicMesh(LIMITS, oversizedVertices, data.initialMesh().triangles());
     for (var wrong :
         List.of(
             first,
             new GraphicFrame(stamp(), 3, mesh(3, MATERIAL)),
+            new GraphicFrame(data.stamp(), 3, oversized),
             new GraphicFrame(data.stamp(), 3, mesh(3, DocumentId.parse("test:foreign")))))
       assertEquals(GraphicFrameQueue.Admission.REFUSED, queue.offer(wrong).admission());
     assertSame(first, actual.get());

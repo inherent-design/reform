@@ -135,6 +135,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private int stage, baselinePreparations, candidatePreparations, phase, stableFrames;
   private long frame;
   private boolean complete, holdUses, holdArmed, heldChecked;
+  private boolean resourceRead = true, semanticDescriptions = true, privateMetadataWithdrawn;
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
 
@@ -148,6 +149,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   }
 
   private ReferenceStamp resources() {
+    if (!resourceRead)
+      throw new PolicyRefusal("fixture.resource_read", "Resource inspection is unavailable");
     var active = preferences.active();
     return new ReferenceStamp(
         resourceContext,
@@ -501,6 +504,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         check(
             "baseline records loaded provenance",
             composition.framePorts().get("a").stamp().kind() == GraphicSourceStamp.Kind.LOADED);
+        semanticDescriptions &=
+            narration(viewport("Applied A")).contains("Candidate preview unavailable.");
         observe("invalid-b-baseline");
         next(4);
         driver.capture("composed-applied-only.png", () -> edit(9));
@@ -529,6 +534,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             "focused viewports name the two semantic roles",
             narration(viewport("Applied A")).contains("Applied baseline")
                 && narration(viewport("Candidate B")).contains("Preview-only candidate"));
+        semanticDescriptions &=
+            narration(viewport("Applied A")).contains("Comparing a preview-only candidate.");
         observe("different-inputs");
         next(6);
         driver.capture("composed-initial.png", () -> {});
@@ -733,12 +740,32 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                     .offer(new GraphicFrame(oldPorts.get("b").stamp(), 100, mesh(0)))
                     .admission()
                 == GraphicFrameQueue.Admission.REFUSED);
+        semanticDescriptions &=
+            narration(viewport("Applied A"))
+                .contains("The candidate uses the same prepared inputs as the applied baseline.");
         observe("equal-hidden");
         next(14);
         driver.capture("composed-equal.png", () -> {});
       }
       case 14 -> {
         if (!painted()) return false;
+        var retainedViewport = viewport("Applied A");
+        resourceRead = false;
+        try {
+          privateMetadataWithdrawn =
+              composition.state().snapshot() instanceof UiObservation.Unavailable<?>;
+          var deniedText = NativeClientProbe.narration(retainedViewport::updateNarration);
+          privateMetadataWithdrawn &= !deniedText.contains("same prepared inputs");
+        } catch (PolicyRefusal denied) {
+          privateMetadataWithdrawn = true;
+        } finally {
+          resourceRead = true;
+        }
+        driver.progress("immediate private metadata withdrawal=" + privateMetadataWithdrawn);
+        var readmission = composition.prepare("a").invoke(null);
+        check(
+            "fresh explicit source readmission is admitted",
+            !(readmission instanceof UiActionResult.Refused));
         edit(77);
         next(15);
       }
@@ -775,6 +802,12 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 && graphics.retainedOutput().bytes() == 0
                 && graphics.retainedInput().bytes() == 0);
         check("previewing never writes settings", sourceUnchanged());
+        check(
+            "focused descriptions include invalid distinct and equal comparison states",
+            semanticDescriptions);
+        check(
+            "resource READ withdrawal immediately withholds cached metadata and private description",
+            privateMetadataWithdrawn);
         complete = true;
         return true;
       }
@@ -803,6 +836,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     result.addProperty("phases", phase);
     result.addProperty("baselinePreparations", baselinePreparations);
     result.addProperty("candidatePreparations", candidatePreparations);
+    result.addProperty("semanticDescriptions", semanticDescriptions);
+    result.addProperty("privateMetadataWithdrawn", privateMetadataWithdrawn);
     if (graphics != null) {
       var ownership = new JsonObject();
       ownership.add("native", new Gson().toJsonTree(graphics.nativeOwnership()));

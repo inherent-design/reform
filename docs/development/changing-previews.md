@@ -14,6 +14,8 @@ Use `PreviewController.composition` when a loaded or applied baseline must remai
 
 Static `Ready` contributions remain static. A composition does not turn a fixed graphic or native model adapter into an animation capability. Existing single-editor, loaded-view, and audition entries remain supported through the original machinery. For typed picker/audition setup, the three-argument draft factory configures that same typed controller once; it creates no alternate draft or preparation lane.
 
+For an inline settings comparison, `FormBuilder.custom(section, key, factory)` supplies the original editor to a companion component while the actual form continues to update. An auxiliary caller host must preserve that form's native-input acknowledgment as well as its actor lifetime. A completed actor edit alone does not authorize a capture while retained native input remains unsynchronized; repair or settle that input through its original form.
+
 ## Hide only proven identical inputs
 
 `composition.equivalence(policy)` is optional and must be declared before mounting. UNKNOWN is the default. The pure policy compares admitted cached branch observations and returns EQUAL, DIFFERENT, or UNKNOWN. Supply complete effective-input identities from the actual capture, including geometry/material/texture/adaptation content and resource generation. Display names or resource IDs alone cannot prove equality.
@@ -37,6 +39,8 @@ A ready changing preparation exposes its `GraphicFramePort`. Its exact stamp and
 A `GraphicFrame` carries the original preparation stamp, an increasing revision, and a mesh within the admitted capacity. Revision zero is the initial pose. Duplicate, older, foreign, stale, closed, unsupported, wrong-material, and oversize requests refuse without replacing the valid installed frame. ADMITTED and DEFERRED describe retained demand; neither means visibly rendered, consumed, saved, or applied.
 
 A `PreviewFrameBatch` carries one increasing application phase and exact frames for every currently drawable changing branch. Reserve and validate the whole phase before staging any member. Installation waits for all prior native uses to retire. A newly ready candidate cannot display an initial pose as synchronized with an older baseline phase; WAITING_PHASE explains that state until a complete phase is admitted. Preparation failure or branch removal invalidates obsolete grouped demand while preserving an independently admitted baseline.
+
+The phase is a monotonic submission sequence, separate from looping playback time or a sample index. Scrubbing backward submits the older pose under a new sequence; pause retains the installed pose without submitting another frame. A composition reports phase `-1` until an explicit batch is admitted or installed, while each preparation's initial frame has revision zero.
 
 Each port retains one installed pose and at most one pending replacement. Rapid offers coalesce; superseded poses are not rendered receipts. Replacement must fit the temporary peak before the previous pending payload is released. Geometry, textures, buffers, images, pending frames, and retiring uses share the original allowance. No pane or pose replenishes the budget.
 

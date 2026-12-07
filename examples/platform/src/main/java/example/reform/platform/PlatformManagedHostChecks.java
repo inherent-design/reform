@@ -25,6 +25,49 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
         driver -> new PlatformManagedHostChecks(registration, driver));
   }
 
+  private static ManagedScreen shutdownHost;
+  private static int shutdownAuthors, shutdownRetirements;
+
+  /** Leave a mounted parent suspended under the real shutdown editor; do not close it ourselves. */
+  static Screen shutdownParent(ClientRegistration registration) {
+    shutdownHost =
+        ClientReform.using(registration)
+            .screens()
+            .create(
+                NativeScreens.current(Minecraft.getInstance()),
+                Component.literal("Shutdown parent"),
+                scope -> {
+                  shutdownAuthors++;
+                  scope.onRetire(() -> shutdownRetirements++);
+                  return Views.text(
+                      "shutdown",
+                      Component.literal("Managed shutdown witness"),
+                      Component.literal("This parent is owned by the client registry."));
+                });
+    shutdownHost.open();
+    return shutdownHost.screen();
+  }
+
+  static void shutdownChild(Screen child) {
+    var result = shutdownHost.openChild(parent -> child);
+    if (!(result instanceof UiActionResult.Applied)
+        || shutdownHost.state() != HostState.SUSPENDED
+        || shutdownAuthors != 1
+        || shutdownRetirements != 0)
+      throw new AssertionError("Managed shutdown witness did not retain its mounted parent");
+  }
+
+  static boolean stopped(JsonObject report) {
+    boolean closed =
+        shutdownHost != null && shutdownHost.state() == HostState.CLOSED && !shutdownHost.isOpen();
+    boolean retired = shutdownAuthors == 1 && shutdownRetirements == 1;
+    report.addProperty("shutdownOwnedHostClosed", closed);
+    report.addProperty("shutdownPresentationClosed", retired);
+    report.addProperty("shutdownAuthors", shutdownAuthors);
+    report.addProperty("shutdownRetirements", shutdownRetirements);
+    return closed && retired;
+  }
+
   private static final ValueType<String> TEXT = ValueTypes.text(32);
   private static final ValueType<Integer> COUNT = ValueTypes.integer(0, 100);
   private final Minecraft client = Minecraft.getInstance();

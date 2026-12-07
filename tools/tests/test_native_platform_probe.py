@@ -53,11 +53,15 @@ class ManagedHostsEvidenceTests(unittest.TestCase):
                     "independent cleanup hooks are all attempted and failure remains observable",
                     "repeated close never erases a prior cleanup failure"]
         return dict(status="PASS", closed=True, authors=1, stage=10, captures=[{}],
+                    shutdownOwnedHostClosed=True, shutdownPresentationClosed=True,
+                    shutdownAuthors=1, shutdownRetirements=1,
                     checks=required + ["observation " + str(i) for i in range(15)])
 
     def test_native_lifetime_requires_retirement_and_actual_entry_controls(self):
         self.assertTrue(platform.managed_hosts_match(self.packet()))
-        for key in ("closed", "authors", "captures", "checks", "stage"):
+        for key in ("closed", "authors", "captures", "checks", "stage",
+                    "shutdownOwnedHostClosed", "shutdownPresentationClosed",
+                    "shutdownAuthors", "shutdownRetirements"):
             value = self.packet(); value.pop(key)
             self.assertFalse(platform.managed_hosts_match(value), key)
         for invalid in ([{}], [None], "PASS"):

@@ -1368,8 +1368,11 @@ public final class PlatformClient {
   }
 
   private static void beginShutdown() {
-    form = (SettingsScreen<?>) settings.screen(null, Component.literal("Shutdown editor"));
-    NativeScreens.open(Minecraft.getInstance(), form);
+    boolean managed = "managed-hosts".equals(isolatedScene);
+    var parent = managed ? PlatformManagedHostChecks.shutdownParent(clientRegistration) : null;
+    form = (SettingsScreen<?>) settings.screen(parent, Component.literal("Shutdown editor"));
+    if (managed) PlatformManagedHostChecks.shutdownChild(form);
+    else NativeScreens.open(Minecraft.getInstance(), form);
     stage = 19;
   }
 
@@ -1463,6 +1466,12 @@ public final class PlatformClient {
           report.addProperty("status", "FAIL");
           report.addProperty("failure", "Native shutdown retained the mixed-owner workspace");
         }
+      }
+      if (report.has("managedHosts")
+          && !PlatformManagedHostChecks.stopped(report.getAsJsonObject("managedHosts"))) {
+        report.addProperty("status", "FAIL");
+        report.addProperty(
+            "failure", "Native shutdown retained the managed parent or presentation");
       }
       report.addProperty(
           "shutdownClosed",

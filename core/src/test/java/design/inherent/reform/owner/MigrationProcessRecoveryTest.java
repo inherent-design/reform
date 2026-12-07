@@ -423,19 +423,24 @@ class MigrationProcessRecoveryTest {
     var vm = launch(directory);
     var process = vm.process();
     try {
-      var request = vm.eventRequestManager().createMethodEntryRequest();
-      request.addClassFilter(FILES);
-      request.setSuspendPolicy(EventRequest.SUSPEND_ALL);
-      request.enable();
+      var requests = vm.eventRequestManager();
+      var prepared = requests.createClassPrepareRequest();
+      prepared.addClassFilter(FILES);
+      prepared.setSuspendPolicy(EventRequest.SUSPEND_ALL);
+      prepared.enable();
+      var installed = new HashSet<ReferenceType>();
+      for (var loaded : vm.classesByName(FILES))
+        if (loaded.isPrepared()) breakAtMethod(vm, loaded, "writeMetadata", installed);
       vm.resume();
       Path conflict = null;
       long deadline = System.nanoTime() + Duration.ofSeconds(25).toNanos();
       while (conflict == null && System.nanoTime() < deadline) {
         var events = vm.eventQueue().remove(1000);
         if (events == null) continue;
-        for (var event : events)
-          if (event instanceof MethodEntryEvent method
-              && method.method().name().equals("writeMetadata")) {
+        for (var event : events) {
+          if (event instanceof ClassPrepareEvent ready)
+            breakAtMethod(vm, ready.referenceType(), "writeMetadata", installed);
+          if (event instanceof BreakpointEvent) {
             var files = snapshot(directory);
             var original =
                 files.keySet().stream()
@@ -444,8 +449,10 @@ class MigrationProcessRecoveryTest {
                     .orElseThrow();
             conflict = directory.resolve(original).getParent().resolve("intent.json");
             Files.writeString(conflict, "foreign metadata", StandardOpenOption.CREATE_NEW);
-            request.disable();
+            requests.breakpointRequests().forEach(EventRequest::disable);
+            prepared.disable();
           }
+        }
         events.resume();
       }
       assertNotNull(conflict, "Creation boundary was not observed");

@@ -77,6 +77,7 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   private String sourceBefore;
   private int distanceBefore;
   private int settingsAuthors;
+  private boolean closeAliasReady, closeAliasInvoked;
 
   private PlatformPopupChecks(ClientRegistration registration, PlatformFormProbe.Driver driver) {
     this.driver = driver;
@@ -744,14 +745,46 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
             borrowed.popups.show(
                 Component.literal("Final live layer"),
                 popup ->
-                    Views.text(
+                    Views.column(
                         "final",
-                        text("Final closure"),
-                        text("The caller still owns the borrowed context.")),
+                        Views.text(
+                            "purpose",
+                            text("Final closure"),
+                            text("The caller still owns the borrowed context.")),
+                        Views.action(
+                            "alias", Component.literal("Done in body"), popup.closeCommand())),
                 PopupOptions.dialog());
         next(33);
       }
       case 33 -> {
+        closeAliasReady = button(borrowed, "Done in body").active;
+        if (closeAliasReady) {
+          click(borrowed, button(borrowed, "Done in body"));
+          closeAliasInvoked = true;
+        } else {
+          // Keep independent diagnostics running; the final gate still fails on this result.
+          borrowed.last.close();
+        }
+        next(330);
+      }
+      case 330 -> {
+        if (closeAliasInvoked)
+          check(
+              "body Close command enters the original guarded handle",
+              borrowed.last.state() == PopupHandle.State.CLOSED
+                  && borrowed.last.closeReason().orElseThrow() == PopupCloseReason.CLOSE_ACTION);
+        borrowed.last =
+            borrowed.popups.show(
+                Component.literal("Final live layer"),
+                popup ->
+                    Views.text(
+                        "final",
+                        text("Final closure"),
+                        text("Closing the root retires this active layer.")),
+                PopupOptions.dialog());
+        next(331);
+      }
+      case 331 -> {
         borrowed.close();
         check(
             "final borrowed mount closure retires layers without closing its owner",
@@ -883,6 +916,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                 && settingsEditor == workflow.editor(SETTINGS)
                 && draftDistance() == (distanceBefore == 31 ? 32 : 31)
                 && sameSettingsSource());
+        check(
+            "body Close alias becomes natively available after layer activation",
+            closeAliasReady && closeAliasInvoked);
         workflow.close();
         NativeScreens.open(client, parent);
         complete = true;
@@ -934,6 +970,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
     report.addProperty("borrowedBodies", borrowedBodies);
     report.addProperty("borrowedEffects", borrowedEffects);
     report.addProperty("settingsAuthors", settingsAuthors);
+    report.addProperty("closeAliasReady", closeAliasReady);
+    report.addProperty("closeAliasInvoked", closeAliasInvoked);
     report.add("checks", checks);
     report.add("observations", observations);
     return report;

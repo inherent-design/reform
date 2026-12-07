@@ -2009,6 +2009,7 @@ def popup_hosts_match(value):
     return (value.get("stage") == 42 and value.get("rootAuthors") == 1
             and value.get("borrowedBodies") == 1 and value.get("borrowedEffects") == 1
             and value.get("settingsAuthors") == 1
+            and value.get("closeAliasReady") is True and value.get("closeAliasInvoked") is True
             and isinstance(checks, list) and required <= set(checks)
             and [row.get("phase") for row in rows] == ["wide", "narrow", "nested", "anchored", "closed"]
             and all(row.get("subject") == "kept" for row in rows)

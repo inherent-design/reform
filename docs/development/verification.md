@@ -49,6 +49,10 @@ The earlier canonical-field currentness, clean Escape, and Close-command project
 
 This is native callback and rendering qualification on the two NeoForge game families. Fabric has current compilation/headless coverage; the baseline above owns its broader native/OS matrix. It does not establish arbitrary foreign-screen integration, 3D paper placement, physical pointer hardware, audible narration, fresh hosted-OS agreement, or public release. Canonical native field borrowing is scoped to original scalar controls; structural/adapted editors retain full-page navigation. The immutable handoff binds source/runtime/API hashes, inspected captures, commands, and material limits.
 
+### Planned graphics composition
+
+The [graphics composition specification](../design/preview-composition.md) and its GFX-01..14 matrix describe future acceptance only. Specification/doc checks do not qualify independent branch composition, changing-pose rendering, synchronized batches, texture reuse, or focused branch narration. Existing static previews, subject proposals, host and viewport results remain attributed above; no build, native run, new candidate, or release was performed for this specification change.
+
 ## Current published coverage
 
 [Release 0.6.2](https://github.com/inherent-design/reform/releases/tag/v0.6.2) is publicly available on GitHub from tag source `876351dc0862d9e6770e762e901b1434cc7d757d`. Its runtime classes are byte-exact with public 0.6.1 on all four targets. Fabric and NeoForge 1.21.1 retain the square logo; NeoForge 26.3 adds the separate default-header banner. The API minimum remains 0.6.0.

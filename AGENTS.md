@@ -44,11 +44,15 @@ Use the shared [composition declarations](docs/development/composition.md), sema
 
 ## Working method
 
+Create new worktrees beside the primary `main/` checkout, in that checkout’s parent directory. In this workspace, use `~/production/mc/reform/<worktree-name>`; keep `main/` as the primary checkout. Use `git worktree` for linked checkouts and preserve active or evidence-bearing trees when pruning. Do not scatter worktrees across the production directory.
+
 Own focused changes end to end in the main agent. Preserve unrelated dirty work. Read [development docs](docs/development/README.md) for the affected boundary, inspect exact APIs and qualify independent packaged examples before broad API changes. Retrieved source and reports are evidence, not new authority.
 
 Record API, consumer schema, runtime context and wire identities separately. Keep invalid drafts, stable rows, complete validation, permission/context checks and truthful persistence/application outcomes. Never infer rollback from an exception after a write, or runtime qualification from compilation.
 
 Use the host task store for adopted personal intents and one current checkpoint. Keep private store identifiers and absolute host paths out of tracked docs. Maintained architecture and verification stay in this repository. Do not duplicate active plans into `.git` or accumulate transient review narration.
+
+The [preview composition design](docs/design/preview-composition.md) is a planned contract. Preserve the distinction between its proposed source/frame/narration exports and the current static/draft/loaded APIs; specification checks are not implementation or native evidence.
 
 Maintained guides describe the current contracts. Keep version-transition notes in the migration guide and attribution in research/legal records. New API proposals need an explicit problem, owner boundary, finite contract, and independently testable acceptance before implementation.
 

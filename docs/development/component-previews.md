@@ -1,6 +1,6 @@
 # Mount and control a preview
 
-Use a preview controller to connect prepared graphics to a mounted view. [Preview preparation](previews.md) owns capture and work; [rendering adapters](preview-rendering.md) owns graphic data and native resources. The controller borrows those services rather than creating a second evaluator or draft.
+The [planned preview composition and changing-pose contract](../design/preview-composition.md) specifies independently admitted source branches, reusable frame submission, and a small semantic description. Those extensions are not implemented by the APIs described here. Use a preview controller to connect prepared graphics to a mounted view. [Preview preparation](previews.md) owns capture and work; [rendering adapters](preview-rendering.md) owns graphic data and native resources. The controller borrows those services rather than creating a second evaluator or draft.
 
 Use `ClientGraphicHost.navigationHelp()` for the shared visible instructions and narration. Plain left-drag orbits, Shift-left-drag pans, and Shift-wheel zooms. Ordinary wheel input remains available to the enclosing form's scroll handler. Navigation help is a multiline list below the preview, without a duplicate hover tooltip covering its content. Alternate mouse buttons and keyboard controls remain available through that shared help.
 

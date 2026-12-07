@@ -35,3 +35,7 @@ Workflows reveal unavailable whole-document diagnostics and the original admitte
 No new settings-file migration is required by these presentation APIs. Keep schemas, codecs, saved paths, defaults, validation, history, permissions, and application timing with their original owners. Check invalid raw drafts, unavailable sources, recovery, retained focus, narrow layouts, saving, and fresh reopening where affected. A compile or an admitted version does not establish runtime effects.
 
 Earlier component grammar and custom-JSON adoption guidance remains in the [0.5 transition](migration-0.5.0.md). Published entries, artifacts, versions, and licenses retain their historical meanings.
+
+## Planned graphics extension
+
+The [preview composition design](design/preview-composition.md) is specification work, not an available dependency update. Its future implementation needs a new immutable private coordinate and an explicitly checked API minimum/qualifier exception. Keep the current candidate unchanged. The design preserves static, loaded, draft, audition, settings data, and original owner entry points; it does not imply a config-file migration or consumer adoption.

@@ -1,6 +1,6 @@
 # Preview preparation
 
-Prepare graphics from an explicit captured input, then display them through an owned graphics host. This guide covers capture, scheduling, budgets, and retirement. Use [rendering adapters](preview-rendering.md) for frozen data and native contributions, or [mounted preview controls](component-previews.md) for component wiring. A preview does not save or apply the settings it displays.
+The [planned preview composition and changing-pose contract](../design/preview-composition.md) specifies independently admitted source branches, reusable frame submission, and a small semantic description. Those extensions are not implemented by the APIs described here. Prepare graphics from an explicit captured input, then display them through an owned graphics host. This guide covers capture, scheduling, budgets, and retirement. Use [rendering adapters](preview-rendering.md) for frozen data and native contributions, or [mounted preview controls](component-previews.md) for component wiring. A preview does not save or apply the settings it displays.
 
 Prepare previews from an explicit draft, read-only audition, or loaded resource. Bind the actual provider and finite limits to a shared graphics host, then mount the controller's content. [Construction and lifecycle](../design/presentation-api.md) connects input capture, native use, and retirement.
 

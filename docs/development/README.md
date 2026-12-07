@@ -69,6 +69,6 @@ Run root verification and a native launch sequentially when both compile the sam
 - [Publishing](../publishing.md): checked artifacts, GitHub drafts, and release gates.
 - [Provider promotion](provider-promotion.md): plan, upload, reconcile, and verify unchanged release assets.
 
-## Planned contracts
+## Composed previews
 
-[Preview composition and changing poses](../design/preview-composition.md) owns proposed source branches, frame admission/retirement, and focused semantic descriptions. Its signatures and acceptance are planned, not current API or runtime qualification.
+[Compare sources and submit changing poses](changing-previews.md) covers source branches, grouped frame admission, and focused descriptions. The [design contract](../design/preview-composition.md) owns invariants and acceptance; [verification](verification.md#graphics-composition) distinguishes implementation checks from native qualification.

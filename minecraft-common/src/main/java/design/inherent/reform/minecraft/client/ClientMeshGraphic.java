@@ -24,6 +24,7 @@ public final class ClientMeshGraphic implements ClientGraphicLease {
 
   private final NativeMeshGraphic nativeGraphic;
   private final BooleanSupplier current;
+  private GraphicFramePort frames;
   private design.inherent.reform.validation.ValidationReport problem;
   private Throwable failure;
 
@@ -69,6 +70,69 @@ public final class ClientMeshGraphic implements ClientGraphicLease {
     }
   }
 
+  static ClientMeshGraphic prepare(
+      design.inherent.reform.presentation.graphics.GraphicMotionData motion,
+      GraphicLedger ledger,
+      GraphicLedger outputLedger,
+      int maximumNativeUses,
+      BooleanSupplier current,
+      java.util.function.Consumer<RenderLifetime> observation) {
+    ClientSettingsRuntime.requireClientThread();
+    motion.requireBudget(ledger.limits());
+    design.inherent.reform.presentation.graphics.GraphicProjection.requireSupported(
+        motion.scene(motion.initialMesh()));
+    if (!current.getAsBoolean())
+      throw new PolicyRefusal("preview.stale", "The graphic input is no longer current");
+    var nativeGraphic = new NativeMeshGraphic(motion, ledger, maximumNativeUses, observation);
+    try {
+      if (!current.getAsBoolean())
+        throw new PolicyRefusal("preview.stale", "The graphic input changed during preparation");
+      var graphic = new ClientMeshGraphic(nativeGraphic, current);
+      var queue =
+          new design.inherent.reform.presentation.graphics.GraphicFrameQueue(
+              motion,
+              outputLedger,
+              current,
+              ClientSettingsRuntime::requireClientThread,
+              new design.inherent.reform.presentation.graphics.GraphicFrameQueue.Sink() {
+                public boolean idle() {
+                  return nativeGraphic.frameIdle();
+                }
+
+                public void install(
+                    design.inherent.reform.presentation.graphics.GraphicFrame frame) {
+                  nativeGraphic.installFrame(frame);
+                }
+              });
+      graphic.frames = new GraphicFramePort(motion, queue);
+      nativeGraphic
+          .releaseCompletion()
+          .thenAccept(
+              state -> {
+                if (state.released()) queue.released();
+              });
+      return graphic;
+    } catch (RuntimeException | Error failed) {
+      try {
+        nativeGraphic.close();
+      } catch (RuntimeException | Error cleanup) {
+        failed.addSuppressed(cleanup);
+      }
+      throw failed;
+    }
+  }
+
+  public java.util.Optional<GraphicFramePort> frames() {
+    ClientSettingsRuntime.requireClientThread();
+    if (frames == null || !current.getAsBoolean() || nativeGraphic.state().closing())
+      return java.util.Optional.empty();
+    return java.util.Optional.of(frames);
+  }
+
+  void pumpFrames() {
+    if (frames != null) frames.pump();
+  }
+
   private ClientMeshGraphic(NativeMeshGraphic nativeGraphic, BooleanSupplier current) {
     this.nativeGraphic = nativeGraphic;
     this.current = current;
@@ -94,6 +158,7 @@ public final class ClientMeshGraphic implements ClientGraphicLease {
     var outcome =
         nativeGraphic.draw(
             (NativeCanvas) canvas, x, y, width, height, Objects.requireNonNull(camera));
+    if (outcome == DrawOutcome.RENDERED && frames != null) frames.queue.submitted();
     if (outcome != DrawOutcome.WAITING) {
       problem = null;
       failure = null;
@@ -158,6 +223,7 @@ public final class ClientMeshGraphic implements ClientGraphicLease {
   @Override
   public void close() {
     ClientSettingsRuntime.requireClientThread();
+    if (frames != null) frames.revoke();
     nativeGraphic.close();
   }
 }

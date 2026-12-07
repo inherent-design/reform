@@ -78,6 +78,6 @@ Wire each control in this order:
 
 The [headless](../../examples/headless/README.md) and [native](../../examples/platform/README.md) examples exercise public packaged APIs. They are independent owners, not proof of application-specific gameplay, saved-data migration, physical input, or an application-specific service. The [starter generator](../../examples/starter/README.md) assembles maintained mod projects. A visual authoring tool or saved-scene compiler is not included.
 
-## Planned graphics composition
+## Graphics composition
 
-[Independent preview branches and changing poses](../design/preview-composition.md) extend the existing graphic capability rather than introducing another renderer or accepted state. This is a planned contract; current controls do not imply that reusable frame submission or comparison narration exists.
+[Independent preview branches and changing poses](changing-previews.md) extend the existing graphic capability. `composition.content()` includes subject, pane, camera, and help controls; `Views.preview(key, composition)` supplies only the responsive pane group. Both paths use the same actual host and single-attachment leaves. Qualification remains separate from the component declaration.

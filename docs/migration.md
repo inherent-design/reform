@@ -36,6 +36,8 @@ No new settings-file migration is required by these presentation APIs. Keep sche
 
 Earlier component grammar and custom-JSON adoption guidance remains in the [0.5 transition](migration-0.5.0.md). Published entries, artifacts, versions, and licenses retain their historical meanings.
 
-## Planned graphics extension
+## Graphics composition
 
-The [preview composition design](design/preview-composition.md) is specification work, not an available dependency update. Its future implementation needs a new immutable private coordinate and an explicitly checked API minimum/qualifier exception. Keep the current candidate unchanged. The design preserves static, loaded, draft, audition, settings data, and original owner entry points; it does not imply a config-file migration or consumer adoption.
+Use `PreviewSource.loaded` for actual loaded/applied input and `PreviewSource.draft` for the original editor's validated candidate. `PreviewController.composition` shares subject, camera, and aggregate admission without a dummy editor. Existing single-editor and static entries remain supported. Applications returning changing data declare immutable resources and geometry capacity, then offer stamped frames through actual-ready ports or grouped phases; no settings-file migration follows.
+
+The intended stable API floor remains 0.7.0. New source/frame methods require an immutable successor that actually contains them; use the exact reviewed private coordinate and hashes from its handoff, with an explicit qualifier exception. Public 0.6 and older private candidates do not gain these methods from a wider numeric loader interval. [The guide](development/changing-previews.md) owns authoring and [verification](development/verification.md#graphics-composition) owns tested limits.

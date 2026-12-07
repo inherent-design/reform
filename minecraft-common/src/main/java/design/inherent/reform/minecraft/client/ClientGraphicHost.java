@@ -59,6 +59,7 @@ public final class ClientGraphicHost implements AutoCloseable {
     static Result from(GraphicScenePreparation value) {
       if (value instanceof GraphicScenePreparation.Contribution graphic
           && (graphic instanceof GraphicScenePreparation.Ready
+              || graphic instanceof GraphicScenePreparation.ChangingReady
               || graphic instanceof NativeGraphicContribution<?>)) {
         return new Result(
             State.READY,
@@ -240,11 +241,21 @@ public final class ClientGraphicHost implements AutoCloseable {
 
   /** Read-only loaded resources, with no hidden document admission or synthetic draft. */
   public <S> View<Void, S> openLoaded(ClientLoadedGraphicProvider<S> provider) {
+    return openSource(null, null, provider);
+  }
+
+  // Typed internal source entry. Public factories retain the actual editor type; loaded sources
+  // have no editor or document, and the unused type parameter never reaches a fabricated owner.
+  <T, S> View<T, S> openSource(
+      ClientEditor<T> editor,
+      ClientGraphicProvider<T, S> draft,
+      ClientLoadedGraphicProvider<S> loaded) {
+    if (editor != null) return open(editor, Objects.requireNonNull(draft));
     requireOpen();
     if (views.size() >= maximumViews)
       throw new PolicyRefusal(
           "preview.budget", "The graphics host's preview-view allowance is full");
-    var view = new View<Void, S>(null, null, Objects.requireNonNull(provider));
+    var view = new View<T, S>(null, null, Objects.requireNonNull(loaded));
     views.put(view.id, view);
     return view;
   }
@@ -259,6 +270,12 @@ public final class ClientGraphicHost implements AutoCloseable {
       access.close();
       throw failed;
     }
+  }
+
+  private static final class CameraState {
+    GraphicCamera camera = GraphicCamera.STANDARD, defaultCamera = GraphicCamera.STANDARD;
+    boolean edited, initialized;
+    Object revision = new Object();
   }
 
   public final class View<T, S> implements AutoCloseable {
@@ -276,9 +293,8 @@ public final class ClientGraphicHost implements AutoCloseable {
     private PreparedGraphic nativeGraphic;
     private long rasterPixels;
     private Result displayed;
-    private GraphicCamera camera = GraphicCamera.STANDARD, defaultCamera = GraphicCamera.STANDARD;
-    private boolean cameraEdited;
-    private Object cameraRevision = new Object();
+    private CameraState cameraState = new CameraState();
+    private boolean cameraFollower;
     private Object navigationEpoch;
     private GraphicViewportInput navigationOwner;
     private boolean visible = true, ended;
@@ -286,6 +302,23 @@ public final class ClientGraphicHost implements AutoCloseable {
     private ValidationReport report = ValidationReport.VALID;
     private ValidationReport cleanupReport = ValidationReport.VALID;
     private Throwable failure;
+    private boolean presentationAllowed = true;
+    private Component semanticDescription = Component.empty();
+    private design.inherent.reform.presentation.ui.UiDisclosure descriptionDisclosure =
+        design.inherent.reform.presentation.ui.UiDisclosure.OPEN;
+
+    void presentationAllowed(boolean allowed) {
+      ClientSettingsRuntime.requireClientThread();
+      if (!allowed) cancelNavigation();
+      presentationAllowed = allowed;
+    }
+
+    void description(
+        Component description, design.inherent.reform.presentation.ui.UiDisclosure disclosure) {
+      ClientSettingsRuntime.requireClientThread();
+      semanticDescription = ClientReferenceTask.caption(description, 4096, true);
+      descriptionDisclosure = Objects.requireNonNull(disclosure);
+    }
 
     private View(
         ClientEditor<T> editor,
@@ -362,6 +395,18 @@ public final class ClientGraphicHost implements AutoCloseable {
                         : report));
         default -> Optional.empty();
       };
+    }
+
+    public Optional<GraphicFramePort> frames() {
+      ClientSettingsRuntime.requireClientThread();
+      return !ended
+              && readable()
+              && state == State.READY
+              && latest != null
+              && latest.current()
+              && nativeGraphic != null
+          ? nativeGraphic.frames()
+          : Optional.empty();
     }
 
     public Optional<Throwable> failure() {
@@ -507,12 +552,20 @@ public final class ClientGraphicHost implements AutoCloseable {
     }
 
     public GraphicCamera camera() {
-      return camera;
+      return cameraState.camera;
+    }
+
+    void shareCamera(View<?, S> baseline) {
+      ClientSettingsRuntime.requireClientThread();
+      if (baseline == this || cameraState == baseline.cameraState) return;
+      cancelNavigation();
+      cameraFollower = true;
+      cameraState = baseline.cameraState;
     }
 
     public void orbit(double yaw, double pitch) {
       ClientSettingsRuntime.requireClientThread();
-      changeCamera(camera.orbit(yaw, pitch), true);
+      changeCamera(cameraState.camera.orbit(yaw, pitch), true);
     }
 
     /** Restore explicit view-local camera state without preparing or changing a subject. */
@@ -523,22 +576,23 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     private void changeCamera(GraphicCamera next, boolean edited) {
       var nextRevision = new Object();
-      camera = next;
-      cameraEdited = edited;
-      cameraRevision = nextRevision;
+      cameraState.camera = next;
+      cameraState.edited = edited;
+      cameraState.revision = nextRevision;
     }
 
     boolean cameraEdited() {
-      return cameraEdited;
+      return cameraState.edited;
     }
 
     Object cameraRevision() {
-      return cameraRevision;
+      return cameraState.revision;
     }
 
     Object navigationSource() {
       return !ended
               && visible
+              && presentationAllowed
               && context.isOpen()
               && (editor == null || editor.isOpen())
               && state == State.READY
@@ -567,7 +621,7 @@ public final class ClientGraphicHost implements AutoCloseable {
         Object source, Object expectedRevision, GraphicCamera original, boolean edited) {
       // Retirement may follow READ withdrawal. Discard only this original resource's unchanged
       // local proposal; never restore across a replacement resource or a newer camera command.
-      if (source != null && source == navigationEpoch && expectedRevision == cameraRevision)
+      if (source != null && source == navigationEpoch && expectedRevision == cameraState.revision)
         changeCamera(original, edited);
     }
 
@@ -588,30 +642,30 @@ public final class ClientGraphicHost implements AutoCloseable {
 
     public void zoom(double factor) {
       ClientSettingsRuntime.requireClientThread();
-      changeCamera(camera.zoom(factor), true);
+      changeCamera(cameraState.camera.zoom(factor), true);
     }
 
     /** View-only screen-space pan; no source capture, preparation, or document change. */
     public void pan(double x, double y) {
       ClientSettingsRuntime.requireClientThread();
-      changeCamera(camera.pan(x, y), true);
+      changeCamera(cameraState.camera.pan(x, y), true);
     }
 
     /** Zoom at a point in the actual normalized raster; input admission belongs to the host. */
     public void zoomAt(double factor, double x, double y) {
       ClientSettingsRuntime.requireClientThread();
-      changeCamera(camera.zoomAt(factor, x, y), true);
+      changeCamera(cameraState.camera.zoomAt(factor, x, y), true);
     }
 
     /** Fit the normalized subject without replacing the current viewing orientation. */
     public void frame() {
       ClientSettingsRuntime.requireClientThread();
-      changeCamera(camera.framed(), true);
+      changeCamera(cameraState.camera.framed(), true);
     }
 
     public void resetCamera() {
       ClientSettingsRuntime.requireClientThread();
-      changeCamera(defaultCamera, true);
+      changeCamera(cameraState.defaultCamera, true);
     }
 
     /** Shared read-only focusable viewport. Preparation and camera controls remain explicit. */
@@ -636,7 +690,20 @@ public final class ClientGraphicHost implements AutoCloseable {
 
             @Override
             protected Component graphicNarration() {
-              var message = getMessage().copy().append("\n").append(statusNarration());
+              var message =
+                  getMessage()
+                      .copy()
+                      .append("\n")
+                      .append(
+                          presentationAllowed
+                              ? statusNarration()
+                              : Component.translatableWithFallback(
+                                  "reform.preview.phase_waiting",
+                                  "Waiting for a shared preview phase."));
+              if (readable()
+                  && descriptionDisclosure.allowed()
+                  && !semanticDescription.getString().isBlank())
+                message.append("\n").append(semanticDescription);
               if (hasFlexibleRaster()
                   && rasterRendered
                   && raster != null
@@ -655,6 +722,10 @@ public final class ClientGraphicHost implements AutoCloseable {
             @Override
             protected void drawGraphic(FormCanvas canvas) {
               observeClosedLease();
+              if (!presentationAllowed) {
+                feedback(canvas, "Waiting for a shared preview phase");
+                return;
+              }
               if (state == State.READY && latest != null && !latest.current()) {
                 invalidateCurrent();
                 closeGraphic();
@@ -689,7 +760,7 @@ public final class ClientGraphicHost implements AutoCloseable {
                     width = raster.width();
                     height = raster.height();
                   }
-                  var outcome = nativeGraphic.draw(canvas, x, y, width, height, camera);
+                  var outcome = nativeGraphic.draw(canvas, x, y, width, height, cameraState.camera);
                   rasterRendered = outcome == ClientMeshGraphic.DrawOutcome.RENDERED;
                   if (rasterRendered) return;
                   feedback(
@@ -1069,6 +1140,7 @@ public final class ClientGraphicHost implements AutoCloseable {
                               "Preview preparation was cancelled after entered work drained");
                         if (result instanceof GraphicScenePreparation.Contribution prepared) {
                           if (!(prepared instanceof GraphicScenePreparation.Ready)
+                              && !(prepared instanceof GraphicScenePreparation.ChangingReady)
                               && !(prepared instanceof NativeGraphicContribution<?>))
                             return Result.from(result);
                           if (!stamp.equals(prepared.stamp()))
@@ -1077,6 +1149,8 @@ public final class ClientGraphicHost implements AutoCloseable {
                                 "The provider returned a different preview identity");
                           if (prepared instanceof GraphicScenePreparation.Ready ready)
                             ready.graphic().scene().requireBudget(view.ledger.limits());
+                          if (prepared instanceof GraphicScenePreparation.ChangingReady moving)
+                            moving.graphic().requireBudget(view.ledger.limits());
                           if (prepared.outputBytes() > view.ledger.limits().outputBytes())
                             throw new PolicyRefusal(
                                 "preview.budget",
@@ -1120,6 +1194,17 @@ public final class ClientGraphicHost implements AutoCloseable {
                                       this::current,
                                       observe);
                               enteredGraphic = new PreparedGraphic(ready.graphic(), nativeGraphic);
+                            } else if (prepared
+                                instanceof GraphicScenePreparation.ChangingReady moving) {
+                              var nativeGraphic =
+                                  ClientMeshGraphic.prepare(
+                                      moving.graphic(),
+                                      view.ledger,
+                                      outputLedger,
+                                      8,
+                                      this::current,
+                                      observe);
+                              enteredGraphic = new PreparedGraphic(moving.graphic(), nativeGraphic);
                             } else {
                               var contribution = (NativeGraphicContribution<?>) prepared;
                               var nativeGraphic =
@@ -1187,8 +1272,11 @@ public final class ClientGraphicHost implements AutoCloseable {
         // Later aggregate contention remains subject to the actual ledger and renderer guards.
         view.rasterPixels =
             Math.max(0, view.ledger.limits().nativeBytes() - view.ledger.state().bytes()) / 8;
-        view.defaultCamera = result.camera().orElse(GraphicCamera.STANDARD);
-        if (!view.cameraEdited) view.changeCamera(view.defaultCamera, false);
+        if (!view.cameraFollower || !view.cameraState.initialized) {
+          view.cameraState.defaultCamera = result.camera().orElse(GraphicCamera.STANDARD);
+          if (!view.cameraState.edited) view.changeCamera(view.cameraState.defaultCamera, false);
+          view.cameraState.initialized = true;
+        }
         view.state = State.READY;
       } else {
         if (nativeResult != null) view.closeOne(nativeResult);
@@ -1219,6 +1307,20 @@ public final class ClientGraphicHost implements AutoCloseable {
     for (var view : List.copyOf(views.values())) {
       view.refreshCurrentness();
       if (view.navigationOwner != null) view.navigationOwner.poll();
+      if (view.nativeGraphic != null && view.state == State.READY) {
+        try {
+          view.nativeGraphic.pumpFrames();
+        } catch (RuntimeException failed) {
+          view.failure = failed;
+          view.report =
+              failed instanceof PolicyRefusal refused
+                  ? refused.report()
+                  : problem(
+                      "preview.frame_failed", "The changing preview failed; prepare it again");
+          view.state = failed instanceof PolicyRefusal ? State.REFUSED : State.FAILED;
+          view.closeGraphic();
+        }
+      }
     }
     startNext();
   }

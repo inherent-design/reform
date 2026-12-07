@@ -92,7 +92,8 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
     }
   }
 
-  private final GraphicScene scene;
+  private GraphicScene scene;
+  private design.inherent.reform.presentation.graphics.GraphicMotionData motion;
   private NativeFrame nativeFrame;
   private final GraphicLedger ledger;
   private final RenderLifetime lifetime;
@@ -133,8 +134,26 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
       GraphicLedger ledger,
       int maximumUses,
       java.util.function.Consumer<RenderLifetime> observation) {
+    this(scene, ledger, maximumUses, observation, null);
+  }
+
+  NativeMeshGraphic(
+      design.inherent.reform.presentation.graphics.GraphicMotionData motion,
+      GraphicLedger ledger,
+      int maximumUses,
+      java.util.function.Consumer<RenderLifetime> observation) {
+    this(motion.scene(motion.initialMesh()), ledger, maximumUses, observation, motion);
+  }
+
+  private NativeMeshGraphic(
+      GraphicScene scene,
+      GraphicLedger ledger,
+      int maximumUses,
+      java.util.function.Consumer<RenderLifetime> observation,
+      design.inherent.reform.presentation.graphics.GraphicMotionData motion) {
     RenderSystem.assertOnRenderThread();
     this.scene = scene;
+    this.motion = motion;
     this.ledger = ledger;
     this.maximumUses = maximumUses;
     lifetime = new RenderLifetime(maximumUses, RenderSystem::assertOnRenderThread, this::release);
@@ -150,7 +169,7 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
             "preview.provider_unavailable",
             "The current OpenGL context is not Minecraft's native window");
       NativeMeshGraphicRuntime.register(this);
-      if (scene.mesh().isEmpty()) return;
+      if (motion == null && scene.mesh().isEmpty()) return;
       var use = NativeMeshGraphicRuntime.acquire(lifetime);
       NativeMeshGraphicRuntime.submit(
           use,
@@ -233,7 +252,11 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
     long vertexBytes =
         Math.max(
             6L * GraphicProjection.VERTEX_BYTES,
-            scene == null ? 0 : GraphicProjection.vertexBytes(scene.mesh()));
+            scene == null
+                ? 0
+                : motion == null
+                    ? GraphicProjection.vertexBytes(scene.mesh())
+                    : motion.capacity().nativeVertexBytes());
     if (vertexBytes > Integer.MAX_VALUE)
       throw new PolicyRefusal(
           "preview.budget", "The native vertex buffer exceeds its bounded extent");
@@ -253,7 +276,7 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
     GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
     GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
     if (scene == null) return;
-    for (var entry : scene.textures().entrySet()) {
+    for (var entry : (motion == null ? scene.textures() : motion.textures()).entrySet()) {
       var pixels = entry.getValue();
       int texture = create(pixels.bytes(), GL11::glGenTextures, GL11::glDeleteTextures).id;
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
@@ -296,6 +319,23 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
 
   RenderLifetime.State state() {
     return lifetime.state();
+  }
+
+  boolean frameIdle() {
+    RenderSystem.assertOnRenderThread();
+    NativeMeshGraphicRuntime.poll();
+    var state = lifetime.state();
+    return !state.closing()
+        && state.outstandingUses() == 0
+        && NativeMeshGraphicRuntime.failure(lifetime).isEmpty();
+  }
+
+  void installFrame(design.inherent.reform.presentation.graphics.GraphicFrame frame) {
+    RenderSystem.assertOnRenderThread();
+    if (motion == null || !frameIdle())
+      throw new PolicyRefusal("preview.frame_busy", "Earlier native graphic uses have not retired");
+    scene = motion.scene(frame.mesh());
+    renderedCamera = null;
   }
 
   ClientMeshGraphic.DrawOutcome draw(

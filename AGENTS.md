@@ -52,7 +52,7 @@ Record API, consumer schema, runtime context and wire identities separately. Kee
 
 Use the host task store for adopted personal intents and one current checkpoint. Keep private store identifiers and absolute host paths out of tracked docs. Maintained architecture and verification stay in this repository. Do not duplicate active plans into `.git` or accumulate transient review narration.
 
-The [preview composition design](docs/design/preview-composition.md) is a planned contract. Preserve the distinction between its proposed source/frame/narration exports and the current static/draft/loaded APIs; specification checks are not implementation or native evidence.
+Follow the [preview composition contract](docs/design/preview-composition.md) for independent source admission, shared resource/frame budgets, grouped phases, original subject/camera ownership, and actual native-use retirement. Preserve static/draft/loaded entries through the same machinery. Specification and compilation checks do not establish rendered motion, source privacy, or native narration; qualify those claims on the actual candidate.
 
 Maintained guides describe the current contracts. Keep version-transition notes in the migration guide and attribution in research/legal records. New API proposals need an explicit problem, owner boundary, finite contract, and independently testable acceptance before implementation.
 

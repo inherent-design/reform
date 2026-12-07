@@ -49,9 +49,9 @@ The earlier canonical-field currentness, clean Escape, and Close-command project
 
 This is native callback and rendering qualification on the two NeoForge game families. Fabric has current compilation/headless coverage; the baseline above owns its broader native/OS matrix. It does not establish arbitrary foreign-screen integration, 3D paper placement, physical pointer hardware, audible narration, fresh hosted-OS agreement, or public release. Canonical native field borrowing is scoped to original scalar controls; structural/adapted editors retain full-page navigation. The immutable handoff binds source/runtime/API hashes, inspected captures, commands, and material limits.
 
-### Planned graphics composition
+### Graphics composition
 
-The [graphics composition specification](../design/preview-composition.md) and its GFX-01..14 matrix describe future acceptance only. Specification/doc checks do not qualify independent branch composition, changing-pose rendering, synchronized batches, texture reuse, or focused branch narration. Existing static previews, subject proposals, host and viewport results remain attributed above; no build, native run, new candidate, or release was performed for this specification change.
+The source/frame/description implementation is undergoing qualification against [GFX-01..14](../design/preview-composition.md#implementation-and-verification). Focused queue checks exercise actual ledger retention, coalescing, stamped currentness, two-phase reservation, and failed-release charges. Source compilation covers all four targets. These checks do not establish rendered motion, rig behavior, synchronized pixels, focused native narration, or final candidate acceptance. Packaged native and original-consumer journeys remain pending; no new public release or instance action follows from these source changes.
 
 ## Current published coverage
 

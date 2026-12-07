@@ -143,9 +143,14 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     active.clipComposite = value;
   }
 
+  public static boolean holdComposedRetirement() {
+    return PlatformComposedPreviewChecks.holdRetirement();
+  }
+
   public static void draw(
       Object graphic, Object outcome, GraphicCamera camera, int x, int y, int width, int height) {
     PlatformSubjectProposalChecks.draw(graphic, outcome);
+    PlatformComposedPreviewChecks.draw(graphic, outcome, camera);
     var active = observing;
     if (active != null
         && graphic instanceof PreparedGraphic prepared

@@ -1,6 +1,6 @@
 # Prepare graphics data and native rendering
 
-The [planned preview composition and changing-pose contract](../design/preview-composition.md) specifies independently admitted source branches, reusable frame submission, and a small semantic description. Those extensions are not implemented by the APIs described here. Implement explicit graphics contributions over frozen inputs and owned resources. [Preview preparation](previews.md) owns capture, scheduling, and aggregate budgets. [Mounted preview controls](component-previews.md) connect those services to the interface.
+Use [composed and changing previews](changing-previews.md) for independent source branches, bounded pose submission, and focused descriptions. Implement explicit graphics contributions over frozen inputs and owned resources. [Preview preparation](previews.md) owns capture, scheduling, and aggregate budgets. [Mounted preview controls](component-previews.md) connect those services to the interface.
 
 ## Frozen graphics data
 

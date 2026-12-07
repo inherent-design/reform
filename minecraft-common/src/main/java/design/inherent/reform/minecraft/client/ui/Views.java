@@ -296,6 +296,12 @@ public final class Views {
   }
 
   public static ViewSpec preview(
+      String key,
+      design.inherent.reform.minecraft.client.PreviewController.Composition<?> composition) {
+    return java.util.Objects.requireNonNull(composition).panes(key);
+  }
+
+  public static ViewSpec preview(
       String key, design.inherent.reform.minecraft.client.PreviewController<?, ?> controller) {
     return new ViewSpec.Preview(key, controller);
   }

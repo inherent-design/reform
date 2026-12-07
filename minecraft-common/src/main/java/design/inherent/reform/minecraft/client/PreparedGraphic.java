@@ -25,6 +25,19 @@ public final class PreparedGraphic implements AutoCloseable {
     this(data.stamp(), data.facts(), data.camera(), graphic);
   }
 
+  PreparedGraphic(GraphicMotionData data, ClientMeshGraphic graphic) {
+    this(data.stamp(), data.facts(), data.camera(), graphic);
+  }
+
+  public java.util.Optional<GraphicFramePort> frames() {
+    ClientSettingsRuntime.requireClientThread();
+    return graphic instanceof ClientMeshGraphic mesh ? mesh.frames() : java.util.Optional.empty();
+  }
+
+  void pumpFrames() {
+    if (graphic instanceof ClientMeshGraphic mesh) mesh.pumpFrames();
+  }
+
   private PreparedGraphic(
       GraphicSourceStamp stamp,
       List<GraphicSceneData.Fact> facts,

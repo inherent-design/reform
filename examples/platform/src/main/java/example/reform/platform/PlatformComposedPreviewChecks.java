@@ -1,0 +1,732 @@
+package example.reform.platform;
+
+import static example.reform.platform.PlatformWidgets.*;
+
+import com.google.gson.*;
+import design.inherent.reform.definition.*;
+import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.operation.OperationDescriptor.EntryPoint;
+import design.inherent.reform.owner.*;
+import design.inherent.reform.presentation.*;
+import design.inherent.reform.presentation.graphics.*;
+import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.reference.ReferenceStamp;
+import design.inherent.reform.storage.StorageBinding;
+import design.inherent.reform.value.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Original settings owner plus independent loaded/candidate sources and actual changing native
+ * meshes.
+ */
+final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
+  private static final Schema<PlatformData.Values> SCHEMA =
+      PlatformData.definition("composed_previews");
+  private static final ValueType<Double> SUBJECT = ValueTypes.decimal(0, 1);
+  private static final DocumentId BASE = DocumentId.parse("fixture:composed_baseline"),
+      EDITED = DocumentId.parse("fixture:composed_candidate"),
+      MATERIAL = DocumentId.parse("fixture:composed_material"),
+      TEXTURE = DocumentId.parse("fixture:composed_texture"),
+      INPUT = DocumentId.parse("fixture:composed_input");
+  private static final GraphicLimits LIMITS =
+      new GraphicLimits(16777216, 33554432, 16777216, 256, 134217728);
+  private static ClientPreferences<PlatformData.Values> preferences;
+  private static PlatformComposedPreviewChecks observing;
+
+  static void register(ClientRegistration registration) {
+    preferences = ClientReform.using(registration).preferences(SCHEMA);
+  }
+
+  static CompletionStage<JsonObject> run(ClientRegistration registration) {
+    return PlatformFormProbe.run(
+        registration,
+        "COMPOSED_PREVIEWS",
+        driver -> new PlatformComposedPreviewChecks(registration, driver));
+  }
+
+  static boolean holdRetirement() {
+    return observing != null && observing.holdUses;
+  }
+
+  static void draw(Object graphic, Object outcome, GraphicCamera camera) {
+    var active = observing;
+    if (active == null
+        || !(graphic instanceof PreparedGraphic prepared)
+        || outcome != ClientMeshGraphic.DrawOutcome.RENDERED) return;
+    String branch =
+        prepared.stamp().provider().equals(BASE)
+            ? "a"
+            : prepared.stamp().provider().equals(EDITED) ? "b" : null;
+    if (branch != null) {
+      active.draws.merge(branch, 1, Integer::sum);
+      active.cameras.put(branch, camera);
+      active.prepared.put(branch, prepared);
+    }
+  }
+
+  private final Minecraft client = Minecraft.getInstance();
+  private final Screen parent = NativeScreens.current(client);
+  private final ClientRegistration registration;
+  private final PlatformFormProbe.Driver driver;
+  private final JsonArray checks = new JsonArray(), observations = new JsonArray();
+  private final Map<String, Integer> draws = new LinkedHashMap<>();
+  private final Map<String, GraphicCamera> cameras = new LinkedHashMap<>();
+  private final Map<String, PreparedGraphic> prepared = new LinkedHashMap<>();
+  private final UUID resourceContext = UUID.randomUUID(), generation = UUID.randomUUID();
+  private final int originalWidth, originalHeight;
+  private ClientEditingWorkflow workflow;
+  private ClientEditor<PlatformData.Values> editor;
+  private ClientGraphicHost graphics;
+  private ManagedScreen host;
+  private UiScope scope;
+  private SubjectForms.Form<Double> subject;
+  private PreviewController.Composition<Double> composition;
+  private CompletableFuture<NavigationAttempt.Result> navigation;
+  private CompletableFuture<?> operation;
+  private Path source;
+  private String originalSource;
+  private Object originalActions;
+  private Map<String, GraphicFramePort> oldPorts;
+  private int stage, baselinePreparations, candidatePreparations, phase, stableFrames;
+  private long frame;
+  private boolean complete, holdUses, holdArmed, heldChecked;
+  private GraphicCamera beforeDrag;
+  private AbstractWidget dragged;
+
+  private PlatformComposedPreviewChecks(
+      ClientRegistration registration, PlatformFormProbe.Driver driver) {
+    this.registration = registration;
+    this.driver = driver;
+    observing = this;
+    originalWidth = client.getWindow().getWidth();
+    originalHeight = client.getWindow().getHeight();
+  }
+
+  private ReferenceStamp resources() {
+    var active = preferences.active();
+    return new ReferenceStamp(
+        resourceContext,
+        DocumentId.parse("fixture:composed_resources"),
+        generation,
+        active.effectiveRevision().map(Object::toString).orElse("unavailable"));
+  }
+
+  private ClientLoadedGraphicProvider<Double> baseline() {
+    return new ClientLoadedGraphicProvider<>() {
+      public DocumentId id() {
+        return BASE;
+      }
+
+      public ValueType<Double> subjectType() {
+        return SUBJECT;
+      }
+
+      public GraphicLimits limits() {
+        return LIMITS;
+      }
+
+      public ReferenceStamp resourceStamp() {
+        return resources();
+      }
+
+      public CompletionStage<GraphicScenePreparation> prepare(
+          LoadedGraphicRequest<Double> request, ClientGraphicWork work) {
+        baselinePreparations++;
+        var active =
+            preferences
+                .active()
+                .value()
+                .orElseThrow(() -> new PolicyRefusal("fixture.unavailable", "No applied values"));
+        return work.onWorker(
+            () -> new GraphicScenePreparation.ChangingReady(data(request.stamp(), active, 0)));
+      }
+    };
+  }
+
+  private ClientGraphicProvider<PlatformData.Values, Double> candidate() {
+    return new ClientGraphicProvider<>() {
+      public DocumentId id() {
+        return EDITED;
+      }
+
+      public ValueType<Double> subjectType() {
+        return SUBJECT;
+      }
+
+      public GraphicLimits limits() {
+        return LIMITS;
+      }
+
+      public ReferenceStamp resourceStamp() {
+        return resources();
+      }
+
+      public CompletionStage<GraphicScenePreparation> prepare(
+          GraphicRequest<PlatformData.Values, Double> request, ClientGraphicWork work) {
+        candidatePreparations++;
+        var value = request.input().candidate().value();
+        return work.onWorker(
+            () -> new GraphicScenePreparation.ChangingReady(data(request.stamp(), value, 0)));
+      }
+    };
+  }
+
+  private static GraphicMesh mesh(double phase) {
+    float topY = (float) (-.4 + .8 * Math.cos(phase)), topZ = (float) (.8 * Math.sin(phase));
+    return new GraphicMesh(
+        LIMITS,
+        List.of(
+            new GraphicMesh.Vertex(-.5f, -.4f, 0, 0, 1, -1, 0, 0, 1),
+            new GraphicMesh.Vertex(.5f, -.4f, 0, 1, 1, -1, 0, 0, 1),
+            new GraphicMesh.Vertex(.5f, topY, topZ, 1, 0, -1, 0, 0, 1),
+            new GraphicMesh.Vertex(-.5f, topY, topZ, 0, 0, -1, 0, 0, 1),
+            new GraphicMesh.Vertex(-1, -1, -1, 0, 0, -1, 0, 0, 1),
+            new GraphicMesh.Vertex(1, 1, 1, 0, 0, -1, 0, 0, 1)),
+        List.of(
+            new GraphicMesh.Triangle(0, 1, 2, MATERIAL),
+            new GraphicMesh.Triangle(0, 2, 3, MATERIAL)));
+  }
+
+  private static GraphicMotionData data(
+      GraphicSourceStamp stamp, PlatformData.Values values, double phase) {
+    int color = values.distance() == 7 ? 0xffff7040 : 0xff40b0ff;
+    return new GraphicMotionData(
+        stamp,
+        mesh(phase),
+        Map.of(
+            MATERIAL,
+            new GraphicMaterial(
+                TEXTURE,
+                GraphicMaterial.Alpha.OPAQUE,
+                0,
+                GraphicMaterial.Cull.NONE,
+                GraphicMaterial.Filter.NEAREST,
+                GraphicMaterial.Wrap.CLAMP)),
+        Map.of(TEXTURE, new GraphicPixels(LIMITS, TEXTURE, 1, 1, new int[] {color})),
+        new GraphicGeometryCapacity(6, 2, 4096),
+        GraphicCamera.STANDARD,
+        List.of(
+            new GraphicSceneData.Fact(
+                INPUT, "Complete fixture input", values.toString() + ":hinge-v1")));
+  }
+
+  private void open() {
+    graphics = workflow.graphics(LIMITS, 2);
+    host =
+        ClientReform.using(registration)
+            .screens()
+            .create(
+                workflow.screen(),
+                Component.literal("Composed previews"),
+                root -> {
+                  scope = root;
+                  subject =
+                      SubjectForms.of(
+                          root,
+                          DocumentId.parse("fixture:composed_subject"),
+                          SUBJECT,
+                          .25,
+                          ui ->
+                              ui.number(
+                                      "lid",
+                                      SUBJECT,
+                                      new UiLens<>(value -> value, (before, value) -> value))
+                                  .label(UiText.of(Component.literal("Lid"))));
+                  composition =
+                      PreviewController.composition(
+                          root,
+                          graphics,
+                          subject,
+                          Component.literal("Applied and edited"),
+                          List.of(
+                              new PreviewBranch<>(
+                                  "a",
+                                  Component.literal("Applied A"),
+                                  PreviewSource.loaded(baseline()),
+                                  PreviewBranch.Role.BASELINE,
+                                  PreviewBranch.Entry.WHEN_READY_ONCE),
+                              new PreviewBranch<>(
+                                  "b",
+                                  Component.literal("Candidate B"),
+                                  PreviewSource.draft(editor, candidate()),
+                                  PreviewBranch.Role.CANDIDATE,
+                                  PreviewBranch.Entry.WHEN_READY_ONCE)));
+                  composition.equivalence(
+                      (a, b) ->
+                          a.facts().equals(b.facts())
+                                  && a.stamp().isPresent()
+                                  && b.stamp().isPresent()
+                                  && a.stamp().get().resources().equals(b.stamp().get().resources())
+                              ? PreviewCompositionState.Equality.EQUAL
+                              : PreviewCompositionState.Equality.DIFFERENT);
+                  return composition.content(UiLayout.Offer.fixed(130));
+                });
+    editor.openAuxiliary(host.screen());
+  }
+
+  private void check(String name, boolean passed) {
+    if (!passed) throw new AssertionError(name);
+    checks.add(name);
+  }
+
+  private void next(int value) {
+    stage = value;
+    frame = PlatformFrameObservations.sequence();
+  }
+
+  private boolean painted() {
+    return PlatformFrameObservations.sequence() >= frame + 3;
+  }
+
+  private boolean operationDone() {
+    return operation != null && operation.isDone();
+  }
+
+  private boolean twoReady() {
+    return composition.framePorts().size() == 2;
+  }
+
+  private boolean sourceUnchanged() throws Exception {
+    return Objects.equals(originalSource, Files.exists(source) ? Files.readString(source) : null);
+  }
+
+  private void edit(int distance) {
+    operation =
+        editor
+            .actions()
+            .edit(EntryPoint.GUI, "distance", Integer.toString(distance))
+            .completion()
+            .toCompletableFuture();
+  }
+
+  private AbstractWidget viewport(String title) {
+    return widgets(host.screen()).stream()
+        .filter(widget -> widget.getMessage().getString().equals(title))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("No viewport " + title));
+  }
+
+  private String narration(AbstractWidget widget) {
+    focus(host.screen(), widget);
+    var collector = new net.minecraft.client.gui.narration.ScreenNarrationCollector();
+    collector.update(widget::updateNarration);
+    return collector.collectNarrationText(false);
+  }
+
+  private void observe(String event) {
+    var row = new JsonObject();
+    row.addProperty("event", event);
+    row.addProperty("stage", stage);
+    var state = composition.state().snapshot().value();
+    row.addProperty("admittedPhase", state.admittedPhase());
+    row.addProperty("installedPhase", state.installedPhase());
+    row.addProperty("pendingPhase", state.pendingPhase());
+    var branches = new JsonArray();
+    for (var branch : state.branches()) {
+      var entry = new JsonObject();
+      entry.addProperty("key", branch.key());
+      entry.addProperty("phase", branch.preparation().phase().name());
+      entry.addProperty("visibility", branch.visibility().name());
+      entry.addProperty("kind", branch.stamp().map(stamp -> stamp.kind().name()).orElse("none"));
+      var port = composition.framePorts().get(branch.key());
+      if (port != null) {
+        entry.addProperty("admitted", port.state().admitted());
+        entry.addProperty("installed", port.state().installed());
+        entry.addProperty("submitted", port.state().submitted());
+      }
+      branches.add(entry);
+    }
+    row.add("branches", branches);
+    row.add("cameras", new Gson().toJsonTree(cameras));
+    row.add("native", new Gson().toJsonTree(graphics.nativeOwnership()));
+    row.add("output", new Gson().toJsonTree(graphics.retainedOutput()));
+    observations.add(row);
+  }
+
+  private void offer(long revision, double angle) {
+    var frames = new LinkedHashMap<String, GraphicFrame>();
+    composition
+        .framePorts()
+        .forEach(
+            (key, port) -> frames.put(key, new GraphicFrame(port.stamp(), revision, mesh(angle))));
+    var outcome = composition.offerFrames(new PreviewFrameBatch(revision, frames));
+    check(
+        "phase " + revision + " admitted",
+        outcome.admission() != GraphicFrameQueue.Admission.REFUSED);
+    if (revision == 1)
+      check(
+          "actual held native uses defer the complete phase",
+          outcome.admission() == GraphicFrameQueue.Admission.DEFERRED);
+  }
+
+  public boolean tick() throws Exception {
+    switch (stage) {
+      case 0 -> {
+        if (!preferences.initialization().toCompletableFuture().isDone()) return false;
+        source = StorageBinding.newJson(registration.configurationDirectory(), SCHEMA.id()).path();
+        originalSource = Files.exists(source) ? Files.readString(source) : null;
+        var spec =
+            FormSpec.forSchema(SCHEMA)
+                .title(Component.literal("Preview settings"))
+                .section(
+                    "settings",
+                    Component.literal("Settings"),
+                    FieldViews.number(SCHEMA.field("distance", Integer.class))
+                        .label(Component.literal("Distance")))
+                .build();
+        workflow =
+            ClientEditingWorkflow.open(
+                parent, Component.literal("Original owner"), List.of(preferences.form(spec)));
+        NativeScreens.open(client, workflow.screen());
+        navigation =
+            workflow
+                .navigation()
+                .open(new ClientDestination.Document(SCHEMA.id()))
+                .completion()
+                .toCompletableFuture();
+        next(1);
+      }
+      case 1 -> {
+        if (!navigation.isDone()) return false;
+        editor = workflow.editor(SCHEMA);
+        if (editor.busy() || editor.view().snapshot().isEmpty()) return false;
+        originalActions = editor.actions();
+        edit(77);
+        next(2);
+      }
+      case 2 -> {
+        if (!operationDone()) return false;
+        check(
+            "invalid draft is retained by the original editor",
+            editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty());
+        NativeClientProbe.resize(client, 1600, 1000);
+        open();
+        next(3);
+      }
+      case 3 -> {
+        if (!painted()
+            || !composition.framePorts().keySet().equals(Set.of("a"))
+            || draws.getOrDefault("a", 0) < 2) return false;
+        check(
+            "invalid B cannot prevent initial applied A",
+            baselinePreparations == 1 && candidatePreparations == 0);
+        check(
+            "previews retain one original editor and source",
+            editor.actions() == originalActions && sourceUnchanged());
+        check(
+            "baseline records loaded provenance",
+            composition.framePorts().get("a").stamp().kind() == GraphicSourceStamp.Kind.LOADED);
+        observe("invalid-b-baseline");
+        next(4);
+        driver.capture("composed-applied-only", () -> edit(9));
+      }
+      case 4 -> {
+        if (!operationDone()) return false;
+        composition.prepare("b").invoke(null);
+        next(5);
+      }
+      case 5 -> {
+        if (!painted() || !twoReady() || draws.getOrDefault("b", 0) < 2) return false;
+        check(
+            "repaired B uses validated draft provenance",
+            composition.framePorts().get("b").stamp().kind() == GraphicSourceStamp.Kind.DRAFT);
+        check(
+            "A remains applied while B is unsaved",
+            preferences.active().value().orElseThrow().distance() == 7 && sourceUnchanged());
+        check(
+            "focused viewports name the two semantic roles",
+            narration(viewport("Applied A")).contains("Applied baseline")
+                && narration(viewport("Candidate B")).contains("Preview-only candidate"));
+        observe("different-inputs");
+        next(6);
+        driver.capture("composed-initial", () -> {});
+      }
+      case 6 -> {
+        if (!painted()) return false;
+        if (phase == 0 && !holdArmed) {
+          holdArmed = true;
+          holdUses = true;
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        if (phase == 0)
+          check(
+              "both native adapters retain real prior uses",
+              prepared.size() == 2
+                  && prepared.values().stream()
+                      .allMatch(graphic -> graphic.state().outstandingUses() > 0));
+        if (phase == 1 && !heldChecked) {
+          check(
+              "held uses preserve the previous installed poses",
+              composition.framePorts().values().stream()
+                  .allMatch(port -> port.state().installed() == 0));
+          offer(2, .5);
+          offer(3, 1);
+          phase = 3;
+          check(
+              "rapid grouped poses coalesce without claiming rendered work",
+              composition.framePorts().values().stream()
+                  .allMatch(port -> port.state().superseded().orElse(-1) == 2));
+          observe("actual-use-held");
+          heldChecked = true;
+          holdUses = false;
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        if (phase < 40) {
+          phase++;
+          offer(phase, phase / 40.0 * 1.45);
+          frame = PlatformFrameObservations.sequence();
+          return false;
+        }
+        var ports = composition.framePorts();
+        if (composition.state().snapshot().value().pendingPhase()
+            || ports.values().stream().anyMatch(port -> port.state().submitted() < 40))
+          return false;
+        check(
+            "both native panes submit the same installed phase",
+            ports.values().stream().allMatch(port -> port.state().installed() == 40));
+        check(
+            "both native panes use the original shared camera",
+            Objects.equals(cameras.get("a"), cameras.get("b")));
+        observe("motion-final");
+        next(7);
+        driver.capture("composed-motion", () -> {});
+      }
+      case 7 -> {
+        if (!painted()) return false;
+        if (++stableFrames < 6) return false;
+        check(
+            "paused sampling retains the installed pose",
+            composition.framePorts().values().stream()
+                .allMatch(port -> port.state().installed() == 40));
+        offer(41, 0);
+        next(8);
+      }
+      case 8 -> {
+        if (!painted()
+            || composition.framePorts().values().stream()
+                .anyMatch(port -> port.state().submitted() < 41)) return false;
+        var ports = composition.framePorts();
+        oldPorts = ports;
+        var a = ports.get("a");
+        var b = ports.get("b");
+        check(
+            "foreign frame cannot replace installed geometry",
+            a.offer(new GraphicFrame(b.stamp(), 99, mesh(0))).admission()
+                    == GraphicFrameQueue.Admission.REFUSED
+                && a.state().installed() == 41);
+        check(
+            "out of order phase preserves both panes",
+            composition
+                    .offerFrames(
+                        new PreviewFrameBatch(
+                            40,
+                            Map.of(
+                                "a",
+                                new GraphicFrame(a.stamp(), 99, mesh(0)),
+                                "b",
+                                new GraphicFrame(b.stamp(), 99, mesh(0)))))
+                    .admission()
+                == GraphicFrameQueue.Admission.REFUSED);
+        var view = viewport("Applied A");
+        var before = composition.camera().orElseThrow();
+        check("native focus targets original viewport", focus(host.screen(), view));
+        check(
+            "original viewport keyboard remains usable",
+            NativeClientProbe.key(host.screen(), "key.keyboard.right", true));
+        NativeClientProbe.key(host.screen(), "key.keyboard.right", false);
+        check(
+            "keyboard edits the shared view camera",
+            !before.equals(composition.camera().orElseThrow()));
+        observe("scrub-and-camera");
+        next(9);
+        driver.capture("composed-scrub", () -> {});
+      }
+      case 9 -> {
+        if (!painted()) return false;
+        check(
+            "pointer and keyboard share the camera in both rendered panes",
+            Objects.equals(cameras.get("a"), cameras.get("b")));
+        dragged = viewport("Candidate B");
+        beforeDrag = composition.camera().orElseThrow();
+        check(
+            "native B viewport starts the original pointer capture",
+            NativeClientProbe.pointerDown(
+                host.screen(),
+                dragged.getX() + dragged.getWidth() / 2.0,
+                dragged.getY() + dragged.getHeight() / 2.0,
+                0));
+        next(90);
+      }
+      case 90 -> {
+        if (!painted()) return false;
+        check("shared camera linking preserves B drag across updates", host.screen().isDragging());
+        check(
+            "B drag reaches the original native viewport",
+            NativeClientProbe.drag(
+                host.screen(),
+                dragged.getX() + dragged.getWidth() / 2.0 + 20,
+                dragged.getY() + dragged.getHeight() / 2.0 + 10,
+                0,
+                20,
+                10));
+        NativeClientProbe.pointerUp(host.screen(), -200, -200, 0);
+        check(
+            "B drag changes the original shared camera",
+            !beforeDrag.equals(composition.camera().orElseThrow()));
+        next(91);
+      }
+      case 91 -> {
+        if (!painted()) return false;
+        check(
+            "both panes consume B camera input",
+            Objects.equals(cameras.get("a"), cameras.get("b")));
+        var before = composition.camera().orElseThrow();
+        host.screen()
+            .mouseScrolled(
+                dragged.getX() + dragged.getWidth() / 2.0,
+                dragged.getY() + dragged.getHeight() / 2.0,
+                0,
+                .5);
+        check(
+            "plain root wheel does not zoom either pane",
+            before.equals(composition.camera().orElseThrow()));
+        observe("b-pointer-shared-camera");
+        NativeClientProbe.resize(client, 720, 600);
+        next(10);
+      }
+      case 10 -> {
+        if (!painted()) return false;
+        check(
+            "native reflow retains the editor subject and prepared ports",
+            editor.actions() == originalActions
+                && subject.value().snapshot().value() == .25
+                && twoReady());
+        observe("narrow");
+        next(11);
+        driver.capture("composed-narrow", () -> {});
+      }
+      case 11 -> {
+        if (!painted()) return false;
+        NativeClientProbe.resize(client, 1600, 1000);
+        edit(7);
+        next(12);
+      }
+      case 12 -> {
+        if (!operationDone()) return false;
+        composition.prepare("b").invoke(null);
+        next(13);
+      }
+      case 13 -> {
+        if (!painted()
+            || composition.state().snapshot().value().branches().getLast().visibility()
+                != PreviewCompositionState.Visibility.EQUAL_HIDDEN) return false;
+        check(
+            "proven equal inputs release redundant B without discarding draft",
+            composition.framePorts().keySet().equals(Set.of("a"))
+                && editor.view().snapshot().orElseThrow().inspect().candidate().isPresent());
+        check(
+            "old candidate port cannot publish after equality retirement",
+            oldPorts
+                    .get("b")
+                    .offer(new GraphicFrame(oldPorts.get("b").stamp(), 100, mesh(0)))
+                    .admission()
+                == GraphicFrameQueue.Admission.REFUSED);
+        observe("equal-hidden");
+        next(14);
+        driver.capture("composed-equal", () -> {});
+      }
+      case 14 -> {
+        if (!painted()) return false;
+        edit(77);
+        next(15);
+      }
+      case 15 -> {
+        if (!operationDone()) return false;
+        composition.prepare("b").invoke(null);
+        next(16);
+      }
+      case 16 -> {
+        if (!painted() || !composition.framePorts().keySet().equals(Set.of("a"))) return false;
+        check(
+            "later invalid B leaves applied A usable",
+            draws.getOrDefault("a", 0) > 10 && sourceUnchanged());
+        var current = composition.framePorts().get("a");
+        composition.close();
+        host.close();
+        NativeScreens.open(client, parent);
+        workflow.close();
+        check(
+            "retired callbacks cannot revive a closed port",
+            current.offer(new GraphicFrame(current.stamp(), 101, mesh(0))).admission()
+                == GraphicFrameQueue.Admission.REFUSED);
+        next(17);
+      }
+      case 17 -> {
+        if (graphics.nativeOwnership().resources() != 0
+            || graphics.retainedInput().resources() != 0
+            || graphics.retainedOutput().resources() != 0) return false;
+        check(
+            "actual native retirement releases all three ledgers",
+            graphics.nativeOwnership().bytes() == 0
+                && graphics.retainedOutput().bytes() == 0
+                && graphics.retainedInput().bytes() == 0);
+        check("previewing never writes settings", sourceUnchanged());
+        complete = true;
+        return true;
+      }
+      default -> throw new AssertionError("Unexpected composed preview stage " + stage);
+    }
+    return false;
+  }
+
+  public int tickBudget() {
+    return 1800;
+  }
+
+  public String diagnostic() {
+    return "composed stage="
+        + stage
+        + " phase="
+        + phase
+        + " scopeOpen="
+        + (scope != null && scope.isOpen());
+  }
+
+  public JsonObject report() {
+    var result = new JsonObject();
+    result.addProperty("status", complete ? "PASS" : "RUNNING");
+    result.addProperty("stage", stage);
+    result.addProperty("phases", phase);
+    result.addProperty("baselinePreparations", baselinePreparations);
+    result.addProperty("candidatePreparations", candidatePreparations);
+    if (graphics != null) {
+      var ownership = new JsonObject();
+      ownership.add("native", new Gson().toJsonTree(graphics.nativeOwnership()));
+      ownership.add("output", new Gson().toJsonTree(graphics.retainedOutput()));
+      ownership.add("input", new Gson().toJsonTree(graphics.retainedInput()));
+      result.add("finalOwnership", ownership);
+    }
+    result.add("checks", checks);
+    result.add("observations", observations);
+    return result;
+  }
+
+  public void close() {
+    holdUses = false;
+    observing = null;
+    if (composition != null) composition.close();
+    if (host != null && host.isOpen()) host.close();
+    if (workflow != null && workflow.isOpen()) workflow.close();
+    NativeScreens.open(client, parent);
+    NativeClientProbe.resize(client, originalWidth, originalHeight);
+  }
+}

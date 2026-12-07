@@ -50,6 +50,6 @@ Declarations register through the real mod container. Native opening and callbac
 
 [Verification](verification.md#development-branch-qualification) owns exact declaration/engine, packaged-example, four-target native, file/fresh-reader, and remaining release-readiness results for these families. A source link, available method, or configured target alone is not runtime qualification. The immutable candidate handoff must bind the actual API/source/runtime identities and material limits.
 
-## Planned preview extension
+## Preview composition and changing frames
 
-[The preview composition design](../design/preview-composition.md#planned-public-surface) defines the proposed exports and lowering into current owners. These are not available symbols in the current candidate. Existing single-editor, loaded-resource, and static-graphic entries above retain their implemented contracts.
+`PreviewSource`, `PreviewBranch`, and `PreviewController.Composition` compose loaded/applied and original draft/audition sources. `GraphicMotionData`, `GraphicGeometryCapacity`, `GraphicFrame`, `GraphicFramePort`, and `PreviewFrameBatch` provide bounded changing geometry over prepared resources. `PreviewDescription` contributes cached semantic text to the original viewport. Follow [the guide](changing-previews.md) and [qualification](verification.md#graphics-composition); static entries and original owners remain supported.

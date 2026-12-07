@@ -66,7 +66,10 @@ public final class PreviewController<T, S> implements AutoCloseable {
     private AbstractWidget widget;
 
     public void update() {
-      if (!closed) PreviewController.this.update();
+      if (!closed) {
+        if (compositionHidden) afterUpdate.run();
+        else PreviewController.this.update();
+      }
     }
 
     public Optional<AbstractWidget> widget() {
@@ -93,10 +96,539 @@ public final class PreviewController<T, S> implements AutoCloseable {
     }
   }
 
+  public static <S> Composition<S> composition(
+      UiScope parent,
+      ClientGraphicHost host,
+      SubjectForms.Form<S> subjects,
+      Component title,
+      List<PreviewBranch<S>> branches) {
+    return new Composition<>(parent, host, subjects, title, branches);
+  }
+
+  public static final class Composition<S> implements AutoCloseable {
+    private final UiScope scope;
+    private final SubjectForms.Form<S> subjects;
+    private final Component title;
+    private final List<PreviewBranch<S>> branches;
+    private final List<PreviewController<?, S>> controllers;
+    private final UiReadKey<PreviewCompositionState> key;
+    private final UiRead<PreviewCompositionState> state;
+    private UiObservation<PreviewCompositionState> cached;
+    private long revision = 1;
+    private long admittedPhase = -1, installedPhase = -1;
+    private Map<String, GraphicFramePort> pendingPhase = Map.of();
+    private final Map<GraphicFramePort, Long> installedMembers = new IdentityHashMap<>();
+    private ValidationReport batchReport = ValidationReport.VALID;
+    private EqualityPolicy equality =
+        (baseline, candidate) -> PreviewCompositionState.Equality.UNKNOWN;
+    private Object equalityBasis;
+    private boolean candidateHidden;
+    private final UiRead<Boolean> candidateShown;
+    private boolean closed;
+
+    @FunctionalInterface
+    public interface EqualityPolicy {
+      PreviewCompositionState.Equality compare(
+          PreviewCompositionState.Branch baseline, PreviewCompositionState.Branch candidate);
+    }
+
+    private Composition(
+        UiScope parent,
+        ClientGraphicHost host,
+        SubjectForms.Form<S> subjects,
+        Component title,
+        List<PreviewBranch<S>> branches) {
+      Objects.requireNonNull(host);
+      this.subjects = Objects.requireNonNull(subjects);
+      this.title = ClientReferenceTask.caption(title, 1024, false);
+      this.branches = List.copyOf(branches);
+      if (this.branches.isEmpty()
+          || this.branches.size() > 2
+          || this.branches.getFirst().role() != PreviewBranch.Role.BASELINE
+          || this.branches.size() == 2
+              && (this.branches.getLast().role() != PreviewBranch.Role.CANDIDATE
+                  || this.branches.getLast().key().equals(this.branches.getFirst().key())))
+        throw new IllegalArgumentException(
+            "Declare one baseline and optionally one distinct candidate");
+      for (var branch : this.branches)
+        if (branch.source().provider().subjectType() != subjects.type())
+          throw new IllegalArgumentException("Every branch needs the exact original subject type");
+      scope = parent.child();
+      var admitted = new ArrayList<PreviewController<?, S>>();
+      try {
+        for (var branch : this.branches) {
+          var controller = branch.source().controller(scope, host, subjects, branch.title());
+          controller.managedComposition = true;
+          controller.prepareOnEntry = branch.entry() == PreviewBranch.Entry.WHEN_READY_ONCE;
+          admitted.add(controller);
+        }
+        controllers = List.copyOf(admitted);
+        var shownKey =
+            new UiReadKey<Boolean>(
+                DocumentId.parse("reform:preview_candidate_shown"),
+                SnapshotPolicy.immutable(),
+                SnapshotContext.Limits.CONFIGURATION,
+                8,
+                ignored -> 1);
+        candidateShown =
+            scope.observe(
+                shownKey,
+                () -> new UiObservation.Available<>(shownKey.capture(!candidateHidden), revision));
+        key =
+            new UiReadKey<>(
+                DocumentId.parse("reform:preview_composition"),
+                SnapshotPolicy.immutable(),
+                SnapshotContext.Limits.CONFIGURATION,
+                131072,
+                value ->
+                    256L
+                        + value.branches().stream()
+                            .mapToLong(b -> 512L + 2L * b.toString().length())
+                            .sum());
+        cached = new UiObservation.Available<>(key.capture(observe()), revision);
+        state =
+            scope.observe(
+                key,
+                new UiRead<>() {
+                  public UiObservation<PreviewCompositionState> snapshot() {
+                    return cached;
+                  }
+
+                  public UiDisclosure disclosure() {
+                    return UiDisclosure.all(
+                        controllers.stream().map(c -> c.state().disclosure()).toList(),
+                        scope.disclosureLimit());
+                  }
+                });
+        for (int i = 0; i < controllers.size(); i++) {
+          var controller = controllers.get(i);
+          var branch = this.branches.get(i);
+          controller.description(
+              new PreviewDescription(
+                  UiText.from(
+                      controller.state(),
+                      value ->
+                          Component.translatableWithFallback(
+                                  branch.role() == PreviewBranch.Role.BASELINE
+                                      ? "reform.preview.applied_baseline"
+                                      : "reform.preview.only_candidate",
+                                  branch.role() == PreviewBranch.Role.BASELINE
+                                      ? "Applied baseline"
+                                      : "Preview-only candidate")
+                              .append("\n")
+                              .append(message(value)))));
+          controller.afterUpdate = this::refresh;
+        }
+        scope.onRetire(this::close);
+      } catch (RuntimeException | Error failed) {
+        for (var controller : admitted) controller.close();
+        scope.close();
+        throw failed;
+      }
+    }
+
+    public UiRead<PreviewCompositionState> state() {
+      return state;
+    }
+
+    public Optional<GraphicCamera> camera() {
+      scope.requireCurrent();
+      var view = controllers.getFirst().view;
+      return view == null ? Optional.empty() : Optional.of(view.camera());
+    }
+
+    public UiCommand<Void> prepare(String branch) {
+      return controller(branch).prepare();
+    }
+
+    public UiCommand<Void> cancel(String branch) {
+      return controller(branch).cancel();
+    }
+
+    private PreviewController<?, S> controller(String branch) {
+      scope.requireCurrent();
+      for (int i = 0; i < branches.size(); i++)
+        if (branches.get(i).key().equals(branch)) return controllers.get(i);
+      throw new IllegalArgumentException("Unknown preview branch");
+    }
+
+    private void refresh() {
+      if (closed || !scope.isOpen()) return;
+      try {
+        if (controllers.size() == 2) {
+          var baseline = controllers.getFirst().view;
+          var candidate = controllers.getLast().view;
+          if (baseline != null && candidate != null) candidate.shareCamera(baseline);
+        }
+        compare();
+        pumpPhase();
+        settlePresentation();
+        var next = observe();
+        if (!(cached instanceof UiObservation.Available<PreviewCompositionState>)
+            || !next.equals(cached.value()))
+          cached = new UiObservation.Available<>(key.capture(next), ++revision);
+      } catch (RuntimeException failed) {
+        var report =
+            failed instanceof PolicyRefusal refused
+                ? refused.report()
+                : new PolicyRefusal(
+                        "preview.composition_unavailable", "Comparison information is unavailable.")
+                    .report();
+        cached = new UiObservation.Unavailable<>(report, Optional.of(failed), ++revision);
+      }
+    }
+
+    /**
+     * Declare before mounting. UNKNOWN preserves distinct interests and makes no equality claim.
+     */
+    public void equivalence(EqualityPolicy policy) {
+      scope.requireCurrent();
+      if (controllers.stream().anyMatch(c -> c.slot != null))
+        throw new IllegalStateException("Declare equivalence before mounting the composition");
+      equality = Objects.requireNonNull(policy);
+    }
+
+    private Object comparisonBasis() {
+      var values = new ArrayList<Object>();
+      values.add(subjects.presentation().snapshot());
+      for (var controller : controllers) {
+        values.add(controller.currentInput());
+        values.add(controller.source.resourceStamp());
+        var denied = controller.state().disclosure().refusal();
+        if (denied.isPresent()) throw denied.orElseThrow();
+      }
+      // List.of/copyOf forbid null, while loaded sources deliberately have no draft stamp.
+      return Collections.unmodifiableList(values);
+    }
+
+    private void compare() {
+      if (controllers.size() != 2) return;
+      Object basis;
+      try {
+        basis = comparisonBasis();
+      } catch (PolicyRefusal unavailable) {
+        candidateHidden = false;
+        equalityBasis = null;
+        controllers.getLast().compositionHidden = false;
+        return;
+      }
+      if (candidateHidden) {
+        if (Objects.equals(equalityBasis, basis)) return;
+        candidateHidden = false;
+        equalityBasis = null;
+        controllers.getLast().compositionHidden = false;
+      }
+      var observation = observe();
+      if (observation.branches().stream()
+          .anyMatch(b -> b.preparation().host() != ClientGraphicHost.State.READY)) return;
+      var result =
+          scope.project(
+              controllers.stream().map(PreviewController::state).toList(),
+              () ->
+                  Objects.requireNonNull(
+                      equality.compare(
+                          observation.branches().getFirst(), observation.branches().getLast())));
+      if (result == PreviewCompositionState.Equality.EQUAL) {
+        equalityBasis = basis;
+        candidateHidden = true;
+        var candidate = controllers.getLast();
+        candidate.compositionHidden = true;
+        candidate.hide();
+      }
+    }
+
+    public Map<String, GraphicFramePort> framePorts() {
+      scope.requireCurrent();
+      var ports = new LinkedHashMap<String, GraphicFramePort>();
+      for (int i = 0; i < branches.size(); i++) {
+        var view = controllers.get(i).view;
+        if (view != null) {
+          var frame = view.frames();
+          if (frame.isPresent()) ports.put(branches.get(i).key(), frame.orElseThrow());
+        }
+      }
+      return Collections.unmodifiableMap(ports);
+    }
+
+    public PreviewFrameBatch.Outcome offerFrames(PreviewFrameBatch batch) {
+      scope.requireCurrent();
+      Objects.requireNonNull(batch);
+      var offers = new LinkedHashMap<GraphicFrameQueue, GraphicFrameQueue.Offer>();
+      var locked = new ArrayList<GraphicFramePort>();
+      try {
+        if (closed || batch.phase() <= admittedPhase)
+          throw new PolicyRefusal(
+              "preview.frame_phase", "This phase is closed, duplicate, or out of order");
+        var ports = framePorts();
+        var drawable = new LinkedHashSet<String>();
+        for (int i = 0; i < branches.size(); i++)
+          if (controllers.get(i).view != null
+              && controllers.get(i).view.snapshot().state() == ClientGraphicHost.State.READY)
+            drawable.add(branches.get(i).key());
+        if (!batch.frames().keySet().equals(drawable) || !ports.keySet().equals(drawable))
+          throw new PolicyRefusal(
+              "preview.frame_branches",
+              "Supply changing frames for every currently drawable branch");
+        for (var entry : ports.entrySet()) {
+          var port = entry.getValue();
+          port.group(this);
+          locked.add(port);
+          offers.put(port.queue, port.queue.reserve(batch.frames().get(entry.getKey())));
+        }
+        GraphicFrameQueue.stageAll(offers);
+        for (var old : pendingPhase.values())
+          if (!ports.containsValue(old)) {
+            old.queue.discardPending();
+            old.ungroup(this);
+          }
+        pendingPhase = ports;
+        admittedPhase = batch.phase();
+        batchReport = ValidationReport.VALID;
+        pumpPhase();
+        return new PreviewFrameBatch.Outcome(
+            pendingPhase.isEmpty()
+                ? GraphicFrameQueue.Admission.ADMITTED
+                : GraphicFrameQueue.Admission.DEFERRED,
+            batch.phase(),
+            batchReport);
+      } catch (PolicyRefusal refused) {
+        for (var port : locked) if (!pendingPhase.containsValue(port)) port.ungroup(this);
+        batchReport = refused.report();
+        return new PreviewFrameBatch.Outcome(
+            GraphicFrameQueue.Admission.REFUSED, batch.phase(), batchReport);
+      } finally {
+        for (var offer : offers.values()) offer.close();
+        for (var port : locked) if (!pendingPhase.containsValue(port)) port.ungroup(this);
+      }
+    }
+
+    private void pumpPhase() {
+      if (pendingPhase.isEmpty()) return;
+      try {
+        if (!framePorts().equals(pendingPhase))
+          throw new PolicyRefusal(
+              "preview.frame_branches", "A grouped branch changed or ended before installation");
+        for (var port : pendingPhase.values()) if (!port.queue.ready()) return;
+        for (var port : pendingPhase.values()) port.queue.install();
+        installedPhase = admittedPhase;
+        installedMembers.clear();
+        for (var port : pendingPhase.values()) {
+          installedMembers.put(port, port.state().installed());
+          port.ungroup(this);
+        }
+        pendingPhase = Map.of();
+      } catch (PolicyRefusal refused) {
+        batchReport = refused.report();
+        discardPhase();
+      }
+    }
+
+    private void settlePresentation() {
+      var ports = framePorts();
+      for (var port : ports.values()) port.coordinate(this);
+      installedMembers.keySet().retainAll(ports.values());
+      var baseline = ports.get(branches.getFirst().key());
+      if (baseline != null && !installedMembers.containsKey(baseline)) {
+        // Keep replacement A independently useful; old B is not silently synchronized to A's
+        // initial pose.
+        installedMembers.clear();
+        installedMembers.put(baseline, baseline.state().installed());
+        if (baseline.state().installed() == 0)
+          for (var port : ports.values())
+            if (port.state().installed() == 0) installedMembers.put(port, 0L);
+      } else if (baseline != null && admittedPhase < 0 && baseline.state().installed() == 0) {
+        for (var port : ports.values())
+          if (port.state().installed() == 0) installedMembers.put(port, 0L);
+      }
+      for (int i = 0; i < controllers.size(); i++) {
+        var view = controllers.get(i).view;
+        if (view == null) continue;
+        var port = ports.get(branches.get(i).key());
+        view.presentationAllowed(
+            port == null || Objects.equals(installedMembers.get(port), port.state().installed()));
+      }
+    }
+
+    private void discardPhase() {
+      for (var port : pendingPhase.values()) {
+        port.queue.discardPending();
+        port.ungroup(this);
+      }
+      pendingPhase = Map.of();
+    }
+
+    private PreviewCompositionState observe() {
+      var values = new ArrayList<PreviewCompositionState.Branch>();
+      for (int i = 0; i < branches.size(); i++) {
+        var declaration = branches.get(i);
+        var controller = controllers.get(i);
+        try {
+          var denied = controller.state().disclosure().refusal();
+          if (denied.isPresent()) throw denied.orElseThrow();
+          var preparation = controller.state().snapshot().value();
+          var view = controller.view;
+          values.add(
+              new PreviewCompositionState.Branch(
+                  declaration.key(),
+                  declaration.role(),
+                  declaration.title().getString(),
+                  preparation,
+                  closed
+                      ? PreviewCompositionState.Visibility.CLOSED
+                      : candidateHidden && declaration.role() == PreviewBranch.Role.CANDIDATE
+                          ? PreviewCompositionState.Visibility.EQUAL_HIDDEN
+                          : preparation.host() == ClientGraphicHost.State.READY
+                              ? (view != null
+                                      && view.frames().isPresent()
+                                      && !Objects.equals(
+                                          installedMembers.get(view.frames().orElseThrow()),
+                                          view.frames().orElseThrow().state().installed())
+                                  ? PreviewCompositionState.Visibility.WAITING_PHASE
+                                  : PreviewCompositionState.Visibility.DRAWABLE)
+                              : PreviewCompositionState.Visibility.NO_CURRENT_RESULT,
+                  view == null ? Optional.empty() : view.displayedStamp(),
+                  view == null ? List.of() : view.facts()));
+        } catch (PolicyRefusal unavailable) {
+          values.add(
+              new PreviewCompositionState.Branch(
+                  declaration.key(),
+                  declaration.role(),
+                  "",
+                  new State(
+                      Phase.UNAVAILABLE,
+                      ClientGraphicHost.State.UNAVAILABLE,
+                      false,
+                      false,
+                      unavailable.report(),
+                      "",
+                      GraphicSourceStamp.Kind.LOADED,
+                      SubjectOutput.NONE,
+                      false),
+                  closed
+                      ? PreviewCompositionState.Visibility.CLOSED
+                      : PreviewCompositionState.Visibility.NO_CURRENT_RESULT,
+                  Optional.empty(),
+                  List.of()));
+        }
+      }
+      return new PreviewCompositionState(
+          values, admittedPhase, installedPhase, !pendingPhase.isEmpty(), batchReport, closed);
+    }
+
+    public ViewSpec content() {
+      return content(Optional.empty());
+    }
+
+    public ViewSpec content(design.inherent.reform.presentation.UiLayout.Offer height) {
+      return content(Optional.of(Objects.requireNonNull(height)));
+    }
+
+    private ViewSpec content(Optional<design.inherent.reform.presentation.UiLayout.Offer> height) {
+      return Views.section(
+          "preview-composition",
+          UiText.of(title),
+          List.of(
+              subjects.content(),
+              panes("panes", height),
+              controllers.getFirst().cameraActions(),
+              Views.text(
+                  "navigation-help",
+                  UiText.of(Component.empty()),
+                  UiText.of(ClientGraphicHost.navigationHelp()))));
+    }
+
+    /** One declaration per branch, mounted through the original single-attachment preview leaf. */
+    public ViewSpec panes(String identity) {
+      return panes(identity, Optional.empty());
+    }
+
+    private ViewSpec panes(
+        String identity, Optional<design.inherent.reform.presentation.UiLayout.Offer> height) {
+      var panes = new ArrayList<ViewSpec>();
+      for (int i = 0; i < branches.size(); i++) {
+        var branch = branches.get(i);
+        var controller = controllers.get(i);
+        var pane =
+            Views.section(
+                branch.key(),
+                UiText.of(branch.title()),
+                List.of(
+                    Views.text(
+                        "status",
+                        UiText.of(Component.empty()),
+                        UiText.from(controller.state(), PreviewController::message)),
+                    Views.actions(
+                        "preparation",
+                        List.of(
+                            Views.action(
+                                "prepare", text("Prepare preview"), text(""), controller.prepare()),
+                            Views.action(
+                                "cancel",
+                                text("Cancel preparation"),
+                                text(""),
+                                controller.cancel()))),
+                    height
+                        .<ViewSpec>map(
+                            offer ->
+                                Views.viewport(
+                                    "viewport-height",
+                                    offer,
+                                    Views.preview("viewport", controller)))
+                        .orElseGet(() -> Views.preview("viewport", controller))));
+        panes.add(
+            branch.role() == PreviewBranch.Role.CANDIDATE
+                ? Views.show(
+                    branch.key() + "-visibility",
+                    candidateShown,
+                    ignored -> pane,
+                    ignored ->
+                        Views.text(
+                            "equal",
+                            UiText.of(Component.empty()),
+                            UiText.of(
+                                Component.translatableWithFallback(
+                                    "reform.preview.candidate_equal",
+                                    "The candidate uses the same prepared inputs as the applied baseline."))))
+                : pane);
+      }
+      return Views.browser(identity, 8, 16, panes);
+    }
+
+    public void close() {
+      design.inherent.reform.minecraft.internal.ClientSettingsRuntime.requireClientThread();
+      if (closed) return;
+      closed = true;
+      discardPhase();
+      Throwable failure = null;
+      for (var controller : controllers)
+        try {
+          controller.close();
+        } catch (RuntimeException | Error failed) {
+          if (failure == null) failure = failed;
+          else failure.addSuppressed(failed);
+        }
+      if (scope.isOpen())
+        try {
+          scope.close();
+        } catch (RuntimeException | Error failed) {
+          if (failure == null) failure = failed;
+          else failure.addSuppressed(failed);
+        }
+      if (failure instanceof RuntimeException failed) throw failed;
+      if (failure instanceof Error failed) throw failed;
+    }
+  }
+
   private final UiScope scope;
   private final ClientEditor<T> editor;
   private final ClientGraphicHost host;
   private final ClientGraphicProvider<T, S> provider;
+  private final ClientLoadedGraphicProvider<S> loadedProvider;
+  private final ClientGraphicSource<S> source;
+  private boolean prepareOnEntry;
+  private boolean commandEntry, compositionHidden, managedComposition;
+  private PreviewDescription description;
+  private Runnable afterUpdate = () -> {};
   private final SubjectForms.Form<S> subjects;
   private final Component title;
   private final Automatic automatic;
@@ -153,14 +685,62 @@ public final class PreviewController<T, S> implements AutoCloseable {
       Component title,
       Automatic automatic,
       LongSupplier clock) {
-    this.editor = Objects.requireNonNull(editor);
+    this(
+        parent,
+        Objects.requireNonNull(editor),
+        host,
+        Objects.requireNonNull(provider),
+        null,
+        subjects,
+        title,
+        automatic,
+        clock);
+  }
+
+  static <S> PreviewController<Void, S> loaded(
+      UiScope parent,
+      ClientGraphicHost host,
+      ClientLoadedGraphicProvider<S> provider,
+      SubjectForms.Form<S> subjects,
+      Component title,
+      Automatic automatic) {
+    return new PreviewController<>(
+        parent,
+        null,
+        host,
+        null,
+        Objects.requireNonNull(provider),
+        subjects,
+        title,
+        automatic,
+        System::nanoTime);
+  }
+
+  private PreviewController(
+      UiScope parent,
+      ClientEditor<T> editor,
+      ClientGraphicHost host,
+      ClientGraphicProvider<T, S> provider,
+      ClientLoadedGraphicProvider<S> loadedProvider,
+      SubjectForms.Form<S> subjects,
+      Component title,
+      Automatic automatic,
+      LongSupplier clock) {
+    this.editor = editor;
     this.host = Objects.requireNonNull(host);
-    this.provider = Objects.requireNonNull(provider);
+    this.provider = provider;
+    this.loadedProvider = loadedProvider;
+    this.source = provider == null ? Objects.requireNonNull(loadedProvider) : provider;
+    if (editor == null) {
+      basisDescription =
+          Component.translatableWithFallback("reform.ui.preview_loaded", "Applied resources");
+      basisLabel = basisDescription.getString();
+    }
     this.subjects = Objects.requireNonNull(subjects);
     this.title = ClientReferenceTask.caption(title, 1024, false);
     this.automatic = Objects.requireNonNull(automatic);
     this.clock = clock;
-    if (provider.subjectType() != subjects.type())
+    if (source.subjectType() != subjects.type())
       throw new IllegalArgumentException("Use the provider's exact subject type");
     scope = parent.child();
     try {
@@ -188,7 +768,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
                       false,
                       ValidationReport.VALID,
                       basisLabel,
-                      GraphicSourceStamp.Kind.DRAFT,
+                      editor == null
+                          ? GraphicSourceStamp.Kind.LOADED
+                          : GraphicSourceStamp.Kind.DRAFT,
                       SubjectOutput.NONE,
                       false)),
               revision);
@@ -257,34 +839,59 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 "navigation-help",
                 UiText.of(Component.empty()),
                 UiText.of(ClientGraphicHost.navigationHelp())),
-            Views.actions(
-                "camera",
-                List.of(
-                    Views.action(
-                        "left", text("Rotate left"), text(""), camera(v -> v.orbit(-15, 0))),
-                    Views.action(
-                        "right", text("Rotate right"), text(""), camera(v -> v.orbit(15, 0))),
-                    Views.action(
-                        "zoom-in", text("Zoom in"), text(""), camera(v -> v.zoomAt(1.2, 0, 0))),
-                    Views.action(
-                        "zoom-out",
-                        text("Zoom out"),
-                        text(""),
-                        camera(v -> v.zoomAt(1 / 1.2, 0, 0))),
-                    Views.action(
-                        "frame",
-                        text("Frame subject"),
-                        text("Center and fit the subject, keeping the current viewing angle."),
-                        camera(ClientGraphicHost.View::frame)),
-                    Views.action(
-                        "reset",
-                        text("Reset view"),
-                        text("Restore the camera supplied with this preview."),
-                        camera(ClientGraphicHost.View::resetCamera))))));
+            cameraActions()));
+  }
+
+  private ViewSpec cameraActions() {
+    return Views.actions(
+        "camera",
+        List.of(
+            Views.action("left", text("Rotate left"), text(""), camera(v -> v.orbit(-15, 0))),
+            Views.action("right", text("Rotate right"), text(""), camera(v -> v.orbit(15, 0))),
+            Views.action("zoom-in", text("Zoom in"), text(""), camera(v -> v.zoomAt(1.2, 0, 0))),
+            Views.action(
+                "zoom-out", text("Zoom out"), text(""), camera(v -> v.zoomAt(1 / 1.2, 0, 0))),
+            Views.action(
+                "frame",
+                text("Frame subject"),
+                text("Center and fit the subject, keeping the current viewing angle."),
+                camera(ClientGraphicHost.View::frame)),
+            Views.action(
+                "reset",
+                text("Reset view"),
+                text("Restore the camera supplied with this preview."),
+                camera(ClientGraphicHost.View::resetCamera))));
   }
 
   public ViewSpec content() {
     return content;
+  }
+
+  /**
+   * Declare cached semantic text before mounting; no widget borrowing or preparation is involved.
+   */
+  public void description(PreviewDescription description) {
+    require();
+    if (slot != null)
+      throw new IllegalStateException("Declare preview description before attachment");
+    this.description = Objects.requireNonNull(description);
+    scope.project(description.text().dependencies(), () -> null);
+  }
+
+  private void describe() {
+    if (view == null || description == null) return;
+    var text = description.text();
+    var disclosure = scope.captureDisclosure(text.dependencies());
+    try {
+      if (disclosure.allowed())
+        view.description(scope.project(text.dependencies(), text::resolve), disclosure);
+      else view.description(Component.empty(), disclosure);
+    } catch (RuntimeException failed) {
+      view.description(
+          Component.translatableWithFallback(
+              "reform.preview.description_unavailable", "Preview description unavailable."),
+          UiDisclosure.OPEN);
+    }
   }
 
   public UiRead<State> state() {
@@ -318,7 +925,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     Objects.requireNonNull(requested);
     if (!requested.roles().contains(Objects.requireNonNull(requestedRole)))
       throw new IllegalArgumentException("Use one of the picker's declared roles");
-    if (provider.inputs() != ClientGraphicProvider.Inputs.DRAFT_AND_AUDITION)
+    if (provider == null || provider.inputs() != ClientGraphicProvider.Inputs.DRAFT_AND_AUDITION)
       return refused("preview.audition_unsupported", "This provider supports draft previews only.");
     // Verify the shared presentation root without admitting a source or borrowing a native widget.
     scope.project(List.of(requested.state()), () -> requested.state().snapshot());
@@ -405,7 +1012,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   public UiActionResult audition(ReferenceAudition<T> requested, Component description) {
     require();
     if (!mounted) return refused("preview.hidden", "Open this preview before changing its basis.");
-    if (provider.inputs() != ClientGraphicProvider.Inputs.DRAFT_AND_AUDITION)
+    if (provider == null || provider.inputs() != ClientGraphicProvider.Inputs.DRAFT_AND_AUDITION)
       return refused("preview.audition_unsupported", "This provider supports draft previews only.");
     try {
       requested.requireCurrent(
@@ -447,7 +1054,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   public UiCommand<Void> prepare() {
     return command(
         () ->
-            !mounted
+            !mounted && (slot == null || slot.closed)
                 ? UiAvailability.blocked("preview.hidden", "Open this preview before preparing it.")
                 : waitingInspection
                     ? UiAvailability.blocked(
@@ -462,6 +1069,15 @@ public final class PreviewController<T, S> implements AutoCloseable {
             return waitingInspection
                 ? refused("preview.reference_pending", "Wait for the profile inspection to finish.")
                 : new UiActionResult.Refused(failure, Optional.empty());
+          }
+          if (!mounted) {
+            commandEntry = true;
+            explicitRequired = false;
+            try {
+              update();
+            } finally {
+              commandEntry = false;
+            }
           }
           request();
           return new UiActionResult.Applied();
@@ -546,8 +1162,14 @@ public final class PreviewController<T, S> implements AutoCloseable {
         }
       }
       boolean entering = !mounted;
+      if (entering && explicitRequired && !commandEntry) {
+        publish();
+        afterUpdate.run();
+        return;
+      }
       if (entering) {
-        view = host.open(editor, provider);
+        view = host.openSource(editor, provider, loadedProvider);
+        if (managedComposition) view.presentationAllowed(false);
         if (camera != null) view.camera(camera);
         mounted = true;
         waitingInspection = false;
@@ -559,18 +1181,22 @@ public final class PreviewController<T, S> implements AutoCloseable {
         observedSubject = subjects.presentation().snapshot().value();
         requestedSubject = null;
         input = currentInput();
-        resources = provider.resourceStamp();
+        resources = source.resourceStamp();
         if (picker != null) inspectionGesture = picker.inspectionGestures().snapshot().value();
         selectionBaseline();
       }
       view.refreshCurrentness();
-      var nextResources = provider.resourceStamp();
+      var nextResources = source.resourceStamp();
       if (!Objects.equals(resources, nextResources)) {
         resources = nextResources;
         pending = false;
         activated = false;
         cancelledPending = false;
         explicitRequired = true;
+        if (editor == null && prepareOnEntry) {
+          explicitRequired = false;
+          schedule();
+        }
       }
       var next = currentInput();
       if (!Objects.equals(input, next)) cancelledPending = false;
@@ -610,9 +1236,14 @@ public final class PreviewController<T, S> implements AutoCloseable {
         pending = false;
         request();
       }
+      if (entering && prepareOnEntry && !commandEntry) request();
       publish();
+      afterUpdate.run();
+      describe();
     } catch (PolicyRefusal refused) {
       refuse(refused);
+      afterUpdate.run();
+      describe();
     }
   }
 
@@ -680,9 +1311,19 @@ public final class PreviewController<T, S> implements AutoCloseable {
   }
 
   private PreviewInputStamp currentInput() {
+    if (editor == null) return null;
     return editor
         .presentation()
-        .previewInputStamp(DraftRevision.of(editor.view().snapshot().orElseThrow()));
+        .previewInputStamp(
+            DraftRevision.of(
+                editor
+                    .view()
+                    .snapshot()
+                    .orElseThrow(
+                        () ->
+                            new PolicyRefusal(
+                                "editor.unavailable",
+                                "No current draft is available for this preview"))));
   }
 
   private boolean automaticUpdates() {
@@ -769,7 +1410,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private void publish() {
     // Descendant attachments retire before this controller. Their cleanup must still release the
     // view after its editor/scope ends, but it cannot publish through that closed owner's actions.
-    if (ended || !scope.isOpen() || !editor.isOpen()) return;
+    if (ended || !scope.isOpen() || editor != null && !editor.isOpen()) return;
     basisLabel = basisDescription.getString();
     var hostState = view == null ? ClientGraphicHost.State.IDLE : view.snapshot().state();
     var report = failure.valid() && view != null ? view.snapshot().report() : failure;
@@ -808,7 +1449,11 @@ public final class PreviewController<T, S> implements AutoCloseable {
             mounted && cancelable,
             report,
             basisLabel,
-            auditionRequested ? GraphicSourceStamp.Kind.AUDITION : GraphicSourceStamp.Kind.DRAFT,
+            editor == null
+                ? GraphicSourceStamp.Kind.LOADED
+                : auditionRequested
+                    ? GraphicSourceStamp.Kind.AUDITION
+                    : GraphicSourceStamp.Kind.DRAFT,
             hostState == ClientGraphicHost.State.READY && requestedSubject != null
                 ? (subjects.presentation().snapshot().value().control().isPresent()
                     ? SubjectOutput.PROPOSAL
@@ -825,14 +1470,18 @@ public final class PreviewController<T, S> implements AutoCloseable {
             : selected.sameSelection(disclosedAudition)
                 && Objects.equals(expected, disclosedRevision);
     boolean readmitted =
-        selected == null && !statusDisclosure.allowed() && editor.actions().mayInspect();
+        selected == null
+            && !statusDisclosure.allowed()
+            && (editor == null || editor.actions().mayInspect());
     if (!next.equals(cached.value()) || !sameBasis || readmitted) {
-      var actual = editor.actions();
       statusDisclosure =
           UiDisclosure.capture(
               () -> {
-                actual.requireInspection();
-                if (selected != null) selected.requireCurrent(actual, expected);
+                if (editor != null) {
+                  var actual = editor.actions();
+                  actual.requireInspection();
+                  if (selected != null) selected.requireCurrent(actual, expected);
+                }
               });
       disclosedAudition = selected;
       disclosedRevision = expected;

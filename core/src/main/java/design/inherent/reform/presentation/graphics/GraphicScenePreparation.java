@@ -48,6 +48,28 @@ public sealed interface GraphicScenePreparation {
     }
   }
 
+  record ChangingReady(GraphicMotionData graphic) implements Contribution {
+    public ChangingReady {
+      Objects.requireNonNull(graphic);
+    }
+
+    public GraphicSourceStamp stamp() {
+      return graphic.stamp();
+    }
+
+    public GraphicCamera camera() {
+      return graphic.camera();
+    }
+
+    public java.util.List<GraphicSceneData.Fact> facts() {
+      return graphic.facts();
+    }
+
+    public long outputBytes() {
+      return graphic.outputBytes();
+    }
+  }
+
   record Unavailable(ValidationReport reason) implements GraphicScenePreparation {
     public Unavailable {
       Objects.requireNonNull(reason);

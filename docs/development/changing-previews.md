@@ -1,0 +1,49 @@
+# Compare sources and submit changing poses
+
+Use `PreviewController.composition` when a loaded or applied baseline must remain usable independently of an edited candidate. Both branches borrow the same subject form, camera, graphics host, and aggregate allowance. The candidate retains the actual editor's complete validation, native-input, reference, and READ checks. An invalid candidate does not authorize defaults or a dummy editor.
+
+[ComposedPreviewExample](../../examples/platform/src/main/java/example/reform/platform/ComposedPreviewExample.java) contains complete component recipes for resource-only and real-settings paths, plus grouped frame submission. These are advanced component factories, not loader entry points: supply an existing scope, the original subject form, and real providers. Follow [screen construction](first-screen.md) and [preview preparation](previews.md) for their surrounding services. [Verification](verification.md#graphics-composition) owns tested inputs and limits.
+
+## Declare sources and mount once
+
+1. Admit the real host budget and interests. A workflow uses its existing `graphics(limits, 2)`; a document-free caller can use `ClientViewContext.openGraphics(limits, maximumViews, editors)` with an empty editor list. Do not open another host to evade its view or payload allowance.
+2. Declare the baseline with `PreviewSource.loaded(actualLoadedProvider)`. The provider captures the actual applied/loaded generation, not the newest saved file. Declare a candidate with `PreviewSource.draft(originalEditor, actualProvider)`. Their subject type must be the exact type of the one `SubjectForms.Form`.
+3. Assign stable branch keys, readable titles, and BASELINE/CANDIDATE roles. Choose EXPLICIT preparation or WHEN_READY_ONCE deliberately. The latter permits initial preparation once per visible admission, not a loop after failure. Retry remains explicit. A new loaded generation can schedule its declared baseline replacement.
+4. Mount `composition.content()` once. It includes subject controls, responsive panes, one camera action set, and the shared navigation list. `content(heightOffer)` applies a finite height offer to each native preview leaf. `Views.preview(key, composition)` mounts just the pane group for an authored surrounding layout; it does not add the subject or camera controls.
+5. Observe `composition.state()` for bounded branch phase, visibility, provenance, facts, and phase metadata. Prepare/cancel commands target the declared branch key. Failures and privacy still belong to their original source. Presentation unavailability is not permission to mutate the settings.
+
+Static `Ready` contributions remain static. A composition does not turn a fixed graphic or native model adapter into an animation capability. Existing single-editor, loaded-view, and audition entries remain supported through the original machinery. For typed picker/audition setup, the three-argument draft factory configures that same typed controller once; it creates no alternate draft or preparation lane.
+
+## Hide only proven identical inputs
+
+`composition.equivalence(policy)` is optional and must be declared before mounting. UNKNOWN is the default. The pure policy compares admitted cached branch observations and returns EQUAL, DIFFERENT, or UNKNOWN. Supply complete effective-input identities from the actual capture, including geometry/material/texture/adaptation content and resource generation. Display names or resource IDs alone cannot prove equality.
+
+EQUAL hides and retires the redundant candidate interest while retaining its original draft, controls, and diagnostics. A changed subject, draft/native input, or resource generation invalidates that decision. Repair, Undo, Revert, and fallback may restore equality; saving alone never establishes applied-state equality. Source/READ withdrawal must not expose an old private comparison.
+
+## Prepare reusable resources
+
+Return `GraphicScenePreparation.ChangingReady` with immutable `GraphicMotionData`: exact request stamp, initial mesh, frozen material/texture tables, finite `GraphicGeometryCapacity`, camera, and bounded facts. Decode resources and prepare domain inputs in the existing admitted capture/work stages. The renderer uses the existing native mesh adapters and render-use retirement; it is not another rendering backend.
+
+Capacity bounds vertex count, triangle count, canonical geometry bytes, and actual native vertex-buffer extent. Frozen textures retain their original pixel/resource charges. A frame can use a subset of the prepared materials; its IDs must all exist in that table. Fixed `GraphicScene` still requires exactly its mesh's material bindings. A new material, texture, greater geometry capacity, or resource generation requires new preparation.
+
+Frames carry immutable meshes. The application owns time, units, playback, scrubbing, rig evaluation, and reduced-motion policy. Capture the intended phase before asynchronous sampling, so a late result cannot be relabeled as newer work. Sample admitted frozen inputs outside paint and narration; offer the result on the client thread. Never retain a completed `ClientGraphicWork` as a future executor. Subject changes retain their original proposal/cancellation and capture-currentness rules; a changing frame does not authorize a stale subject or settings capture.
+
+Mesh normalization still follows the declared geometry. If poses need a stable framing envelope, include the caller's admitted bounds in the prepared/sample geometry using the existing mesh contract. The library does not infer the largest possible pose. Texture-frame animation is a separate capability.
+
+## Offer frames and shared phases
+
+A ready changing preparation exposes its `GraphicFramePort`. Its exact stamp and capacity are metadata, not authority to mint another port. Standalone ports accept `offer(frame)`; composition-managed ports require `composition.offerFrames(batch)` so callers cannot split a synchronized phase.
+
+A `GraphicFrame` carries the original preparation stamp, an increasing revision, and a mesh within the admitted capacity. Revision zero is the initial pose. Duplicate, older, foreign, stale, closed, unsupported, wrong-material, and oversize requests refuse without replacing the valid installed frame. ADMITTED and DEFERRED describe retained demand; neither means visibly rendered, consumed, saved, or applied.
+
+A `PreviewFrameBatch` carries one increasing application phase and exact frames for every currently drawable changing branch. Reserve and validate the whole phase before staging any member. Installation waits for all prior native uses to retire. A newly ready candidate cannot display an initial pose as synchronized with an older baseline phase; WAITING_PHASE explains that state until a complete phase is admitted. Preparation failure or branch removal invalidates obsolete grouped demand while preserving an independently admitted baseline.
+
+Each port retains one installed pose and at most one pending replacement. Rapid offers coalesce; superseded poses are not rendered receipts. Replacement must fit the temporary peak before the previous pending payload is released. Geometry, textures, buffers, images, pending frames, and retiring uses share the original allowance. No pane or pose replenishes the budget.
+
+Closing or source replacement revokes frame admission and drops never-submitted demand. Actual native use retirement or teardown permits installed payload release; a timer or UI close is insufficient. Failed release keeps its charge and failure. Closed ports drop their domain/native callback references and retain only bounded metadata. Inspect typed partial/unknown outcomes before retrying an effect; frame submission itself performs no settings write.
+
+## Focused descriptions
+
+Composed viewports supply small applied-baseline/preview-only-candidate role and preparation summaries. `PreviewDescription(UiText)` lets the original controller add bounded localized text with declared cached dependencies before mounting. It is composed on the original native viewport, not attached through another Slot or an inflated heading.
+
+Describe role, source status, equality, invalidity, or unavailability. Existing focused controls can describe values such as paused or lid position. Do not infer colors, shapes, artistic differences, or every potential visual state. READ loss withdraws private details. Frame/time/camera motion does not create a continuous narration announcement; audible output requires its own observation.

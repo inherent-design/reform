@@ -3045,3 +3045,37 @@ class PopupHostQualificationTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(0, result.returncode)
         self.assertIn('popup-hosts', result.stdout)
+
+
+class ComposedPreviewEvidenceTests(unittest.TestCase):
+    def packet(self):
+        checks = ["invalid B cannot prevent initial applied A", "repaired B uses validated draft provenance",
+                  "both native panes submit the same installed phase", "both native panes use the original shared camera",
+                  "foreign frame cannot replace installed geometry", "out of order phase preserves both panes",
+                  "focused viewports name the two semantic roles", "proven equal inputs release redundant B without discarding draft",
+                  "later invalid B leaves applied A usable", "actual native retirement releases all three ledgers",
+                  "previewing never writes settings", "actual held native uses defer the complete phase",
+                  "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
+        names = ["platform-composed-" + name for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")]
+        return dict(status="PASS", stage=17, phases=40, checks=checks,
+                    observations=[{} for _ in names], captures=names,
+                    captureFrames={name: dict(requestedAfterFrame=10, capturedAfterFrame=14) for name in names},
+                    finalOwnership={role: dict(bytes=0, resources=0) for role in ("native", "input", "output")})
+
+    def test_requires_actual_named_results_capture_boundaries_and_all_retired_ledgers(self):
+        packet = self.packet()
+        self.assertTrue(platform.composed_previews_match(packet))
+        for key in packet:
+            changed = self.packet(); changed.pop(key)
+            self.assertFalse(platform.composed_previews_match(changed), key)
+        for check in packet["checks"]:
+            changed = self.packet(); changed["checks"].remove(check)
+            self.assertFalse(platform.composed_previews_match(changed), check)
+        for role in ("native", "input", "output"):
+            changed = self.packet(); changed["finalOwnership"][role]["bytes"] = 1
+            self.assertFalse(platform.composed_previews_match(changed), role)
+        changed = self.packet(); changed["checks"] = None
+        self.assertFalse(platform.composed_previews_match(changed))
+        for name in packet["captures"]:
+            changed = self.packet(); changed["captureFrames"][name]["capturedAfterFrame"] = 13
+            self.assertFalse(platform.composed_previews_match(changed), name)

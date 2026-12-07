@@ -128,7 +128,8 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
     }
   }
 
-  private final GraphicScene scene;
+  private GraphicScene scene;
+  private design.inherent.reform.presentation.graphics.GraphicMotionData motion;
   private NativeFrame nativeFrame;
   private final GraphicLedger ledger;
   private final int maximumUses;
@@ -181,8 +182,26 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
       GraphicLedger ledger,
       int maximumUses,
       java.util.function.Consumer<RenderLifetime> observation) {
+    this(scene, ledger, maximumUses, observation, null);
+  }
+
+  NativeMeshGraphic(
+      design.inherent.reform.presentation.graphics.GraphicMotionData motion,
+      GraphicLedger ledger,
+      int maximumUses,
+      java.util.function.Consumer<RenderLifetime> observation) {
+    this(motion.scene(motion.initialMesh()), ledger, maximumUses, observation, motion);
+  }
+
+  private NativeMeshGraphic(
+      GraphicScene scene,
+      GraphicLedger ledger,
+      int maximumUses,
+      java.util.function.Consumer<RenderLifetime> observation,
+      design.inherent.reform.presentation.graphics.GraphicMotionData motion) {
     RenderSystem.assertOnRenderThread();
     this.scene = scene;
+    this.motion = motion;
     this.ledger = ledger;
     this.maximumUses = maximumUses;
     lifetime = new RenderLifetime(maximumUses, RenderSystem::assertOnRenderThread, this::release);
@@ -192,7 +211,7 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
         throw new PolicyRefusal(
             "preview.provider_unavailable", "The native graphics device is unavailable");
       NativeMeshGraphicRuntime.register(this);
-      if (scene.mesh().isEmpty()) return;
+      if (motion == null && scene.mesh().isEmpty()) return;
       var ticket = NativeMeshGraphicRuntime.acquire(lifetime);
       try {
         initialize();
@@ -230,7 +249,10 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
 
   private void initialize() {
     var device = RenderSystem.getDevice();
-    long bytes = Math.max(1, GraphicProjection.vertexBytes(scene.mesh()));
+    long bytes =
+        motion == null
+            ? Math.max(1, GraphicProjection.vertexBytes(scene.mesh()))
+            : motion.capacity().nativeVertexBytes();
     if (bytes > Integer.MAX_VALUE)
       throw new PolicyRefusal(
           "preview.budget", "The native vertex buffer exceeds its bounded extent");
@@ -245,7 +267,7 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
             GpuBuffer::close);
     var textures = new LinkedHashMap<DocumentId, GpuTextureView>();
     var encoder = device.createCommandEncoder();
-    for (var entry : scene.textures().entrySet()) {
+    for (var entry : (motion == null ? scene.textures() : motion.textures()).entrySet()) {
       var pixels = entry.getValue();
       var texture =
           owned(
@@ -274,7 +296,7 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
     }
     encoder.submit();
     var pipelines = new LinkedHashMap<Policy, CompiledRenderPipeline>();
-    for (var entry : scene.materials().entrySet()) {
+    for (var entry : (motion == null ? scene.materials() : motion.materials()).entrySet()) {
       var material = entry.getValue();
       var policy = new Policy(material.alpha(), material.cull());
       var pipeline = pipelines.get(policy);
@@ -394,6 +416,23 @@ final class NativeMeshGraphic implements AutoCloseable, NativeOwnedGraphic {
 
   RenderLifetime.State state() {
     return lifetime.state();
+  }
+
+  boolean frameIdle() {
+    RenderSystem.assertOnRenderThread();
+    NativeMeshGraphicRuntime.poll();
+    var state = lifetime.state();
+    return !state.closing()
+        && state.outstandingUses() == 0
+        && NativeMeshGraphicRuntime.failure(lifetime).isEmpty();
+  }
+
+  void installFrame(design.inherent.reform.presentation.graphics.GraphicFrame frame) {
+    RenderSystem.assertOnRenderThread();
+    if (motion == null || !frameIdle())
+      throw new PolicyRefusal("preview.frame_busy", "Earlier native graphic uses have not retired");
+    scene = motion.scene(frame.mesh());
+    renderedCamera = null;
   }
 
   ClientMeshGraphic.DrawOutcome draw(

@@ -135,6 +135,8 @@ public final class PlatformClient {
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
       if ("segmented".equals(isolatedScene)) PlatformSegmentedChecks.register(registration);
       if ("popup-hosts".equals(isolatedScene)) PlatformPopupChecks.register(registration);
+      if ("composed-previews".equals(isolatedScene))
+        PlatformComposedPreviewChecks.register(registration);
       if ("recursive-mapped".equals(isolatedScene))
         PlatformRecursiveMappedChecks.register(registration);
       if ("structured-fields".equals(isolatedScene))
@@ -493,6 +495,11 @@ public final class PlatformClient {
           if ("viewport-navigation".equals(isolatedScene)) {
             pending = PlatformViewportChecks.run(clientRegistration).toCompletableFuture();
             stage = 90;
+            return;
+          }
+          if ("composed-previews".equals(isolatedScene)) {
+            pending = PlatformComposedPreviewChecks.run(clientRegistration).toCompletableFuture();
+            stage = 92;
             return;
           }
           if ("popup-hosts".equals(isolatedScene)) {
@@ -1193,6 +1200,11 @@ public final class PlatformClient {
         case 150, 151 -> {
           if (!pending.isDone()) return;
           report.add(stage == 151 ? "gesturesField" : "gestures", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 92 -> {
+          if (!pending.isDone()) return;
+          report.add("composedPreviews", (JsonObject) pending.join());
           beginShutdown();
         }
         case 91 -> {

@@ -1,6 +1,6 @@
 # Author walkthroughs
 
-Use the [generated starter](../../examples/starter/README.md) for runnable entry points. These five tasks connect the main learning paths to their deeper contracts. The library's [verification record](verification.md) states what was executed; following a procedure is not itself evidence that every target or application effect passed.
+Use the [generated starter](../../examples/starter/README.md) with `--path both` for these five tasks; the independent screen and settings paths deliberately omit each other's classes and commands. These five tasks connect the main learning paths to their deeper contracts. The library's [verification record](verification.md) states what was executed; following a procedure is not itself evidence that every target or application effect passed.
 
 ## Hello World
 
@@ -16,7 +16,7 @@ Arrange fields with `FormSpec` sections/groups/rows, or use `Views.column`, meas
 
 ## State
 
-Choose the state owner before choosing a widget. A view's expansion or selection can be a keyed `UiLocal`; a local preview subject uses `SubjectForms`. A document field uses its actual editor and `FieldRef`, preserving raw invalid input, history, and permissions. Cached reads do not refresh disk, and a local command cannot save a document. During a slider drag, inspect accepted versus projected values; Escape discards the proposal, while release submits one guarded edit. [Subject controls](subject-controls.md), [editing](editing.md), and [scoped state](scoped-state.md) explain these distinctions.
+Choose the state owner before choosing a widget. A view's expansion or selection can be a keyed `UiLocal`; a local preview subject uses `SubjectForms`. A document field uses its actual editor and `FieldRef`, preserving raw invalid input, history, and permissions. Cached reads do not refresh disk, and a local command cannot save a document. Open `/examplesubject` in the combined or screen starter. During a slider drag, inspect accepted versus projected values; Escape discards the proposal, while release submits one guarded edit. [Subject controls](subject-controls.md), [editing](editing.md), and [scoped state](scoped-state.md) explain these distinctions.
 
 ## Failure
 

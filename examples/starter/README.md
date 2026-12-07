@@ -8,7 +8,7 @@ Pass `--path screen` for document-free registration, `--path settings` for prefe
 
 ## Generate and build
 
-From the repository root, select the exact available library coordinate and a new output directory:
+Use Python 3.11 or newer for generation and JDK 25 to launch Gradle. The generated project selects the target's Java 21 or 25 toolchain; install it or permit provisioning. From the repository root, select the exact available library coordinate and a new output directory:
 
 ```sh
 python3 tools/generate_starters.py --version <exact-version> --path screen --output build/author-starters

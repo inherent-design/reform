@@ -2817,6 +2817,11 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                 for key in ("multiline", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
+            elif isolated_scene == "author-starter":
+                roles = {f"platform-author-starter-{part}.png" for part in ("screen", "settings", "subject")}
+                for key in ("authorStarter", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene in ("typed-editor", "typed-section", "workflow-inspection"):
                 roles = {"platform-typed-editor-invalid.png"}
                 if isolated_scene == "workflow-inspection":

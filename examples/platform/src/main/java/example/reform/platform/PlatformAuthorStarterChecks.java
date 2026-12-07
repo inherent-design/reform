@@ -5,6 +5,7 @@ import static example.reform.platform.PlatformWidgets.*;
 import com.google.gson.*;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.owner.EditorActor;
+import design.inherent.reform.value.FieldPath;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -132,6 +133,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
 
   public boolean tick() throws Exception {
     if (stage > 0 && PlatformFrameObservations.sequence() - frame < 4) return false;
+    if (screen() instanceof SettingsScreen<?> host && !button(host, "Done").active) return false;
     switch (stage) {
       case 0 -> {
         if (screenOnly) {
@@ -239,7 +241,9 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
         next(12);
       }
       case 12 -> {
-        click(form, toggle(form, "Enabled"));
+        click(
+            form,
+            ((SettingsScreen<?>) form).fieldControl(FieldPath.ROOT.field("enabled")).orElseThrow());
         next(13);
       }
       case 13 -> {
@@ -249,7 +253,9 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
         check(
             "condition hides only its original label field",
             input(form, "Distance").getValue().equals(Integer.toString(distance)));
-        click(form, toggle(form, "Enabled"));
+        click(
+            form,
+            ((SettingsScreen<?>) form).fieldControl(FieldPath.ROOT.field("enabled")).orElseThrow());
         next(14);
       }
       case 14 -> {
@@ -311,14 +317,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
                 && draftDistance() == distance
                 && Files.readString(file).equals(saved));
         var choice =
-            widgets(form).stream()
-                .filter(
-                    w ->
-                        w.getMessage().getString().equals("Distance")
-                            && !(w instanceof Button)
-                            && !(w instanceof EditBox))
-                .findFirst()
-                .orElseThrow();
+            ((SettingsScreen<?>) form).fieldControl(FieldPath.ROOT.field("distance")).orElseThrow();
         check("offered choice is in the real native focus path", focus(form, choice));
         key(form, "home");
         key(form, "enter");

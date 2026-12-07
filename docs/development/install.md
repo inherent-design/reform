@@ -4,9 +4,11 @@ Use one combined artifact for your exact Minecraft and loader target. A mod auth
 
 The canonical schema, host, and catalogue examples require the **0.7 API family**. Older public artifacts do not provide these methods. Until a matching release exists, use the exact reviewed development candidate and its explicitly selected Maven repository.
 
+Generate the source projects with Python 3.11 or newer. Launch their Gradle wrapper with JDK 25; the generated build selects Java 21 or 25 for its target. Install the selected toolchain or allow Gradle to provision it before building. These launcher and generator requirements are separate from the installed game's runtime Java.
+
 ## Choose a starter
 
-The [author starters](../../examples/starter/README.md) generate complete projects from the same target matrix as the library. Each includes its own wrapper, Gradle/settings/properties files, metadata, common/client entry points, translations, and real commands. Choose either tutorial in the same project:
+The [author starters](../../examples/starter/README.md) generate complete projects from the same target matrix as the library. Each includes its own wrapper, Gradle/settings/properties files, metadata, common/client entry points, translations, and real commands. Select a separate screen or settings project, or generate the combined demonstration:
 
 - [Settings menu](getting-started.md): a schema, one source owner, editable drafts, validation, history, and Save.
 - [Standalone screen](first-screen.md): local state and components, with no settings document or file.

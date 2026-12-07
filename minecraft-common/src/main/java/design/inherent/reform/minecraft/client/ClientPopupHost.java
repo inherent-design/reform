@@ -395,7 +395,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
       for (var mount : mounts) if (mount.isOpen()) mount.updateSharedCached();
       for (var layer : List.copyOf(layers)) {
         if (!layers.contains(layer)) continue;
-        if (!layer.scope.isOpen() || !layer.admission.allowed()) {
+        if (!layer.scope.isOpen()) {
           remove(layer, PopupCloseReason.BRANCH_RETIRED);
           continue;
         }
@@ -410,6 +410,10 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
             remove(layer, PopupCloseReason.ANCHOR_LOST);
             continue;
           }
+        }
+        if (!layer.admission.allowed()) {
+          remove(layer, PopupCloseReason.BRANCH_RETIRED);
+          continue;
         }
         try {
           layer.title =

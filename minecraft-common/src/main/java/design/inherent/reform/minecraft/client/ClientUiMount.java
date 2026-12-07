@@ -464,7 +464,8 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     if (old != null) old.cancelPointerCapture();
     if (wasFocused) setFocused((GuiEventListener) null);
     if (bookmark != null) next.restore(bookmark);
-    next.restoreFocus(focus);
+    if (inputEnabled) next.restoreFocus(focus);
+    else next.rememberFocus(focus);
     this.bounds = bounds;
     this.theme = theme;
     panel = next;

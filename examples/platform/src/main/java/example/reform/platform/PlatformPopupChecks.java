@@ -545,6 +545,10 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
     report.addProperty("stage", stage);
     report.addProperty("rootAuthors", rootAuthors);
     report.addProperty("bodyAuthors", bodyAuthors);
+    if (anchored != null) {
+      report.addProperty("anchoredState", anchored.state().name());
+      report.addProperty("anchoredReason", anchored.closeReason().map(Enum::name).orElse("none"));
+    }
     report.addProperty("guardCalls", guardCalls);
     report.add("checks", checks);
     report.add("observations", observations);

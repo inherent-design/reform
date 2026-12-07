@@ -89,6 +89,8 @@ def probe_ready(parent, log, fixture, target, java_home, observation):
 
 def successful_boot(result, settings):
     return (result["exitCode"] == 0 and result["termination"] is None
+            and result.get("nativeProcessExit", {}).get("status") == "EXPORTED"
+            and result["nativeProcessExit"].get("exitCode") == 0
             and isinstance(result.get("nativeConsole"), dict)
             and result["nativeConsole"].get("status") == "PASS" and not settings)
 
@@ -104,9 +106,11 @@ def run(project, java_home, timeout, version=None):
     report_dir.mkdir(parents=True, exist_ok=True)
     token = str(uuid.uuid4())
     create_fixture(fixture, token, client=False)
+    process_exit = fixture / "platform-native-process-exit.json"
     command = ["/usr/bin/env", "JAVA_HOME=" + str(java_home), str(ROOT / "gradlew"),
                "--no-daemon", "-Ptarget=" + project, "-PbareLibrary=true",
-               "-PreformVersion=" + library.version, "-PreformSha256=" + library.sha256, "runServer"]
+               "-PreformVersion=" + library.version, "-PreformSha256=" + library.sha256,
+               "-PnativeExitReport=" + str(process_exit), "runServer"]
     report = {"status": "FAIL", "target": target, "version": library.version,
               "librarySha256": library.sha256, "scope": "Dedicated library-only native bootstrap; no consumer, GUI or optional Connector qualification",
               "sources": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -124,8 +128,13 @@ def run(project, java_home, timeout, version=None):
                 except Exception as failed:
                     observation["failure"] = str(failed)[:4096]
                     raise
+            process_exit.unlink(missing_ok=True)
             result = execute(command, example, log, timeout,
                              ready_console=ready)
+            if process_exit.is_file() and not process_exit.is_symlink():
+                raw = process_exit.read_bytes()
+                (report_dir / ("reopen-native-process-exit.json" if reopen else "first-native-process-exit.json")).write_bytes(raw)
+                result["nativeProcessExit"] = json.loads(raw)
             settings = [str(p.relative_to(fixture)) for p in (fixture / "config").rglob("*")
                         if "reform" in p.name.lower()]
             report["boots"].append({"reopen": reopen, "run": result, "librarySettingsPaths": settings,

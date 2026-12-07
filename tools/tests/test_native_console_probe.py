@@ -22,6 +22,8 @@ class NativeConsoleExecutionTests(unittest.TestCase):
             result = execute([sys.executable, "-u", "-c",
                               'print("READY", flush=True); assert input() == "stop"; print("STOPPED", flush=True)'],
                              root, log, 5, ready_console=ready)
+            # Synthetic exported-task record exercises the native predicate, not JVM qualification.
+            result["nativeProcessExit"] = {"status": "EXPORTED", "exitCode": 0}
             self.assertTrue(successful_boot(result, []), result)
             self.assertIn("STOPPED", log.read_text())
 
@@ -47,9 +49,20 @@ class NativeConsoleExecutionTests(unittest.TestCase):
 
 class NativeConsoleProbeTests(unittest.TestCase):
     def test_new_library_settings_fail_even_with_a_native_receipt(self):
-        result = {"exitCode": 0, "termination": None, "nativeConsole": {"status": "PASS"}}
+        result = {"exitCode": 0, "termination": None, "nativeConsole": {"status": "PASS"},
+                  "nativeProcessExit": {"status": "EXPORTED", "exitCode": 0}}
         self.assertTrue(successful_boot(result, []))
         self.assertFalse(successful_boot(result, ["config/reform/preferences.json"]))
+
+    def test_bare_qualification_requires_this_native_exit_not_just_the_wrapper(self):
+        base = {"exitCode": 0, "termination": None, "nativeConsole": {"status": "PASS"}}
+        self.assertFalse(successful_boot(base, []))
+        for actual in ({"status": "UNEXPORTED", "exitCode": 0},
+                       {"status": "EXPORTED", "exitCode": 1},
+                       {"status": "EXPORTED"}):
+            self.assertFalse(successful_boot(dict(base, nativeProcessExit=actual), []))
+        self.assertTrue(successful_boot(dict(base,
+            nativeProcessExit={"status": "EXPORTED", "exitCode": 0}), []))
 
     def test_dedicated_factory_cannot_silently_use_vanilla_network_defaults(self):
         with tempfile.TemporaryDirectory() as directory:

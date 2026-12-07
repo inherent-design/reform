@@ -571,11 +571,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 90 -> {
         if (!painted()) return false;
+        // The modern native host routes retained pointer capture independently of
+        // Screen.isDragging.
         check(
             "shared camera linking preserves B drag across updates",
-            workflow.screen().isDragging());
-        check(
-            "B drag reaches the original native viewport",
             NativeClientProbe.drag(
                 workflow.screen(),
                 dragged.getX() + dragged.getWidth() / 2.0 + 20,

@@ -133,8 +133,11 @@ final class PlatformSegmentedChecks implements PlatformFormProbe.Scene {
                               UiText.from(
                                   accepted, value -> Component.literal("Accepted: " + value)),
                               text("")),
-                          Views.when(
-                              "visible", visible, ignored -> Views.segmentedChoice("limit", parts)),
+                          Views.show(
+                              "visible",
+                              visible,
+                              ignored -> Views.segmentedChoice("limit", parts),
+                              ignored -> Views.column("hidden", List.of())),
                           Views.action(
                               "hide",
                               text("Hide choice"),

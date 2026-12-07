@@ -162,14 +162,16 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
       UiBody body,
       FormGeometry.Placement bounds,
       ClientTheme theme,
-      design.inherent.reform.presentation.ui.UiDisclosure admission) {
+      design.inherent.reform.presentation.ui.UiDisclosure admission,
+      java.util.Set<ClientFieldParts<?>> fields) {
     parent.context.requireCurrent();
     parent.context.checkNativeThread();
     if (admitted == parent.scope() || !parent.scope().contains(admitted))
       throw new IllegalArgumentException("A popup must borrow an owned child of this root");
-    var tree = MountedUiTree.child(admitted, body, admission);
+    var tree = MountedUiTree.child(admitted, body, admission, fields);
     try {
       var child = new ClientUiMount(parent.context, tree);
+      child.inputEnabled(false);
       child.reflow(bounds, theme);
       return child;
     } catch (RuntimeException | Error failed) {

@@ -2317,9 +2317,15 @@ final class MountedUiTree implements AutoCloseable {
   static MountedUiTree child(
       UiScope admitted,
       design.inherent.reform.minecraft.client.ui.UiBody body,
-      UiDisclosure admission) {
+      UiDisclosure admission,
+      java.util.Set<ClientFieldParts<?>> fields) {
     var mounted = new MountedUiTree(admitted);
     try {
+      mounted.requiredFields = java.util.Set.copyOf(fields);
+      for (var field : mounted.requiredFields)
+        if (!field.belongsTo(admitted))
+          throw new PolicyRefusal(
+              "ui.foreign_field_part", "Create popup fields in their actual layer scope.");
       mounted.tree =
           mounted
           .new Node(

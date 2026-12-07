@@ -173,6 +173,21 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
       next.initialize();
       next.arrange(anchor);
       var owned = next;
+      var content =
+          Objects.requireNonNull(body.materialize(new PopupContext(next.scope, next.closeCommand)));
+      var identities = new HashSet<FieldBinding.Identity<?, ?>>();
+      for (var field : content.fields()) {
+        if (!field.belongsTo(next.scope))
+          throw new PolicyRefusal(
+              "ui.foreign_field_part", "Create popup fields in their actual layer scope.");
+        var identity = field.binding().identity();
+        if (!identities.add(identity)
+            || layers.stream().anyMatch(layer -> layer.fields.contains(identity)))
+          throw new PolicyRefusal(
+              "popup.field_already_mounted",
+              "Close the popup using this field before mounting it again.");
+      }
+      next.fields = Set.copyOf(identities);
       next.mount =
           ClientUiMount.child(
               root,
@@ -184,14 +199,11 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
                           "feedback",
                           UiText.of(Component.empty()),
                           UiText.from(owned.feedbackView, Component::literal)),
-                      Views.component(
-                          "body",
-                          (bodyScope, ignored) ->
-                              body.build(new PopupContext(bodyScope, owned.closeCommand)),
-                          Boolean.TRUE)),
+                      Views.column("body", content.view())),
               next.bodyBounds,
               root.mountedTheme(),
-              next.admission);
+              next.admission,
+              Set.copyOf(content.fields()));
       next.arrange(anchor);
       next.mount.reflow(next.bodyBounds, root.mountedTheme());
       next.mount.statusAnnouncements(this);
@@ -463,14 +475,17 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
           if (layer.state == PopupHandle.State.ACTIVE)
             layer.epoch = Math.incrementExact(layer.epoch);
           layer.state = PopupHandle.State.COVERED;
+          layer.setInteractive(false);
           layer.mount.inputEnabled(false);
         }
         boolean entering = active.state != PopupHandle.State.ACTIVE;
         active.state = PopupHandle.State.ACTIVE;
+        active.setInteractive(true);
         active.mount.inputEnabled(true);
         if (entering) {
           active.epoch = Math.incrementExact(active.epoch);
           active.arrange(active.currentAnchor);
+          active.mount.updateSharedCached();
           screen.setFocused(this);
           setFocused((GuiEventListener) null);
           setDragging(false);
@@ -523,6 +538,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
     setFocused((GuiEventListener) null);
     for (var layer : layers) {
       layer.epoch = Math.incrementExact(layer.epoch);
+      layer.setInteractive(false);
       layer.mount.visibleShared(value);
       layer.state = value ? PopupHandle.State.PENDING : PopupHandle.State.SUSPENDED;
     }
@@ -728,6 +744,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
     if (!attached()
         || layer == null
         || layer.mount == null
+        || layer.requested != null
         || layer.state != PopupHandle.State.ACTIVE
         || !layer.admission.allowed()) return Component.empty();
     return layer.title.copy().append(". ").append(layer.mount.readingContent().narrationMessage());
@@ -738,6 +755,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
     return attached()
             && top() != null
             && top().state == PopupHandle.State.ACTIVE
+            && top().requested == null
             && top().admission.allowed()
         ? NarrationPriority.FOCUSED
         : NarrationPriority.NONE;
@@ -749,6 +767,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
         || top() == null
         || top().mount == null
         || top().closeButton == null
+        || top().requested != null
         || top().state != PopupHandle.State.ACTIVE
         || !top().admission.allowed()) return;
     output.add(NarratedElementType.TITLE, top().title);
@@ -767,6 +786,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
         if (layer.state == PopupHandle.State.PENDING
             || layer.state == PopupHandle.State.CLOSED
             || layer.state == PopupHandle.State.SUSPENDED
+            || layer.requested != null
             || !layer.admission.allowed()
             || layer.mount == null) continue;
         var b = layer.bounds;
@@ -809,6 +829,9 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
     UiDisclosure admission;
     List<UiRead<?>> guardInputs = List.of();
     UiLocal<String> feedback;
+    UiLocal<Boolean> interactive;
+    List<UiRead<?>> closeReads = List.of();
+    Set<FieldBinding.Identity<?, ?>> fields = Set.of();
     UiRead<String> feedbackView;
     UiCommand<Void> closeCommand;
     PopupOptions options;
@@ -862,6 +885,10 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
               List.of(admission, scope.captureDisclosure(List.of())), scope.disclosureLimit());
       guardInputs = List.copyOf(options.dismissGuard().dependencies());
       feedback = scope.local("popup-feedback", ValueTypes.text(4096), "");
+      interactive = scope.local("popup-interactive", ValueTypes.bool(), false);
+      var closeInputs = new ArrayList<UiRead<?>>(guardInputs);
+      closeInputs.add(interactive);
+      closeReads = List.copyOf(closeInputs);
       var inputs = new ArrayList<UiRead<?>>(List.of(feedback));
       inputs.addAll(guardInputs);
       feedbackView =
@@ -872,7 +899,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
       closeCommand =
           new UiCommand<>() {
             public List<UiRead<?>> dependencies() {
-              return Layer.this.options == null ? List.of() : guardInputs;
+              return closeReads;
             }
 
             public UiAvailability availability() {
@@ -883,6 +910,11 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
               return requestClose(PopupCloseReason.CLOSE_ACTION);
             }
           };
+    }
+
+    void setInteractive(boolean value) {
+      if (interactive != null && scope.isOpen() && interactive.snapshot().value() != value)
+        interactive.replace(value);
     }
 
     void arrange(PopupAnchor.Capture anchor) {
@@ -1139,6 +1171,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
                     result[0] = new UiActionResult.Refused(ready.report(), Optional.empty());
                   } else {
                     requested = request;
+                    setInteractive(false);
                     mount.inputEnabled(false);
                     closeButton.active = false;
                     blockTails();
@@ -1206,6 +1239,9 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
         guardStamp = null;
         feedbackView = null;
         feedback = null;
+        interactive = null;
+        closeReads = List.of();
+        fields = Set.of();
       }
     }
 

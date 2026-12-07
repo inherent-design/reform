@@ -846,12 +846,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                                           .popups()
                                           .show(
                                               Component.literal("Edit distance"),
-                                              popup ->
-                                                  settingsEditor
-                                                      .field(
-                                                          popup.scope(),
-                                                          SETTINGS.field("distance", Integer.class))
-                                                      .standard("distance"),
+                                              PopupBody.field(
+                                                  settingsEditor,
+                                                  SETTINGS.field("distance", Integer.class)),
                                               PopupOptions.dialog().withPreferredSize(360, 200)))));
                 });
         settingsEditor.openAuxiliary(settingsHost.screen());

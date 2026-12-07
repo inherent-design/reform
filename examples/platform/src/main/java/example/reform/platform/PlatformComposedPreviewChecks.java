@@ -84,7 +84,6 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private ClientEditingWorkflow workflow;
   private ClientEditor<PlatformData.Values> editor;
   private ClientGraphicHost graphics;
-  private ManagedScreen host;
   private UiScope scope;
   private SubjectForms.Form<Double> subject;
   private PreviewController.Composition<Double> composition;
@@ -217,58 +216,54 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 INPUT, "Complete fixture input", values.toString() + ":hinge-v1")));
   }
 
-  private void open() {
+  private UiLocal<Boolean> previewVisible;
+
+  private ViewSpec controls(UiScope root, ClientEditor<PlatformData.Values> actual) {
+    editor = actual;
+    scope = root;
     graphics = workflow.graphics(LIMITS, 2);
-    host =
-        ClientReform.using(registration)
-            .screens()
-            .create(
-                workflow.screen(),
-                Component.literal("Composed previews"),
-                root -> {
-                  scope = root;
-                  subject =
-                      SubjectForms.of(
-                          root,
-                          DocumentId.parse("fixture:composed_subject"),
-                          SUBJECT,
-                          .25,
-                          ui ->
-                              ui.number(
-                                      "lid",
-                                      SUBJECT,
-                                      new UiLens<>(value -> value, (before, value) -> value))
-                                  .label(UiText.of(Component.literal("Lid"))));
-                  composition =
-                      PreviewController.composition(
-                          root,
-                          graphics,
-                          subject,
-                          Component.literal("Applied and edited"),
-                          List.of(
-                              new PreviewBranch<>(
-                                  "a",
-                                  Component.literal("Applied A"),
-                                  PreviewSource.loaded(baseline()),
-                                  PreviewBranch.Role.BASELINE,
-                                  PreviewBranch.Entry.WHEN_READY_ONCE),
-                              new PreviewBranch<>(
-                                  "b",
-                                  Component.literal("Candidate B"),
-                                  PreviewSource.draft(editor, candidate()),
-                                  PreviewBranch.Role.CANDIDATE,
-                                  PreviewBranch.Entry.WHEN_READY_ONCE)));
-                  composition.equivalence(
-                      (a, b) ->
-                          a.facts().equals(b.facts())
-                                  && a.stamp().isPresent()
-                                  && b.stamp().isPresent()
-                                  && a.stamp().get().resources().equals(b.stamp().get().resources())
-                              ? PreviewCompositionState.Equality.EQUAL
-                              : PreviewCompositionState.Equality.DIFFERENT);
-                  return composition.content(UiLayout.Offer.fixed(130));
-                });
-    editor.openAuxiliary(host.screen());
+    previewVisible = root.local("preview-visible", ValueTypes.bool(), false);
+    subject =
+        SubjectForms.of(
+            root,
+            DocumentId.parse("fixture:composed_subject"),
+            SUBJECT,
+            .25,
+            ui ->
+                ui.number("lid", SUBJECT, new UiLens<>(value -> value, (before, value) -> value))
+                    .label(UiText.of(Component.literal("Lid"))));
+    composition =
+        PreviewController.composition(
+            root,
+            graphics,
+            subject,
+            Component.literal("Applied and edited"),
+            List.of(
+                new PreviewBranch<>(
+                    "a",
+                    Component.literal("Applied A"),
+                    PreviewSource.loaded(baseline()),
+                    PreviewBranch.Role.BASELINE,
+                    PreviewBranch.Entry.WHEN_READY_ONCE),
+                new PreviewBranch<>(
+                    "b",
+                    Component.literal("Candidate B"),
+                    PreviewSource.draft(editor, candidate()),
+                    PreviewBranch.Role.CANDIDATE,
+                    PreviewBranch.Entry.WHEN_READY_ONCE)));
+    composition.equivalence(
+        (a, b) ->
+            a.facts().equals(b.facts())
+                    && a.stamp().isPresent()
+                    && b.stamp().isPresent()
+                    && a.stamp().get().resources().equals(b.stamp().get().resources())
+                ? PreviewCompositionState.Equality.EQUAL
+                : PreviewCompositionState.Equality.DIFFERENT);
+    return Views.show(
+        "admitted-comparison",
+        previewVisible,
+        branch -> composition.content(UiLayout.Offer.fixed(130)),
+        branch -> Views.column("not-entered", List.of()));
   }
 
   private void check(String name, boolean passed) {
@@ -309,14 +304,14 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   }
 
   private AbstractWidget viewport(String title) {
-    return widgets(host.screen()).stream()
+    return widgets(workflow.screen()).stream()
         .filter(widget -> widget.getMessage().getString().equals(title))
         .findFirst()
         .orElseThrow(() -> new AssertionError("No viewport " + title));
   }
 
   private String narration(AbstractWidget widget) {
-    focus(host.screen(), widget);
+    focus(workflow.screen(), widget);
     return NativeClientProbe.narration(widget::updateNarration);
   }
 
@@ -380,6 +375,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                     Component.literal("Settings"),
                     FieldViews.number(SCHEMA.field("distance", Integer.class))
                         .label(Component.literal("Distance")))
+                .custom("settings", "comparison", this::controls)
                 .build();
         workflow =
             ClientEditingWorkflow.open(
@@ -407,7 +403,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             "invalid draft is retained by the original editor",
             editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty());
         NativeClientProbe.resize(client, 1600, 1000);
-        open();
+        scope.update(() -> previewVisible.replace(true));
         next(3);
       }
       case 3 -> {
@@ -545,11 +541,11 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 == GraphicFrameQueue.Admission.REFUSED);
         var view = viewport("Applied A");
         var before = composition.camera().orElseThrow();
-        check("native focus targets original viewport", focus(host.screen(), view));
+        check("native focus targets original viewport", focus(workflow.screen(), view));
         check(
             "original viewport keyboard remains usable",
-            NativeClientProbe.key(host.screen(), "key.keyboard.right", true));
-        NativeClientProbe.key(host.screen(), "key.keyboard.right", false);
+            NativeClientProbe.key(workflow.screen(), "key.keyboard.right", true));
+        NativeClientProbe.key(workflow.screen(), "key.keyboard.right", false);
         check(
             "keyboard edits the shared view camera",
             !before.equals(composition.camera().orElseThrow()));
@@ -567,7 +563,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         check(
             "native B viewport starts the original pointer capture",
             NativeClientProbe.pointerDown(
-                host.screen(),
+                workflow.screen(),
                 dragged.getX() + dragged.getWidth() / 2.0,
                 dragged.getY() + dragged.getHeight() / 2.0,
                 0));
@@ -575,17 +571,19 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 90 -> {
         if (!painted()) return false;
-        check("shared camera linking preserves B drag across updates", host.screen().isDragging());
+        check(
+            "shared camera linking preserves B drag across updates",
+            workflow.screen().isDragging());
         check(
             "B drag reaches the original native viewport",
             NativeClientProbe.drag(
-                host.screen(),
+                workflow.screen(),
                 dragged.getX() + dragged.getWidth() / 2.0 + 20,
                 dragged.getY() + dragged.getHeight() / 2.0 + 10,
                 0,
                 20,
                 10));
-        NativeClientProbe.pointerUp(host.screen(), -200, -200, 0);
+        NativeClientProbe.pointerUp(workflow.screen(), -200, -200, 0);
         check(
             "B drag changes the original shared camera",
             !beforeDrag.equals(composition.camera().orElseThrow()));
@@ -597,7 +595,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             "both panes consume B camera input",
             Objects.equals(cameras.get("a"), cameras.get("b")));
         var before = composition.camera().orElseThrow();
-        host.screen()
+        workflow
+            .screen()
             .mouseScrolled(
                 dragged.getX() + dragged.getWidth() / 2.0,
                 dragged.getY() + dragged.getHeight() / 2.0,
@@ -674,7 +673,6 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             draws.getOrDefault("a", 0) > 10 && sourceUnchanged());
         var current = composition.framePorts().get("a");
         composition.close();
-        host.close();
         NativeScreens.open(client, parent);
         workflow.close();
         check(
@@ -737,7 +735,6 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     holdUses = false;
     observing = null;
     if (composition != null) composition.close();
-    if (host != null && host.isOpen()) host.close();
     if (workflow != null && workflow.isOpen()) workflow.close();
     NativeScreens.open(client, parent);
     NativeClientProbe.resize(client, originalWidth, originalHeight);

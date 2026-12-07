@@ -11,7 +11,7 @@ def main():
     checked = 0
     errors = []
     for p in sorted((ROOT / 'docs').rglob('*.md')):
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
         blocks = list(re.finditer(r'```java\n[\s\S]*?```', text))
         registered = list(PATTERN.finditer(text))
         if len(blocks) != len(registered):
@@ -20,7 +20,7 @@ def main():
             source = (ROOT / match.group(1).strip()).resolve()
             if not source.is_relative_to(ROOT) or not source.is_file():
                 errors.append(f'{p.relative_to(ROOT)}: invalid excerpt source')
-            elif match.group(2).strip() != source.read_text().strip():
+            elif match.group(2).strip() != source.read_text(encoding="utf-8").strip():
                 errors.append(f'{p.relative_to(ROOT)}: excerpt differs from {source.relative_to(ROOT)}')
             else:
                 checked += 1

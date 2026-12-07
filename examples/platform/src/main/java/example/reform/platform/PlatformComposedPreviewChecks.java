@@ -855,7 +855,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         check(
             "two-branch replacement waits behind actual native uses",
             outcome.admission() == GraphicFrameQueue.Admission.DEFERRED
-                && composition.state().snapshot().value().pendingPhase());
+                && composition.framePorts().values().stream()
+                    .allMatch(port -> port.state().pending().orElse(-1) == 42));
         edit(77);
         next(93);
       }

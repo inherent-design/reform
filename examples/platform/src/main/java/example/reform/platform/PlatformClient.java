@@ -134,6 +134,7 @@ public final class PlatformClient {
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
       if ("segmented".equals(isolatedScene)) PlatformSegmentedChecks.register(registration);
+      if ("popup-hosts".equals(isolatedScene)) PlatformPopupChecks.register(registration);
       if ("recursive-mapped".equals(isolatedScene))
         PlatformRecursiveMappedChecks.register(registration);
       if ("structured-fields".equals(isolatedScene))

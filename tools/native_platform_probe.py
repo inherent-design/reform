@@ -1998,13 +1998,20 @@ def popup_hosts_match(value):
         "old anchor does not silently retarget a later node",
         "originating branch retirement disposes only its popup",
         "all independent retirement hooks run and cleanup failure stays inspectable",
-        "partial construction leaves the original root usable and releases child scopes",
+        "partial construction leaves the original root usable and releases child scopes",        'final borrowed mount closure retires layers without closing its owner',
+        'READ withdrawal immediately hides popup traversal and narration',
+        'first Escape discards only the actual local text proposal',
+        'opening key repeats enter only one borrowed popup body',
+        'canonical popup edits the one original draft without persistence',
+        'auxiliary return restores the original settings owner and its edited draft',
     }
-    return (value.get("stage") == 24 and value.get("rootAuthors") == 1
+    return (value.get("stage") == 42 and value.get("rootAuthors") == 1
+            and value.get("borrowedBodies") == 1 and value.get("borrowedEffects") == 1
+            and value.get("settingsAuthors") == 1
             and isinstance(checks, list) and required <= set(checks)
             and [row.get("phase") for row in rows] == ["wide", "narrow", "nested", "anchored", "closed"]
             and all(row.get("subject") == "kept" for row in rows)
-            and len(value.get("captures", [])) == 5)
+            and len(value.get("captures", [])) == 7)
 
 
 def segmented_match(value):
@@ -2969,7 +2976,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             if isolated_scene == "popup-hosts":
                 roles = {"platform-popup-" + name + ".png" for name in
-                         ("dialog-wide", "dialog-narrow", "nested", "anchored", "parent-restored")}
+                         ("dialog-wide", "dialog-narrow", "nested", "anchored", "parent-restored", "borrowed", "canonical-field")}
                 for key in ("popupHosts", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

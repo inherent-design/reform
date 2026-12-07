@@ -4,13 +4,19 @@ import static example.reform.platform.PlatformWidgets.*;
 
 import com.google.gson.*;
 import design.inherent.reform.definition.DocumentId;
+import design.inherent.reform.definition.Schema;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.minecraft.client.ui.*;
+import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.*;
 import design.inherent.reform.presentation.ui.*;
+import design.inherent.reform.storage.StorageBinding;
 import design.inherent.reform.value.ValueTypes;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.*;
@@ -21,6 +27,14 @@ import net.minecraft.network.chat.Component;
  * Packaged public-API modal journeys; fixture callbacks are not physical OS input or audio proof.
  */
 final class PlatformPopupChecks implements PlatformFormProbe.Scene {
+  private static final Schema<PlatformData.Values> SETTINGS =
+      PlatformData.definition("popup_preferences");
+  private static ClientPreferences<PlatformData.Values> registered;
+
+  static void register(ClientRegistration registration) {
+    registered = ClientReform.using(registration).preferences(SETTINGS);
+  }
+
   static CompletionStage<JsonObject> run(ClientRegistration registration) {
     return PlatformFormProbe.run(
         registration, "POPUPS", driver -> new PlatformPopupChecks(registration, driver));
@@ -32,6 +46,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray();
   private final JsonArray observations = new JsonArray();
   private ManagedScreen host;
+  private final ManagedScreens screens;
+  private final ClientPreferences<PlatformData.Values> preferences;
+  private final Path settingsPath;
   private SubjectForms.Form<String> subject;
   private UiScope rootScope, branch;
   private UiLocal<Boolean> ready, anchorVisible;
@@ -42,9 +59,29 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   private int originalWidth, originalHeight, baselineScopes;
   private long frame;
   private boolean throwGuard, complete;
+  private OwnerContext borrowedOwner;
+  private PlatformPopupBorrowedScreen borrowed;
+  private SubjectForms.Form<String> borrowedSubject;
+  private int borrowedEffects, borrowedBodies;
+  private boolean geometryReadable = true;
+  private UiDisclosure geometryDisclosure;
+  private PopupAnchor cachedAnchor;
+  private PopupHandle cachedPopup;
+  private ClientEditingWorkflow workflow;
+  private CompletableFuture<NavigationAttempt.Result> navigation;
+  private ClientEditor<PlatformData.Values> settingsEditor;
+  private ManagedScreen settingsHost;
+  private PopupHandle settingsPopup;
+  private String sourceBefore;
+  private int distanceBefore;
+  private int settingsAuthors;
 
   private PlatformPopupChecks(ClientRegistration registration, PlatformFormProbe.Driver driver) {
     this.driver = driver;
+    screens = ClientReform.using(registration).screens();
+    preferences = Objects.requireNonNull(registered, "Register preferences at mod startup");
+    settingsPath =
+        StorageBinding.newJson(registration.configurationDirectory(), SETTINGS.id()).path();
     host =
         ClientReform.using(registration)
             .screens()
@@ -528,8 +565,310 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
         check(
             "managed host closes its original presentation", !host.isOpen() && !rootScope.isOpen());
         NativeScreens.open(client, parent);
+        borrowedOwner =
+            new OwnerContext(
+                client::execute,
+                NativeClientProbe.ioPool(),
+                () -> {
+                  if (!client.isSameThread())
+                    throw new IllegalStateException("Native owner thread required");
+                },
+                OwnerContext.Limits.STANDARD);
+        borrowed =
+            new PlatformPopupBorrowedScreen(
+                parent,
+                ClientViewContext.borrow(borrowedOwner),
+                scope -> {
+                  borrowedSubject =
+                      SubjectForms.of(
+                          scope,
+                          DocumentId.parse("example:borrowed_popup_subject"),
+                          ValueTypes.text(64),
+                          "borrowed",
+                          ui ->
+                              ui.text(
+                                      "name",
+                                      ValueTypes.text(64),
+                                      new UiLens<>(value -> value, (before, value) -> value))
+                                  .label(text("Borrowed name")));
+                  return Views.text(
+                      "accepted",
+                      text("Original borrowed subject"),
+                      UiText.from(borrowedSubject.value(), Component::literal));
+                },
+                popup -> {
+                  borrowedBodies++;
+                  return borrowedSubject.content();
+                },
+                () -> borrowedEffects++);
+        NativeScreens.open(client, borrowed);
+        next(24);
+      }
+      case 24 -> {
+        check(
+            "borrowed host authors one real document-free root",
+            borrowed.authors == 1 && borrowedOwner.isOpen());
+        check(
+            "borrowed trigger participates in actual native focus",
+            focus(borrowed, button(borrowed, "Borrowed popover")));
+        NativeClientProbe.key(borrowed, "key.keyboard.enter", true);
+        NativeClientProbe.key(borrowed, "key.keyboard.enter", true);
+        NativeClientProbe.character(borrowed, 'x');
+        next(25);
+      }
+      case 25 -> {
+        check(
+            "opening key repeats enter only one borrowed popup body",
+            borrowedBodies == 1 && borrowed.last.state() == PopupHandle.State.ACTIVE);
+        check(
+            "opening character tail does not edit the active buffer",
+            input(borrowed, "Borrowed name").getValue().equals("borrowed"));
+        NativeClientProbe.key(borrowed, "key.keyboard.enter", false);
+        NativeClientProbe.press(borrowed.foreign);
+        check("borrowed foreign callbacks retain explicit modal admission", borrowedEffects == 0);
+        var foreign = borrowed.foreign;
+        NativeClientProbe.pointerDown(borrowed, foreign.getX() + 2, foreign.getY() + 2);
+        NativeClientProbe.pointerUp(borrowed, foreign.getX() + 2, foreign.getY() + 2);
+        next(26);
+      }
+      case 26 -> {
+        check(
+            "outside dismissal consumes the foreign background press and release",
+            borrowed.last.state() == PopupHandle.State.CLOSED && borrowedEffects == 0);
+        click(borrowed, borrowed.foreign);
+        check("fresh native foreign control remains usable after dismissal", borrowedEffects == 1);
+        borrowed.last =
+            borrowed.popups.show(
+                Component.literal("Borrowed dialog"),
+                popup -> borrowedSubject.content(),
+                PopupOptions.dialog());
+        next(27);
+      }
+      case 27 -> {
+        replace(borrowed, input(borrowed, "Borrowed name"), "pending raw");
+        NativeClientProbe.key(borrowed, "key.keyboard.escape", true);
+        NativeClientProbe.key(borrowed, "key.keyboard.escape", false);
+        next(28);
+      }
+      case 28 -> {
+        check(
+            "first Escape discards only the actual local text proposal",
+            borrowed.last.state() == PopupHandle.State.ACTIVE
+                && borrowedSubject.value().snapshot().value().equals("borrowed")
+                && input(borrowed, "Borrowed name").getValue().equals("borrowed"));
+        stage = 99;
+        driver.capture("popup-borrowed.png", () -> next(29));
+      }
+      case 29 -> {
+        NativeClientProbe.key(borrowed, "key.keyboard.escape", true);
+        NativeClientProbe.key(borrowed, "key.keyboard.escape", false);
+        next(30);
+      }
+      case 30 -> {
+        check(
+            "unhandled Escape closes only the borrowed dialog",
+            borrowed.last.state() == PopupHandle.State.CLOSED
+                && NativeScreens.current(client) == borrowed
+                && borrowedOwner.isOpen());
+        geometryDisclosure =
+            UiDisclosure.capture(
+                () -> {
+                  if (!geometryReadable)
+                    throw new PolicyRefusal(
+                        "example.geometry_denied", "This cached geometry is unavailable.");
+                });
+        var foreign = borrowed.foreign;
+        var geometry =
+            Optional.of(
+                new PopupLayout.Anchor(
+                    new FormGeometry.Placement(
+                        foreign.getX(), foreign.getY(), foreign.getWidth(), foreign.getHeight()),
+                    Optional.empty()));
+        cachedAnchor =
+            PopupAnchor.cached(
+                borrowed.mount,
+                new UiRead<Optional<PopupLayout.Anchor>>() {
+                  public UiObservation<Optional<PopupLayout.Anchor>> snapshot() {
+                    return new UiObservation.Available<>(new GeometrySnapshot(geometry), 1);
+                  }
+
+                  public UiDisclosure disclosure() {
+                    return geometryDisclosure;
+                  }
+                });
+        cachedPopup =
+            borrowed.popups.show(
+                Component.literal("Private cached anchor"),
+                popup ->
+                    Views.text(
+                        "private",
+                        text("Cached caller geometry"),
+                        text("No source polling occurs during paint.")),
+                PopupOptions.popover(cachedAnchor));
+        next(31);
+      }
+      case 31 -> {
+        check(
+            "cached foreign GUI geometry places an actual popover",
+            cachedPopup.state() == PopupHandle.State.ACTIVE);
+        geometryReadable = false;
+        check(
+            "READ withdrawal immediately hides popup traversal and narration",
+            borrowed.popups.children().isEmpty()
+                && borrowed.popups.narrationMessage().getString().isEmpty());
+        next(32);
+      }
+      case 32 -> {
+        check(
+            "cached anchor READ loss retires outside rendering",
+            cachedPopup.state() == PopupHandle.State.CLOSED
+                && cachedPopup.closeReason().orElseThrow() == PopupCloseReason.ANCHOR_LOST);
+        borrowed.last =
+            borrowed.popups.show(
+                Component.literal("Final live layer"),
+                popup ->
+                    Views.text(
+                        "final",
+                        text("Final closure"),
+                        text("The caller still owns the borrowed context.")),
+                PopupOptions.dialog());
+        next(33);
+      }
+      case 33 -> {
+        borrowed.close();
+        check(
+            "final borrowed mount closure retires layers without closing its owner",
+            borrowed.last.state() == PopupHandle.State.CLOSED
+                && borrowed.last.closeReason().orElseThrow() == PopupCloseReason.HOST_CLOSED
+                && borrowedOwner.isOpen());
+        NativeScreens.open(client, parent);
+        borrowedOwner.close();
+        var spec =
+            FormSpec.forSchema(SETTINGS)
+                .title(Component.literal("Popup preferences"))
+                .section(
+                    "settings",
+                    Component.literal("Settings"),
+                    FieldViews.number(SETTINGS.field("distance", Integer.class))
+                        .label(Component.literal("Popup distance")))
+                .build();
+        workflow =
+            ClientEditingWorkflow.open(
+                parent,
+                Component.literal("Original preferences owner"),
+                List.of(preferences.form(spec)));
+        NativeScreens.open(client, workflow.screen());
+        navigation =
+            workflow
+                .navigation()
+                .open(new ClientDestination.Document(SETTINGS.id()))
+                .completion()
+                .toCompletableFuture();
+        next(34);
+      }
+      case 34 -> {
+        if (!navigation.isDone()) return false;
+        settingsEditor = workflow.editor(SETTINGS);
+        if (settingsEditor.busy() || settingsEditor.view().snapshot().isEmpty()) return false;
+        sourceBefore = Files.exists(settingsPath) ? Files.readString(settingsPath) : null;
+        distanceBefore = draftDistance();
+        settingsHost =
+            screens.create(
+                workflow.screen(),
+                Component.literal("Original field controls"),
+                scope -> {
+                  settingsAuthors++;
+                  return Views.column(
+                      "settings-root",
+                      Views.text(
+                          "purpose",
+                          text("Retained preferences"),
+                          text("This auxiliary page borrows the original field and save path.")),
+                      Views.action(
+                          "open",
+                          Component.literal("Edit in dialog"),
+                          action(
+                              scope,
+                              () ->
+                                  settingsPopup =
+                                      settingsHost
+                                          .popups()
+                                          .show(
+                                              Component.literal("Edit distance"),
+                                              popup ->
+                                                  settingsEditor
+                                                      .field(
+                                                          popup.scope(),
+                                                          SETTINGS.field("distance", Integer.class))
+                                                      .standard("distance"),
+                                              PopupOptions.dialog().withPreferredSize(360, 200)))));
+                });
+        settingsEditor.openAuxiliary(settingsHost.screen());
+        next(35);
+      }
+      case 35 -> {
+        check(
+            "canonical fields borrow the retained editor through its declared auxiliary entry",
+            NativeScreens.current(client) == settingsHost.screen()
+                && settingsEditor == workflow.editor(SETTINGS)
+                && settingsAuthors == 1);
+        click(settingsHost.screen(), button(settingsHost.screen(), "Edit in dialog"));
+        next(36);
+      }
+      case 36 -> {
+        replace(settingsHost.screen(), input(settingsHost.screen(), "Popup distance"), "1e-");
+        NativeClientProbe.key(settingsHost.screen(), "key.keyboard.enter", true);
+        NativeClientProbe.key(settingsHost.screen(), "key.keyboard.enter", false);
+        next(37);
+      }
+      case 37 -> {
+        check(
+            "canonical popup field retains invalid raw input and the original accepted draft",
+            input(settingsHost.screen(), "Popup distance").getValue().equals("1e-")
+                && draftDistance() == distanceBefore
+                && sameSettingsSource());
+        replace(
+            settingsHost.screen(),
+            input(settingsHost.screen(), "Popup distance"),
+            distanceBefore == 31 ? "32" : "31");
+        NativeClientProbe.key(settingsHost.screen(), "key.keyboard.enter", true);
+        NativeClientProbe.key(settingsHost.screen(), "key.keyboard.enter", false);
+        next(38);
+      }
+      case 38 -> {
+        check(
+            "canonical popup edits the one original draft without persistence",
+            draftDistance() == (distanceBefore == 31 ? 32 : 31)
+                && settingsEditor.dirty()
+                && sameSettingsSource());
+        stage = 99;
+        driver.capture("popup-canonical-field.png", () -> next(39));
+      }
+      case 39 -> {
+        click(settingsHost.screen(), button(settingsHost.screen(), "Close"));
+        next(40);
+      }
+      case 40 -> {
+        check(
+            "popup dismissal keeps the original editor history and source untouched",
+            settingsPopup.state() == PopupHandle.State.CLOSED
+                && settingsEditor == workflow.editor(SETTINGS)
+                && settingsEditor.dirty()
+                && sameSettingsSource());
+        settingsHost.back();
+        next(41);
+      }
+      case 41 -> {
+        check(
+            "auxiliary return restores the original settings owner and its edited draft",
+            NativeScreens.current(client) == workflow.screen()
+                && settingsEditor == workflow.editor(SETTINGS)
+                && draftDistance() == (distanceBefore == 31 ? 32 : 31)
+                && sameSettingsSource());
+        workflow.close();
+        NativeScreens.open(client, parent);
         complete = true;
-        stage = 24;
+        stage = 42;
         return true;
       }
       default -> {}
@@ -545,6 +884,24 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
     return "popup stage=" + stage + " main=" + (main == null ? "none" : main.state());
   }
 
+  private int draftDistance() {
+    var json =
+        settingsEditor
+            .view()
+            .snapshot()
+            .orElseThrow()
+            .inspect()
+            .candidate()
+            .orElseThrow()
+            .authoredJson();
+    return JsonParser.parseString(json).getAsJsonObject().get("distance").getAsInt();
+  }
+
+  private boolean sameSettingsSource() throws Exception {
+    return Objects.equals(
+        sourceBefore, Files.exists(settingsPath) ? Files.readString(settingsPath) : null);
+  }
+
   public JsonObject report() {
     var report = new JsonObject();
     report.addProperty("status", complete ? "PASS" : "RUNNING");
@@ -556,15 +913,36 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
       report.addProperty("anchoredReason", anchored.closeReason().map(Enum::name).orElse("none"));
     }
     report.addProperty("guardCalls", guardCalls);
+    report.addProperty("borrowedBodies", borrowedBodies);
+    report.addProperty("borrowedEffects", borrowedEffects);
+    report.addProperty("settingsAuthors", settingsAuthors);
     report.add("checks", checks);
     report.add("observations", observations);
     return report;
   }
 
   public void close() {
+    if (settingsHost != null && settingsHost.isOpen()) settingsHost.close();
+    if (workflow != null && workflow.isOpen()) workflow.close();
+    if (borrowed != null) {
+      if (NativeScreens.current(client) == borrowed) NativeScreens.open(client, parent);
+      borrowed.close();
+    }
+    if (borrowedOwner != null && borrowedOwner.isOpen()) borrowedOwner.close();
     if (NativeScreens.current(client) == screen()) NativeScreens.open(client, parent);
     if (host.isOpen()) host.close();
     if (originalWidth > 0 && originalHeight > 0)
       NativeClientProbe.resize(client, originalWidth, originalHeight);
+  }
+
+  private record GeometrySnapshot(Optional<PopupLayout.Anchor> value)
+      implements UiSnapshot<Optional<PopupLayout.Anchor>> {
+    public long retainedBytes() {
+      return 96;
+    }
+
+    public boolean sameData(UiSnapshot<?> other) {
+      return other instanceof GeometrySnapshot snapshot && value.equals(snapshot.value());
+    }
   }
 }

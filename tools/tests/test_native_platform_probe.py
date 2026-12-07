@@ -3001,15 +3001,16 @@ class PopupHostQualificationTests(unittest.TestCase):
             'all independent retirement hooks run and cleanup failure stays inspectable',
             'partial construction leaves the original root usable and releases child scopes',
         ]
-        return dict(status='PASS', stage=24, rootAuthors=1, checks=checks,
+        checks.extend(['final borrowed mount closure retires layers without closing its owner', 'READ withdrawal immediately hides popup traversal and narration', 'first Escape discards only the actual local text proposal', 'opening key repeats enter only one borrowed popup body', 'canonical popup edits the one original draft without persistence', 'auxiliary return restores the original settings owner and its edited draft'])
+        return dict(status='PASS', stage=42, rootAuthors=1, borrowedBodies=1, borrowedEffects=1, settingsAuthors=1, checks=checks,
                     observations=[dict(phase=phase, subject='kept') for phase in
                                   ('wide', 'narrow', 'nested', 'anchored', 'closed')],
-                    captures=[{} for _ in range(5)])
+                    captures=[{} for _ in range(7)])
 
     def test_exit_or_pass_label_cannot_replace_modal_behavior_evidence(self):
         value = self.packet()
         self.assertTrue(platform.popup_hosts_match(value))
-        for key, bad in [('stage', 23), ('rootAuthors', 2), ('observations', []),
+        for key, bad in [('stage', 41), ('rootAuthors', 2), ('observations', []),
                          ('checks', []), ('captures', []), ('status', 'RUNNING')]:
             changed = dict(value); changed[key] = bad
             self.assertFalse(platform.popup_hosts_match(changed), key)

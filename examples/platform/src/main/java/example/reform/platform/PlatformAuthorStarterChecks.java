@@ -3,9 +3,9 @@ package example.reform.platform;
 import static example.reform.platform.PlatformWidgets.*;
 
 import com.google.gson.*;
+import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.owner.EditorActor;
-import design.inherent.reform.value.FieldPath;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -187,7 +187,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
             screen() == parent && toggle(parent, "Enable preview").selected());
         result.addProperty("sameParent", true);
         driver.capture(
-            "author-starter-screen",
+            "author-starter-screen.png",
             () -> {
               key(parent, "escape");
               next(6);
@@ -286,7 +286,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
             "real save preserves the original complete three-field source",
             values().get("enabled").getAsBoolean());
         driver.capture(
-            "author-starter-settings",
+            "author-starter-settings.png",
             () -> {
               form.onClose();
               next(16);
@@ -362,7 +362,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
             "subject catalogue creates no competing settings write",
             screenOnly ? !Files.exists(file.getParent()) : Files.readString(file).equals(saved));
         driver.capture(
-            "author-starter-subject",
+            "author-starter-subject.png",
             () -> {
               key(screen(), "escape");
               next(25);

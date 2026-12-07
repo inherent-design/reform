@@ -3930,7 +3930,8 @@ final class MountedUiTree implements AutoCloseable {
     var command =
         node.spec instanceof ViewSpec.Action action ? action.command() : node.disclosureCommand;
     execute(node, command, null);
-    refresh(true);
+    // Navigation and explicit retirement may close this exact root inside the command.
+    if (root.isOpen()) refresh(true);
   }
 
   List<UiDisclosureFailure> disclosureFailures() {

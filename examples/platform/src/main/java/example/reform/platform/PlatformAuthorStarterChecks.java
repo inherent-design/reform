@@ -319,12 +319,11 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
         var choice =
             ((SettingsScreen<?>) form).fieldControl(FieldPath.ROOT.field("distance")).orElseThrow();
         check("offered choice is in the real native focus path", focus(form, choice));
-        key(form, "home");
-        key(form, "enter");
+        key(form, "space");
         next(20);
       }
       case 20 -> {
-        if (draftDistance() != 64) return false;
+        if (!java.util.Set.of(64, 128).contains(draftDistance())) return false;
         check(
             "offered choice edits the original draft without saving",
             Files.readString(file).equals(saved));

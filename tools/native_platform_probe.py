@@ -1908,7 +1908,7 @@ def versioned_settings_match(value):
             return False
         for row, path in zip(recoveries, ("generated", "workflow")):
             before = row["beforeText"]
-            if (row["path"] != path or row["keyboard"] is not True or row["sameEditorBack"] is not True
+            if (row["path"] != path or row["keyboard"] is not True or row["sameHostBack"] is not True
                     or row["initialAutomaticHold"] is not value["automaticReopen"]
                     or not 1 <= row["narrowWidth"] <= 440 or row["effectiveScale"] < 2):
                 return False

@@ -527,13 +527,20 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
       case 16 -> {
         if (NativeScreens.current(client) != readyHost) return false;
         check(
-            "recovery Back retains the same editor and historical source " + index,
+            "recovery Back retains the original host without reviving historical editing " + index,
             Files.readString(source().path()).equals(ORIGINAL)
-                && actionsIdentity
-                    == (workflow == null
-                        ? ((SettingsForm<?>) readyHost).editingActions()
-                        : workflow.editor(source().settings().schema().id()).actions()));
-        recoveryObservation.addProperty("sameEditorBack", true);
+                && !((design.inherent.reform.operation.DocumentActions<?>) actionsIdentity)
+                    .mayInspect());
+        if (workflow != null) {
+          boolean refused = false;
+          try {
+            workflow.editor(source().settings().schema().id());
+          } catch (design.inherent.reform.owner.PolicyRefusal ended) {
+            refused = true;
+          }
+          check("workflow cannot reopen a retired current-schema editor " + index, refused);
+        }
+        recoveryObservation.addProperty("sameHostBack", true);
         recoveries.add(recoveryObservation);
         if (workflow != null) {
           workflow.close();

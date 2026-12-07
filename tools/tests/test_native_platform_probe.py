@@ -88,7 +88,7 @@ class VersionedSettingsEvidenceTests(unittest.TestCase):
             recoveries.append(dict(path=path, beforeText=before,
                 restoredText=json.dumps(dict(schemaVersion=1, values=dict(distance=7, label="historical"))),
                 backupHash=hashlib.sha256(before.encode()).hexdigest(), initialAutomaticHold=False,
-                keyboard=True, sameEditorBack=True, narrowWidth=320, effectiveScale=3,
+                keyboard=True, sameHostBack=True, narrowWidth=320, effectiveScale=3,
                 narration="Settings recovery. Saved source version 1",
                 selectedPoint=f"00000000-0000-0000-0000-{index + 1:012d}",
                 restoreOperation=f"00000000-0000-0000-0000-{index + 3:012d}"))
@@ -109,7 +109,7 @@ class VersionedSettingsEvidenceTests(unittest.TestCase):
 
     def test_restore_identity_exact_backup_and_actual_auto_hold_are_required(self):
         for key, invalid in (("selectedPoint", "not-an-operation"), ("backupHash", "0" * 64),
-                             ("keyboard", False), ("sameEditorBack", False),
+                             ("keyboard", False), ("sameHostBack", False),
                              ("restoredText", '{"schemaVersion":2}')):
             value = self.packet(); value["recoveries"][0][key] = invalid
             self.assertFalse(platform.versioned_settings_match(value), key)

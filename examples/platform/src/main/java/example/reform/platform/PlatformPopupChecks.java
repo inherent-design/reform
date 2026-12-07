@@ -1085,7 +1085,10 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
       }
       case 47 -> {
         var actual = input(edgeHost.screen(), "Scaled input");
-        NativeClientProbe.pointerDown(edgeHost.screen(), actual.getX() + 8, actual.getY() + 8);
+        check(
+            "inner text press admits actual native pointer capture",
+            NativeClientProbe.pointerDown(edgeHost.screen(), actual.getX() + 8, actual.getY() + 8)
+                && edgeHost.popups().isDragging());
         NativeClientProbe.drag(edgeHost.screen(), 1, 1, -8, -8);
         NativeClientProbe.pointerUp(edgeHost.screen(), 1, 1);
         next(48);

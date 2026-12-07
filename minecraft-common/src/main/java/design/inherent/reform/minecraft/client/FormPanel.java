@@ -760,6 +760,7 @@ final class FormPanel extends ScrollFrame {
         || spec instanceof UiLayout.Insets
         || spec instanceof BackgroundSpec
         || spec instanceof ClipSpec
+        || spec == PopupAnchorSpec.INSTANCE
         || spec instanceof GridGeometry
         || spec == Cell.INSTANCE))
       throw new IllegalArgumentException("Use a declared measured container");

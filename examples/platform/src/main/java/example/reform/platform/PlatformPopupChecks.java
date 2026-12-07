@@ -552,8 +552,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   }
 
   public void close() {
-    NativeClientProbe.resize(client, originalWidth, originalHeight);
-    if (host.isOpen()) host.close();
     if (NativeScreens.current(client) == screen()) NativeScreens.open(client, parent);
+    if (host.isOpen()) host.close();
+    if (originalWidth > 0 && originalHeight > 0)
+      NativeClientProbe.resize(client, originalWidth, originalHeight);
   }
 }

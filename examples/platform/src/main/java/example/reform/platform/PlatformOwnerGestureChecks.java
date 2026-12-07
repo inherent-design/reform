@@ -520,90 +520,93 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 48));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, ignored) -> {
-                  var read =
-                      scope.observe(
-                          sourceKey,
-                          new UiRead<>() {
-                            public UiObservation<UiValueGesture.OwnedValue<Stamp, Double>>
-                                snapshot() {
-                              return publication;
-                            }
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, ignored) -> {
+                      var read =
+                          scope.observe(
+                              sourceKey,
+                              new UiRead<>() {
+                                public UiObservation<UiValueGesture.OwnedValue<Stamp, Double>>
+                                    snapshot() {
+                                  return publication;
+                                }
 
-                            public UiDisclosure disclosure() {
-                              return readGrant;
-                            }
-                          });
-                  var editing = scope.observe(editKey, () -> editPublication);
-                  var tuning =
-                      scope.derive(
-                          new UiReadKey<ScalarSliderParts.Tuning>(
-                              DocumentId.parse("example:owner_slider_tuning"),
-                              SnapshotPolicy.immutable(),
-                              SnapshotContext.Limits.CONFIGURATION,
-                              128,
-                              value -> 64),
-                          List.of(),
-                          values -> ScalarSliderParts.Tuning.DEFAULT);
-                  return Views.scalarSlider(
-                      "owner_amount",
-                      ScalarSliderParts.owner(
-                          UiText.of(Component.literal("Amount")),
-                          UiText.of(Component.literal("One original owner edit")),
-                          NUMBER,
-                          read,
-                          new UiCommand<UiValueGesture.OwnerEdit<Stamp, Double>>() {
-                            public List<UiRead<?>> dependencies() {
-                              return List.of(read, editing);
-                            }
+                                public UiDisclosure disclosure() {
+                                  return readGrant;
+                                }
+                              });
+                      var editing = scope.observe(editKey, () -> editPublication);
+                      var tuning =
+                          scope.derive(
+                              new UiReadKey<ScalarSliderParts.Tuning>(
+                                  DocumentId.parse("example:owner_slider_tuning"),
+                                  SnapshotPolicy.immutable(),
+                                  SnapshotContext.Limits.CONFIGURATION,
+                                  128,
+                                  value -> 64),
+                              List.of(),
+                              values -> ScalarSliderParts.Tuning.DEFAULT);
+                      return Views.scalarSlider(
+                          "owner_amount",
+                          ScalarSliderParts.owner(
+                              UiText.of(Component.literal("Amount")),
+                              UiText.of(Component.literal("One original owner edit")),
+                              NUMBER,
+                              read,
+                              new UiCommand<UiValueGesture.OwnerEdit<Stamp, Double>>() {
+                                public List<UiRead<?>> dependencies() {
+                                  return List.of(read, editing);
+                                }
 
-                            public UiAvailability availability() {
-                              read.snapshot().value();
-                              return editing.snapshot().value()
-                                  ? UiAvailability.READY
-                                  : UiAvailability.blocked(
-                                      "owner.edit_denied", "The key is read-only.");
-                            }
+                                public UiAvailability availability() {
+                                  read.snapshot().value();
+                                  return editing.snapshot().value()
+                                      ? UiAvailability.READY
+                                      : UiAvailability.blocked(
+                                          "owner.edit_denied", "The key is read-only.");
+                                }
 
-                            public UiActionResult invoke(
-                                UiValueGesture.OwnerEdit<Stamp, Double> edit) {
-                              if (!client.isSameThread())
-                                throw new AssertionError("Original owner thread required");
-                              calls++;
-                              received = edit;
-                              if (!owner.isOpen()
-                                  || !readable
-                                  || !editable
-                                  || !edit.stamp().equals(new Stamp(keyId, revision)))
-                                return new UiActionResult.Refused(
-                                    new PolicyRefusal(
-                                            "owner.stale_key", "Select the current key again.")
-                                        .report(),
-                                    Optional.empty());
-                              var encoded =
-                                  NUMBER
-                                      .codec()
-                                      .encodeStart(
-                                          com.mojang.serialization.JsonOps.INSTANCE, edit.value());
-                              if (encoded.error().isPresent())
-                                throw new AssertionError("Original complete type refused value");
-                              undo.push(amount);
-                              redo.clear();
-                              amount = edit.value();
-                              revision++;
-                              accepted++;
-                              publish();
-                              return new UiActionResult.Applied();
-                            }
-                          },
-                          tuning));
-                },
-                "original_owner",
-                bounds,
-                theme());
+                                public UiActionResult invoke(
+                                    UiValueGesture.OwnerEdit<Stamp, Double> edit) {
+                                  if (!client.isSameThread())
+                                    throw new AssertionError("Original owner thread required");
+                                  calls++;
+                                  received = edit;
+                                  if (!owner.isOpen()
+                                      || !readable
+                                      || !editable
+                                      || !edit.stamp().equals(new Stamp(keyId, revision)))
+                                    return new UiActionResult.Refused(
+                                        new PolicyRefusal(
+                                                "owner.stale_key", "Select the current key again.")
+                                            .report(),
+                                        Optional.empty());
+                                  var encoded =
+                                      NUMBER
+                                          .codec()
+                                          .encodeStart(
+                                              com.mojang.serialization.JsonOps.INSTANCE,
+                                              edit.value());
+                                  if (encoded.error().isPresent())
+                                    throw new AssertionError(
+                                        "Original complete type refused value");
+                                  undo.push(amount);
+                                  redo.clear();
+                                  amount = edit.value();
+                                  revision++;
+                                  accepted++;
+                                  publish();
+                                  return new UiActionResult.Applied();
+                                }
+                              },
+                              tuning));
+                    },
+                    "original_owner")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
       undoButton =

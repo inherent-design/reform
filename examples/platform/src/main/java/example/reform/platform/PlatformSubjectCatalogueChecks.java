@@ -344,150 +344,152 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, unused) -> {
-                  form =
-                      SubjectForms.of(
-                          scope,
-                          DocumentId.parse("example:catalogue_subject"),
-                          TYPE,
-                          new Subject(true, 0, "demo", .2),
-                          ui -> {
-                            authors++;
-                            ui.row(
-                                "identity",
-                                row -> {
-                                  row.toggle(
-                                          "enabled",
-                                          new UiLens<>(
-                                              Subject::enabled,
-                                              (before, value) ->
-                                                  new Subject(
-                                                      value,
-                                                      before.kind(),
-                                                      before.caption(),
-                                                      before.amount())))
-                                      .label(text("Enabled"));
-                                  row.choice(
-                                          "kind",
-                                          KIND.type(),
-                                          new UiLens<>(
-                                              Subject::kind,
-                                              (before, value) ->
-                                                  new Subject(
-                                                      before.enabled(),
-                                                      value,
-                                                      before.caption(),
-                                                      before.amount())),
-                                          List.of(
-                                              new ControlChoice<>("first", text("First"), 0),
-                                              new ControlChoice<>("second", text("Second"), 1)))
-                                      .label(text("Kind"));
-                                });
-                            ui.text(
-                                    "caption",
-                                    CAPTION.type(),
-                                    new UiLens<>(
-                                        Subject::caption,
-                                        (before, value) ->
-                                            new Subject(
-                                                before.enabled(),
-                                                before.kind(),
-                                                value,
-                                                before.amount())))
-                                .label(text("Caption"));
-                            var enabled =
-                                ui.context()
-                                    .equalTo(
-                                        "enabled-condition",
-                                        ENABLED.type(),
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, unused) -> {
+                      form =
+                          SubjectForms.of(
+                              scope,
+                              DocumentId.parse("example:catalogue_subject"),
+                              TYPE,
+                              new Subject(true, 0, "demo", .2),
+                              ui -> {
+                                authors++;
+                                ui.row(
+                                    "identity",
+                                    row -> {
+                                      row.toggle(
+                                              "enabled",
+                                              new UiLens<>(
+                                                  Subject::enabled,
+                                                  (before, value) ->
+                                                      new Subject(
+                                                          value,
+                                                          before.kind(),
+                                                          before.caption(),
+                                                          before.amount())))
+                                          .label(text("Enabled"));
+                                      row.choice(
+                                              "kind",
+                                              KIND.type(),
+                                              new UiLens<>(
+                                                  Subject::kind,
+                                                  (before, value) ->
+                                                      new Subject(
+                                                          before.enabled(),
+                                                          value,
+                                                          before.caption(),
+                                                          before.amount())),
+                                              List.of(
+                                                  new ControlChoice<>("first", text("First"), 0),
+                                                  new ControlChoice<>("second", text("Second"), 1)))
+                                          .label(text("Kind"));
+                                    });
+                                ui.text(
+                                        "caption",
+                                        CAPTION.type(),
                                         new UiLens<>(
-                                            Subject::enabled,
-                                            (before, value) ->
-                                                new Subject(
-                                                    value,
-                                                    before.kind(),
-                                                    before.caption(),
-                                                    before.amount())),
-                                        true);
-                            var reset =
-                                ui.context()
-                                    .binding(
-                                        "reset-amount-binding",
-                                        AMOUNT_TYPE,
-                                        new UiLens<>(
-                                            Subject::amount,
+                                            Subject::caption,
                                             (before, value) ->
                                                 new Subject(
                                                     before.enabled(),
                                                     before.kind(),
-                                                    before.caption(),
-                                                    value)));
-                            ui.when(
-                                "details",
-                                enabled,
-                                details -> {
-                                  details.group(
-                                      "amount-group",
-                                      Component.literal("Numeric controls"),
-                                      group ->
-                                          group
-                                              .number(
-                                                  "amount",
-                                                  AMOUNT_TYPE,
-                                                  new UiLens<>(
-                                                      Subject::amount,
-                                                      (before, value) ->
-                                                          new Subject(
-                                                              before.enabled(),
-                                                              before.kind(),
-                                                              before.caption(),
-                                                              value)))
-                                              .label(text("Amount"))
-                                              .help(text("Fraction from zero to one"))
-                                              .presentation(NumberControlMode.SLIDER_WITH_INPUT));
-                                  details.action(
-                                      "reset-amount",
-                                      text("Reset amount"),
-                                      text("Set this subject's amount to 0.2"),
-                                      new UiCommand<Void>() {
-                                        public List<UiRead<?>> dependencies() {
-                                          return reset.changes().dependencies();
-                                        }
+                                                    value,
+                                                    before.amount())))
+                                    .label(text("Caption"));
+                                var enabled =
+                                    ui.context()
+                                        .equalTo(
+                                            "enabled-condition",
+                                            ENABLED.type(),
+                                            new UiLens<>(
+                                                Subject::enabled,
+                                                (before, value) ->
+                                                    new Subject(
+                                                        value,
+                                                        before.kind(),
+                                                        before.caption(),
+                                                        before.amount())),
+                                            true);
+                                var reset =
+                                    ui.context()
+                                        .binding(
+                                            "reset-amount-binding",
+                                            AMOUNT_TYPE,
+                                            new UiLens<>(
+                                                Subject::amount,
+                                                (before, value) ->
+                                                    new Subject(
+                                                        before.enabled(),
+                                                        before.kind(),
+                                                        before.caption(),
+                                                        value)));
+                                ui.when(
+                                    "details",
+                                    enabled,
+                                    details -> {
+                                      details.group(
+                                          "amount-group",
+                                          Component.literal("Numeric controls"),
+                                          group ->
+                                              group
+                                                  .number(
+                                                      "amount",
+                                                      AMOUNT_TYPE,
+                                                      new UiLens<>(
+                                                          Subject::amount,
+                                                          (before, value) ->
+                                                              new Subject(
+                                                                  before.enabled(),
+                                                                  before.kind(),
+                                                                  before.caption(),
+                                                                  value)))
+                                                  .label(text("Amount"))
+                                                  .help(text("Fraction from zero to one"))
+                                                  .presentation(
+                                                      NumberControlMode.SLIDER_WITH_INPUT));
+                                      details.action(
+                                          "reset-amount",
+                                          text("Reset amount"),
+                                          text("Set this subject's amount to 0.2"),
+                                          new UiCommand<Void>() {
+                                            public List<UiRead<?>> dependencies() {
+                                              return reset.changes().dependencies();
+                                            }
 
-                                        public UiAvailability availability() {
-                                          return reset.changes().availability();
-                                        }
+                                            public UiAvailability availability() {
+                                              return reset.changes().availability();
+                                            }
 
-                                        public UiActionResult invoke(Void ignored) {
-                                          return reset.changes().invoke(.2);
-                                        }
-                                      });
-                                });
-                            ui.information(
-                                "purpose",
-                                text("Subject controls"),
-                                text(
-                                    "Edits apply only to this local subject. Enter accepts an exact input; Escape discards it."));
-                            ui.custom(
-                                "accepted",
-                                context -> {
-                                  customAuthors++;
-                                  return Views.text(
-                                      "value",
-                                      text("Accepted caption"),
-                                      UiText.from(
-                                          context.value(),
-                                          value -> Component.literal(value.caption())));
-                                });
-                          });
-                  return form.content();
-                },
-                "catalogue",
-                bounds,
-                theme());
+                                            public UiActionResult invoke(Void ignored) {
+                                              return reset.changes().invoke(.2);
+                                            }
+                                          });
+                                    });
+                                ui.information(
+                                    "purpose",
+                                    text("Subject controls"),
+                                    text(
+                                        "Edits apply only to this local subject. Enter accepts an exact input; Escape discards it."));
+                                ui.custom(
+                                    "accepted",
+                                    context -> {
+                                      customAuthors++;
+                                      return Views.text(
+                                          "value",
+                                          text("Accepted caption"),
+                                          UiText.from(
+                                              context.value(),
+                                              value -> Component.literal(value.caption())));
+                                    });
+                              });
+                      return form.content();
+                    },
+                    "catalogue")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
     }

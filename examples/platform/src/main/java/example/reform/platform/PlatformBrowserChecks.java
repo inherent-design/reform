@@ -648,13 +648,12 @@ final class PlatformBrowserChecks implements PlatformFormProbe.Scene {
       var bounds = bounds();
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, props) -> content(scope),
-                "fixed",
-                bounds,
-                theme);
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component((scope, props) -> content(scope), "fixed")
+                .bounds(bounds)
+                .theme(theme)
+                .build();
       else mount.reflow(bounds, theme);
       addRenderableWidget(mount);
     }

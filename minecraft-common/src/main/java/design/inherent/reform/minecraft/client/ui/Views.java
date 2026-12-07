@@ -172,8 +172,16 @@ public final class Views {
     return new ViewSpec.Action(key, label, help, command);
   }
 
+  public static ViewSpec action(String key, Component label, UiCommand<Void> command) {
+    return action(key, UiText.of(label), UiText.of(Component.empty()), command);
+  }
+
   public static ViewSpec column(String key, List<ViewSpec> children) {
     return new ViewSpec.Column(key, children);
+  }
+
+  public static ViewSpec column(String key, ViewSpec... children) {
+    return column(key, List.copyOf(java.util.Arrays.asList(children.clone())));
   }
 
   public static ViewSpec row(

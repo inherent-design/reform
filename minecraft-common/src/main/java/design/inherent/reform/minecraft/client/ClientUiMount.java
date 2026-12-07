@@ -1,5 +1,6 @@
 package design.inherent.reform.minecraft.client;
 
+import design.inherent.reform.minecraft.client.ui.UiBody;
 import design.inherent.reform.minecraft.client.ui.UiComponent;
 import design.inherent.reform.minecraft.client.ui.UiReadingContent;
 import design.inherent.reform.minecraft.client.ui.UiRowFailure;
@@ -49,7 +50,61 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
             });
   }
 
-  public static <P> ClientUiMount mount(
+  public static Builder builder(ClientViewContext context) {
+    return new Builder(context);
+  }
+
+  /** Pure configuration until build; a built viewport owns its captured configuration. */
+  public static final class Builder {
+    private final ClientViewContext context;
+    private UiBody body;
+    private UiLimits limits = UiLimits.STANDARD;
+    private FormGeometry.Placement bounds;
+    private ClientTheme theme;
+
+    private Builder(ClientViewContext context) {
+      this.context = Objects.requireNonNull(context);
+    }
+
+    public <P> Builder component(UiComponent<P> component, P props) {
+      Objects.requireNonNull(component);
+      Objects.requireNonNull(props);
+      body = scope -> component.build(scope, props);
+      return this;
+    }
+
+    public Builder component(UiBody body) {
+      this.body = Objects.requireNonNull(body);
+      return this;
+    }
+
+    public Builder bounds(FormGeometry.Placement bounds) {
+      this.bounds = Objects.requireNonNull(bounds);
+      return this;
+    }
+
+    public Builder limits(UiLimits limits) {
+      this.limits = Objects.requireNonNull(limits);
+      return this;
+    }
+
+    public Builder theme(ClientTheme theme) {
+      this.theme = Objects.requireNonNull(theme);
+      return this;
+    }
+
+    public ClientUiMount build() {
+      if (body == null || bounds == null || theme == null)
+        throw new IllegalStateException(
+            "Declare the component, content bounds, and actual host theme");
+      if (bounds.width() < 1 || bounds.height() < 1)
+        throw new IllegalArgumentException("A component viewport needs positive content bounds");
+      return mount(
+          context, limits, (scope, captured) -> captured.build(scope), body, bounds, theme);
+    }
+  }
+
+  private static <P> ClientUiMount mount(
       ClientViewContext context,
       UiLimits limits,
       UiComponent<P> component,

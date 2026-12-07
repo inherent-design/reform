@@ -4384,13 +4384,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
       if (mount == null) {
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, ignored) -> component(scope, editor),
-                "browser",
-                bounds,
-                ClientTheme.standard());
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component((scope, ignored) -> component(scope, editor), "browser")
+                .bounds(bounds)
+                .theme(ClientTheme.standard())
+                .build();
       } else mount.reflow(bounds, ClientTheme.standard());
       mount.visible(true);
       addRenderableWidget(mount);

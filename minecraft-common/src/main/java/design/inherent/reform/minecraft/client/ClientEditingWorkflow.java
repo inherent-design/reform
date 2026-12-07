@@ -1303,13 +1303,12 @@ public final class ClientEditingWorkflow implements AutoCloseable {
           new FormGeometry.Placement(
               0, 0, Math.max(1, overview.width), Math.max(1, overview.height));
       overview.developerInspection =
-          ClientUiMount.mount(
-              new ClientViewContext(lifetime),
-              design.inherent.reform.presentation.ui.UiLimits.STANDARD,
-              ClientUiInspector.component(options),
-              target,
-              offer,
-              overview.theme());
+          ClientUiMount.builder(new ClientViewContext(lifetime))
+              .limits(design.inherent.reform.presentation.ui.UiLimits.STANDARD)
+              .component(ClientUiInspector.component(options), target)
+              .bounds(offer)
+              .theme(overview.theme())
+              .build();
       overview.developerInspection.statusAnnouncements(overview);
     } catch (RuntimeException | Error failed) {
       primary = failed;

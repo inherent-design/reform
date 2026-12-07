@@ -596,31 +596,33 @@ final class PlatformCallerGestureChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 48));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, ignored) -> {
-                  cell =
-                      scope.local(
-                          new ViewStateKey<>(DocumentId.parse("example:caller_ruler"), NUMBER), 7);
-                  var tuning =
-                      scope.local(
-                          new ViewStateKey<>(
-                              DocumentId.parse("example:caller_ruler_tuning"),
-                              RecordTypes.record(ScalarSliderParts.Tuning.class).build()),
-                          ScalarSliderParts.Tuning.DEFAULT);
-                  return Views.scalarSlider(
-                      "ruler",
-                      ScalarSliderParts.local(
-                          UiText.of(Component.literal("Tool scale")),
-                          UiText.of(Component.empty()),
-                          NUMBER,
-                          cell,
-                          tuning));
-                },
-                "tool",
-                bounds,
-                theme());
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, ignored) -> {
+                      cell =
+                          scope.local(
+                              new ViewStateKey<>(DocumentId.parse("example:caller_ruler"), NUMBER),
+                              7);
+                      var tuning =
+                          scope.local(
+                              new ViewStateKey<>(
+                                  DocumentId.parse("example:caller_ruler_tuning"),
+                                  RecordTypes.record(ScalarSliderParts.Tuning.class).build()),
+                              ScalarSliderParts.Tuning.DEFAULT);
+                      return Views.scalarSlider(
+                          "ruler",
+                          ScalarSliderParts.local(
+                              UiText.of(Component.literal("Tool scale")),
+                              UiText.of(Component.empty()),
+                              NUMBER,
+                              cell,
+                              tuning));
+                    },
+                    "tool")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
       other =

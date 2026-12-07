@@ -491,13 +491,12 @@ final class PlatformClipChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, ignored) -> content(scope),
-                "fixed",
-                bounds,
-                theme());
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component((scope, ignored) -> content(scope), "fixed")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
       mount.statusAnnouncements(this);

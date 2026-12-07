@@ -4,6 +4,7 @@ import design.inherent.reform.definition.DocumentId;
 import design.inherent.reform.owner.OwnerContext;
 import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.ViewStateKey;
+import design.inherent.reform.value.ValueType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -169,8 +170,11 @@ public final class UiScope implements AutoCloseable {
   }
 
   private final class Cell<T> extends Node<T> implements UiLocal<T> {
-    Cell(UiCaptureKey<T> key, T initial) {
+    final ValueType<T> literalType;
+
+    Cell(UiCaptureKey<T> key, T initial, ValueType<T> literalType) {
       super(key);
+      this.literalType = literalType;
       publish(kernel.pure(Set.of(), () -> key.capture(initial)));
     }
 
@@ -863,12 +867,35 @@ public final class UiScope implements AutoCloseable {
     return cell(state, initial);
   }
 
+  /** Scope-local keyed state. Repeated access retains the original exact type, key, and value. */
+  public <T> UiLocal<T> local(String key, ValueType<T> type, T initial) {
+    requireWrite();
+    Objects.requireNonNull(type);
+    if (key == null || key.length() > 128 || !key.matches("[a-z0-9_./-]+"))
+      throw new IllegalArgumentException(
+          "Use a nonempty local key of at most 128 identity characters");
+    var id = new DocumentId("reform", "local/" + key);
+    var existing = nodes.get(id);
+    if (existing != null) {
+      if (!(existing instanceof UiScope.Cell<?> cell) || cell.literalType != type) throw mismatch();
+      // The exact minted ValueType identity above establishes this cell's type parameter.
+      @SuppressWarnings("unchecked")
+      var typed = (UiLocal<T>) existing;
+      return typed;
+    }
+    return cell(new ViewStateKey<>(id, type), initial, type);
+  }
+
   /** Internal transient controller data; never admitted as a portable bookmark. */
   <T> UiLocal<T> transientState(UiReadKey<T> state, T initial) {
     return cell(state, initial);
   }
 
   private <T> UiLocal<T> cell(UiCaptureKey<T> state, T initial) {
+    return cell(state, initial, null);
+  }
+
+  private <T> UiLocal<T> cell(UiCaptureKey<T> state, T initial, ValueType<T> literalType) {
     requireWrite();
     Objects.requireNonNull(state);
     var existing = nodes.get(state.id());
@@ -880,7 +907,7 @@ public final class UiScope implements AutoCloseable {
     }
     if (kernel.states >= kernel.limits.maximumStates())
       throw budget("Presentation state admission is full");
-    var cell = new Cell<>(state, initial);
+    var cell = new Cell<>(state, initial, literalType);
     nodes.put(state.id(), cell);
     kernel.states++;
     return cell;

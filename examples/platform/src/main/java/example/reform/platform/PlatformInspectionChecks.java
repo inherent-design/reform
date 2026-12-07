@@ -396,70 +396,70 @@ final class PlatformInspectionChecks implements PlatformFormProbe.Scene {
     protected void init() {
       if (target == null) {
         target =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, unused) -> {
-                  factories++;
-                  var input =
-                      scope.observe(
-                          key,
-                          new UiRead<>() {
-                            public UiObservation<String> snapshot() {
-                              reads++;
-                              return new UiObservation.Available<>(
-                                  key.capture("Private tool value"), epoch);
-                            }
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, unused) -> {
+                      factories++;
+                      var input =
+                          scope.observe(
+                              key,
+                              new UiRead<>() {
+                                public UiObservation<String> snapshot() {
+                                  reads++;
+                                  return new UiObservation.Available<>(
+                                      key.capture("Private tool value"), epoch);
+                                }
 
-                            public UiDisclosure disclosure() {
-                              return admission;
-                            }
-                          });
-                  var children = new ArrayList<ViewSpec>();
-                  children.add(
-                      Views.text(
-                          "original",
-                          Component.literal("Original caller-owned tool"),
-                          Component.literal("No document, editor, or persistence backend.")));
-                  children.add(
-                      Views.action(
-                          "private-command",
-                          UiText.of(Component.literal("Private tool action")),
-                          UiText.of(Component.literal("Private help")),
-                          new UiCommand<>() {
-                            public UiAvailability availability() {
-                              return UiAvailability.READY;
-                            }
+                                public UiDisclosure disclosure() {
+                                  return admission;
+                                }
+                              });
+                      var children = new ArrayList<ViewSpec>();
+                      children.add(
+                          Views.text(
+                              "original",
+                              Component.literal("Original caller-owned tool"),
+                              Component.literal("No document, editor, or persistence backend.")));
+                      children.add(
+                          Views.action(
+                              "private-command",
+                              UiText.of(Component.literal("Private tool action")),
+                              UiText.of(Component.literal("Private help")),
+                              new UiCommand<>() {
+                                public UiAvailability availability() {
+                                  return UiAvailability.READY;
+                                }
 
-                            public UiActionResult invoke(Void ignored) {
-                              targetActions++;
-                              return new UiActionResult.Applied();
-                            }
-                          }));
-                  for (int i = 0; i < 48; i++)
-                    children.add(
-                        Views.text(
-                            "private-row-" + i,
-                            UiText.of(Component.literal("Private caption " + i)),
-                            UiText.from(
-                                input,
-                                value -> {
-                                  projections++;
-                                  return Component.literal(value);
-                                })));
-                  return Views.column("original-tool", children);
-                },
-                "fixed",
-                targetBounds(),
-                theme());
+                                public UiActionResult invoke(Void ignored) {
+                                  targetActions++;
+                                  return new UiActionResult.Applied();
+                                }
+                              }));
+                      for (int i = 0; i < 48; i++)
+                        children.add(
+                            Views.text(
+                                "private-row-" + i,
+                                UiText.of(Component.literal("Private caption " + i)),
+                                UiText.from(
+                                    input,
+                                    value -> {
+                                      projections++;
+                                      return Component.literal(value);
+                                    })));
+                      return Views.column("original-tool", children);
+                    },
+                    "fixed")
+                .bounds(targetBounds())
+                .theme(theme())
+                .build();
         inspector =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                ClientUiInspector.component(),
-                PlatformInspectionChecks.this::inspect,
-                inspectorBounds(),
-                theme());
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(ClientUiInspector.component(), PlatformInspectionChecks.this::inspect)
+                .bounds(inspectorBounds())
+                .theme(theme())
+                .build();
       } else {
         target.reflow(targetBounds(), theme());
         inspector.reflow(inspectorBounds(), theme());

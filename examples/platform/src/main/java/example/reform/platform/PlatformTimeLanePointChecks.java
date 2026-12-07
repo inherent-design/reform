@@ -992,138 +992,141 @@ final class PlatformTimeLanePointChecks implements PlatformFormProbe.Scene {
               8, 8, Math.max(1, width - 16 - widthInset), Math.max(1, height - 42));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, props) -> {
-                  var source = scope.observe(laneKey, () -> lanePublication);
-                  var selectedPoint = scope.observe(pointKey, () -> pointPublication);
-                  var ready = scope.observe(readyKey, () -> readyPublication);
-                  var display = scope.observe(windowKey, () -> windowPublication);
-                  var selection =
-                      new UiCommand<UiTimeLane.Selection<Stamp>>() {
-                        public UiAvailability availability() {
-                          return UiAvailability.READY;
-                        }
-
-                        public UiActionResult invoke(UiTimeLane.Selection<Stamp> request) {
-                          if (!stamp().equals(request.stamp())
-                              || !"key:selected".equals(request.keyId()))
-                            return new UiActionResult.Refused(
-                                new PolicyRefusal(
-                                        "owner.selection_unavailable",
-                                        "This fixture edits its original selected point only.")
-                                    .report(),
-                                Optional.empty());
-                          return new UiActionResult.Applied();
-                        }
-                      };
-                  var edits =
-                      new UiCommand<UiValueGesture.OwnerEdit<Stamp, Point>>() {
-                        public List<UiRead<?>> dependencies() {
-                          return List.of(ready);
-                        }
-
-                        public UiAvailability availability() {
-                          return ready.snapshot().value()
-                              ? UiAvailability.READY
-                              : UiAvailability.blocked(
-                                  "owner.read_only", "The original point is read-only.");
-                        }
-
-                        public UiActionResult invoke(UiValueGesture.OwnerEdit<Stamp, Point> edit) {
-                          calls++;
-                          if (!editable
-                              || !stamp().equals(edit.stamp())
-                              || edit.value().time() >= unrelated.time()
-                              || edit.value().curve() != point.curve())
-                            return new UiActionResult.Refused(
-                                new PolicyRefusal(
-                                        "owner.point_changed",
-                                        "The original point changed or collides with another key.")
-                                    .report(),
-                                Optional.empty());
-                          undo.push(point);
-                          redo.clear();
-                          point = edit.value();
-                          revision++;
-                          publish();
-                          return new UiActionResult.Applied();
-                        }
-                      };
-                  var laneParts =
-                      new TimeLaneParts<>(
-                          UiText.of(Component.literal("Brightness keys")),
-                          UiText.of(
-                              Component.literal(
-                                  "One original point, atomic coupled edit, and native Undo/Redo.")),
-                          parameter,
-                          source,
-                          selection,
-                          display);
-                  var binding =
-                      new UiTimeLanePoint.Binding<>(
-                          selectedPoint,
-                          type,
-                          edits,
-                          Stamp::keyId,
-                          new UiTimeLanePoint.Projection<Point>() {
-                            public TimeLane.Position coordinates(Point p) {
-                              return new TimeLane.Position(
-                                  new TimeCurve.Sample(TICKS, p.time()), p.value());
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, props) -> {
+                      var source = scope.observe(laneKey, () -> lanePublication);
+                      var selectedPoint = scope.observe(pointKey, () -> pointPublication);
+                      var ready = scope.observe(readyKey, () -> readyPublication);
+                      var display = scope.observe(windowKey, () -> windowPublication);
+                      var selection =
+                          new UiCommand<UiTimeLane.Selection<Stamp>>() {
+                            public UiAvailability availability() {
+                              return UiAvailability.READY;
                             }
 
-                            public Point propose(Point p, TimeLane.Position position) {
-                              projectionCalls++;
-                              lastProposal =
-                                  new Point(position.sample().time(), position.value(), p.curve());
-                              return lastProposal;
-                            }
-                          });
-                  var steps = new TimeLaneParts.PointSteps(1, .5, .1);
-                  return entry
-                      ? TimeLaneViews.pointEditor(
-                          "original_point_entry",
-                          laneParts,
-                          binding,
-                          steps,
-                          new UiTimeLanePoint.TextAdapter<Point>() {
-                            public UiTimeLanePoint.EntryText format(Point p) {
-                              return new UiTimeLanePoint.EntryText(
-                                  Double.toString(p.time()), Double.toString(p.value()));
-                            }
-
-                            public design.inherent.reform.validation.DecodedValue<Point> parse(
-                                Point basis, UiTimeLanePoint.EntryText text) {
-                              try {
-                                return design.inherent.reform.validation.DecodedValue.success(
-                                    new Point(
-                                        nativeDouble(text.time()),
-                                        nativeDouble(text.value()),
-                                        basis.curve()));
-                              } catch (NumberFormatException refused) {
-                                return design.inherent.reform.validation.DecodedValue.failure(
+                            public UiActionResult invoke(UiTimeLane.Selection<Stamp> request) {
+                              if (!stamp().equals(request.stamp())
+                                  || !"key:selected".equals(request.keyId()))
+                                return new UiActionResult.Refused(
                                     new PolicyRefusal(
-                                            "owner.point_text",
-                                            "Enter a finite time and value in the original authored units.")
-                                        .report());
-                              }
+                                            "owner.selection_unavailable",
+                                            "This fixture edits its original selected point only.")
+                                        .report(),
+                                    Optional.empty());
+                              return new UiActionResult.Applied();
                             }
-                          },
-                          new TimeLaneParts.EntryLabels(
-                              UiText.of(Component.literal("Time (authored ticks)")),
+                          };
+                      var edits =
+                          new UiCommand<UiValueGesture.OwnerEdit<Stamp, Point>>() {
+                            public List<UiRead<?>> dependencies() {
+                              return List.of(ready);
+                            }
+
+                            public UiAvailability availability() {
+                              return ready.snapshot().value()
+                                  ? UiAvailability.READY
+                                  : UiAvailability.blocked(
+                                      "owner.read_only", "The original point is read-only.");
+                            }
+
+                            public UiActionResult invoke(
+                                UiValueGesture.OwnerEdit<Stamp, Point> edit) {
+                              calls++;
+                              if (!editable
+                                  || !stamp().equals(edit.stamp())
+                                  || edit.value().time() >= unrelated.time()
+                                  || edit.value().curve() != point.curve())
+                                return new UiActionResult.Refused(
+                                    new PolicyRefusal(
+                                            "owner.point_changed",
+                                            "The original point changed or collides with another key.")
+                                        .report(),
+                                    Optional.empty());
+                              undo.push(point);
+                              redo.clear();
+                              point = edit.value();
+                              revision++;
+                              publish();
+                              return new UiActionResult.Applied();
+                            }
+                          };
+                      var laneParts =
+                          new TimeLaneParts<>(
+                              UiText.of(Component.literal("Brightness keys")),
                               UiText.of(
                                   Component.literal(
-                                      "Exact text for this owner's native double tick coordinate.")),
-                              UiText.of(Component.literal("Brightness value")),
-                              UiText.of(
-                                  Component.literal(
-                                      "Exact text for this owner's brightness value."))))
-                      : Views.editableTimeLane("original_point", laneParts, binding, steps);
-                },
-                "original_point_owner",
-                bounds,
-                theme());
+                                      "One original point, atomic coupled edit, and native Undo/Redo.")),
+                              parameter,
+                              source,
+                              selection,
+                              display);
+                      var binding =
+                          new UiTimeLanePoint.Binding<>(
+                              selectedPoint,
+                              type,
+                              edits,
+                              Stamp::keyId,
+                              new UiTimeLanePoint.Projection<Point>() {
+                                public TimeLane.Position coordinates(Point p) {
+                                  return new TimeLane.Position(
+                                      new TimeCurve.Sample(TICKS, p.time()), p.value());
+                                }
+
+                                public Point propose(Point p, TimeLane.Position position) {
+                                  projectionCalls++;
+                                  lastProposal =
+                                      new Point(
+                                          position.sample().time(), position.value(), p.curve());
+                                  return lastProposal;
+                                }
+                              });
+                      var steps = new TimeLaneParts.PointSteps(1, .5, .1);
+                      return entry
+                          ? TimeLaneViews.pointEditor(
+                              "original_point_entry",
+                              laneParts,
+                              binding,
+                              steps,
+                              new UiTimeLanePoint.TextAdapter<Point>() {
+                                public UiTimeLanePoint.EntryText format(Point p) {
+                                  return new UiTimeLanePoint.EntryText(
+                                      Double.toString(p.time()), Double.toString(p.value()));
+                                }
+
+                                public design.inherent.reform.validation.DecodedValue<Point> parse(
+                                    Point basis, UiTimeLanePoint.EntryText text) {
+                                  try {
+                                    return design.inherent.reform.validation.DecodedValue.success(
+                                        new Point(
+                                            nativeDouble(text.time()),
+                                            nativeDouble(text.value()),
+                                            basis.curve()));
+                                  } catch (NumberFormatException refused) {
+                                    return design.inherent.reform.validation.DecodedValue.failure(
+                                        new PolicyRefusal(
+                                                "owner.point_text",
+                                                "Enter a finite time and value in the original authored units.")
+                                            .report());
+                                  }
+                                }
+                              },
+                              new TimeLaneParts.EntryLabels(
+                                  UiText.of(Component.literal("Time (authored ticks)")),
+                                  UiText.of(
+                                      Component.literal(
+                                          "Exact text for this owner's native double tick coordinate.")),
+                                  UiText.of(Component.literal("Brightness value")),
+                                  UiText.of(
+                                      Component.literal(
+                                          "Exact text for this owner's brightness value."))))
+                          : Views.editableTimeLane("original_point", laneParts, binding, steps);
+                    },
+                    "original_point_owner")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
       undoButton =

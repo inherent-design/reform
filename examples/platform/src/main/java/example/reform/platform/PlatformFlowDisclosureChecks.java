@@ -567,13 +567,12 @@ final class PlatformFlowDisclosureChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(host),
-                UiLimits.STANDARD,
-                (scope, ignored) -> content(scope, selected),
-                "fixed",
-                bounds,
-                ClientTheme.standard());
+            ClientUiMount.builder(ClientViewContext.borrow(host))
+                .limits(UiLimits.STANDARD)
+                .component((scope, ignored) -> content(scope, selected), "fixed")
+                .bounds(bounds)
+                .theme(ClientTheme.standard())
+                .build();
       else mount.reflow(bounds, ClientTheme.standard());
       addRenderableWidget(mount);
     }

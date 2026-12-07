@@ -412,76 +412,78 @@ final class PlatformTimeTransportChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, props) -> {
-                  var source = scope.observe(sourceKey, () -> sourcePublication);
-                  var window =
-                      scope.observe(
-                          windowKey,
-                          () ->
-                              new UiObservation.Available<>(
-                                  windowKey.capture(
-                                      new TimeTransportParts.Window(TICKS, 0, 10, 128)),
-                                  1));
-                  var requests =
-                      new UiCommand<UiTimeTransport.Seek<UUID>>() {
-                        public UiAvailability availability() {
-                          return enabled
-                              ? UiAvailability.READY
-                              : UiAvailability.blocked(
-                                  "example.transport_unavailable",
-                                  "This original transport is unavailable.");
-                        }
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, props) -> {
+                      var source = scope.observe(sourceKey, () -> sourcePublication);
+                      var window =
+                          scope.observe(
+                              windowKey,
+                              () ->
+                                  new UiObservation.Available<>(
+                                      windowKey.capture(
+                                          new TimeTransportParts.Window(TICKS, 0, 10, 128)),
+                                      1));
+                      var requests =
+                          new UiCommand<UiTimeTransport.Seek<UUID>>() {
+                            public UiAvailability availability() {
+                              return enabled
+                                  ? UiAvailability.READY
+                                  : UiAvailability.blocked(
+                                      "example.transport_unavailable",
+                                      "This original transport is unavailable.");
+                            }
 
-                        public UiActionResult invoke(UiTimeTransport.Seek<UUID> request) {
-                          if (!enabled || !request.stamp().equals(stamp))
-                            return new UiActionResult.Refused(
-                                new PolicyRefusal(
-                                        "example.transport_changed",
-                                        "Reopen the original transport before seeking.")
-                                    .report(),
-                                Optional.empty());
-                          calls.add(request);
-                          latest =
-                              tracked =
-                                  Optional.of(
-                                      new UiTimeTransport.Observation(
-                                          Optional.of(request.caller()),
-                                          ++generation,
-                                          request.target(),
-                                          UiTimeTransport.Phase.PENDING,
-                                          ValidationReport.VALID));
-                          publish();
-                          return new UiActionResult.Applied();
-                        }
-                      };
-                  var transport =
-                      Views.timeTransport(
-                          "original_transport",
-                          new TimeTransportParts<>(
-                              UiText.of(
-                                  Component.literal("Original position (quarter-tick targets)")),
-                              UiText.of(
-                                  Component.literal(
-                                      "Independent fixture transport; requests do not edit, save, or complete themselves.")),
-                              TICKS,
-                              source,
-                              requests,
-                              window,
-                              value -> {
-                                mappingCalls++;
-                                return DecodedValue.success(time(Math.round(value * 4), 4));
-                              },
-                              time(1, 1),
-                              time(1, 4)));
-                  return Views.focusRegion(
-                      "transport-focus", "original_transport", List.of(transport));
-                },
-                "transport_owner",
-                bounds,
-                theme());
+                            public UiActionResult invoke(UiTimeTransport.Seek<UUID> request) {
+                              if (!enabled || !request.stamp().equals(stamp))
+                                return new UiActionResult.Refused(
+                                    new PolicyRefusal(
+                                            "example.transport_changed",
+                                            "Reopen the original transport before seeking.")
+                                        .report(),
+                                    Optional.empty());
+                              calls.add(request);
+                              latest =
+                                  tracked =
+                                      Optional.of(
+                                          new UiTimeTransport.Observation(
+                                              Optional.of(request.caller()),
+                                              ++generation,
+                                              request.target(),
+                                              UiTimeTransport.Phase.PENDING,
+                                              ValidationReport.VALID));
+                              publish();
+                              return new UiActionResult.Applied();
+                            }
+                          };
+                      var transport =
+                          Views.timeTransport(
+                              "original_transport",
+                              new TimeTransportParts<>(
+                                  UiText.of(
+                                      Component.literal(
+                                          "Original position (quarter-tick targets)")),
+                                  UiText.of(
+                                      Component.literal(
+                                          "Independent fixture transport; requests do not edit, save, or complete themselves.")),
+                                  TICKS,
+                                  source,
+                                  requests,
+                                  window,
+                                  value -> {
+                                    mappingCalls++;
+                                    return DecodedValue.success(time(Math.round(value * 4), 4));
+                                  },
+                                  time(1, 1),
+                                  time(1, 4)));
+                      return Views.focusRegion(
+                          "transport-focus", "original_transport", List.of(transport));
+                    },
+                    "transport_owner")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
     }

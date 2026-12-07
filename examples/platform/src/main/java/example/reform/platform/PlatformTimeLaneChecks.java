@@ -874,111 +874,113 @@ final class PlatformTimeLaneChecks implements PlatformFormProbe.Scene {
               8, 8, Math.max(1, width - 16 - widthInset), Math.max(1, height - (picker ? 42 : 16)));
       if (mount == null)
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(owner),
-                UiLimits.STANDARD,
-                (scope, props) -> {
-                  var source =
-                      scope.observe(
-                          sourceKey,
-                          new UiRead<>() {
-                            public UiObservation<UiTimeLane.Source<Stamp>> snapshot() {
-                              return publication;
-                            }
+            ClientUiMount.builder(ClientViewContext.borrow(owner))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, props) -> {
+                      var source =
+                          scope.observe(
+                              sourceKey,
+                              new UiRead<>() {
+                                public UiObservation<UiTimeLane.Source<Stamp>> snapshot() {
+                                  return publication;
+                                }
 
-                            public UiDisclosure disclosure() {
-                              return grant;
-                            }
-                          });
-                  var ready = scope.observe(readyKey, () -> editing);
-                  var window = scope.observe(windowKey, () -> windowPublication);
-                  var parts =
-                      new TimeLaneParts<>(
-                          UiText.of(Component.literal("Brightness keys")),
-                          UiText.of(
-                              Component.literal(
-                                  "Original scene selection; no document, history edit, or seek.")),
-                          parameter,
-                          source,
-                          new UiCommand<>() {
+                                public UiDisclosure disclosure() {
+                                  return grant;
+                                }
+                              });
+                      var ready = scope.observe(readyKey, () -> editing);
+                      var window = scope.observe(windowKey, () -> windowPublication);
+                      var parts =
+                          new TimeLaneParts<>(
+                              UiText.of(Component.literal("Brightness keys")),
+                              UiText.of(
+                                  Component.literal(
+                                      "Original scene selection; no document, history edit, or seek.")),
+                              parameter,
+                              source,
+                              new UiCommand<>() {
+                                public List<UiRead<?>> dependencies() {
+                                  return List.of(ready);
+                                }
+
+                                public UiAvailability availability() {
+                                  return ready.snapshot().value()
+                                      ? UiAvailability.READY
+                                      : UiAvailability.blocked(
+                                          "owner.read_only", "The original scene is read-only.");
+                                }
+
+                                public UiActionResult invoke(UiTimeLane.Selection<Stamp> request) {
+                                  calls++;
+                                  boolean matches =
+                                      new Stamp(scene, revision).equals(request.stamp());
+                                  allStampsMatched &= matches;
+                                  if (!readable
+                                      || !editable
+                                      || !matches
+                                      || lane.find(request.keyId()).isEmpty())
+                                    return new UiActionResult.Refused(
+                                        new PolicyRefusal(
+                                                "owner.stale", "Select the current original key.")
+                                            .report(),
+                                        Optional.empty());
+                                  if (reject)
+                                    return new UiActionResult.Refused(
+                                        new PolicyRefusal(
+                                                "owner.selection_refused",
+                                                "The original selection was refused.")
+                                            .report(),
+                                        Optional.empty());
+                                  selected = request.keyId();
+                                  revision++;
+                                  publish();
+                                  return new UiActionResult.Applied();
+                                }
+                              },
+                              window);
+                      if (!windowNavigation) return Views.timeLane("original_keys", parts);
+                      var windowReady = scope.observe(windowReadyKey, () -> windowReadiness);
+                      return Views.timeLane(
+                          "original_keys",
+                          parts,
+                          new UiCommand<TimeLaneParts.WindowChange<Stamp>>() {
                             public List<UiRead<?>> dependencies() {
-                              return List.of(ready);
+                              return List.of(windowReady);
                             }
 
                             public UiAvailability availability() {
-                              return ready.snapshot().value()
+                              return windowReady.snapshot().value()
                                   ? UiAvailability.READY
                                   : UiAvailability.blocked(
-                                      "owner.read_only", "The original scene is read-only.");
+                                      "owner.window_unavailable",
+                                      "The original window is unavailable.");
                             }
 
-                            public UiActionResult invoke(UiTimeLane.Selection<Stamp> request) {
-                              calls++;
-                              boolean matches = new Stamp(scene, revision).equals(request.stamp());
-                              allStampsMatched &= matches;
-                              if (!readable
-                                  || !editable
-                                  || !matches
-                                  || lane.find(request.keyId()).isEmpty())
+                            public UiActionResult invoke(TimeLaneParts.WindowChange<Stamp> change) {
+                              windowCalls++;
+                              boolean current =
+                                  new Stamp(scene, revision).equals(change.stamp())
+                                      && displayWindow.equals(change.expected());
+                              allStampsMatched &= current;
+                              if (!current || !readable || !windowEditable || rejectWindow)
                                 return new UiActionResult.Refused(
                                     new PolicyRefusal(
-                                            "owner.stale", "Select the current original key.")
+                                            "owner.window_refused",
+                                            "The original window request was refused.")
                                         .report(),
                                     Optional.empty());
-                              if (reject)
-                                return new UiActionResult.Refused(
-                                    new PolicyRefusal(
-                                            "owner.selection_refused",
-                                            "The original selection was refused.")
-                                        .report(),
-                                    Optional.empty());
-                              selected = request.keyId();
-                              revision++;
+                              displayWindow = change.proposed();
                               publish();
                               return new UiActionResult.Applied();
                             }
-                          },
-                          window);
-                  if (!windowNavigation) return Views.timeLane("original_keys", parts);
-                  var windowReady = scope.observe(windowReadyKey, () -> windowReadiness);
-                  return Views.timeLane(
-                      "original_keys",
-                      parts,
-                      new UiCommand<TimeLaneParts.WindowChange<Stamp>>() {
-                        public List<UiRead<?>> dependencies() {
-                          return List.of(windowReady);
-                        }
-
-                        public UiAvailability availability() {
-                          return windowReady.snapshot().value()
-                              ? UiAvailability.READY
-                              : UiAvailability.blocked(
-                                  "owner.window_unavailable",
-                                  "The original window is unavailable.");
-                        }
-
-                        public UiActionResult invoke(TimeLaneParts.WindowChange<Stamp> change) {
-                          windowCalls++;
-                          boolean current =
-                              new Stamp(scene, revision).equals(change.stamp())
-                                  && displayWindow.equals(change.expected());
-                          allStampsMatched &= current;
-                          if (!current || !readable || !windowEditable || rejectWindow)
-                            return new UiActionResult.Refused(
-                                new PolicyRefusal(
-                                        "owner.window_refused",
-                                        "The original window request was refused.")
-                                    .report(),
-                                Optional.empty());
-                          displayWindow = change.proposed();
-                          publish();
-                          return new UiActionResult.Applied();
-                        }
-                      });
-                },
-                "original_owner",
-                bounds,
-                theme());
+                          });
+                    },
+                    "original_owner")
+                .bounds(bounds)
+                .theme(theme())
+                .build();
       else mount.reflow(bounds, theme());
       addRenderableWidget(mount);
       if (picker)

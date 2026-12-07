@@ -15,6 +15,44 @@ import org.junit.jupiter.api.Test;
 
 class UiScopeTest {
   @Test
+  void literalLocalReusesExactTypeAndCellWithoutResetOrExtraAdmission() {
+    try (var owner = host();
+        var root = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var type = ValueTypes.text(16);
+      var first = root.local("selection", type, "first");
+      first.replace("kept");
+      var usage = root.usage();
+      assertSame(first, root.local("selection", type, "initial is ignored even if too long"));
+      assertEquals("kept", first.snapshot().value());
+      assertEquals(usage, root.usage());
+      assertThrows(
+          PolicyRefusal.class, () -> root.local("selection", ValueTypes.text(16), "other"));
+      assertEquals(usage, root.usage());
+      try (var child = root.child()) {
+        var independent = child.local("selection", type, "child");
+        assertNotSame(first, independent);
+        assertEquals("child", independent.snapshot().value());
+      }
+      assertEquals(usage, root.usage());
+      assertEquals("kept", first.snapshot().value());
+    }
+  }
+
+  @Test
+  void literalLocalRejectsExplicitKeyCollisionAndInvalidKeysWithoutAllocation() {
+    try (var owner = host();
+        var root = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var type = ValueTypes.text(16);
+      root.local(new ViewStateKey<>(DocumentId.parse("reform:local/same"), type), "explicit");
+      var usage = root.usage();
+      assertThrows(PolicyRefusal.class, () -> root.local("same", type, "new"));
+      for (var key : List.of("", "space key", "a".repeat(129), "foreign:name"))
+        assertThrows(IllegalArgumentException.class, () -> root.local(key, type, "new"));
+      assertEquals(usage, root.usage());
+    }
+  }
+
+  @Test
   void pureProjectionCannotHideForeignKernelSnapshotOrDisclosureReads() {
     try (var owner = host();
         var first = UiScope.borrow(owner, UiLimits.STANDARD);

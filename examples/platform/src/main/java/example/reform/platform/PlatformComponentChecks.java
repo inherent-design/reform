@@ -1331,18 +1331,19 @@ final class PlatformComponentChecks implements PlatformFormProbe.Scene {
           new FormGeometry.Placement(8, 8, Math.max(1, width - 16), Math.max(1, height - 16));
       if (mount == null) {
         mount =
-            ClientUiMount.mount(
-                ClientViewContext.borrow(host),
-                UiLimits.STANDARD,
-                (scope, props) -> {
-                  externalCreates++;
-                  scope.onRetire(() -> externalCloses++);
-                  externalState = scope.local(COUNT, 0);
-                  return counter(scope, externalState, externalState::replace);
-                },
-                "fixed",
-                offer,
-                ClientTheme.standard());
+            ClientUiMount.builder(ClientViewContext.borrow(host))
+                .limits(UiLimits.STANDARD)
+                .component(
+                    (scope, props) -> {
+                      externalCreates++;
+                      scope.onRetire(() -> externalCloses++);
+                      externalState = scope.local(COUNT, 0);
+                      return counter(scope, externalState, externalState::replace);
+                    },
+                    "fixed")
+                .bounds(offer)
+                .theme(ClientTheme.standard())
+                .build();
       } else mount.reflow(offer, ClientTheme.standard());
       addRenderableWidget(mount);
       if (restoreMountFocus) setFocused(mount);

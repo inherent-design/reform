@@ -143,6 +143,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     active.clipComposite = value;
   }
 
+  public static void observeComposedPointer(Object widget, boolean accepted) {
+    PlatformComposedPreviewChecks.pointerEntry(widget, accepted);
+  }
+
   public static boolean holdComposedRetirement() {
     return PlatformComposedPreviewChecks.holdRetirement();
   }

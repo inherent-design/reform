@@ -55,6 +55,19 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     return observing != null && observing.holdUses;
   }
 
+  static void pointerEntry(Object widget, boolean accepted) {
+    var scene = observing;
+    if (scene == null || scene.stage != 9) return;
+    var row = new JsonObject();
+    row.addProperty("event", "native-press-return");
+    row.addProperty("targetB", widget == scene.dragged);
+    row.addProperty("accepted", accepted);
+    if (widget instanceof AbstractWidget nativeWidget)
+      row.addProperty("target", nativeWidget.getMessage().getString());
+    scene.observations.add(row);
+    scene.driver.progress(row.toString());
+  }
+
   static void draw(Object graphic, Object outcome, GraphicCamera camera) {
     var active = observing;
     if (active == null
@@ -323,6 +336,18 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     row.addProperty("nativeCapture", (Boolean) method.invoke(dragged));
     row.addProperty("widgetFocused", dragged.isFocused());
     row.addProperty("widgetStillMounted", widgets(workflow.screen()).contains(dragged));
+    row.addProperty("windowActive", client.isWindowActive());
+    row.addProperty("widgetIdentity", System.identityHashCode(dragged));
+    row.addProperty("widgetClass", dragged.getClass().getName());
+    row.addProperty(
+        "box",
+        dragged.getX()
+            + ","
+            + dragged.getY()
+            + ","
+            + dragged.getWidth()
+            + ","
+            + dragged.getHeight());
     var path = new JsonArray();
     net.minecraft.client.gui.components.events.ContainerEventHandler container = workflow.screen();
     for (int depth = 0; depth < 64; depth++) {
@@ -332,7 +357,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
           child.getClass().getSimpleName()
               + ":"
               + System.identityHashCode(child)
-              + (child == dragged ? ":B" : ""));
+              + (child == dragged ? ":B" : "")
+              + (child instanceof AbstractWidget widget
+                  ? ":" + widget.getMessage().getString()
+                  : ""));
       if (!(child
           instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested))
         break;

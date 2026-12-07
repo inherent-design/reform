@@ -118,7 +118,9 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private final Map<String, Integer> draws = new LinkedHashMap<>();
   private final Map<String, GraphicCamera> cameras = new LinkedHashMap<>();
   private final Map<String, PreparedGraphic> prepared = new LinkedHashMap<>();
-  private final UUID resourceContext = UUID.randomUUID(), generation = UUID.randomUUID();
+  private final UUID resourceContext = UUID.randomUUID();
+  private UUID generation = UUID.randomUUID();
+  private int resourceEpoch;
   private final int originalWidth, originalHeight;
   private ClientEditingWorkflow workflow;
   private ClientEditor<PlatformData.Values> editor;
@@ -140,6 +142,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private long semanticFrame;
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
+  private GraphicFramePort replacedBaseline;
 
   private PlatformComposedPreviewChecks(
       ClientRegistration registration, PlatformFormProbe.Driver driver) {
@@ -158,7 +161,9 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         resourceContext,
         DocumentId.parse("fixture:composed_resources"),
         generation,
-        active.effectiveRevision().map(Object::toString).orElse("unavailable"));
+        active.effectiveRevision().map(Object::toString).orElse("unavailable")
+            + ":"
+            + resourceEpoch);
   }
 
   private ClientLoadedGraphicProvider<Double> baseline() {
@@ -237,9 +242,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             new GraphicMesh.Triangle(0, 2, 3, MATERIAL)));
   }
 
-  private static GraphicMotionData data(
+  private GraphicMotionData data(
       GraphicSourceStamp stamp, PlatformData.Values values, double phase) {
-    int color = values.distance() == 7 ? 0xffff7040 : 0xff40b0ff;
+    int color =
+        resourceEpoch == 0 ? (values.distance() == 7 ? 0xffff7040 : 0xff40b0ff) : 0xff60c040;
     return new GraphicMotionData(
         stamp,
         mesh(phase),
@@ -257,7 +263,9 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         GraphicCamera.STANDARD,
         List.of(
             new GraphicSceneData.Fact(
-                INPUT, "Complete fixture input", values.toString() + ":hinge-v1")));
+                INPUT,
+                "Complete fixture input",
+                values.toString() + ":hinge-v1:" + resourceEpoch)));
   }
 
   private UiLocal<Boolean> previewVisible;
@@ -820,7 +828,37 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         check(
             "later invalid B leaves applied A usable",
             draws.getOrDefault("a", 0) > 10 && sourceUnchanged());
+        replacedBaseline = composition.framePorts().get("a");
+        generation = UUID.randomUUID();
+        resourceEpoch++;
+        next(18);
+      }
+      case 18 -> {
+        var state = composition.state().snapshot();
+        if (++stableFrames % 20 == 0)
+          driver.progress("waiting actual applied generation replacement: " + state);
+        if (stableFrames > 60)
+          check("actual applied generation replacement prepares without an implicit Retry", false);
         var current = composition.framePorts().get("a");
+        if (current == null
+            || current == replacedBaseline
+            || !current.stamp().resources().snapshot().equals(generation)
+            || prepared.get("a") == null
+            || !prepared.get("a").stamp().resources().snapshot().equals(generation)
+            || !painted()) return false;
+        check(
+            "same provider ID with changed resource bytes replaces applied A",
+            current.stamp().provider().equals(replacedBaseline.stamp().provider())
+                && baselinePreparations >= 2
+                && state.value().branches().getFirst().facts().stream()
+                    .anyMatch(fact -> fact.value().endsWith(":hinge-v1:1")));
+        check(
+            "old generation port refuses late frames",
+            replacedBaseline
+                    .offer(new GraphicFrame(replacedBaseline.stamp(), 101, mesh(0)))
+                    .admission()
+                == GraphicFrameQueue.Admission.REFUSED);
+        observe("generation-replaced");
         composition.close();
         NativeScreens.open(client, parent);
         workflow.close();

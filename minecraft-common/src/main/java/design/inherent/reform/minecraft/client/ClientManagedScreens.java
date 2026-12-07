@@ -58,6 +58,7 @@ final class ClientManagedScreens implements ManagedScreens {
     final HostedScreen screen;
     ClientUiMount mount;
     ClientRegistration.Subscription subscription;
+    OwnerContext.CloseHook retirementHook;
     AutoCloseable transitionSubscription;
     Screen child;
     long lastAdmission;
@@ -79,7 +80,7 @@ final class ClientManagedScreens implements ManagedScreens {
       screen = new HostedScreen(title);
       screen.withTheme(options.theme());
       try {
-        owner.onClose(this::retire);
+        retirementHook = owner.onClose(this::retire);
         transitionSubscription = ManagedHostTransitions.register(screen, this::transitioned);
         ClientSettingsRuntime.manageContext(owner);
         subscription = registration.onTick(this::tick);
@@ -218,7 +219,16 @@ final class ClientManagedScreens implements ManagedScreens {
         else if (failed != ex) failed.addSuppressed(ex);
       }
       try {
-        if (mount != null) mount.close();
+        if (mount != null) {
+          mount.close();
+          var released = mount.releaseFailure();
+          if (released.isPresent()) {
+            var cause = released.orElseThrow();
+            if (cause instanceof RuntimeException ex) throw ex;
+            if (cause instanceof Error ex) throw ex;
+            throw new IllegalStateException("Managed presentation retirement failed", cause);
+          }
+        }
       } catch (RuntimeException | Error ex) {
         if (failed == null) failed = ex;
         else if (failed != ex) failed.addSuppressed(ex);
@@ -349,6 +359,11 @@ final class ClientManagedScreens implements ManagedScreens {
                                     body),
                                 Views.action("back", Component.translatable("gui.back"), back)))
                     .build();
+            // The borrowed root's own owner hook must revoke/dispose its scope first. An owner
+            // is already closed while callbacks run, so public UI close cannot initiate disposal
+            // from an earlier host hook. Created/unmounted hosts retain the original hook.
+            retirementHook.close();
+            retirementHook = owner.onClose(Host.this::retire);
             mount.statusAnnouncements(this);
           } else {
             mount.visible(true);

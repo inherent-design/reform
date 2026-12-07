@@ -396,6 +396,11 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     if (visible && isOpen() && panel != null) panel.updateNarration(output);
   }
 
+  /** Package-owned cleanup observation remains readable after the borrowed owner closes. */
+  Optional<Throwable> releaseFailure() {
+    return tree.scope().releaseFailure();
+  }
+
   @Override
   public void close() {
     tree.close();

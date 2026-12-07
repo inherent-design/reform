@@ -35,6 +35,33 @@ public abstract class NativeFormScreen extends Screen {
     super(title);
   }
 
+  protected final boolean popupMouseClicked(ClientPopupHost host, double x, double y, int button) {
+    var event = pointer(x, y, button);
+    return host.mouseClicked(
+        event, pointer != null && pointer.event() == event && pointer.doubleClick());
+  }
+
+  protected final boolean popupMouseReleased(ClientPopupHost host, double x, double y, int button) {
+    return host.mouseReleased(pointer(x, y, button));
+  }
+
+  protected final boolean popupMouseDragged(
+      ClientPopupHost host, double x, double y, int button, double dx, double dy) {
+    return host.mouseDragged(pointer(x, y, button), dx, dy);
+  }
+
+  protected final boolean popupKeyPressed(ClientPopupHost host, int key, int scan, int modifiers) {
+    return host.keyPressed(keyboard != null ? keyboard : new KeyEvent(key, scan, modifiers));
+  }
+
+  protected final boolean popupKeyReleased(ClientPopupHost host, int key, int scan, int modifiers) {
+    return host.keyReleased(keyboard != null ? keyboard : new KeyEvent(key, scan, modifiers));
+  }
+
+  protected final boolean popupCharacterTyped(ClientPopupHost host, int codepoint, int modifiers) {
+    return Character.isValidCodePoint(codepoint) && host.charTyped(new CharacterEvent(codepoint));
+  }
+
   protected NativeFormScreen(Component title, Screen parent) {
     super(title);
     if (parent instanceof NativeFormScreen form) {
@@ -170,11 +197,18 @@ public abstract class NativeFormScreen extends Screen {
 
   @Override
   public final boolean keyReleased(KeyEvent event) {
-    return keyReleased(event.key(), event.keycode(), event.modifiers());
+    var previous = keyboard;
+    keyboard = event;
+    try {
+      return keyReleased(event.key(), event.keycode(), event.modifiers());
+    } finally {
+      keyboard = previous;
+    }
   }
 
   public boolean keyReleased(int key, int nativeCode, int modifiers) {
-    return super.keyReleased(new KeyEvent(key, nativeCode, modifiers));
+    return super.keyReleased(
+        keyboard != null ? keyboard : new KeyEvent(key, nativeCode, modifiers));
   }
 
   @Override

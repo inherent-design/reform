@@ -46,6 +46,31 @@ public abstract class NativeFormScreen extends Screen {
     super(title);
   }
 
+  protected final boolean popupMouseClicked(ClientPopupHost host, double x, double y, int button) {
+    return host.mouseClicked(x, y, button);
+  }
+
+  protected final boolean popupMouseReleased(ClientPopupHost host, double x, double y, int button) {
+    return host.mouseReleased(x, y, button);
+  }
+
+  protected final boolean popupMouseDragged(
+      ClientPopupHost host, double x, double y, int button, double dx, double dy) {
+    return host.mouseDragged(x, y, button, dx, dy);
+  }
+
+  protected final boolean popupKeyPressed(ClientPopupHost host, int key, int scan, int modifiers) {
+    return host.keyPressed(key, scan, modifiers);
+  }
+
+  protected final boolean popupKeyReleased(ClientPopupHost host, int key, int scan, int modifiers) {
+    return host.keyReleased(key, scan, modifiers);
+  }
+
+  protected final boolean popupCharacterTyped(ClientPopupHost host, int codepoint, int modifiers) {
+    return host.charTyped(codepoint, modifiers);
+  }
+
   protected NativeFormScreen(Component title, Screen parent) {
     super(title);
     if (parent instanceof NativeFormScreen form) {

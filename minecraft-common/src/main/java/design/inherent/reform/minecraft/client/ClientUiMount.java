@@ -29,10 +29,13 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   private boolean visible = true;
   private boolean inputEnabled = true;
   private long inputAdmission = 1;
+  private ClientPopupHost popupHost;
+  private boolean rendering, dispatchingInput;
   private boolean reflowRequested;
   private boolean retainingInputReflow;
   private final StatusAnnouncements announcements;
   private net.minecraft.client.gui.screens.Screen announcementHost;
+  private ClientPopupHost announcementPopup;
 
   private ClientUiMount(ClientViewContext context, MountedUiTree tree) {
     this.context = context;
@@ -46,6 +49,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
               panel = null;
               announcements.clear();
               announcementHost = null;
+              announcementPopup = null;
               visible = false;
               retainingInputReflow = false;
               setFocused((GuiEventListener) null);
@@ -134,17 +138,36 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     return tree.scope();
   }
 
+  /**
+   * One modal controller sharing this root's lifetime and limits. Add it after this mount as a
+   * direct child of the actual native screen, render it last, and offer its input first.
+   */
+  public ClientPopupHost popups(net.minecraft.client.gui.screens.Screen host) {
+    context.requireCurrent();
+    context.checkNativeThread();
+    Objects.requireNonNull(host);
+    if (rendering)
+      throw new design.inherent.reform.owner.PolicyRefusal(
+          "popup.write_in_render", "Acquire popup services outside rendering.");
+    if (popupHost == null) popupHost = new ClientPopupHost(this, host);
+    else if (!popupHost.belongsTo(host))
+      throw new design.inherent.reform.owner.PolicyRefusal(
+          "popup.foreign_host", "This popup controller belongs to a different native screen.");
+    return popupHost;
+  }
+
   static ClientUiMount child(
       ClientUiMount parent,
       UiScope admitted,
       UiBody body,
       FormGeometry.Placement bounds,
-      ClientTheme theme) {
+      ClientTheme theme,
+      design.inherent.reform.presentation.ui.UiDisclosure admission) {
     parent.context.requireCurrent();
     parent.context.checkNativeThread();
     if (admitted == parent.scope() || !parent.scope().contains(admitted))
       throw new IllegalArgumentException("A popup must borrow an owned child of this root");
-    var tree = MountedUiTree.child(admitted, body);
+    var tree = MountedUiTree.child(admitted, body, admission);
     try {
       var child = new ClientUiMount(parent.context, tree);
       child.reflow(bounds, theme);
@@ -327,12 +350,20 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     Objects.requireNonNull(host);
     if (announcementHost == host) return;
     announcementHost = host;
+    announcementPopup = null;
+    announcements.clear();
+  }
+
+  void statusAnnouncements(ClientPopupHost host) {
+    announcementPopup = Objects.requireNonNull(host);
+    announcementHost = host.nativeScreen();
     announcements.clear();
   }
 
   /** Explicit cached-observation/update boundary; never call this from paint or measurement. */
   public void update() {
-    update(true);
+    if (popupHost != null && popupHost.isOpen()) popupHost.update();
+    else update(true);
   }
 
   private void update(boolean observe) {
@@ -346,7 +377,9 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
         && isOpen()
         && announcementHost != null
         && NativeScreens.current(Minecraft.getInstance()) == announcementHost
-        && announcementHost.children().contains(this)) {
+        && (announcementPopup == null
+            ? announcementHost.children().contains(this)
+            : announcementPopup.isActiveMount(this))) {
       long now = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
       announcements.observe(tree.announcementOffers(), now);
       announcements
@@ -357,8 +390,18 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
 
   /** Suspension preserves local data while removing native input/render participation. */
   public void visible(boolean value) {
+    visible(value, true);
+  }
+
+  void visibleShared(boolean value) {
+    visible(value, false);
+  }
+
+  private void visible(boolean value, boolean observe) {
     context.requireCurrent();
     if (visible == value) return;
+    inputAdmission = Math.incrementExact(inputAdmission);
+    if (popupHost != null && popupHost.isOpen()) popupHost.visible(value);
     visible = value;
     if (!value) {
       retainingInputReflow = false;
@@ -368,7 +411,8 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
       setDragging(false);
       setFocused((GuiEventListener) null);
     } else {
-      tree.refresh(false);
+      if (observe) tree.refresh(false);
+      else tree.refreshCached(false);
       reflow(bounds, theme);
     }
   }
@@ -431,6 +475,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
       next.setDragging(retained);
       setDragging(retained);
     }
+    if (popupHost != null && popupHost.isOpen()) popupHost.reflow();
   }
 
   @Override
@@ -461,11 +506,40 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     }
   }
 
+  boolean rendering() {
+    return rendering;
+  }
+
+  boolean dispatchingInput() {
+    return dispatchingInput;
+  }
+
+  @Override
+  public boolean mouseClicked(double x, double y, int button) {
+    boolean previous = dispatchingInput;
+    dispatchingInput = true;
+    try {
+      return super.mouseClicked(x, y, button);
+    } finally {
+      dispatchingInput = previous;
+    }
+  }
+
   @Override
   public void render(FormCanvas canvas, int x, int y, float delta) {
     if (!visible || !isOpen() || panel == null) return;
     context.checkNativeThread();
-    panel.render(canvas, x, y, delta);
+    boolean previous = rendering;
+    rendering = true;
+    try {
+      panel.render(
+          canvas,
+          inputEnabled ? x : Integer.MIN_VALUE,
+          inputEnabled ? y : Integer.MIN_VALUE,
+          delta);
+    } finally {
+      rendering = previous;
+    }
   }
 
   @Override

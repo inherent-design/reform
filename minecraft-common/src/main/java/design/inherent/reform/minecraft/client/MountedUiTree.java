@@ -2315,10 +2315,18 @@ final class MountedUiTree implements AutoCloseable {
 
   /** The layer borrows its original root kernel; closing it retires only this admitted child. */
   static MountedUiTree child(
-      UiScope admitted, design.inherent.reform.minecraft.client.ui.UiBody body) {
+      UiScope admitted,
+      design.inherent.reform.minecraft.client.ui.UiBody body,
+      UiDisclosure admission) {
     var mounted = new MountedUiTree(admitted);
     try {
-      mounted.tree = mounted.new Node(Objects.requireNonNull(body).build(admitted), admitted);
+      mounted.tree =
+          mounted
+          .new Node(
+              Objects.requireNonNull(body).build(admitted),
+              admitted,
+              Objects.requireNonNull(admission),
+              null);
       mounted.refreshCached(true);
       return mounted;
     } catch (RuntimeException | Error failed) {

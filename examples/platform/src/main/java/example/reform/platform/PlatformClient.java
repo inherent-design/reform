@@ -494,6 +494,11 @@ public final class PlatformClient {
             stage = 90;
             return;
           }
+          if ("popup-hosts".equals(isolatedScene)) {
+            pending = PlatformPopupChecks.run(clientRegistration).toCompletableFuture();
+            stage = 91;
+            return;
+          }
           if ("caller-graphics".equals(isolatedScene)) {
             pending = PlatformCallerGraphicsChecks.run(clientRegistration).toCompletableFuture();
             stage = 61;
@@ -1187,6 +1192,11 @@ public final class PlatformClient {
         case 150, 151 -> {
           if (!pending.isDone()) return;
           report.add(stage == 151 ? "gesturesField" : "gestures", (JsonObject) pending.join());
+          beginShutdown();
+        }
+        case 91 -> {
+          if (!pending.isDone()) return;
+          report.add("popupHosts", (JsonObject) pending.join());
           beginShutdown();
         }
         case 90 -> {

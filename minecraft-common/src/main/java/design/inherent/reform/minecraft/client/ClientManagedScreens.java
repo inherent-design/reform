@@ -57,6 +57,7 @@ final class ClientManagedScreens implements ManagedScreens {
     final OwnerContext owner;
     final HostedScreen screen;
     ClientUiMount mount;
+    ClientPopupHost popups;
     ClientRegistration.Subscription subscription;
     OwnerContext.CloseHook retirementHook;
     AutoCloseable transitionSubscription;
@@ -100,6 +101,14 @@ final class ClientManagedScreens implements ManagedScreens {
 
     public HostState state() {
       return state;
+    }
+
+    public ClientPopupHost popups() {
+      requireOpen();
+      if (state != HostState.ACTIVE || NativeScreens.current(client) != screen || popups == null)
+        throw new PolicyRefusal(
+            "popup.host_not_current", "Open this screen before requesting its popup host.");
+      return popups;
     }
 
     public boolean isOpen() {
@@ -370,6 +379,8 @@ final class ClientManagedScreens implements ManagedScreens {
             mount.reflow(bounds, theme());
           }
           addRenderableWidget(mount);
+          if (popups == null) popups = mount.popups(this);
+          addRenderableWidget(popups);
         } catch (RuntimeException | Error failed) {
           record(
               "host.construction_failed",
@@ -388,10 +399,53 @@ final class ClientManagedScreens implements ManagedScreens {
       }
 
       public void onClose() {
+        if (popups != null && popups.hasModalLayer()) {
+          popups.requestClose(PopupCloseReason.CLOSE_ACTION);
+          return;
+        }
         Host.this.back();
       }
 
+      public boolean mouseClicked(double x, double y, int button) {
+        return popups != null && popupMouseClicked(popups, x, y, button)
+            || super.mouseClicked(x, y, button);
+      }
+
+      public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        return popups != null && popupMouseDragged(popups, x, y, button, dx, dy)
+            || super.mouseDragged(x, y, button, dx, dy);
+      }
+
+      public boolean mouseReleased(double x, double y, int button) {
+        if (popups != null && popupMouseReleased(popups, x, y, button)) {
+          setDragging(false);
+          return true;
+        }
+        return super.mouseReleased(x, y, button);
+      }
+
+      public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        return popups != null && popups.mouseScrolled(x, y, horizontal, vertical)
+            || super.mouseScrolled(x, y, horizontal, vertical);
+      }
+
+      public boolean keyPressed(int key, int scan, int modifiers) {
+        return popups != null && popupKeyPressed(popups, key, scan, modifiers)
+            || super.keyPressed(key, scan, modifiers);
+      }
+
+      public boolean keyReleased(int key, int scan, int modifiers) {
+        return popups != null && popupKeyReleased(popups, key, scan, modifiers)
+            || super.keyReleased(key, scan, modifiers);
+      }
+
+      public boolean charTyped(int codepoint, int modifiers) {
+        return popups != null && popupCharacterTyped(popups, codepoint, modifiers)
+            || super.charTyped(codepoint, modifiers);
+      }
+
       public Component getNarrationMessage() {
+        if (popups != null && popups.hasModalLayer()) return popups.narrationMessage();
         return title
             .copy()
             .append(

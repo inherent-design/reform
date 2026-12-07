@@ -56,6 +56,22 @@ class ThemeScopeTest {
   }
 
   @Test
+  void modalSurfacesAreIndependentRolesWithExplicitAlpha() {
+    var standard = ThemeValues.standard();
+    var themed =
+        ThemeScope.root(
+            ThemePatch.empty()
+                .set(ThemeValues.Role.SURFACE_POPUP, 0x80123456)
+                .set(ThemeValues.Role.SURFACE_SCRIM, 0x22000000));
+    assertEquals(0x80123456, themed.values().value(ThemeValues.Role.SURFACE_POPUP));
+    assertEquals(0x22000000, themed.values().value(ThemeValues.Role.SURFACE_SCRIM));
+    assertEquals(
+        standard.value(ThemeValues.Role.SURFACE_FORM),
+        themed.values().value(ThemeValues.Role.SURFACE_FORM));
+    assertEquals(FormTokens.Color.SURFACE_POPUP, standard.value(ThemeValues.Role.SURFACE_POPUP));
+  }
+
+  @Test
   void nativeControlMinimaRefuseInsteadOfClampingAndColorsKeepExplicitAlpha() {
     assertThrows(
         IllegalArgumentException.class,

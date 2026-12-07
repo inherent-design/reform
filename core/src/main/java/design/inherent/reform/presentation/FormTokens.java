@@ -58,6 +58,8 @@ public final class FormTokens {
   /** Surfaces use ARGB; text retains Minecraft's native RGB convention. */
   public static final class Color {
     public static final int SURFACE_FORM = 0xec101010;
+    public static final int SURFACE_POPUP = 0xec101010;
+    public static final int SURFACE_SCRIM = 0x55000000;
     public static final int SURFACE_NAVIGATION = 0xec202020;
     public static final int SURFACE_SELECTED = 0xff3d3d3d;
     public static final int SURFACE_HOVER = 0x88555555;

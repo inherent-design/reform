@@ -42,6 +42,10 @@ final class NativeInputReflow {
     if (!admitted.getAsBoolean())
       return new NativeInputReflow(host, null, ignored -> false, admitted);
     var child = host.getFocused();
+    if (child instanceof ClientPopupHost popup
+        && host.children().contains(child)
+        && popup.beginInputReflow())
+      return new NativeInputReflow(host, popup, popup::finishInputReflow, admitted);
     if (child instanceof ClientUiMount mount
         && host.children().contains(child)
         && mount.beginInputReflow())

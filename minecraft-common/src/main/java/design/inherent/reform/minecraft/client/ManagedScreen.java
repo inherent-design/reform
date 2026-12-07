@@ -13,6 +13,12 @@ public interface ManagedScreen extends AutoCloseable {
 
   UiActionResult openChild(Function<Screen, Screen> childFactory);
 
+  /** Modal layers within this live screen; not another native screen or settings owner. */
+  default ClientPopupHost popups() {
+    throw new design.inherent.reform.owner.PolicyRefusal(
+        "popup.host_unavailable", "This host does not expose managed popup layers.");
+  }
+
   void back();
 
   boolean isOpen();

@@ -186,17 +186,23 @@ final class SubjectInputs<V> {
     var discard =
         new UiCommand<Void>() {
           public List<UiRead<?>> dependencies() {
-            return List.of(subject, binding.value());
+            return List.of(subject, binding.value(), rawRead());
           }
 
           public UiAvailability availability() {
             scope.requireCurrent();
-            return UiAvailability.READY;
+            return rawObserved.snapshot().value().edited()
+                ? UiAvailability.READY
+                : UiAvailability.blocked(
+                    "subject.input_clean", "There is no local input to discard.");
           }
 
           public UiActionResult invoke(Void ignored) {
             return attempt(
                 () -> {
+                  var ready = availability();
+                  if (!ready.available())
+                    return new UiActionResult.Refused(ready.report(), Optional.empty());
                   if (raw.snapshot().value().uncertain())
                     return refuse(
                         "subject.input_unknown",

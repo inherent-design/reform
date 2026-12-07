@@ -90,6 +90,11 @@ class SubjectInputTest {
   private static <S> void exerciseText(
       UiScope scope, SubjectForms.Form<String> form, TextInputParts<S> parts) {
     assertTrue(parts.editing().snapshot().value().available());
+    var discard = parts.discard().orElseThrow();
+    assertFalse(
+        scope.project(discard.dependencies(), () -> discard.availability().available()),
+        "A clean field must leave Escape for the surrounding host");
+    assertInstanceOf(UiActionResult.Refused.class, discard.invoke(null));
     var before = parts.value().snapshot().value();
     assertInstanceOf(
         UiActionResult.Applied.class,
@@ -97,6 +102,9 @@ class SubjectInputTest {
             .changes()
             .invoke(new UiTextBuffer.Change<>(before.stamp(), new UiTextBuffer("new", 1, 2))));
     assertEquals("old", form.value().snapshot().value());
+    assertTrue(
+        scope.project(discard.dependencies(), () -> discard.availability().available()),
+        "An active local proposal receives Escape before its host");
     assertEquals(new UiTextBuffer("new", 1, 2), parts.value().snapshot().value().buffer());
     assertInstanceOf(
         UiActionResult.Refused.class,
@@ -123,6 +131,9 @@ class SubjectInputTest {
     assertEquals("new", form.value().snapshot().value());
     assertInstanceOf(UiActionResult.Applied.class, parts.discard().orElseThrow().invoke(null));
     assertEquals("new", parts.value().snapshot().value().buffer().text());
+    assertFalse(
+        scope.project(discard.dependencies(), () -> discard.availability().available()),
+        "Discarding the proposal returns Escape to the host");
     assertTrue(parts.changes().dependencies().stream().noneMatch(UiLocal.class::isInstance));
   }
 

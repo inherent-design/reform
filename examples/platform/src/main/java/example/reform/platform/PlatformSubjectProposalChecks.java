@@ -444,7 +444,7 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
                             new GraphicSceneData(
                                 request.stamp(),
                                 scene,
-                                GraphicCamera.STANDARD,
+                                new GraphicCamera(0, 0, .8, 0, 0),
                                 List.of(
                                     new GraphicSceneData.Fact(
                                         DocumentId.parse("fixture:amount"),

@@ -522,7 +522,7 @@ public final class ClientFileSettings<T> {
         : form.withMigrationRecovery(
             () ->
                 new ClientMigrationControls<>(
-                    this::migrations, this::retryInitialization, options.presentation()));
+                    this::migrations, this::migrationSettled, options.presentation()));
   }
 
   public Screen screen(Screen parent, Component title, FormPresentation presentation) {
@@ -560,7 +560,7 @@ public final class ClientFileSettings<T> {
               ? Optional.empty()
               : Optional.of(
                   new ClientMigrationControls<>(
-                      this::migrations, this::retryInitialization, options.presentation())));
+                      this::migrations, this::migrationSettled, options.presentation())));
     current.context().requireOwner();
     return ClientEditors.open(
         current.context(),
@@ -623,8 +623,36 @@ public final class ClientFileSettings<T> {
                       .append(ownerLabel),
                   this::statusDisplay,
                   new ClientMigrationControls<>(
-                      this::migrations, this::retryInitialization, presentation)));
+                      this::migrations,
+                      receipt -> {
+                        migrationSettled(receipt);
+                        if (receipt.kind() == design.inherent.reform.migration.MigrationKind.RESTORE
+                            && state.get().lifecycle() == Lifecycle.UNAVAILABLE)
+                          form.editingActions().close();
+                      },
+                      presentation)));
     return form;
+  }
+
+  private void migrationSettled(design.inherent.reform.migration.MigrationReceipt<?> receipt) {
+    requireClientThread();
+    var current = state.get();
+    if (current.lifecycle() == Lifecycle.CLOSED) return;
+    var observed = migrations().flatMap(actions -> actions.status().source());
+    if (receipt.kind() == design.inherent.reform.migration.MigrationKind.RESTORE
+        && observed.isPresent()
+        && observed.orElseThrow().state()
+            != design.inherent.reform.migration.SourceSchemaState.CURRENT) {
+      state.compareAndSet(
+          current,
+          new State<>(
+              Lifecycle.UNAVAILABLE,
+              current.owner(),
+              current.context(),
+              current.access(),
+              receipt.report().and(observed.orElseThrow().report()),
+              current.receipt()));
+    } else if (receipt.report().valid()) retryInitialization();
   }
 
   /** Explicit source registration on this ready owner; caller supplies capture/reload policy. */
@@ -1094,13 +1122,16 @@ public final class ClientFileSettings<T> {
   private ClientStatusScreen.State statusDisplay() {
     var current = status();
     var message =
-        current.lifecycle() == Lifecycle.REGISTERED || current.lifecycle() == Lifecycle.INITIALIZING
-            ? text("initializing_source", "Loading settings source…")
-            : ClientStatusScreen.reason(
-                current.report(),
-                text(
-                    "source_unavailable",
-                    "This settings source is unavailable; existing data has been retained."));
+        current.lifecycle() == Lifecycle.READY
+            ? text("source_ready", "Settings source is ready.")
+            : current.lifecycle() == Lifecycle.REGISTERED
+                    || current.lifecycle() == Lifecycle.INITIALIZING
+                ? text("initializing_source", "Loading settings source…")
+                : ClientStatusScreen.reason(
+                    current.report(),
+                    text(
+                        "source_unavailable",
+                        "This settings source is unavailable; existing data has been retained."));
     return new ClientStatusScreen.State(
         current.lifecycle() == Lifecycle.READY,
         current.lifecycle() == Lifecycle.UNAVAILABLE && state.get().context() != null,

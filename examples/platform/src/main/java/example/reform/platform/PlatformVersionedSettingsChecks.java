@@ -172,13 +172,14 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
 
   private Button selectedRestoreButton() {
     var points = source().settings().migrations().orElseThrow().status().recoveryPoints();
-    if (selectedRestore == null)
-      selectedRestore =
-          points.stream()
-              .filter(p -> p.kind() == MigrationKind.UPGRADE && p.fromVersion().orElse(-1) == 1)
-              .findFirst()
-              .orElseThrow()
-              .point();
+    if (selectedRestore == null) {
+      var latest =
+          source().settings().migrations().orElseThrow().status().lastReceipt().orElseThrow();
+      check(
+          "restore selection belongs to this actual settled upgrade " + index,
+          latest.kind() == MigrationKind.UPGRADE && latest.phase() == MigrationPhase.SETTLED);
+      selectedRestore = latest.recoveryPoint().orElseThrow();
+    }
     int ordinal =
         java.util.stream.IntStream.range(0, points.size())
             .filter(i -> points.get(i).point().equals(selectedRestore))
@@ -406,6 +407,13 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         if (!NativeScreens.current(client).getTitle().getString().startsWith("Settings recovery")
             || available("Review restore").isEmpty()) return false;
         recoveryScreen = NativeScreens.current(client);
+        check(
+            "ready recovery describes the actual available source " + index,
+            recoveryScreen.getNarrationMessage().getString().contains("Settings source is ready.")
+                && !recoveryScreen
+                    .getNarrationMessage()
+                    .getString()
+                    .contains("source is unavailable"));
         retiredReview = selectedRestoreButton();
         check(
             "ready recovery does not discard the original editor " + index,
@@ -473,6 +481,13 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
                 && receipt.recoveryPoint().orElseThrow().originalHash().equals(sha(confirmedText)));
         checkRestoreLink(receipt);
         check(
+            "historical restore withdraws current editing on the original owner " + index,
+            source().settings().status().lifecycle() == ClientFileSettings.Lifecycle.UNAVAILABLE
+                && ((design.inherent.reform.operation.DocumentActions<?>) actionsIdentity)
+                        .view()
+                        .availability()
+                    == design.inherent.reform.owner.EditorActor.Availability.CLOSED);
+        check(
             "historical restore never fabricates a qualified current active value " + index,
             source().settings().active().value().map(v -> v.distance() == 8).orElse(true));
         recoveryObservation = new JsonObject();
@@ -498,7 +513,7 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         if (client.getWindow().getScreenWidth() != originalWidth
             || client.getWindow().getScreenHeight() != originalHeight) return false;
         check(
-            "recovery stays open at actual ready status after restore and resize " + index,
+            "recovery stays open on the restored historical source after resize " + index,
             NativeScreens.current(client) == recoveryScreen
                 && Files.readString(source().path()).equals(ORIGINAL));
         driver.capture(

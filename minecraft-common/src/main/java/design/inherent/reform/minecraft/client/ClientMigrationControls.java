@@ -17,7 +17,7 @@ final class ClientMigrationControls<T> implements AutoCloseable {
   private record Stamp(Object status, long revision) {}
 
   private final Supplier<Optional<MigrationActions<T>>> source;
-  private final Runnable ready;
+  private final Consumer<MigrationReceipt<?>> settled;
   private final design.inherent.reform.presentation.FormPresentation presentation;
   private MigrationPlan<T> upgrade;
   private MigrationResumePlan<T> resume;
@@ -31,16 +31,17 @@ final class ClientMigrationControls<T> implements AutoCloseable {
   private long revision;
   private boolean closed;
 
-  ClientMigrationControls(Supplier<Optional<MigrationActions<T>>> source, Runnable ready) {
-    this(source, ready, design.inherent.reform.presentation.FormPresentation.EMPTY);
+  ClientMigrationControls(
+      Supplier<Optional<MigrationActions<T>>> source, Consumer<MigrationReceipt<?>> settled) {
+    this(source, settled, design.inherent.reform.presentation.FormPresentation.EMPTY);
   }
 
   ClientMigrationControls(
       Supplier<Optional<MigrationActions<T>>> source,
-      Runnable ready,
+      Consumer<MigrationReceipt<?>> settled,
       design.inherent.reform.presentation.FormPresentation presentation) {
     this.source = Objects.requireNonNull(source);
-    this.ready = Objects.requireNonNull(ready);
+    this.settled = Objects.requireNonNull(settled);
     this.presentation = Objects.requireNonNull(presentation);
   }
 
@@ -306,7 +307,7 @@ final class ClientMigrationControls<T> implements AutoCloseable {
     report = receipt.report();
     outcomeReceipt = receipt.operationId();
     outcome = MigrationFeedback.receipt(receipt);
-    if (receipt.phase() == MigrationPhase.SETTLED && receipt.report().valid()) ready.run();
+    if (receipt.phase() == MigrationPhase.SETTLED) settled.accept(receipt);
   }
 
   private <R> void submit(Supplier<OperationHandle<R>> begin, Consumer<R> accepted) {

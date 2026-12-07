@@ -127,8 +127,10 @@ public final class ReviewProfile {
     var submission = session.prepareSubmission().submission().orElseThrow();
     session.markInFlight(submission);
     session.setRaw(FieldPath.ROOT.field("name"), "Later");
-    if (session.acknowledge(
-            submission, new Profile("Review", 40, 96, List.of("optional:missing")), "saved-2")
+    if (session
+            .acknowledge(
+                submission, new Profile("Review", 40, 96, List.of("optional:missing")), "saved-2")
+            .state()
         != EditSession.Acknowledgement.ACCEPTED)
       throw new IllegalStateException("Public acknowledgement failed");
     if (!session.snapshot().inspect().candidate().orElseThrow().value().name().equals("Later"))
@@ -153,7 +155,7 @@ public final class ReviewProfile {
     if (!next.sourceRevision().equals("saved-3"))
       throw new IllegalStateException("Review retained the stale saved revision");
     session.reload(definition.defaults(), "reloaded");
-    if (session.acknowledge(next, next.candidate().value(), "late")
+    if (session.acknowledge(next, next.candidate().value(), "late").state()
         != EditSession.Acknowledgement.STALE)
       throw new IllegalStateException("Old acknowledgement crossed a reload");
     session.close();
@@ -175,8 +177,9 @@ public final class ReviewProfile {
     RangeEditing.verify();
     DependentEditing.verify();
     PropertiesEditing.verify();
+    VersionedPreferences.verify();
     System.out.println(
-        "Packaged public consumer passed: decode/draft/history/late-save/conflict/reload/real-file/async-owner/context-recipe/typed-maps/sets/field-defaults/optionals/variants/composition/units/ranges/dependencies/scalar-selection/manual-conflict-service/properties-startup; game classes absent");
+        "Packaged public consumer passed: decode/draft/history/late-save/conflict/reload/real-file/async-owner/context-recipe/typed-maps/sets/field-defaults/optionals/variants/composition/units/ranges/dependencies/scalar-selection/manual-conflict-service/properties-startup/versioned-preview-upgrade-restore-hold; game classes absent");
   }
 
   private static void verifyStorage(Schema<Profile> definition, JsonLimits limits)
@@ -234,10 +237,12 @@ public final class ReviewProfile {
             || written.application() != CommitReceipt.Application.APPLIED)
           throw new IllegalStateException("Public asynchronous commit did not save and publish");
         var observed = written.observation().orElseThrow();
-        if (session.acknowledge(
-                    submission,
-                    observed.saved().draft().orElseThrow(),
-                    observed.saved().source().revision())
+        if (session
+                    .acknowledge(
+                        submission,
+                        observed.saved().draft().orElseThrow(),
+                        observed.saved().source().revision())
+                    .state()
                 != EditSession.Acknowledgement.ACCEPTED
             || !session
                 .snapshot()

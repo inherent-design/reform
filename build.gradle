@@ -83,6 +83,11 @@ subprojects {
     }
 }
 
+tasks.register('checkSnippets', Exec) {
+    group = 'verification'
+    commandLine 'python3', 'tools/check_snippets.py'
+}
+
 tasks.register('checkDocs', Exec) {
     group = 'verification'
     description = 'Check maintained Markdown links without network requests.'
@@ -225,7 +230,7 @@ rootProject.nativeTargets.each { lane ->
 }
 
 tasks.named('check') {
-    dependsOn ':core:check', 'checkDocs', 'checkIcons', 'verifyDistribution', 'toolTests', 'verifyPublicConsumer', 'verifyNativeConsumer', 'verifyNativePlatformConsumers'
+    dependsOn ':core:check', 'checkDocs', 'checkSnippets', 'checkIcons', 'verifyDistribution', 'toolTests', 'verifyPublicConsumer', 'verifyNativeConsumer', 'verifyNativePlatformConsumers'
     rootProject.nativeTargets.each { lane -> dependsOn ":${lane.project}:check" }
 }
 tasks.named('assemble') {

@@ -2,6 +2,12 @@
 
 Build and document re:form as an independently usable native Minecraft configuration and interaction library. Display name is **re:form**; repository and mod ID are `reform`; Java packages use `design.inherent.reform`. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Preserve the origin and selected Apache-2.0 license. The immutable 0.1.0 release retains its original MIT license. Current qualification belongs in verification, not an assumed consequence of a configured target.
 
+## Canonical authoring APIs
+
+Both author paths are first-class: schemas and one owner for settings, or local subjects and components without a document. `Schema` is the complete definition; `FieldRef` retains exact schema/type identity. `FormSpec` is immutable presentation, while `SettingsForm` is live editing. Prefer the four-family field/subject catalogue for common controls; custom `ViewSpec` composition borrows the same original state and commands. Managed screens own their host; `ClientUiMount.builder` borrows the caller's lifetime. Never add a second draft, writer, or renderer to simplify a tutorial.
+
+Generate independent starters from `examples/starter`, `gradle/minecraft-targets.json`, and the version catalog. Compile their real target entry points and check source-backed snippets. Keep setup and two learning paths ahead of advanced references. Schema evolution requires explicit history, policy, original-owner migration/recovery, and actual persistence/authority tests; a library version update alone changes no stored document.
+
 ## Scope and ownership
 
 Define the supported library packet and its qualification scope explicitly. Repository setup or an empty generic API is not a working native capability. Document implemented APIs and their actual qualification; keep new proposals outside the current API reference.

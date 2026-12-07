@@ -53,6 +53,7 @@ application { mainClass = 'example.ReviewProfile' }
 def expectedSha256 = providers.gradleProperty('reformSha256')
 def consumerRuntime = configurations.runtimeClasspath
 tasks.named('run', JavaExec) {
+    maxHeapSize = '512m'
     doFirst {
         def artifacts = consumerRuntime.incoming.artifacts.artifacts.findAll { artifact ->
             def id = artifact.id.componentIdentifier
@@ -64,5 +65,6 @@ tasks.named('run', JavaExec) {
             .digest(artifacts.first().file.bytes).encodeHex().toString()
         if (actual != expectedSha256.get()) throw new GradleException('Public consumer resolved a different candidate JAR')
         println "Public consumer artifact SHA-256: ${actual}"
+        println "Public consumer maximum heap: ${maxHeapSize}"
     }
 }

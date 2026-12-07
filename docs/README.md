@@ -2,16 +2,16 @@
 
 This reference describes the current library API. It separates the data model, editing, owner effects, and native presentation so authors can adopt the parts they need. Use the matching source tag and artifact; [migration](migration.md) contains version-transition notes.
 
-## Author a feature
+## Start with an authoring path
 
-For a first configuration menu, follow the [settings-menu quickstart](development/getting-started.md). For other integrations, choose the same value, source, and presentation boundaries below.
+[Install the matching artifact](development/install.md), then choose either path:
 
-1. Define complete values with the original codec, domains, defaults, and validation. Start with the [core API](development/api.md).
-2. Choose the [source binding](development/storage.md) and [owner](development/owners.md). State who may read, edit, save, and apply.
-3. Choose a [settings workflow](development/client-workflows.md) or [caller-owned component mount](development/components.md#caller-owned-native-screen).
-4. Compose the [existing controls and layouts](development/component-catalog.md). Reuse canonical field bindings and commands.
-5. Provide current feedback, keyboard operation, and meaningful outcomes. Follow [interface writing](development/interface-writing.md).
-6. Check the relevant [qualification boundary](development/verification.md) before making a runtime or release claim.
+- [Build a settings menu](development/getting-started.md): declare a schema and use one source owner, editor, validation, history, and explicit Save.
+- [Build a standalone screen](development/first-screen.md): compose controls and local state without a settings document or file.
+
+Both use the same components, measured layout, and guarded commands. The [generated starters](../examples/starter/README.md) supply four independent target projects with complete entry points. [Five walkthroughs](development/walkthroughs.md) connect Hello World, Config, Layout, State, and Failure to the deeper references. The [glossary](development/glossary.md) distinguishes drafts, saved/active values, subjects, proposals, and effects.
+
+[Subject controls](development/subject-controls.md) covers the four-family catalogue and custom slots; [versioned configuration](development/versioned-configuration.md) covers explicit schema evolution, preview, upgrade, reconciliation, resume, and restore. Advanced integrations remain available through the same original owners.
 
 ## Find the contract
 

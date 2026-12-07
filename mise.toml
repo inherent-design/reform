@@ -22,7 +22,7 @@ run = "dprint check"
 
 [tasks."check:docs"]
 description = "Check Markdown formatting and local links"
-run = ["dprint check", "python3 tools/check_docs.py"]
+run = ["dprint check", "python3 tools/check_docs.py", "python3 tools/check_snippets.py"]
 
 [tasks."check:ci"]
 description = "Validate GitHub Actions syntax and expressions"

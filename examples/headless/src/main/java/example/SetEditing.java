@@ -41,7 +41,8 @@ final class SetEditing {
       var submitted = session.prepareSubmission().submission().orElseThrow();
       session.markInFlight(submitted);
       var observed = new java.util.LinkedHashSet<>(java.util.List.of("cavern", "water", "land"));
-      if (session.acknowledge(submitted, observed, "two") != EditSession.Acknowledgement.ACCEPTED
+      if (session.acknowledge(submitted, observed, "two").state()
+              != EditSession.Acknowledgement.ACCEPTED
           || !((DraftNode.Sequence) session.baseline().root())
               .rows()
               .getFirst()

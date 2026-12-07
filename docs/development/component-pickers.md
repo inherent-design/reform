@@ -22,21 +22,9 @@ Construct the controller within the actual mount's kernel and borrow a ready exi
 
 `ClientCustomView.component` stays independent of documents and remains appropriate for UI-only content. Selective library callers supply their own actual host/admission rather than creating a dummy document. `openEditor` alone does not load an actor: callers explicitly managing that boundary use the existing `DocumentActions.ensureLoaded` operation, not another actor or writer.
 
-For a mounted native field, the overload taking `parts.binding()` and the exact `DocumentDefinition` borrows that same owner after checking definition identity. `parts.frontend()` supplies its lifetime-fenced actual input/ack and edit restrictions. A task can borrow equivalent restrictions from `ClientFieldBindings.field(...).frontend()` for each actual native field. An empty frontend map is only for use without those buffers.
+For a mounted native field, the overload taking `parts.binding()` and the exact `Schema` borrows that same owner after checking definition identity. `parts.frontend()` supplies its lifetime-fenced actual input/ack and edit restrictions. A task can borrow equivalent restrictions from `ClientFieldBindings.field(...).frontend()` for each actual native field. An empty frontend map is only for use without those buffers.
 
-```java
-// Inside the actual field component, with owner-declared keys, source, roles, and labels:
-var expanded = scope.local(choicesOpenKey, false);
-return Views.column("field", List.of(
-    parts.standard("canonical"),
-    Views.disclosure("choices", UiBindings.local(expanded),
-        DisclosureParts.retained(choiceLabel, noHelp, noSummary, content -> {
-          var picker = ReferencePicker.open(content, parts.binding(), definition,
-              sourceId, cachedSource, roles, Map.of(role.id(), parts.frontend()),
-              ReferencePicker.Policy.STANDARD, System::nanoTime);
-          return ReferencePickerView.build(content, picker, labels, Optional.of(role));
-        }))));
-```
+See the [complete maintained example](../../examples/platform/src/main/java/example/reform/platform/PlatformPickerChecks.java) for construction, imports, and the actual host/service bindings.
 
 This example deliberately leaves the original canonical field family attached. It does not implement the final collapsed manual-ID/control-surface policy. The lazy content creates no controller/source before expansion. The managed assembly owns its visible driver, not the borrowed source or document. Field aliasing, additional editors, fake enum shapes, or another native input are unnecessary.
 

@@ -45,7 +45,7 @@ final class MapEditing {
       var observed =
           DraftTree.fromParsed(
               type, JsonInput.read("{\"golems\":1,\"guards\":4}", json), DraftLimits.CONFIGURATION);
-      if (session.acknowledge(submitted, observed, "roles-2")
+      if (session.acknowledge(submitted, observed, "roles-2").state()
               != EditSession.Acknowledgement.ACCEPTED
           || !session
               .snapshot()

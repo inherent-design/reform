@@ -2,21 +2,21 @@
 
 re:form supplies a shared component tree for framework bodies and caller-owned native screens. `design.inherent.reform.minecraft.client.ui` contains immutable declarations, measured layout, canonical field parts, choices, controlled text, loading, failure boundaries, inspection, previews, and lane/transport controls. [Scoped state](scoped-state.md) supplies the neutral data/lifetime layer. Use the original field bindings and commands; a custom layout creates no additional draft or writer.
 
-Start with the host lifecycle below. Then choose [layout](component-layout.md), [generated field composition](field-components.md), [a source-backed picker](component-pickers.md), or [preview controls](component-previews.md). The [catalog](component-catalog.md) maps the available primitives to these tasks. Java snippets are composition fragments; use the matching imports and previously declared service bindings from the linked examples.
+Start with the host lifecycle below. Then choose [layout](component-layout.md), [generated field composition](field-components.md), [a source-backed picker](component-pickers.md), or [preview controls](component-previews.md). The [catalog](component-catalog.md) maps the available primitives to these tasks. The linked complete examples supply imports and actual service bindings; do not substitute placeholder owners.
+
+## Managed screens
+
+Use `ClientReform.screens()` when re:form should own the screen's lifecycle. `create` accepts a body or typed component/props, parent, title, and optional immutable `ManagedScreenOptions`. It performs no opening or authoring; first native initialization authors the root once. Create/open on the admitted client thread after startup. The [standalone tutorial](first-screen.md) supplies a real entry, child, and Back action.
+
+`ManagedScreen.screen()` is the native screen for a menu factory. `open()` opens explicitly; never do both in the same factory. `openChild` declares one handoff: the parent suspends, then retains its original state on an admitted return. An unexpected foreign destination finally closes it. A child factory failure before entry leaves the current parent usable; after possible native entry the controller inspects the actual current screen without overwriting a newer transition.
+
+`back()` closes and returns only while its own screen is current. `close()` disposes without navigating over another screen. CLOSED is final, while `lifecycleReport()` independently retains cleanup/transition failures. Independent cleanup hooks are attempted even when another fails. A suspended parent's close does not close its borrowed child, and the old child cannot revive it. Runtime shutdown retires owned presentations before final cleanup observation. A mounted root's closure does not by itself establish GPU drain or entered-work settlement.
 
 ## One declaration and two hosts
 
 `UiComponent<P>.build(scope, props)` runs once per admitted component identity. It returns an immutable `ViewSpec`, assembled with `Views`. Plain props are initialization constants or explicitly borrowed bindings; supply immutable values and preserve capability identity. There is no implicit tracking of arbitrary Java record fields or factory rerun on every frame. Changing data belongs in `UiRead`, `UiLocal`, or actual service-backed bindings. `UiText.from(read, projection)` declares the cached input for dynamic text, while `UiText.of(component)` defensively captures fixed native text.
 
-```java
-UiComponent<String> body = (scope, purpose) -> {
-  var queryKey = new ViewStateKey<>(DocumentId.parse("example:query"), ValueTypes.text(256));
-  var query = scope.local(queryKey, "");
-  return Views.section("search", UiText.of(Component.literal(purpose)), List.of(
-      Views.text("query", UiText.of(Component.literal("Search")),
-          UiText.from(query, Component::literal))));
-};
-```
+See the [complete maintained example](../../examples/starter/src/main/java/example/reform/ScreenExample.java) for construction, imports, and the actual host/service bindings.
 
 Descriptions carry stable sibling keys, not widgets or another document draft. Duplicate sibling keys refuse. Each mounted node owns an independent child scope; native reflow retains that logical identity while replacing attachments. Conditional factories are lazy. Switching a condition admits the new branch before retiring the old branch and its local state. Ancestor state remains retained. Factory failure attempts partial cleanup and does not close the borrowed host. A later pure-projection failure retains earlier content with disabled actions and useful feedback until a valid update recovers. Unavailable inputs, including permission/context loss, withdraw the affected contribution; independent branches remain available. They are not an offer to keep showing stale private values. Retained local state and mounted lifetimes survive READ denial; revealing source facts again requires a new actual admission.
 
@@ -104,7 +104,7 @@ Metadata admission opens no factory or editor. Native entry constructs the compo
 
 ### Caller-owned native screen
 
-`ClientUiMount.mount(viewContext, limits, component, props, bounds, theme)` returns one stable native `Renderable`/input/narration viewport. Add it as a normal child of the caller's screen. Supply `ClientViewContext.borrow(actualHostLifetime)` with real native-thread and lifetime enforcement. No document, workflow, navigation shell, executor, source, or graphics device is created to obtain this host.
+`ClientUiMount.builder(viewContext).component(component, props).limits(limits).bounds(bounds).theme(theme).build()` returns one stable native `Renderable`/input/narration viewport. Add it as a normal child of the caller's screen. Supply `ClientViewContext.borrow(actualHostLifetime)` with real native-thread and lifetime enforcement. No document, workflow, navigation shell, executor, source, or graphics device is created to obtain this host.
 
 Call `mount.update()` on the host's update turn and `mount.reflow(bounds, theme)` on resize/font/layout changes. Reflow preserves the logical tree and relative viewport/focus identity; the surrounding screen remains responsible for restoring its own focused child after its native `init` clears/rebuilds children. `mount.visible(false)` removes its native input/narration/render participation and clears capture; resuming retains local data. `mount.close()` closes its scopes, not the borrowed lifetime. The actual host must close its own context at its real end.
 

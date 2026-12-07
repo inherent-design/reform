@@ -2,6 +2,10 @@
 
 re:form provides a neutral configuration and interaction core, native Minecraft bindings, and reusable component hosts. Read [architecture](architecture.md) for module boundaries and [coverage](coverage.md) for the supported API surface.
 
+## Start and learn
+
+[Install](install.md), then choose the [first settings menu](getting-started.md) or [first standalone screen](first-screen.md). [Author starters](../../examples/starter/README.md) generate four independent projects. Use the [walkthroughs](walkthroughs.md), [subject controls](subject-controls.md), [versioned configuration](versioned-configuration.md), and [glossary](glossary.md) as the next steps.
+
 ## Definitions and effects
 
 - [Settings-menu quickstart](getting-started.md): the minimal definition, client registration, menu, and recovery path.

@@ -10,13 +10,7 @@ A workspace may contain zero to 32 documents. A Home page, declared custom view,
 
 Construct the workflow on the native client thread. This fragment assumes registered `preferences`, `keys`, and `nativeDefaults` owners:
 
-```java
-var workflow = ClientEditingWorkflow.open(parent, title, List.of(
-    preferences.form(Component.literal("Preferences")),
-    keys.form(Component.literal("Controls")),
-    nativeDefaults.form(Component.literal("Installation defaults"))));
-Minecraft.getInstance().setScreen(workflow.screen());
-```
+See the [complete maintained example](../../examples/native/src/main/java/example/reform/WorkflowExample.java) for construction, imports, and the actual host/service bindings.
 
 The [ordinary addon](../../examples/native/src/main/java/example/reform/WorkflowExample.java) supplies four owners through this path. No addon executor, codec, shadow file or custom transport is needed. A consumer can use this entry in an explicitly registered native configuration factory; re:form never replaces an existing menu implicitly.
 

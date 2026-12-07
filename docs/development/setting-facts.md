@@ -6,18 +6,7 @@ Setting facts explain where a setting applies, when a saved choice takes effect,
 
 Use `ClientEntryFacts` for a bounded immutable observation. Each `Fact` has a `ClientEntryMetadata.Kind`, an optional decorative `Icon`, visible text, and help. `applicability(...)` and `application(...)` supply translated standard labels; owners can supply translated `Component` values for precise explanations and context. A fact list admits at most 16 facts and 16,384 characters including its optional status. Exact duplicate facts retain their first authored position.
 
-```java
-var facts = new ClientEntryFacts(
-    List.of(
-        ClientEntryFacts.applicability(
-            ClientEntryFacts.Applicability.CLIENT,
-            Component.translatable("example.settings.client_help")),
-        ClientEntryFacts.application(
-            ClientEntryFacts.Application.MINECRAFT_RESTART,
-            Component.translatable("example.settings.restart_help"))));
-
-var decorated = form.withEntryFacts(Map.of(enabledPath, facts));
-```
+See the [complete maintained example](../../examples/platform/src/main/java/example/reform/platform/PlatformSettingFactsChecks.java) for construction, imports, and the actual host/service bindings.
 
 `ClientForm.withEntryFacts(map)` and `SettingsScreen.withEntryFacts(map)` attach static declarations before activation. Navigation aliases retain them. Paths must identify actual declared fields; collection and optional fields remain supported. Structured declarations have one owner per field. An explicit structured declaration supersedes that field's older text-only metadata in the native row; it does not mutate the original metadata object.
 
@@ -25,13 +14,7 @@ For live status, use `FormEntryFacts.of(definition, paths, (path, editorView) ->
 
 This fragment assumes an existing `ClientFormOptions<T>` named `existingOptions` and the owner's callbacks. Use the returned options when constructing the form.
 
-```java
-var information = FormInformation.of(definition, this::describeInformation)
-    .withEntryFacts(FormEntryFacts.of(
-        definition, Set.of(enabledPath), this::describeSettingFacts));
-
-var optionsWithFacts = existingOptions.withInformation(ignored -> Optional.of(information));
-```
+See the [complete maintained example](../../examples/platform/src/main/java/example/reform/platform/PlatformSettingFactsChecks.java) for construction, imports, and the actual host/service bindings.
 
 The callback runs on the native owner thread during initialization or ticks, outside rendering, searching, tooltips, and narration. It receives the actual editor's immutable cached view. Read that view and already-published owner observations. Do not perform IO, validate the whole configuration, invoke application, or enter another writer. Keep work bounded; this is an observation callback, not an asynchronous task launcher. Equal facts do not request a new layout.
 

@@ -14,20 +14,7 @@ The host must supply real executor, thread, and lifetime bindings. An always-tru
 
 ## Local data and projections
 
-```java
-// actualHostLifetime is supplied by the existing host, not created by this component.
-var scope = UiScope.borrow(actualHostLifetime, UiLimits.STANDARD);
-var queryKey = new ViewStateKey<>(DocumentId.parse("example:query"), ValueTypes.text(256));
-var captionKey = new ViewStateKey<>(DocumentId.parse("example:caption"), ValueTypes.text(512));
-var query = scope.local(queryKey, "");
-var caption = scope.derive(captionKey, List.of(query),
-    inputs -> "Search: " + inputs.value(query));
-scope.update(() -> {
-  query.replace("first");
-  query.replace("current");
-});
-var cached = caption.snapshot(); // Available, or a typed Unavailable report and retained cause.
-```
+See the [complete maintained example](../../examples/headless/src/main/java/example/ScopedPresentation.java) for construction, imports, and the actual host/service bindings.
 
 Keys are stable data contracts, distinct from captions, indices, or document fields. Reusing the exact key in the same scope returns the retained cell without initializing it again. Reusing its identity with another key/type, or changing an existing derivation's declared inputs/computation, refuses with `ui.binding_mismatch`. New component lifetimes use fresh child scopes. State that intentionally survives child removal belongs in an ancestor and is borrowed by the child.
 

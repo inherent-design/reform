@@ -4,11 +4,12 @@ re:form uses one composition model for generated settings, custom workspace bodi
 
 ## Choose the host
 
-| Host                  | Author supplies                                                            | re:form supplies                                                            |
-| --------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Settings workspace    | Forms, declared layout, identity, and owner services                       | Home, hierarchy, retained editors, task views, history, and close decisions |
-| Custom workspace body | A `ClientCustomView` and bounded data state                                | Existing shell, navigation, theme, native controls, and lifetime            |
-| Caller-owned screen   | Screen/thread/context, mount bounds, update, input forwarding, and closure | `ClientUiMount`, scoped components, measured layout, focus, and retirement  |
+| Host                      | Author supplies                                                            | re:form supplies                                                                |
+| ------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Settings workspace        | Forms, declared layout, identity, and owner services                       | Home, hierarchy, retained editors, task views, history, and close decisions     |
+| Custom workspace body     | A `ClientCustomView` and bounded data state                                | Existing shell, navigation, theme, native controls, and lifetime                |
+| Managed standalone screen | Body/component, props, title, parent, and optional limits/theme            | Actual native screen, declared child/return, retained mount, and final disposal |
+| Caller-owned screen       | Screen/thread/context, mount bounds, update, input forwarding, and closure | `ClientUiMount`, scoped components, measured layout, focus, and retirement      |
 
 Use [workflows](../development/client-workflows.md), [custom views](../development/custom-views.md), or [component mounting](../development/components.md#caller-owned-native-screen) for construction. A component host needs no dummy settings document.
 

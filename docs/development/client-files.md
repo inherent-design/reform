@@ -4,6 +4,25 @@
 
 The [independent native addon](../../examples/native/src/main/java/example/reform/ClientExample.java) declares the definition and makes this factory call. It supplies no executor, writer, path resolver or editing session. Its definition uses [record derivation](api.md); constraints and defaults remain explicit.
 
+## Choose a settings role
+
+Use `ClientReform.using(actualRegistration)` for the ordinary client entry. The facade borrows the original registration, serialized owner lanes, and shared workers; acquiring it performs no source IO. Choose the handle that matches the actual policy:
+
+| Handle                 | Creation                                              | Read meaning                                                                            |
+| ---------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ClientPreferences<T>` | `preferences(schema)` or an explicit source           | `active()` is the existing qualified runtime publication                                |
+| `StartupChoices<T>`    | `startupChoices(store, actualSelection)`              | `selectedAtStartup()` is the bootstrap input actually supplied, possibly absent         |
+| `StagedSettings<T>`    | `stagedSettings(store, initialization, requirements)` | `saved()` observes the saved source; it invents no active runtime value                 |
+| `WorldDefaults<T>`     | `worldDefaults(schema)` or explicit source            | `savedDefaults()` is a saved choice for a later creation context, not the current world |
+
+All roles retain one original owner, initialization/retry, editor, and source. Ordinary exact sources expose no migration service. A declared `VersionedSource` adds the original owner's [migration actions](versioned-configuration.md), without replacing its writer.
+
+`SettingsStatus` exposes the actual REGISTERED/INITIALIZING/READY/UNAVAILABLE/CLOSED lifecycle, report, last receipt, and cached retry eligibility. `initialization()` is the first retained attempt; `retryInitialization()` is explicit and coalesces an already running attempt. Neither accessor blocks a native thread. Equal captions do not imply equal action eligibility. Failed initialization keeps recovery reachable and never substitutes defaults for an existing invalid source.
+
+`active()`, `saved()`, and startup observations are cached projections, not IO. Their optional value/context/revisions remain absent when genuinely unknown. A previous qualified publication can coexist with a failed refresh. Saved observations distinguish the qualified value's `sourceRevision()` from the latest known `observedSourceRevision()`; do not label an older value with an invalid new source's revision. Snapshot only at meaningful application boundaries and handle unavailable values visibly.
+
+Use `FormSpec` for typed labels/control/layout declarations and `registerMenu(spec)`, `screen(parent, spec)`, or `form(spec)` for the same exact schema. The original `ClientFileSettings` remains the advanced lifecycle adapter described below; it is not a second ordinary owner to register alongside a role handle.
+
 ## Lifecycle and published state
 
 | State        | Meaning                                                                                                                    |

@@ -12,19 +12,9 @@ Operation and captured-inspection bodies use the same preferences, as described 
 
 ## Registered catalogue tasks
 
-`ClientWorkspacePresentation.withReferenceTask(category, task)` gives a declared category a shared catalogue body. `ClientReferenceTask<T,V>` names one existing form route and its exact `DocumentDefinition<T>`, one admitted reference source, explicit `ReferenceLimits`, and ordered `Selection` actions. A selection has its actual `FieldPath`, a field title, and an effect-named action such as **Use for Models**. Registering the same category twice refuses instead of silently replacing it. Missing categories, mismatched owner definitions, and incompatible aggregate preview policies refuse admission.
+`ClientWorkspacePresentation.withReferenceTask(category, task)` gives a declared category a shared catalogue body. `ClientReferenceTask<T,V>` names one existing form route and its exact `Schema<T>`, one admitted reference source, explicit `ReferenceLimits`, and ordered `Selection` actions. A selection has its actual `FieldPath`, a field title, and an effect-named action such as **Use for Models**. Registering the same category twice refuses instead of silently replacing it. Missing categories, mismatched owner definitions, and incompatible aggregate preview policies refuse admission.
 
-```java
-var profiles = new ClientReferenceTask<>(
-    preferencesRoute, definition, profileSource, referenceLimits,
-    List.of(
-        new ClientReferenceTask.Selection(modelsPath,
-            Component.literal("Models"), Component.literal("Use for Models")),
-        new ClientReferenceTask.Selection(artworkPath,
-            Component.literal("Artwork"), Component.literal("Use for Artwork"))),
-    (scope, editor) -> existingProfileReferences);
-var presentation = workspace.withReferenceTask(profilesCategory, profiles);
-```
+See the [complete maintained example](../../examples/platform/src/main/java/example/reform/platform/PlatformTaskChecks.java) for construction, imports, and the actual host/service bindings.
 
 The task borrows the existing `ReferenceActions`; it does not close that source or create another catalogue, actor, writer, or serializer. Source construction is lazy at actual visible entry. The factory may register cleanup for its own partial work with `ClientViewContext`. Querying and inspection use the existing bounded reference services. Candidate rows show titles; selected-value inspection retains preview facts and exact IDs. Requested values borrow the actual owner’s cached `ReferenceTitles` for the same source. Replacing that metadata updates labels without querying or editing; an absent title leaves the exact requested ID visible. Source details retains the IDs even when friendly titles are available. Highlighting and inspecting never stage a field. Each explicit selection rechecks the current resolved choice, source READ admission, actual field target, and editor state before staging that field through the same document actions. Resolved-empty contributions remain selectable. Unknown or unavailable results remain distinct from resolved choices.
 

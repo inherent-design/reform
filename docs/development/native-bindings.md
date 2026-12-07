@@ -6,10 +6,7 @@ NeoForge consumers create `NeoForgeClientRegistration.of(modBus, container)` fro
 
 Pass the registration to the ordinary factories:
 
-```java
-var settings = ClientFileSettings.clientJson(registration, definition);
-var keys = ClientKeyBindings.clientKeys(registration, keyDocument, () -> List.of(existingKey));
-```
+See the [complete maintained example](../../examples/native/src/main/java/example/reform/ClientExample.java) for construction, imports, and the actual host/service bindings.
 
 These calls register bounded metadata. They perform no source IO, register no keys and invent no effective values. [Client files](client-files.md) owns file formats, initialization and application semantics; [native keys](native-keys.md) owns actual Controls persistence. Caller-owned backends remain usable through the same form and operation APIs.
 

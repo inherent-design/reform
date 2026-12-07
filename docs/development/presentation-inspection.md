@@ -32,15 +32,7 @@ The focused tests cover redaction, immutable results, unchanged source/evaluatio
 
 The API supplies `ClientUiInspector.component()` and an `Options` overload. Mount it explicitly as a separate semantic contribution. For example, a caller-owned screen can give a second mount its own measured bounds and the existing target mount:
 
-```java
-var inspector = ClientUiMount.mount(
-    context,
-    UiLimits.STANDARD,
-    ClientUiInspector.component(),
-    limits -> Optional.of(target.inspect(limits)),
-    inspectorBounds,
-    theme);
-```
+See the [complete maintained example](../../examples/platform/src/main/java/example/reform/platform/PlatformInspectionChecks.java) for construction, imports, and the actual host/service bindings.
 
 Keep the normal mount lifecycle: add that stable child to the actual native screen, update outside paint, reflow its measured bounds, and close it with its owner. A capture target may instead delegate to the original `editor.form().componentInspection(formTarget, limits)` or `workflow.componentInspection(destination, limits)`. It must use an already existing supported target; it must not open a source or component to satisfy inspection. Capturing a subtree that contains the inspector itself refuses. The guarded `originContains(scope)` query uses actual ancestry rather than numeric identities, including when traversal omits a descendant.
 

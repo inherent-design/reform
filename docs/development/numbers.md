@@ -6,14 +6,7 @@
 
 `NumericDomain` owns lower and upper bounds in stored units, with independent endpoint inclusivity. `closed`, `open`, `openClosed`, and `closedOpen` construct the usual intervals; a null endpoint is unbounded and cannot be exclusive. The six numeric `ValueTypes` factories accept this declaration. Existing minimum/maximum factory overloads and scalar constructors remain closed. `ValueShape.Scalar.domain()` retains the same declaration through display wrappers; its minimum/maximum accessors remain available.
 
-```java
-var positive = ValueTypes.decimal(
-    NumericDomain.openClosed(BigDecimal.ZERO, BigDecimal.ONE));
-var belowOne = ValueTypes.decimal(
-    NumericDomain.closedOpen(BigDecimal.ZERO, BigDecimal.ONE));
-var control = ValueTypes.numericDisplay(
-    positive, NumericDisplay.probability().withSlider());
-```
+See the [complete maintained example](../../examples/headless/src/main/java/example/UnitsEditing.java) for construction, imports, and the actual host/service bindings.
 
 The codec checks authored bounds before native conversion and checks the resulting value again. Zero, including negative zero, is excluded by an open zero boundary, while `1e-300` remains a valid double in the positive example. Floating-point overflow, underflow to zero, or rounding onto an excluded endpoint is refused. Empty mathematical intervals and intervals containing no value of the declared type refuse at declaration. Bounds, type representation, text budgets, and interaction steps are separate constraints. The complete owner validator still runs; native registration predicates are not inferred by probing them.
 
@@ -23,14 +16,7 @@ Stepping refuses an excluded endpoint or an unrepresentable result without repla
 
 ## Units and controls
 
-```java
-var ticks = NumericDisplay.ticks(BigDecimal.valueOf(20));
-var duration = ValueTypes.numericDisplay(ValueTypes.integer(0, 12000), ticks);
-var probability = ValueTypes.numericDisplay(
-    ValueTypes.decimal(0, 1), NumericDisplay.probability());
-var alreadyPercent = ValueTypes.numericDisplay(
-    ValueTypes.decimal(0, 100), NumericDisplay.percentStored());
-```
+See the [complete maintained example](../../examples/headless/src/main/java/example/UnitsEditing.java) for construction, imports, and the actual host/service bindings.
 
 Units have stable IDs, translation keys/fallbacks and exact positive canonical-per-unit decimal factors. A declaration admits one canonical unit with factor one, at most sixteen unique units, an explicit canonical step and optional nominal tick reference. Existing numeric kind/range and complete owner validation remain authoritative. A unit name or field label never establishes a storage policy.
 
@@ -64,11 +50,7 @@ Invalid exact input remains in its original field. The alternative slider suppli
 
 `NumericDisplay.withCaptions` adds up to 32 owner-declared `Caption` values, each with an exact stored number, translation key, and fallback. Keys and fallbacks admit at most 256 characters. Semantic duplicates such as `0` and `0.00`, invalid labels, and values outside the scalar's stored type/domain refuse before opening a control. A distinct decimal that merely rounds to a stored value cannot declare that value's caption. Existing display constructors declare no captions; zero never acquires an implicit meaning.
 
-```java
-var ticks = NumericDisplay.ticks(BigDecimal.valueOf(20)).withCaptions(List.of(
-    new NumericDisplay.Caption(BigDecimal.ZERO, "my_mod.duration.off", "Off")));
-var duration = ValueTypes.numericDisplay(ValueTypes.integer(0, 12000), ticks);
-```
+See the [complete maintained example](../../examples/headless/src/main/java/example/UnitsEditing.java) for construction, imports, and the actual host/service bindings.
 
 `NumericPresentation.caption` derives annotations from an actual declared type and captured numeric input, not a rendered report string. It compares exact semantic numbers independently of spelling or selected display units. Invalid or stale unit mappings, omitted defaults, absent optional values, unavailable observations, and neighboring values that round similarly do not receive a caption. `NumericInput` caches its annotation with the immutable input state.
 

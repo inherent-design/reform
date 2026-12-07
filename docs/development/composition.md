@@ -4,18 +4,21 @@ Compose settings from their existing definitions and owners. Layout describes re
 
 Use the [quickstart](getting-started.md) to create the initial form. Declare relationships and labels first, then add entry facts or scoped themes as needed. Geometry and host lifecycle remain shared services.
 
+## Canonical field layouts
+
+`FormSpec.forSchema(schema)` builds one immutable authored packet over the existing schema. Give it a title and stable sections, then use `FieldViews.toggle`, `text`, `number`, or `choice` with that schema's actual `FieldRef`. Fluent label/help/step calls return new declarations; building seals a copy. Uncustomized fields retain their generated presentation and order. Duplicate placement, foreign schemas, incompatible domains, and conflicting custom factories refuse.
+
+`FieldViews.choice(field, choices)` offers typed values without changing the field's accepted domain. Each `ControlChoice` has a stable key, label, and captured value. `FieldViews.number(field).step(value)` configures interaction rather than validation. `SLIDER_WITH_INPUT` additionally requires a declared numeric mapping with admitted slider bounds; exact legal values must remain enterable.
+
+`FieldConditions.equalTo(ref, value)` supplies a typed condition. `when` and `enabledWhen` intersect field admission; missing/invalid/unavailable input remains unavailable rather than silently becoming false. Group/row/condition/information/action/custom declarations lower to the original canonical parts and semantic layout. A disappearing branch retires its interactions while preserving inactive accepted data and permitted errors. It grants no READ or EDIT authority.
+
+`editor.field(scope, ref)` is the custom-control bridge. Its parts borrow the same raw input, validation, feedback, history, and guarded command; use the actual scope rather than creating another field draft. [Subject controls](subject-controls.md) supplies the equivalent document-free catalogue and custom-composition route.
+
 ## Author relationships and groups
 
 `FormPresentation.withLayout(FormLayout)` adds immutable local declarations. `FormLayout.Row` declares two or three distinct sibling leaf paths in their displayed order. `FormLayout.Group` declares a titled box, optional localized help, and one to 128 sibling fields or subtrees. Direct scalar and reference controls can share rows, including defaulted booleans. Other defaulted values use structural override editors and belong in groups rather than direct rows. Layout paths retain their real identities; labels do not rename them.
 
-```java
-var placement = new FormLayout.Row("placement", List.of(spacing, jitter));
-var generation = new FormLayout.Group(
-    "distribution", "example.distribution", "Island distribution",
-    "These choices affect newly generated terrain.", List.of(spacing, jitter));
-var presentation = FormPresentation.EMPTY.withLayout(
-    new FormLayout(List.of(placement), List.of(generation)));
-```
+See the [complete maintained example](../../examples/native/src/main/java/example/reform/NumericExample.java) for construction, imports, and the actual host/service bindings.
 
 An explicit numeric `FormPresentation.Range` already supplies its endpoint relationship and group. Do not also declare a `Row` for those endpoints. A surrounding layout group may contain the complete range. A related row or range cannot cross sibling group boundaries. Layout admission checks declared shapes without decoding values, constructing defaults, or reading sources. Owner validation still checks the actual complete candidate.
 
@@ -33,17 +36,7 @@ Use existing catalog field help or the field's `.help` translation for an inline
 
 The API supplies `FormPresentation.FieldText` for an actual static field path. Use `withFieldText(List<FieldText>)` to declare natural captions and help independently of structural catalog sections. One root section can therefore retain catalog/search for a flat feature form without declaring a section per field. `RowLabels` remains for dynamic row captions. Field text does not add catalog entries, reorder fields, alter codecs/defaults, create an editor, or grant authority.
 
-```java
-var enabled = FieldPath.ROOT.field("feature.enabled"); // One actual field ID, including the dot.
-var text = new FormPresentation.FieldText(enabled,
-    "example.feature.enabled", "Feature enabled",
-    "example.feature.enabled.summary", "Controls the next process.")
-    .withSupplementalHelp("The running process keeps its current value.");
-var presentation = FormPresentation.EMPTY
-    .withCatalog(new FormCatalog(List.of(new FormCatalog.Section(
-        FieldPath.ROOT, "example.features", "Features", "Startup features"))))
-    .withFieldText(List.of(text));
-```
+See the [complete maintained example](../../examples/native/src/main/java/example/reform/NumericExample.java) for construction, imports, and the actual host/service bindings.
 
 The four-argument constructor derives the help key by appending `.help` to the caption key; the five-argument constructor accepts a separate help key. The complete constructor also accepts supplemental help. Resource translations replace the declared caption or purpose fallback, while supplemental facts are appended unchanged. Callers own those facts' localization and snapshot freshness. Native control labels/help, navigation/search, guarded information, review, conflict, import, and batch field captions use this same presentation. Wrapper parts retain their owning field's text; a distinct nested field does not inherit its parent's caption. Existing generated keys remain the fallback.
 
@@ -117,15 +110,7 @@ The breadcrumb draws ancestors as text links, muted `>` separators, and the high
 
 `ClientWorkflowLayout.Placement.inSection(Section)` frames selected paths with a stable content-box ID, native title, and help. `Section.withEyebrow(Component)` supplies a short context label above the box when useful. Navigation categories and content sections are separate declarations. Several placements may expose different fields from one retained document; a content box does not create a new save scope.
 
-```java
-var preferences = new ClientWorkflowLayout.Section(
-    DocumentId.parse("example:preferences"), Component.literal("Preferences"),
-    Component.literal("Local display choices."));
-var placed = new ClientWorkflowLayout.Placement(
-    DocumentId.parse("example:show_labels"), route,
-    Component.literal("Show labels"), Optional.of(showLabels))
-    .inSection(preferences);
-```
+See the [complete maintained example](../../examples/native/src/main/java/example/reform/NumericExample.java) for construction, imports, and the actual host/service bindings.
 
 Section placements must remain contiguous within an owner page. Reusing a section ID requires the same title and help. Aliases and ancestor/child selections still mount one actual control once, and retain the same actor, history, and source checks. Different owners retain different source identities even when their field paths match. Preserve meaningful source and application differences in labels and help instead of using a box to imply a transaction.
 

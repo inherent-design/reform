@@ -4,16 +4,21 @@ Use this catalog to choose existing native components and their owner bindings. 
 
 All components on this page belong to the re:form API. A factory's availability is distinct from qualification of a particular target, layout, input route, or application effect; see [verification](verification.md).
 
+See the [native gallery](component-gallery.md) for attributable captures of managed screens, subject controls, and migration recovery.
+
 ## Hosts and original owners
 
 | Need                                               | Entry point                                                                                         | Ownership                                                                                                                                   |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ordinary configuration fields and document actions | Existing `ClientForm`/`ClientEditingWorkflow`, canonical generated fields and section contributions | Retain the actual definition, codec, editor draft/history, source, validation, and save/application services.                               |
 | A custom body inside the settings workspace        | `ClientCustomView.component` or the explicit document-associated variant                            | Borrow the existing workflow lifetime and declared state; a body creates no second settings owner.                                          |
-| Components in a mod-owned Minecraft screen         | `ClientUiMount.mount` with `ClientViewContext.borrow`                                               | The caller supplies the native screen, thread, lifetime, input forwarding, update, reflow, and close. No settings document is required.     |
+| A standalone screen with no settings document      | `ClientReform.screens().create` with a `UiBody` or typed `UiComponent`                              | Managed native lifecycle, declared child return, retained state, and final disposal; see [first screen](first-screen.md).                   |
+| Components in a mod-owned Minecraft screen         | `ClientUiMount.builder` with `ClientViewContext.borrow`                                             | The caller supplies the native screen, thread, lifetime, input forwarding, update, reflow, and close. No settings document is required.     |
 | Reusable component assembly                        | `UiComponent<P>` and `Views.component`                                                              | Build one immutable declaration per admitted identity. Put changing data in explicit cached reads/local state or original service bindings. |
 
 The caller-owned screen can serve gameplay UI. Block/item registration, inventory synchronization, networking, and game effects still belong to the mod. HUD overlays and world-space hosts have no general supported mounting contract here. Reusing a component does not create those integrations.
+
+`FormSpec` authors canonical fields for one exact `Schema`. `SubjectForms` supplies the same four value-control families over one complete local subject, with builder-only groups, rows, conditions, information, and actions. A custom slot or `compose` root borrows that same subject. [Subject controls](subject-controls.md) covers accepted versus projected values and the numeric gesture contract.
 
 ## Content and controls
 

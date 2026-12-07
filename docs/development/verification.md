@@ -1,5 +1,17 @@
 # Verification
 
+## Development branch qualification
+
+The 0.7 development branch is not a published release. Its canonical schemas, owner roles, migration/recovery, form catalogue, and managed hosts are implemented, while the complete author-documentation and final release-ready qualification gates remain in progress. Do not treat the published packet below as providing the new APIs.
+
+At provider source `c0d8bc8f`, immutable `0.7.0-dev.21` passes the maintained target suites: 406 tests on NeoForge 1.21.1 and 392 on each other target, with zero failures/errors. Each 26.3 target retains fifteen existing game-specific skips. Independent packaged examples and focused host/subject checks also pass.
+
+Actual managed-host checks use two fresh JVMs on each target, 27 checks each, with exported native exits zero. They cover retained root/subject/caret/selection across declared child return, real resize and resource reload, declared theme, wrong-thread/budget refusal, nested/foreign/uncertain navigation, independent cleanup failure, and genuine registry shutdown of an unclosed mounted suspended host. Actual projected-preview cases use two JVMs per target and 131 controls each, consuming/drawing non-preset proposals after quiet scheduling, restoring accepted display after Escape, accepting one release without duplicate preparation, rejecting an obsolete held result, and retiring accounted resources. These do not establish physical hardware input, spoken narration, arbitrary layouts, or every final native family gate.
+
+Original nested-transition, self-closing dispatch, and shutdown-order failures were reproduced and repaired. An apparent glyph-loss interpretation was withdrawn after exact original-PNG foreground comparisons; no renderer repair was justified or made for that interpretation.
+
+The first independent starter build exposed a missing authored-menu overload. Provider `041bca05`, immutable `0.7.0-dev.22`, adds complete `registerMenu(FormSpec)` delegation through the original owner, with schema-identity refusal before registration. All four focused registration suites and all four generated standalone builds pass. Final source, examples, clean reconstruction, security, hosted OS agreement, and immutable handoff remain separate gates.
+
 ## Current published coverage
 
 [Release 0.6.2](https://github.com/inherent-design/reform/releases/tag/v0.6.2) is publicly available on GitHub from tag source `876351dc0862d9e6770e762e901b1434cc7d757d`. Its runtime classes are byte-exact with public 0.6.1 on all four targets. Fabric and NeoForge 1.21.1 retain the square logo; NeoForge 26.3 adds the separate default-header banner. The API minimum remains 0.6.0.

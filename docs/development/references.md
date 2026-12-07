@@ -72,17 +72,7 @@ The title map is presentation metadata, not a resolver or evidence that an ID ex
 
 `design.inherent.reform.minecraft.reference.NativeReferences.captureRegistry` reads the caller's actual current/frozen registry on its owner thread. It captures registered IDs and optional named-tag membership, then returns a `Capture` containing only strings, collections, limits and the assigned stamp. `Capture.build()` can compile the bounded index on a worker. It retains no registry, holder, level, resource manager or renderer. Narrow game-version adapters handle native identifier and named-tag API differences; neither loader owns this service.
 
-```java
-var limits = NativeReferences.Limits.STANDARD;
-var choices = new ReferenceActions<>(
-    context, access, source, ValueTypes.text(limits.maximumKeyLength()),
-    NativeReferences.valueType(limits).snapshotPolicy(), limits.index());
-choices.bindAsync(reloadRevision, stamp -> {
-  var captured = NativeReferences.captureRegistry(
-      context, stamp, actualRegistry, true, limits);
-  return context.onWorker(captured::build);
-});
-```
+See the [complete maintained example](../../examples/native/src/main/java/example/reform/ReferenceExample.java) for construction, imports, and the actual host/service bindings.
 
 The caller owns actual reload/context lifecycle and closes the actions with its editor/source. Capture occurs explicitly when supplying/replacing data, rather than during typing or selector painting. The native default permits 512-character keys, 4,096 members per tag and 65,536 memberships across the complete source. Oversized sources refuse before publication. Review these defaults against the actual pack/source; raising a bound requires measured admission.
 

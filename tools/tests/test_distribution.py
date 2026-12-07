@@ -45,6 +45,20 @@ class DistributionRefusals(unittest.TestCase):
         shutil.copy2(ROOT / "assets/header-default.png", self.root / "assets/header-default.png")
         self.binary = self.root / f"neoforge-1_21_1/build/libs/reform-{self.version}-mc1.21.1-neoforge.jar"
 
+    def test_missing_managed_transition_hook_refuses(self):
+        import json
+        with zipfile.ZipFile(self.binary) as archive:
+            entries = [(entry, archive.read(entry)) for entry in archive.infolist()]
+        with zipfile.ZipFile(self.binary, "w") as archive:
+            for entry, data in entries:
+                if entry.filename == "reform.client.mixins.json":
+                    value = json.loads(data)
+                    value["client"].remove("ManagedScreenTransitionMixin")
+                    data = json.dumps(value).encode()
+                archive.writestr(entry, data)
+        with self.assertRaisesRegex(ValueError, "Invocation hook"):
+            VERIFY.verify(self.root, self.version)
+
     def test_real_distribution_accepted(self):
         self.assertEqual(VERIFY.verify(self.root, self.version)["version"], self.version)
 

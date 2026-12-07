@@ -90,13 +90,7 @@ The client-only reload adapter observes the actual Minecraft resource manager, b
 
 For example, create a provider once in an admitted custom-view factory, then return a cached declaration from its projection:
 
-```java
-var textures = ClientLoadedGraphics.textures(limits, metadataLimits);
-return () -> new ClientViewContent(List.of(
-    new ClientViewContent.LoadedGraphic<>(
-        "logo", Component.literal("Pack artwork"), Component.empty(),
-        textures, "example:textures/gui/logo.png", limits, 1)));
-```
+See the [complete maintained example](../../examples/platform/src/main/java/example/reform/platform/PlatformLoadedGraphicChecks.java) for construction, imports, and the actual host/service bindings.
 
 The declaration is a loaded-resource view. To preview edited profile output, use the actual document provider instead.
 

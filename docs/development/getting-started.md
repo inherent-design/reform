@@ -1,59 +1,61 @@
 # Build a settings menu
 
-Use this path for a mod-owned configuration document with generated controls, validation, Undo/Redo, and saving. It uses one file owner and one editor; it does not add gameplay effects or server authority.
+This path creates one local preferences document with generated controls, validation, Undo/Redo, review, and explicit saving. It changes no gameplay or server policy. For a screen without a document, use the equally supported [screen tutorial](first-screen.md).
 
-## Select the dependency
+## Start from a runnable mod
 
-Resolve the combined artifact for your game and loader using [artifact resolution](../publishing.md#consumer-resolution). Install that same target JAR, and declare `reform` as a required dependency on the sides that use its APIs. Keep the exact compile pin separate from your checked [runtime admission window](runtime-admission.md).
-
-The following Java fragments use the public NeoForge client API. The complete, independently compiled sources are [NativeExample](../../examples/native/src/main/java/example/reform/NativeExample.java) and [ClientExample](../../examples/native/src/main/java/example/reform/ClientExample.java). Replace the example namespace with your owning mod ID, and supply translated labels in a real interface.
+Follow [installation](install.md), generate the appropriate [author starter](../../examples/starter/README.md), and run its `runClient` task. The generated loader entry supplies the real client registration. Join a disposable world and run `/examplesettings`, or open the native mod configuration entry. Fabric's optional Mod Menu is not required for the command.
 
 ## Declare values and defaults
 
-Declare a record and its definition in your owning class:
+The complete neutral source is [ExampleSchema.java](../../examples/starter/src/main/java/example/reform/ExampleSchema.java):
+
+<!-- snippet: examples/starter/src/main/java/example/reform/ExampleSchema.java -->
 
 ```java
-public record Preferences(boolean enabled, int distance, String label) {}
+package example.reform;
 
-public static final DocumentDefinition<Preferences> DEFINITION =
-    new DocumentDefinition<>(
-        DocumentId.parse("example:preferences"),
-        1,
-        RecordTypes.record(Preferences.class)
-            .field("distance", FieldKey.of("distance", ValueTypes.integer(1, 512)))
-            .field("label", FieldKey.of("label", ValueTypes.text(128)))
-            .build(),
-        () -> new Preferences(true, 64, "Example"));
+import design.inherent.reform.definition.Schema;
+import design.inherent.reform.value.ValueTypes;
+
+/** Neutral data and validation; this class imports no Minecraft or loader types. */
+public final class ExampleSchema {
+  public record Preferences(boolean enabled, int distance, String label) {}
+
+  public static final Schema<Preferences> PREFERENCES =
+      Schema.record("reform_example:preferences", Preferences.class)
+          .schemaVersion(1)
+          .defaults(new Preferences(true, 64, "Example"))
+          .field("distance", ValueTypes.integer(1, 512))
+          .field("label", ValueTypes.text(128))
+          .build();
+
+  private ExampleSchema() {}
+}
 ```
 
-These types live in `design.inherent.reform.definition`, except `ValueTypes`, which lives in `design.inherent.reform.value`. Field IDs are stored identities; retain them when changing Java names or captions. Add complete-value validation for relationships between fields. [Definitions and decoding](api.md) covers custom types, omission, and strict input admission.
+`Schema` owns the complete type, stored field IDs, domains, defaults, and validation. `FieldRef` resolves a declared field against that exact schema; a matching name on another schema is not interchangeable. Use [the core reference](api.md) for custom/generic types, complete validation, defaults, omission, and null.
 
-## Register the client entry
+## Register one owner and its form
 
-From the physical-client registration path, before client setup, use the actual mod event bus and container:
+[SettingsExample.java](../../examples/starter/src/main/java/example/reform/SettingsExample.java) calls `ClientReform.using(registration).preferences(schema)` once, builds a `FormSpec` over that schema's Boolean, integer, and text fields, and registers that same form as the menu. It also registers the `exampleprefs` typed CLI; that command describes/edits values rather than opening a GUI. The starter separately registers `/examplesettings` as a guarded next-tick GUI entry. The complete imports and labels live beside the source, rather than in a second handwritten tutorial implementation.
 
-```java
-var registration = NeoForgeClientRegistration.of(bus, container);
-var preferences = ClientFileSettings.clientJson(registration, DEFINITION);
-preferences.registerMenu(Component.literal("Preferences"));
-preferences.registerCommands("exampleprefs");
-```
+A schema defines accepted data; the immutable form defines captions, help, sections, and control presentation. Building the form performs no source read or edit. `registerMenu(form)` retains the complete options packet, including canonical controls. It does not create another document or editor.
 
-`NeoForgeClientRegistration` lives in `design.inherent.reform.neoforge.client`; `ClientFileSettings` lives in `design.inherent.reform.minecraft.client`. `Component` is Minecraft's text type. Fabric uses `FabricClientRegistration.of(container)` instead; see [native registration](native-bindings.md).
+On client setup, a genuinely missing new JSON source initializes through its owner. Its path is `config/reform_example/preferences.json`, with `schemaVersion` and `values` members. Opening the menu is not permission to replace an existing invalid file. Existing formats need an [explicit source adapter](client-files.md#existing-and-custom-owned-formats).
 
-Registration declares the document and entry points. Client setup initializes the file through its owner. A new JSON document uses `config/<mod-id>/<document-key>.json` with a `{schemaVersion, values}` envelope. Existing files need an [explicit existing-format binding](client-files.md#existing-and-custom-owned-formats), rather than this new-document factory.
+## Edit, save, and reopen
 
-Open the mod's configuration entry or use the registered client command. Edits remain in the draft until Save. Save reports persistence and the owner's declared application result separately. A malformed file remains unchanged; the entry shows its diagnostic and offers Retry when the owner permits it. Repair the actual format before retrying; defaults do not replace invalid existing data.
+Change Enabled, Distance, and Label. Enter a distance outside 1–512: the raw input and useful error remain visible, and Save is blocked. Repair it, inspect the draft, and Save. Undo/Redo operate on the original editor; a new independent command editor has its own draft.
 
-## Extend the same owner
+Save reports source persistence and application separately. These preferences publish through their local owner; this does not certify an external renderer, cache, or server effect. The starter's `/examplevalue` command consumes `preferences.active()` at an explicit feature-opening boundary and displays either the captured distance or visible unavailable feedback. Do not read or snapshot a whole settings object in a terrain or render inner loop. [Role observations](client-files.md#choose-a-settings-role) explain active, saved, and startup meanings.
 
-| Task                                                          | Next guide                                                           |
-| ------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Group fields, choose labels, or add contextual help           | [Form composition](composition.md)                                   |
-| Explain applicability, application timing, and pending state  | [Setting facts](setting-facts.md)                                    |
-| Retain several document editors in one settings window        | [Client workflows](client-workflows.md)                              |
-| Edit registered native settings or Controls                   | [Native settings](native-settings.md), [keybindings](native-keys.md) |
-| Mount controls in your own screen without a settings document | [Mounted components](components.md#caller-owned-native-screen)       |
-| Bind a runtime effect or a next-start source                  | [Owner outcomes](owners.md), [client files](client-files.md)         |
+Close and reopen the menu, then stop and start a fresh client to check the saved values. A malformed source remains unchanged; the entry exposes its diagnostic and permitted Retry. Repair the actual schema before retrying. [Failure walkthroughs](walkthroughs.md#failure) and [versioned recovery](versioned-configuration.md) explain the distinct recovery paths.
 
-Use the [component catalog](component-catalog.md) for available controls and the [verification summary](verification.md) for actual target evidence. Compiling an integration does not establish its native input, file recovery, or application behavior.
+## Extend the same editor
+
+The starter's `/examplechoices` entry uses `SettingsExample.layout(true)` with offered Near/Far distances, the same schema and preferences owner, and a Label condition depending on Enabled. The ordinary menu retains numeric entry. Values outside the offered choices remain legal under the original 1–512 domain; they must not silently become the first option. Turning Enabled off hides Label without discarding its accepted value. Independent openings have independent drafts; neither presentation creates another source owner.
+
+Use `FieldViews.choice` for offered choices, `FieldViews.number` for numeric input, and `FieldConditions` for visibility or enabled state. These are presentation declarations over the original fields; they do not narrow the stored domain, grant authority, or discard inactive values. [Form composition](composition.md#canonical-field-layouts) shows their construction.
+
+For a custom field, obtain `editor.field(scope, ref)` and mount its canonical parts. Reuse its input, feedback, history, and commands. [Field components](field-components.md) covers advanced adapters, while [workflows](client-workflows.md) retains multiple editors in one window. No new source owner is needed to add these features.

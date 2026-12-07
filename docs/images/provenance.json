@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "images": [
+    {
+      "image": "managed-screen.png",
+      "sha256": "bef75a3fdd12787cab5b50bf10460a804af5e9433ef0d6eecc0e988f4f10c8c0",
+      "target": "Fabric26.3",
+      "coordinate": "0.7.0-dev.21",
+      "evidence": "94ecb01f",
+      "capture": "first-platform-managed-host-retained.png",
+      "scope": "Managed original controls after real resize and resource reload; selected text retained. Not the author-starter screen.",
+      "alteration": "None; exact original PNG",
+      "reviewed": true
+    },
+    {
+      "image": "subject-controls.png",
+      "sha256": "e24d0d246e0cb4e26658ade22e6b95c5c41f9bd92ce98e0b48bfa6628b5a7899",
+      "target": "NeoForge1.21.1",
+      "coordinate": "0.7.0-dev.14",
+      "evidence": "m3-native-subject-catalogue-qualification.json",
+      "capture": "first-platform-subject-catalogue-ready.png",
+      "scope": "Actual catalogue controls with accepted non-preset0.371 and custom information/action. Not a settings draft or claimed every-scale proof.",
+      "alteration": "None; exact original PNG",
+      "reviewed": true
+    },
+    {
+      "image": "versioned-recovery.png",
+      "sha256": "bc8311156b3c00cff663ba0dba1b0313b88ebf6161d56b6f9fc8fc80968ac803",
+      "target": "NeoForge1.21.1",
+      "coordinate": "0.7.0-dev.14",
+      "evidence": "m3-native-versioned-settings-qualification.json",
+      "capture": "first-platform-versioned-0-preview.png",
+      "scope": "Actual historical-source upgrade preview before source replacement. Not the added-label public headless example.",
+      "alteration": "None; exact original PNG",
+      "reviewed": true
+    }
+  ]
+}

@@ -46,7 +46,7 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
   private int stage, beforeCalls, oldWidth, originalWidth, originalHeight;
   private int focusRequests;
   private boolean focusRequested, firstPointerPress = true;
-  private double x, y, committed;
+  private double x, y, committed, focusValue;
   private String proposal;
 
   private PlatformOwnerGestureChecks(PlatformFormProbe.Driver driver) {
@@ -430,6 +430,23 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
       }
       case 26 -> {
         if (!inputReady()) return false;
+        focusSlider(260);
+      }
+      case 260 -> {
+        if (!inputReady()) return false;
+        drag();
+        focusValue = screen.amount;
+        check("actual native focus leaves the captured slider", focus(screen, screen.undoButton));
+        next(261);
+      }
+      case 261 -> {
+        if (!painted()) return false;
+        NativeClientProbe.pointerUp(screen, x, y);
+        fact(
+            "focusLossNoEntry",
+            screen.calls == beforeCalls
+                && screen.amount == focusValue
+                && !screen.mount.hasCapturedInteraction());
         focusSlider(27);
       }
       case 27 -> {

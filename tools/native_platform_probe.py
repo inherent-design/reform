@@ -1526,7 +1526,7 @@ def owner_gestures_match(value):
     if not isinstance(facts, dict) or not all(facts.get(key) is True for key in (
             "windowActiveAtInput", "unfocusedPointerCapture", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
             "wheelOneEdit", "reflowRetained", "outsideOneEdit", "staleOwnerRefused", "editWithdrawalNoEntry",
-            "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "closeNoEntry", "sourceUnchanged")):
+            "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "focusLossNoEntry", "closeNoEntry", "sourceUnchanged")):
         return False
     return (all(type(facts.get(key)) is int and facts[key] == expected for key, expected in (
                 ("ownerCalls", 6), ("acceptedEdits", 5), ("finalScopes", 0), ("finalStates", 0), ("finalStateBytes", 0)))

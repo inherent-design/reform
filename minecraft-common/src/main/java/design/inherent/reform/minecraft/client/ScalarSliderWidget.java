@@ -20,7 +20,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
   }
 
   private final ScalarSliderParts.Control<V> control;
-  private UiValueGesture.Capture capture;
+  private UiValueGesture.Capture capture, pointerStart;
   private ScalarSliderParts.Tuning tuning = ScalarSliderParts.Tuning.DEFAULT;
   private ScalarSliderParts.Tuning capturedTuning = ScalarSliderParts.Tuning.DEFAULT;
   private BooleanSupplier attached = () -> false;
@@ -85,7 +85,7 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
     if (capture == null) return;
     if (!active
         || !visible
-        || !isFocused()
+        || !isFocused() && !Objects.equals(capture, pointerStart)
         || !attached.getAsBoolean()
         || !Minecraft.getInstance().isWindowActive()) {
       cancel();
@@ -176,10 +176,21 @@ final class ScalarSliderWidget<V> extends NativeScalarSlider implements NativeCa
   protected void press(double x, boolean fine) {
     // A real new press is a fresh boundary after a cancelled prior pointer capture.
     pointerBlocked = false;
-    dispatch.accept(
-        () -> {
-          if (begin(Input.POINTER)) startX = lastX = x;
-        });
+    try {
+      dispatch.accept(
+          () -> {
+            if (begin(Input.POINTER)) {
+              pointerBlocked = false;
+              // Native parents focus after onClick returns. Only this new capture may cross
+              // dispatch's synchronous post-action poll before that handoff; later focus loss
+              // still cancels, and window/attachment/admission checks always remain active.
+              pointerStart = capture;
+              startX = lastX = x;
+            }
+          });
+    } finally {
+      pointerStart = null;
+    }
   }
 
   @Override

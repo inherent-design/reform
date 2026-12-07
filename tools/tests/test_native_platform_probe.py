@@ -752,7 +752,7 @@ class OwnerGestureAdmissionTests(unittest.TestCase):
         facts = {key: True for key in (
             "windowActiveAtInput", "unfocusedPointerCapture", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
             "wheelOneEdit", "reflowRetained", "outsideOneEdit", "staleOwnerRefused", "editWithdrawalNoEntry",
-            "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "closeNoEntry", "sourceUnchanged")}
+            "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "focusLossNoEntry", "closeNoEntry", "sourceUnchanged")}
         facts.update(ownerCalls=6, acceptedEdits=5, finalScopes=0, finalStates=0, finalStateBytes=0,
                      unrelatedValue=91, wheelObservedMillis=251.5)
         return dict(status="PASS", stage=28, facts=facts, checks=["native action"] * 40,

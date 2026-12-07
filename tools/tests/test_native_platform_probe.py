@@ -3055,9 +3055,12 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "focused viewports name the two semantic roles", "proven equal inputs release redundant B without discarding draft",
                   "later invalid B leaves applied A usable", "actual native retirement releases all three ledgers",
                   "previewing never writes settings", "actual held native uses defer the complete phase",
+                  "focused descriptions include invalid distinct and equal comparison states",
+                  "resource READ withdrawal immediately withholds cached metadata and private description",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
         names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")]
         return dict(status="PASS", stage=17, phases=40, checks=checks,
+                    semanticDescriptions=True, privateMetadataWithdrawn=True,
                     observations=[{} for _ in names], captures=[dict(file="first-"+name, sha256="a"*64) for name in names],
                     captureFrames={name: dict(requestedAfterFrame=10, capturedAfterFrame=14) for name in names},
                     finalOwnership={role: dict(bytes=0, resources=0) for role in ("native", "input", "output")})
@@ -3076,6 +3079,10 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
             self.assertFalse(platform.composed_previews_match(changed), role)
         changed = self.packet(); changed["checks"] = None
         self.assertFalse(platform.composed_previews_match(changed))
+        for field in ("semanticDescriptions", "privateMetadataWithdrawn"):
+            for invalid in (False, 1, "true", None):
+                changed = self.packet(); changed[field] = invalid
+                self.assertFalse(platform.composed_previews_match(changed), (field, invalid))
         for name in packet["captureFrames"]:
             changed = self.packet(); changed["captureFrames"][name]["capturedAfterFrame"] = 13
             self.assertFalse(platform.composed_previews_match(changed), name)

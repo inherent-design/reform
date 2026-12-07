@@ -1992,6 +1992,8 @@ POPUP_CAPTURES = frozenset("platform-popup-" + name + ".png" for name in
 def composed_previews_match(value):
     if not isinstance(value, dict) or value.get("status") != "PASS" or value.get("stage") != 17 or value.get("phases") != 40:
         return False
+    if value.get("semanticDescriptions") is not True or value.get("privateMetadataWithdrawn") is not True:
+        return False
     required = {"invalid B cannot prevent initial applied A", "repaired B uses validated draft provenance",
                 "both native panes submit the same installed phase", "both native panes use the original shared camera",
                 "foreign frame cannot replace installed geometry", "out of order phase preserves both panes",
@@ -1999,6 +2001,8 @@ def composed_previews_match(value):
                 "later invalid B leaves applied A usable", "actual native retirement releases all three ledgers",
                 "actual held native uses defer the complete phase", "both native adapters retain real prior uses",
                 "rapid grouped poses coalesce without claiming rendered work",
+                "focused descriptions include invalid distinct and equal comparison states",
+                "resource READ withdrawal immediately withholds cached metadata and private description",
                 "previewing never writes settings"}
     checks = value.get("checks")
     rows = value.get("observations")

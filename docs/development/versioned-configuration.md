@@ -46,9 +46,11 @@ The [real child-process recovery tests](../../core/src/test/java/design/inherent
 
 ## Restore conditionally
 
+In a ready native form, choose **Document actions… → Settings recovery…** to inspect recovery points without replacing the editor. The same recovery body remains available from an unavailable entry.
+
 Choose a verified `RecoveryPointRef` from the actual status and obtain a fresh source inspection. `restore(entryPoint, point, expectedCurrent)` creates a linked RESTORE operation and first preserves the current bytes, then conditionally restores the selected original bytes through the same owner. It grants no arbitrary-path raw writer and does not reinterpret old bytes through the current serializer.
 
-Valid historical bytes may deliberately leave the current editor unavailable. A durable source/digest restore hold prevents automatic initialization from immediately undoing the restoration, including in a fresh process. Only an explicit admitted Upgrade of that held digest clears the hold. A changed source does not inherit an older confirmation. An unreadable or uncapturable current source cannot be overwritten without its required recovery point.
+Restoring historical bytes retires current-schema editing. Back can retain the original host, but it cannot revive that editor. A durable source/digest restore hold prevents automatic initialization from immediately undoing the restoration, including in a fresh process. Only an explicit admitted Upgrade of that held digest clears the hold. A changed source does not inherit an older confirmation. An unreadable or uncapturable current source cannot be overwritten without its required recovery point. A point from a different history, format, or migration policy is refused; inspecting it does not approve those changed declarations.
 
 The public example verifies preview without effects, explicit upgrade, read-only reconciliation, exact-byte conditional restore, a fresh automatic owner honoring the hold, explicit re-upgrade, and fresh current-source initialization without rewriting bytes. It does not claim an external renderer or native serializer was migrated.
 

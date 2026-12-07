@@ -22,7 +22,7 @@ class SubjectCatalogueEvidenceTests(unittest.TestCase):
                 "customAuthors": 1, "checks": ["check-" + str(i) for i in range(16)],
                 "captures": ["invalid", "ready"], "facts": {
                     "stage-2": {"inputs": {"Amount": "1e-"}, "accepted": {"amount": 0.2}},
-                    "stage-12": {"accepted": accepted, "display": accepted.copy()},
+                    "stage-12": {"accepted": accepted, "display": accepted.copy(), "currentScreen": True},
                     "stage-16": {"inputs": {"Amount": "0.372"}, "accepted": {"amount": 0.371}},
                     "stage-14": {"accepted": {"amount": 0.2}}}}
 
@@ -34,6 +34,8 @@ class SubjectCatalogueEvidenceTests(unittest.TestCase):
         value = self.packet();value["facts"]["stage-2"]["inputs"]["Amount"] = "0.2"
         self.assertFalse(platform.subject_catalogue_match(value))
         value = self.packet();value["facts"]["stage-12"]["display"]["amount"] = 0.2
+        self.assertFalse(platform.subject_catalogue_match(value))
+        value = self.packet();value["facts"]["stage-12"]["currentScreen"] = False
         self.assertFalse(platform.subject_catalogue_match(value))
         for malformed in [None, [], "PASS", {"stage-2": []}]:
             value = self.packet();value["facts"] = malformed

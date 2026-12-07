@@ -1874,6 +1874,7 @@ def subject_catalogue_match(value):
             and facts.get("stage-16", {}).get("accepted", {}).get("amount") == 0.371
             and facts.get("stage-14", {}).get("accepted", {}).get("amount") == 0.2
             and final.get("accepted") == expected and final.get("display") == expected
+            and final.get("currentScreen") is True
             and len(value.get("captures", [])) == 2)
 
 
@@ -2737,6 +2738,9 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             if isolated_scene == "subject-catalogue":
                 roles = {"platform-subject-catalogue-invalid.png", "platform-subject-catalogue-ready.png"}
+                for key in ("subjectCatalogue", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             if isolated_scene == "workflow-recovery":
                 roles = {"platform-workflow-recovery-failed.png", "platform-workflow-recovery-ready.png"}
                 for key in ("workflowRecovery", "sceneFailure"):

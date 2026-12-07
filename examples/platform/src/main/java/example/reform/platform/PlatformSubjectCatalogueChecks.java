@@ -86,6 +86,10 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
   private void next(int value) {
     stage = value;
     frame = PlatformFrameObservations.sequence();
+    observe();
+  }
+
+  private void observe() {
     if (form != null && caller != null && caller.mount != null && caller.mount.isOpen()) {
       var observed = new JsonObject();
       observed.add("accepted", new Gson().toJsonTree(value()));
@@ -140,6 +144,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
 
   public boolean tick() throws Exception {
     if (stage > 0 && stage < 20 && stage != 12 && !painted()) return false;
+    observe();
     switch (stage) {
       case 0 -> {
         source = sources();
@@ -283,7 +288,6 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
                 && authors == 1
                 && customAuthors == 1
                 && value().caption().equals("reviewed"));
-        key("escape");
         NativeClientProbe.resize(client, originalWidth, originalHeight);
         next(11);
       }

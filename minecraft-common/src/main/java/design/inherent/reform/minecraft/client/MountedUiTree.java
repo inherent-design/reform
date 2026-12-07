@@ -1650,6 +1650,15 @@ final class MountedUiTree implements AutoCloseable {
       if (Objects.equals(selectedBranch, key)
           && branch != null
           && branch.lifetimeDisclosure.allowed()) return;
+      if (branch != null && !branch.lifetimeDisclosure.allowed()) {
+        // Revoked props cannot authorize retention of the old branch. Retire its exclusive
+        // attachments before the replacement borrows them; failed release stops readmission.
+        var revoked = branchScope;
+        branch = null;
+        branchScope = null;
+        selectedBranch = null;
+        retire(revoked);
+      }
       var nextScope = scope.child();
       final Node next;
       try {

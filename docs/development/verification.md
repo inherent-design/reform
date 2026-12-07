@@ -51,7 +51,13 @@ This is native callback and rendering qualification on the two NeoForge game fam
 
 ### Graphics composition
 
-The source/frame/description implementation is undergoing qualification against [GFX-01..14](../design/preview-composition.md#implementation-and-verification). Focused queue checks exercise actual ledger retention, coalescing, stamped currentness, two-phase reservation, and failed-release charges. Source compilation covers all four targets. These checks do not establish rendered motion, rig behavior, synchronized pixels, focused native narration, or final candidate acceptance. Packaged native and original-consumer journeys remain pending; no new public release or instance action follows from these source changes.
+The source/frame/description extension is undergoing qualification against [GFX-01..14](../design/preview-composition.md#implementation-and-verification). The private `0.7.0-dev.37` packet, production source `b3225d5c`, passes the full four-target check/build, including 1,213 core tests and all packaged consumers. Seven focused frame-queue tests cover retained allocations, coalescing behind real render uses, capacity/material/currentness refusals, complete batch reservation, and failed-release charges. First artifacts and predecessor identities remain unchanged.
+
+Both NeoForge game backends qualify changing generated geometry on the predecessor: initial and fresh clients submit forty shared phases, defer while actual native uses remain held, coalesce pending frames, retain a paused pose, scrub under a new sequence, and refuse stale/foreign/out-of-order updates. Applied A remains usable before and after invalid B; repair admits distinct B, and complete-input equality retires redundant B. Shared camera, pointer capture, narrow reflow, and final native/input/output retirement pass. Original captures show changed geometry under the same camera. These are generated-mesh checks, not custom-rig or domain-animation qualification.
+
+The successor's initial and fresh NeoForge 1.21.1 clients also verify focused invalid/distinct/equal comparison descriptions, immediate cached resource-READ withdrawal, explicit readmission, and final zero ownership. The earlier aggregate-disclosure defect, the predecessor's missing comparison/READ checks, and corrected observer timing/input failures remain separately attributable. Focused string collection establishes native narration content, not audible speech.
+
+Modern-backend successor regression, original-consumer animation, expanded source/application lifecycle checks, final source reconstruction, and configured scans remain open for this packet. Fabric has current compilation/headless coverage; broader native/OS evidence remains with its original baseline. No full GFX acceptance, public release, or installed-instance change follows from the scoped results above.
 
 ## Current published coverage
 

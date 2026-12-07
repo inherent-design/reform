@@ -304,7 +304,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                           design.inherent.reform.minecraft.client.ui.NumberControlMode.INPUT)
                       .build(context.scope(), context);
               lid = context.binding("lid", SUBJECT, lens);
-              return content;
+              return Views.column("subject-controls", List.of(content));
             });
     composition =
         PreviewController.composition(
@@ -749,6 +749,16 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         var view = viewport("Applied A");
         var before = composition.camera().orElseThrow();
         check("native focus targets original viewport", focus(workflow.screen(), view));
+        var keyObservation = new JsonObject();
+        keyObservation.addProperty("event", "keyboard-target");
+        keyObservation.addProperty("x", view.getX());
+        keyObservation.addProperty("y", view.getY());
+        keyObservation.addProperty("width", view.getWidth());
+        keyObservation.addProperty("height", view.getHeight());
+        keyObservation.addProperty("focused", view.isFocused());
+        keyObservation.addProperty("active", view.active);
+        keyObservation.addProperty("visible", view.visible);
+        observations.add(keyObservation);
         check(
             "original viewport keyboard remains usable",
             NativeClientProbe.key(workflow.screen(), "key.keyboard.right", true));

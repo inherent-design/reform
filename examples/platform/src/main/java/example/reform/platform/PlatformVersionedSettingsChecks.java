@@ -6,6 +6,7 @@ import com.google.gson.*;
 import design.inherent.reform.definition.*;
 import design.inherent.reform.migration.*;
 import design.inherent.reform.minecraft.client.*;
+import design.inherent.reform.minecraft.client.ui.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.CompletionStage;
@@ -21,7 +22,10 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
   private static final String ORIGINAL =
       "{\"schemaVersion\":1,\"values\":{\"distance\":7,\"label\":\"historical\"}}\n";
 
-  private record Source(ClientPreferences<PlatformData.Values> settings, Path path) {}
+  private record Source(
+      ClientPreferences<PlatformData.Values> settings,
+      FormSpec<PlatformData.Values> form,
+      Path path) {}
 
   private static final List<Source> sources = new ArrayList<>();
   private static int transforms;
@@ -54,6 +58,19 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
       } catch (java.io.IOException failed) {
         throw new IllegalStateException("Cannot prepare historical fixture", failed);
       }
+      var distance = current.field("distance", Integer.class);
+      var label = current.field("label", String.class);
+      var form =
+          FormSpec.forSchema(current)
+              .title(Component.literal("Versioned preferences"))
+              .section(
+                  "general",
+                  Component.literal("General"),
+                  FieldViews.number(distance).label(Component.literal("Distance")),
+                  FieldViews.text(label)
+                      .label(Component.literal("Label"))
+                      .when(FieldConditions.equalTo(distance, 8)))
+              .build();
       sources.add(
           new Source(
               reform.preferences(
@@ -61,6 +78,7 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
                       .sources()
                       .versionedJson(history, "reform_platform_example", name + ".json"),
                   MigrationOptions.reviewed()),
+              form,
               path));
     }
   }
@@ -79,6 +97,8 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
   private int stage, index, inspectedTransforms;
   private long frame;
   private boolean complete;
+  private String confirmedText;
+  private Object actionsIdentity;
 
   private PlatformVersionedSettingsChecks(PlatformFormProbe.Driver driver) {
     this.driver = driver;
@@ -133,14 +153,13 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
             source().settings().status().lifecycle() == ClientFileSettings.Lifecycle.UNAVAILABLE
                 && Files.readString(source().path()).equals(ORIGINAL)
                 && transforms == index);
-        if (index == 0)
-          screen = source().settings().screen(parent, Component.literal("Versioned preferences"));
+        if (index == 0) screen = source().settings().screen(parent, source().form());
         else {
           workflow =
               ClientEditingWorkflow.open(
                   parent,
                   Component.literal("Versioned workflow"),
-                  List.of(source().settings().form(Component.literal("Versioned preferences"))));
+                  List.of(source().settings().form(source().form())));
           screen = workflow.screen();
         }
         NativeScreens.open(client, screen);
@@ -223,6 +242,40 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         stage = 99;
       }
       case 7 -> {
+        confirmedText = Files.readString(source().path());
+        actionsIdentity =
+            workflow == null
+                ? ((SettingsForm<?>) NativeScreens.current(client)).editingActions()
+                : workflow.editor(source().settings().schema().id()).actions();
+        var host = NativeScreens.current(client);
+        replace(host, input(host, "Distance"), "9");
+        next(8);
+      }
+      case 8 -> {
+        var host = NativeScreens.current(client);
+        if (widgets(host).stream()
+            .anyMatch(widget -> widget.getMessage().getString().equals("Label"))) return false;
+        check(
+            "canonical field condition hides only its original caption " + index,
+            input(host, "Distance").getValue().equals("9")
+                && Files.readString(source().path()).equals(confirmedText));
+        var undo = ownerAction(host, "Undo");
+        PlatformWidgets.click(actionHost(host), undo);
+        next(9);
+      }
+      case 9 -> {
+        var host = NativeScreens.current(client);
+        if (widgets(host).stream()
+            .noneMatch(widget -> widget.getMessage().getString().equals("Label"))) return false;
+        check(
+            "original Undo restores the conditional field without replacing its owner " + index,
+            input(host, "Label").getValue().equals("historical")
+                && input(host, "Distance").getValue().equals("8")
+                && Files.readString(source().path()).equals(confirmedText)
+                && actionsIdentity
+                    == (workflow == null
+                        ? ((SettingsForm<?>) host).editingActions()
+                        : workflow.editor(source().settings().schema().id()).actions()));
         if (workflow != null) {
           workflow.close();
           workflow = null;

@@ -6,7 +6,7 @@ Use components and local state without a settings document, source file, or edit
 
 Generate and build the appropriate [author starter](../../examples/starter/README.md) after [installation](install.md). Run `runClient`, join a disposable world, and enter `/examplescreen`. The command closes chat, checks the captured source on the next client tick, and opens the managed screen once. It does not create a preferences document to obtain a host.
 
-[ScreenExample.java](../../examples/starter/src/main/java/example/reform/ScreenExample.java) is the complete screen source. [ExampleClient.java](../../examples/starter/src/main/java/example/reform/ExampleClient.java) supplies the real entry point. The registration code can omit `SettingsExample.register` when your mod only needs a screen; `ScreenExample` imports no schema, file, or editor.
+[ScreenExample.java](../../examples/starter/src/main/java/example/reform/ScreenExample.java) is the complete screen source. [ScreenClient.java](../../examples/starter/src/main/java/example/reform/ScreenClient.java) supplies the independent entry point, and [ExampleCommands.java](../../examples/starter/src/main/java/example/reform/ExampleCommands.java) supplies guarded next-tick command opening. This generated path omits the settings schema and registration sources entirely. Its native configuration entry returns the managed screen; it does not also call `open()`.
 
 ## Declare a body
 

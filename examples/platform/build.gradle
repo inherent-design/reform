@@ -135,6 +135,16 @@ if (target.loader == 'neoforge') {
     }
 }
 
+// Optional exact packaged author starter, never its source roots or another library copy.
+if (providers.gradleProperty('authorStarterJar').isPresent()) {
+    def starter = file(providers.gradleProperty('authorStarterJar').get())
+    if (!starter.isFile()) throw new GradleException('Author starter JAR is absent')
+    def actual = java.security.MessageDigest.getInstance('SHA-256').digest(starter.bytes).encodeHex().toString()
+    if (actual != providers.gradleProperty('authorStarterSha256').get())
+        throw new GradleException('Author starter input changed')
+    dependencies.add(target.loader == 'fabric' && target.remapMinecraft ? 'modRuntimeOnly' : 'runtimeOnly', files(starter))
+}
+
 if (withRecipeViewer) {
     def viewers = (withRecipeViewer == 'both' ? ['jei', 'emi'] : [withRecipeViewer]).collectEntries { provider ->
         [(provider): provider == 'jei' ? "mezz.jei:jei-${game}-${target.loader}:${pin(minimumRecipeViewer ? target.jeiMinimumVersionRef : target.jeiVersionRef)}" : "dev.emi:emi-${target.loader}:${pin(target.emiVersionRef)}"]

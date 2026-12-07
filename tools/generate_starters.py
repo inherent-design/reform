@@ -10,9 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'examples/starter'
 
 
-def generate(destination, version):
+def generate(destination, version, author_path="both"):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?', version):
         raise ValueError('Select an exact library coordinate')
+    if author_path not in ("screen", "settings", "both"):
+        raise ValueError('Select screen, settings, or both author paths')
     matrix = json.loads((ROOT / 'gradle/minecraft-targets.json').read_text())
     pins = tomllib.loads((ROOT / 'gradle/libs.versions.toml').read_text())['versions']
     if destination.exists():
@@ -26,6 +28,20 @@ def generate(destination, version):
         out.mkdir()
         for part in ['main', loader]:
             shutil.copytree(SOURCE / 'src' / part, out / 'src/main', dirs_exist_ok=True)
+        omitted = {"screen": ["ExampleClient", "SettingsClient", "SettingsExample", "ExampleSchema"],
+                   "settings": ["ExampleClient", "ScreenClient", "ScreenExample", "SubjectControls"], "both": []}
+        for name in omitted[author_path]:
+            (out / f'src/main/java/example/reform/{name}.java').unlink()
+        entry = {"screen": "ScreenClient", "settings": "SettingsClient", "both": "ExampleClient"}[author_path]
+        (out / 'src/main/java/example/reform/ExampleEntry.java').write_text(f'''package example.reform;
+import design.inherent.reform.minecraft.client.ClientRegistration;
+/** Explicit generated starting path, not a runtime settings source. */
+final class ExampleEntry {{
+  static void register(ClientRegistration registration) {{ {entry}.register(registration); }}
+  private ExampleEntry() {{}}
+}}
+''')
+        (out / 'src/main/resources/reform-example-path.json').write_text(json.dumps({'path': author_path}) + '\n')
         for name in ['gradlew', 'gradlew.bat', 'LICENSE-GRADLE.txt']:
             shutil.copy2(ROOT / name, out / name)
         shutil.copytree(ROOT / 'gradle/wrapper', out / 'gradle/wrapper')
@@ -163,23 +179,29 @@ loom {{ runs {{ client {{ client(); runDir 'run' }} }} }}
 }
 '''
         (out / 'build.gradle').write_text(build)
+        lessons = []
+        if author_path in ('settings', 'both'):
+            lessons.append("`/examplesettings` opens the actual settings GUI after chat closes. Edit Enabled, Distance, and Label, then Save. `/examplechoices` offers Near/Far choices through the same owner without narrowing its numeric domain. Label is conditional on Enabled. `/exampleprefs` is the typed CLI, not a GUI command. The source is `run/config/reform_example/preferences.json` with a `schemaVersion`/`values` envelope. Invalid distance blocks Save; repair it without losing other draft values. Reopen to see saved values. `/examplevalue` captures the actual published distance at an explicit opening boundary or displays unavailable feedback.")
+        if author_path in ('screen', 'both'):
+            lessons.append("`/examplescreen` opens the standalone screen after chat closes. Toggle Enable preview, open details, and use Back to return to the same toggle. Resize and close; a new invocation starts fresh state. `/examplesubject` opens the four-family catalogue and its custom projected-value slot. Screen-only generation contains no settings schema or registration classes and creates no settings file.")
+        lesson = "\n\n".join(lessons)
         (out / 'README.md').write_text(f'''# re:form author starter
 
-This independent {loader} {game} mod contains two examples: a local settings menu and a screen with no settings document. Its runtime requires Java {target['java']}. Use JDK 25 to launch the wrapper and an available Java {target['java']} toolchain for this target. The wrapper downloads its checksum-pinned Gradle distribution. No re:form source checkout is required.
+This independent {loader} {game} mod selects the **{author_path}** author path. The screen path registers no settings owner, schema, or file; settings and both paths deliberately initialize the declared preferences source. Its runtime requires Java {target['java']}. Use JDK 25 to launch the wrapper and an available Java {target['java']} toolchain for this target. The wrapper downloads its checksum-pinned Gradle distribution. No re:form source checkout is required.
 
 ## Run
 
 Select a published matching artifact in `gradle.properties`, then run `./gradlew build runClient` (Windows: `gradlew.bat build runClient`). The checked-in exact library pin is `{version}`; if that development coordinate has not been published, obtain its reviewed Maven candidate and explicitly pass `-Preform_repository=/absolute/path/to/repository`. There is no silent local fallback.
 
-Join a disposable local world to use the client commands. `/examplesettings` opens the actual settings GUI after chat closes; edit Enabled, Distance, and Label, and Save. `/examplechoices` offers Near/Far choices through the same owner and keeps the original numeric domain. Label is conditional on Enabled. `/exampleprefs` is the independent typed CLI, not a GUI command. The file is `run/config/reform_example/preferences.json` with a `schemaVersion`/`values` envelope. A distance outside 1–512 blocks Save; repair it without losing the other draft values. Reopen to see saved values. This example changes no gameplay or server policy.
+Join a disposable local world to use this path's client commands. This example changes no gameplay or server policy.
 
-`/examplevalue` captures the actual active preferences at this feature-opening boundary and shows the distance, or visible unavailable feedback. `/examplesubject` opens the four-family subject catalogue with its optional custom projected-value slot. `/examplescreen` opens the standalone screen after chat closes. Toggle Enable preview, open details, and use Back to return to the same toggle. Resize the window and close it. A new invocation creates a fresh screen state and writes no file. The screen command uses the actual next client tick and rechecks its captured command source.
+{lesson}
 
-{('The native Mods configuration entry opens the preferences menu.' if loader == 'neoforge' else 'Mod Menu is optional: add `-Pwith_mod_menu=true` to display the mod configuration entry. Both commands work without it.')}
+{('The native Mods configuration entry opens the standalone screen.' if author_path == 'screen' and loader == 'neoforge' else 'The native Mods configuration entry opens the preferences menu.' if loader == 'neoforge' else 'Mod Menu is optional: add `-Pwith_mod_menu=true` to display this path’s configuration entry. Commands work without it.')}
 
 ## Change the examples
 
-`ExampleSchema` is neutral data/validation. `SettingsExample` registers one owner and its layout. `ScreenExample` is independent of both; it uses one complete local subject, real commands, and managed child/back lifetime. `ExampleClient` wires actual entry points. Labels are in `assets/reform_example/lang/en_us.json`.
+`ExampleSchema` is neutral data/validation. `SettingsExample` registers one owner and its layout. `ScreenExample` is independent of both; it uses one complete local subject, real commands, and managed child/back lifetime. `ScreenClient` and `SettingsClient` wire their independent entries through the small `ExampleCommands` adapter. The generated entry selects the requested path; unused path sources are omitted. Labels are in `assets/reform_example/lang/en_us.json`.
 
 The exact build pin and packaged dependency requirement agree. Widen installed admission only after reviewing the API floor, upper family, qualifier guards, and tested inputs. Selecting a development artifact is not publication or proof of arbitrary compatible versions.
 ''')
@@ -190,8 +212,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--version', required=True)
+    parser.add_argument('--path', choices=['screen', 'settings', 'both'], default='both')
     args = parser.parse_args()
-    for path in generate(args.output.resolve(), args.version):
+    for path in generate(args.output.resolve(), args.version, args.path):
         print(path)
 
 

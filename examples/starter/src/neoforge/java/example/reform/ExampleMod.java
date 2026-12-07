@@ -9,6 +9,6 @@ import net.neoforged.fml.common.Mod;
 public final class ExampleMod {
   public ExampleMod(IEventBus bus, ModContainer container) {
     if (ExampleSide.isClient())
-      ExampleClient.register(NeoForgeClientRegistration.of(bus, container));
+      ExampleEntry.register(NeoForgeClientRegistration.of(bus, container));
   }
 }

@@ -4,7 +4,7 @@ This path creates one local preferences document with generated controls, valida
 
 ## Start from a runnable mod
 
-Follow [installation](install.md), generate the appropriate [author starter](../../examples/starter/README.md), and run its `runClient` task. The generated loader entry supplies the real client registration. Join a disposable world and run `/examplesettings`, or open the native mod configuration entry. Fabric's optional Mod Menu is not required for the command.
+Follow [installation](install.md), generate the appropriate [author starter](../../examples/starter/README.md) with `--path settings`, and run its `runClient` task. The generated loader entry supplies the real client registration. Join a disposable world and run `/examplesettings`, or open the native mod configuration entry. Fabric's optional Mod Menu is not required for the command.
 
 ## Declare values and defaults
 

@@ -6,7 +6,7 @@ import net.fabricmc.loader.api.FabricLoader;
 
 public final class FabricExampleClient implements ClientModInitializer {
   public void onInitializeClient() {
-    ExampleClient.register(
+    ExampleEntry.register(
         FabricClientRegistration.of(
             FabricLoader.getInstance().getModContainer("reform_example").orElseThrow()));
   }

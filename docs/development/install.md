@@ -2,6 +2,8 @@
 
 Use one combined artifact for your exact Minecraft and loader target. A mod author needs the target's runtime Java and build tooling; [contributor setup](../../CONTRIBUTING.md#set-up-a-checkout) is only for working on re:form itself.
 
+The canonical schema, host, and catalogue examples require the **0.7 API family**. Older public artifacts do not provide these methods. Until a matching release exists, use the exact reviewed development candidate and its explicitly selected Maven repository.
+
 ## Choose a starter
 
 The [author starters](../../examples/starter/README.md) generate complete projects from the same target matrix as the library. Each includes its own wrapper, Gradle/settings/properties files, metadata, common/client entry points, translations, and real commands. Choose either tutorial in the same project:

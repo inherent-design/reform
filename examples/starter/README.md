@@ -2,12 +2,16 @@
 
 These maintained sources teach two independent paths: create a settings menu, or open a screen without a settings document. Both use the same native controls and lifecycle services. The generator combines this source with the authoritative target matrix and toolchain pins to produce four complete, independent Gradle projects.
 
+## Choose a path
+
+Pass `--path screen` for document-free registration, `--path settings` for preferences, or `--path both` for the combined demonstration. Each selection generates the same four target variants and omits the unused path's Java sources. The screen path has no configuration schema or settings owner; its native configuration entry returns the managed screen. Both mode deliberately initializes preferences and uses that menu entry.
+
 ## Generate and build
 
 From the repository root, select the exact available library coordinate and a new output directory:
 
 ```sh
-python3 tools/generate_starters.py --version <exact-version> --output build/author-starters
+python3 tools/generate_starters.py --version <exact-version> --path screen --output build/author-starters
 cd build/author-starters/neoforge-1_21_1
 ./gradlew build runClient
 ```

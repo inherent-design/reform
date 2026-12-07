@@ -10,6 +10,18 @@ import net.fabricmc.loader.api.FabricLoader;
 final class NativeRuntimeArtifacts {
   private NativeRuntimeArtifacts() {}
 
+  static Path starter() {
+    var roots =
+        FabricLoader.getInstance().getModContainer("reform_example").orElseThrow().getRootPaths();
+    if (roots.size() != 1) throw new IllegalStateException("Ambiguous actual starter roots");
+    var uri = roots.getFirst().toUri();
+    var nested = uri.getRawSchemeSpecificPart();
+    int end = nested.indexOf("!/");
+    if (!uri.getScheme().equals("jar") || end < 0)
+      throw new IllegalStateException("Starter must have a packaged loader root");
+    return Path.of(URI.create(nested.substring(0, end)));
+  }
+
   static JsonObject read() throws Exception {
     var roots = new LinkedHashMap<String, Path>();
     for (var id : List.of("reform", "jei", "emi")) {

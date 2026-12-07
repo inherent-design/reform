@@ -182,6 +182,22 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
     NativeClientProbe.pointerUp(caller, x, y);
   }
 
+  private void prepareWithKeyboard() {
+    var control = button(caller, "Prepare preview");
+    check("Prepare is enabled at stage " + stage, control.active);
+    check("Prepare accepts native focus at stage " + stage, focus(caller, control));
+    check(
+        "Prepare native key admitted at stage " + stage,
+        NativeClientProbe.key(caller, "key.keyboard.space", true));
+    NativeClientProbe.key(caller, "key.keyboard.space", false);
+    inputFacts.addProperty(
+        "prepareResult-stage" + stage,
+        caller.mount.lastAction().map(Object::toString).orElse("none"));
+    check(
+        "explicit Prepare command completed at stage " + stage,
+        caller.mount.lastAction().orElse(null) instanceof UiActionResult.Applied);
+  }
+
   public boolean tick() throws Exception {
     if ((stage == 2 || stage == 4 || stage == 7 || stage == 9) && !inputReady()) return false;
     switch (stage) {
@@ -220,7 +236,11 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
             "unactivated proposal remains explicit",
             entries.isEmpty() && form.value().snapshot().value() == .2);
         escape();
-        click(caller, button(caller, "Prepare preview"));
+        next(31);
+      }
+      case 31 -> {
+        if (!inputReady()) return false;
+        prepareWithKeyboard();
         next(4);
       }
       case 4 -> {
@@ -316,7 +336,7 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
         check(
             "resource generation change does not silently prepare",
             entries.size() == expectedCount);
-        click(caller, button(caller, "Prepare preview"));
+        prepareWithKeyboard();
         next(14);
       }
       case 14 -> {
@@ -502,6 +522,12 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
     report.addProperty("stage", stage);
     report.add("checks", checks.deepCopy());
     report.add("inputFacts", inputFacts.deepCopy());
+    if (preview != null && caller != null && caller.mount != null && caller.mount.isOpen()) {
+      report.add("preview", new Gson().toJsonTree(preview.state().snapshot().value()));
+      report.addProperty(
+          "lastAction", caller.mount.lastAction().map(Object::toString).orElse("none"));
+      report.addProperty("captureActive", caller.mount.hasCapturedInteraction());
+    }
     report.add("observations", observations.deepCopy());
     report.addProperty("obsolete", obsolete == null ? "" : obsolete.toString());
     report.add("consumed", new Gson().toJsonTree(entries));

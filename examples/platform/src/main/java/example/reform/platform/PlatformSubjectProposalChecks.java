@@ -69,7 +69,9 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
   private Caller caller;
   private SubjectForms.Form<Double> form;
   private PreviewController<PlatformWorkflowExample.Preferences, Double> preview;
-  private boolean holdNext, closed;
+  private boolean holdNext, closed, focusRequested;
+  private int focusRequests;
+  private final JsonObject inputFacts = new JsonObject();
   private volatile GraphicScenePreparation latePrepared;
   private CompletableFuture<GraphicScenePreparation> delivery;
   private AbstractSliderButton slider;
@@ -126,6 +128,25 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
         && preview.state().snapshot().value().phase() == PreviewController.Phase.READY;
   }
 
+  private boolean inputReady() {
+    if (!painted()) return false;
+    if (!client.isWindowActive()) {
+      if (!focusRequested) {
+        if (++focusRequests > 8) throw new AssertionError("Owned window did not regain focus");
+        inputFacts.addProperty(
+            "focusRequest" + focusRequests, NativeClientProbe.requestWindowFocus(client));
+        focusRequested = true;
+      }
+      return false;
+    }
+    if (focusRequested) {
+      focusRequested = false;
+      frame = PlatformFrameObservations.sequence();
+      return false;
+    }
+    return true;
+  }
+
   private void drag(int distance) {
     slider =
         widgets(caller).stream()
@@ -134,11 +155,16 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
             .filter(w -> w.active && w.visible)
             .findFirst()
             .orElseThrow();
+    check("actual subject slider has native focus at stage " + stage, focus(caller, slider));
+    inputFacts.addProperty("activeWindow-stage" + stage, client.isWindowActive());
     x = slider.getX() + slider.getWidth() / 2d;
     y = slider.getY() + slider.getHeight() / 2d;
     check(
         "actual subject slider primary press admitted at stage " + stage,
         NativeClientProbe.pointerDown(caller, x, y));
+    inputFacts.addProperty("captured-stage" + stage, caller.mount.hasCapturedInteraction());
+    inputFacts.addProperty(
+        "lastAction-stage" + stage, caller.mount.lastAction().map(Object::toString).orElse("none"));
     for (int i = 0; i < distance; i++) {
       check(
           "actual captured subject motion " + stage + ":" + i,
@@ -157,6 +183,7 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
   }
 
   public boolean tick() throws Exception {
+    if ((stage == 2 || stage == 4 || stage == 7 || stage == 9) && !inputReady()) return false;
     switch (stage) {
       case 0 -> {
         if (!PlatformWorkflowExample.settings().initialization().toCompletableFuture().isDone())
@@ -474,6 +501,7 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
     report.addProperty("status", closed ? "PASS" : "INCOMPLETE");
     report.addProperty("stage", stage);
     report.add("checks", checks.deepCopy());
+    report.add("inputFacts", inputFacts.deepCopy());
     report.add("observations", observations.deepCopy());
     report.addProperty("obsolete", obsolete == null ? "" : obsolete.toString());
     report.add("consumed", new Gson().toJsonTree(entries));

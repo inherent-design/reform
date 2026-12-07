@@ -1216,7 +1216,12 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 && code.equals("preview.stale")
                 && input != null
                 && !input.equals(currentInput());
-        if (!selectedNew && !edited) {
+        // A fresh cached resource identity invalidates the old publication, but remains an
+        // ordinary generation transition. Actual READ denial still requires explicit recovery.
+        boolean resourcesChanged =
+            code.equals("preview.resources_stale")
+                && !Objects.equals(disclosedResources, source.resourceStamp());
+        if (!selectedNew && !edited && !resourcesChanged) {
           refuse(denied.orElseThrow());
           return;
         }

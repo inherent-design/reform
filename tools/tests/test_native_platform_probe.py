@@ -3022,3 +3022,9 @@ class PopupHostQualificationTests(unittest.TestCase):
             self.assertFalse(platform.popup_hosts_match(changed), omitted)
         value['observations'][1]['subject'] = 'reset'
         self.assertFalse(platform.popup_hosts_match(value))
+
+    def test_cli_admits_the_selected_popup_scene_before_any_native_launch(self):
+        result = subprocess.run([sys.executable, str(Path(platform.__file__)), '--help'],
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(0, result.returncode)
+        self.assertIn('popup-hosts', result.stdout)

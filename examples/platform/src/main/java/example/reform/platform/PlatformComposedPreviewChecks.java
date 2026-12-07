@@ -278,6 +278,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
 
   private void next(int value) {
     stage = value;
+    driver.progress(diagnostic());
     frame = PlatformFrameObservations.sequence();
   }
 
@@ -687,7 +688,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   }
 
   public int tickBudget() {
-    return 1800;
+    return 1200;
   }
 
   public String diagnostic() {

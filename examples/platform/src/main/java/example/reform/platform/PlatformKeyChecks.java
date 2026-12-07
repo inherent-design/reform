@@ -69,6 +69,7 @@ final class PlatformKeyChecks {
     private CompletableFuture<?> pending;
     private String before, other;
     private int stage, ticks;
+    private int reportedStage = -1;
 
     private Check(boolean reopen) {
       this.reopen = reopen;
@@ -90,6 +91,10 @@ final class PlatformKeyChecks {
 
     private void tick() {
       try {
+        if (stage != reportedStage) {
+          reportedStage = stage;
+          System.out.println("REFORM_KEYS_STAGE " + stage);
+        }
         if (Files.exists(Path.of("platform-cancel")))
           throw new AssertionError("Native key fixture cancelled");
         if (++ticks > 600)

@@ -49,6 +49,7 @@ public final class PlatformClient {
   private static java.util.function.Function<Screen, Screen> nativeMenu;
   private static String nativeMenuVersion;
   private static String isolatedScene;
+  private static int reportedStage = -1;
   private static PlatformNativeItemShutdownChecks nativeItemShutdown;
 
   private static java.util.Map<String, String> recipeViewers = java.util.Map.of();
@@ -253,6 +254,10 @@ public final class PlatformClient {
     var client = Minecraft.getInstance();
     if (finished) return;
     try {
+      if (stage != reportedStage) {
+        reportedStage = stage;
+        System.out.println("REFORM_PLATFORM_STAGE " + stage + " isolated=" + isolatedScene);
+      }
       if (Files.exists(Path.of("platform-cancel"))) {
         throw new AssertionError("Desktop fixture cancelled");
       }

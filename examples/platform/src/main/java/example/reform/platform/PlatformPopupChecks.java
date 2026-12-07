@@ -686,7 +686,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                 new PopupLayout.Anchor(
                     new FormGeometry.Placement(
                         foreign.getX(), foreign.getY(), foreign.getWidth(), foreign.getHeight()),
-                    Optional.empty()));
+                    Optional.of(
+                        new FormGeometry.Placement(0, 0, borrowed.width, borrowed.height))));
         var geometryKey =
             new UiReadKey<Optional<PopupLayout.Anchor>>(
                 DocumentId.parse("example:cached_popup_geometry"),
@@ -710,7 +711,7 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                       }
                     });
         cachedAnchor = PopupAnchor.cached(borrowed.mount, observedGeometry);
-        // Observe registers a cached source; the host owns its first loading/update turn.
+        // Keep cached-source declaration separate from the following opening action.
         next(301);
       }
       case 301 -> {

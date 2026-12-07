@@ -278,6 +278,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
 
   private void next(int value) {
     stage = value;
+    stableFrames = 0;
     driver.progress(diagnostic());
     frame = PlatformFrameObservations.sequence();
   }
@@ -401,7 +402,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         next(2);
       }
       case 2 -> {
-        if (!operationDone()) return false;
+        if (!operationDone() || editor.busy() || !painted()) return false;
         check(
             "invalid draft is retained by the original editor",
             editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty());
@@ -430,7 +431,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         if (!operationDone()) return false;
         var requested = composition.prepare("b").invoke(null);
         check(
-            "explicit candidate preparation is admitted at stage " + stage,
+            "explicit candidate preparation is admitted at stage " + stage + ": " + requested,
             !(requested instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused));
         next(5);
       }
@@ -630,7 +631,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         if (!operationDone()) return false;
         var requested = composition.prepare("b").invoke(null);
         check(
-            "explicit candidate preparation is admitted at stage " + stage,
+            "explicit candidate preparation is admitted at stage " + stage + ": " + requested,
             !(requested instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused));
         next(13);
       }
@@ -662,7 +663,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         if (!operationDone()) return false;
         var requested = composition.prepare("b").invoke(null);
         check(
-            "explicit candidate preparation is admitted at stage " + stage,
+            "explicit candidate preparation is admitted at stage " + stage + ": " + requested,
             !(requested instanceof design.inherent.reform.presentation.ui.UiActionResult.Refused));
         next(16);
       }

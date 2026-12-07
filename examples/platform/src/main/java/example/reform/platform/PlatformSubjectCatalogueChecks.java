@@ -176,7 +176,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
         check(
             "incomplete exact number stays raw without changing the subject",
             input(caller, "Amount").getValue().equals("1e-") && value().amount() == .2);
-        driver.capture("subject-catalogue-invalid", () -> next(3));
+        driver.capture("subject-catalogue-invalid.png", () -> next(3));
         stage = 20;
       }
       case 3 -> {
@@ -295,7 +295,7 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
         check(
             "current reading has no stale invalid-input diagnostic",
             !caller.mount.readingContent().narrationMessage().getString().contains("incomplete"));
-        driver.capture("subject-catalogue-ready", () -> next(12));
+        driver.capture("subject-catalogue-ready.png", () -> next(12));
         stage = 20;
       }
       case 12 -> {

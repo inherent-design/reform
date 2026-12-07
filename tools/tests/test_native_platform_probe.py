@@ -15,6 +15,31 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class VersionedSettingsEvidenceTests(unittest.TestCase):
+    def packet(self):
+        rows = []
+        for index, path in enumerate(("generated", "workflow")):
+            for phase in ("preview", "ready"):
+                ready = phase == "ready"
+                rows.append(dict(path=path, phase=phase, transforms=index + 1,
+                                 lifecycle="READY" if ready else "UNAVAILABLE",
+                                 file=json.dumps(dict(schemaVersion=2 if ready else 1,
+                                                      values=dict(distance=8 if ready else 7,
+                                                                  label="historical")))))
+        return dict(status="PASS", transforms=2, observations=rows,
+                    checks=["observed " + str(i) for i in range(16)], captures=[{}, {}, {}, {}])
+
+    def test_both_native_owner_paths_require_exact_original_and_target_bytes(self):
+        self.assertTrue(platform.versioned_settings_match(self.packet()))
+        for field in ("transforms", "observations", "captures", "checks"):
+            value = self.packet(); value.pop(field)
+            self.assertFalse(platform.versioned_settings_match(value), field)
+        value = self.packet(); value["observations"][2]["file"] = '{"schemaVersion":2}'
+        self.assertFalse(platform.versioned_settings_match(value))
+        value = self.packet(); value["observations"][3]["transforms"] = 3
+        self.assertFalse(platform.versioned_settings_match(value))
+
+
 class SubjectCatalogueEvidenceTests(unittest.TestCase):
     def packet(self):
         accepted = {"enabled": True, "kind": 1, "caption": "reviewed", "amount": 0.371}

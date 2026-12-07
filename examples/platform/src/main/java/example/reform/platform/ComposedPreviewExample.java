@@ -4,7 +4,6 @@ import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.minecraft.client.ui.SubjectForms;
 import design.inherent.reform.presentation.graphics.*;
 import design.inherent.reform.presentation.ui.UiScope;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
@@ -65,20 +64,15 @@ public final class ComposedPreviewExample {
   }
 
   /**
-   * Call from an admitted update after sampling frozen inputs, never from painting or narration.
+   * Deliver complete frames from an admitted update, never painting or narration. Capture each
+   * ready port's stamp before sampling; retain that stamp and revision in its GraphicFrame.
+   * Delivery must not relabel an older mesh with a replacement preparation's current stamp.
    */
   public static PreviewFrameBatch.Outcome sampledPhase(
       PreviewController.Composition<?> composition,
       long capturedPhase,
-      Map<String, GraphicMesh> sampledMeshes) {
-    var frames = new LinkedHashMap<String, GraphicFrame>();
-    for (var entry : composition.framePorts().entrySet()) {
-      var mesh = sampledMeshes.get(entry.getKey());
-      if (mesh == null)
-        throw new IllegalArgumentException("Sample every drawable branch at the same phase");
-      frames.put(entry.getKey(), new GraphicFrame(entry.getValue().stamp(), capturedPhase, mesh));
-    }
-    return composition.offerFrames(new PreviewFrameBatch(capturedPhase, frames));
+      Map<String, GraphicFrame> capturedFrames) {
+    return composition.offerFrames(new PreviewFrameBatch(capturedPhase, capturedFrames));
   }
 
   private ComposedPreviewExample() {}

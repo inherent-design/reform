@@ -94,7 +94,7 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray(), observations = new JsonArray();
   private ClientEditingWorkflow workflow;
   private Screen screen;
-  private int stage, index, inspectedTransforms;
+  private int stage, index, inspectedTransforms, readyTicks;
   private long frame;
   private boolean complete;
   private String confirmedText;
@@ -218,6 +218,15 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         if (workflow != null
             && workflow.documents().stream().noneMatch(ClientEditingWorkflow.DocumentState::opened))
           return false;
+        var labelReady =
+            widgets(NativeScreens.current(client)).stream()
+                .anyMatch(
+                    widget -> widget.active && widget.getMessage().getString().equals("Label"));
+        if (!labelReady) {
+          readyTicks = 0;
+          return false;
+        }
+        if (++readyTicks < 5) return false;
         var file = JsonParser.parseString(Files.readString(source().path())).getAsJsonObject();
         check(
             "confirmed upgrade persists exact current representation " + index,
@@ -283,6 +292,7 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
         NativeScreens.open(client, parent);
         if (index == 0) {
           index = 1;
+          readyTicks = 0;
           next(0);
         } else {
           complete = true;

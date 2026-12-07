@@ -285,6 +285,11 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
                     == (workflow == null
                         ? ((SettingsForm<?>) host).editingActions()
                         : workflow.editor(source().settings().schema().id()).actions()));
+        check(
+            "ready current source still admits explicit restore review " + index,
+            source().settings().migrations().orElseThrow().status().canRestore());
+        var recovery = ownerAction(host, "Settings recovery…");
+        check("ready editor exposes original recovery controls " + index, recovery.active);
         if (workflow != null) {
           workflow.close();
           workflow = null;

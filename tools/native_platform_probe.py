@@ -1989,6 +1989,10 @@ POPUP_CAPTURES = frozenset("platform-popup-" + name + ".png" for name in
                             "borrowed", "canonical-field", "scaled"))
 
 
+COMPOSED_PREVIEW_CAPTURES = frozenset("platform-composed-" + name + ".png" for name in
+    ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation"))
+
+
 def composed_previews_match(value):
     if not isinstance(value, dict) or value.get("status") != "PASS" or value.get("stage") != 17 or value.get("phases") != 40:
         return False
@@ -2016,7 +2020,7 @@ def composed_previews_match(value):
     if not all(isinstance(ownership.get(role), dict) and ownership[role].get("bytes") == 0
                and ownership[role].get("resources") == 0 for role in ("native", "input", "output")):
         return False
-    names = {"platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation")}
+    names = COMPOSED_PREVIEW_CAPTURES
     captures, frames = value.get("captures"), value.get("captureFrames")
     if not isinstance(captures, list) or len(captures) != len(names) or not isinstance(frames, dict):
         return False
@@ -2848,7 +2852,7 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "composed-previews":
-                roles = {f"platform-composed-{name}.png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")}
+                roles = COMPOSED_PREVIEW_CAPTURES
                 for key in ("composedPreviews", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)

@@ -3048,6 +3048,21 @@ class PopupHostQualificationTests(unittest.TestCase):
 
 
 class ComposedPreviewEvidenceTests(unittest.TestCase):
+    def test_retention_accepts_every_declared_capture_and_rejects_an_extra(self):
+        names = [capture["file"].removeprefix("first-") for capture in self.packet()["captures"]]
+        self.assertEqual(set(names), platform.COMPOSED_PREVIEW_CAPTURES)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); fixture = root / "fixture"; reports = root / "reports"
+            fixture.mkdir(); reports.mkdir()
+            for name in names:
+                (fixture / name).write_bytes(("capture retention fixture:" + name).encode())
+            retained = retain_captures(fixture, reports, names, platform.COMPOSED_PREVIEW_CAPTURES, False)
+            self.assertEqual(len(retained), 7)
+            for row in retained:
+                self.assertEqual(row["sha256"], hashlib.sha256((reports / row["file"]).read_bytes()).hexdigest())
+            with self.assertRaises(ValueError):
+                retain_captures(fixture, reports, names + ["unexpected.png"], platform.COMPOSED_PREVIEW_CAPTURES, False)
+
     def packet(self):
         checks = ["invalid B cannot prevent initial applied A", "repaired B uses validated draft provenance",
                   "both native panes submit the same installed phase", "both native panes use the original shared camera",

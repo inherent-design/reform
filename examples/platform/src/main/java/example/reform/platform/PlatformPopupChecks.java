@@ -840,9 +840,10 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
       }
       case 37 -> {
         check(
-            "canonical popup field retains invalid raw input and the original accepted draft",
+            "canonical popup field retains invalid raw input and blocks the original Save",
             input(settingsHost.screen(), "Popup distance").getValue().equals("1e-")
-                && draftDistance() == distanceBefore
+                && !settingsEditor.view().validation().valid()
+                && !settingsEditor.canSubmit()
                 && sameSettingsSource());
         replace(
             settingsHost.screen(),

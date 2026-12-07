@@ -12,6 +12,8 @@ import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.*;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.storage.StorageBinding;
+import design.inherent.reform.value.SnapshotContext;
+import design.inherent.reform.value.SnapshotPolicy;
 import design.inherent.reform.value.ValueTypes;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -684,18 +686,29 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                     new FormGeometry.Placement(
                         foreign.getX(), foreign.getY(), foreign.getWidth(), foreign.getHeight()),
                     Optional.empty()));
-        cachedAnchor =
-            PopupAnchor.cached(
-                borrowed.mount,
-                new UiRead<Optional<PopupLayout.Anchor>>() {
-                  public UiObservation<Optional<PopupLayout.Anchor>> snapshot() {
-                    return new UiObservation.Available<>(new GeometrySnapshot(geometry), 1);
-                  }
+        var geometryKey =
+            new UiReadKey<Optional<PopupLayout.Anchor>>(
+                DocumentId.parse("example:cached_popup_geometry"),
+                SnapshotPolicy.immutable(),
+                new SnapshotContext.Limits(8, 64),
+                128,
+                value -> value.isEmpty() ? 1 : 96);
+        var observedGeometry =
+            borrowed
+                .mount
+                .scope()
+                .observe(
+                    geometryKey,
+                    new UiRead<Optional<PopupLayout.Anchor>>() {
+                      public UiObservation<Optional<PopupLayout.Anchor>> snapshot() {
+                        return new UiObservation.Available<>(geometryKey.capture(geometry), 1);
+                      }
 
-                  public UiDisclosure disclosure() {
-                    return geometryDisclosure;
-                  }
-                });
+                      public UiDisclosure disclosure() {
+                        return geometryDisclosure;
+                      }
+                    });
+        cachedAnchor = PopupAnchor.cached(borrowed.mount, observedGeometry);
         cachedPopup =
             borrowed.popups.show(
                 Component.literal("Private cached anchor"),
@@ -933,16 +946,5 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
     if (host.isOpen()) host.close();
     if (originalWidth > 0 && originalHeight > 0)
       NativeClientProbe.resize(client, originalWidth, originalHeight);
-  }
-
-  private record GeometrySnapshot(Optional<PopupLayout.Anchor> value)
-      implements UiSnapshot<Optional<PopupLayout.Anchor>> {
-    public long retainedBytes() {
-      return 96;
-    }
-
-    public boolean sameData(UiSnapshot<?> other) {
-      return other instanceof GeometrySnapshot snapshot && value.equals(snapshot.value());
-    }
   }
 }

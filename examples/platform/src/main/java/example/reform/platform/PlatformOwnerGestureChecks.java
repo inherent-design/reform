@@ -45,7 +45,7 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
   private long frame, basis, wheelStart;
   private int stage, beforeCalls, oldWidth, originalWidth, originalHeight;
   private int focusRequests;
-  private boolean focusRequested;
+  private boolean focusRequested, firstPointerPress = true;
   private double x, y, committed;
   private String proposal;
 
@@ -109,7 +109,18 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
     basis = screen.revision;
     x = slider.getX() + slider.getWidth() / 2d;
     y = slider.getY() + slider.getHeight() / 2d;
+    if (firstPointerPress) {
+      check("first pointer press starts on an unfocused slider", !slider.isFocused());
+      facts.addProperty("firstPressWindowActiveBefore", client.isWindowActive());
+    }
     check("owner native press admitted", NativeClientProbe.pointerDown(screen, x, y));
+    if (firstPointerPress) {
+      facts.addProperty("firstPressWindowActiveAfter", client.isWindowActive());
+      facts.addProperty("firstPressFocusedAfter", slider.isFocused());
+      facts.addProperty("firstPressCapturedAfter", screen.mount.hasCapturedInteraction());
+      fact("unfocusedPointerCapture", screen.mount.hasCapturedInteraction());
+      firstPointerPress = false;
+    }
     for (int i = 0; i < 10; i++) {
       check("owner native drag admitted", NativeClientProbe.drag(screen, x + 2, y, 2, 0));
       x += 2;
@@ -167,7 +178,17 @@ final class PlatformOwnerGestureChecks implements PlatformFormProbe.Scene {
       case 1 -> {
         if (!inputReady() || screen.mount == null) return false;
         check("original non-settings history owner begins at7.25", screen.amount == 7.25);
-        focusSlider(2);
+        slider =
+            widgets(screen).stream()
+                .filter(AbstractSliderButton.class::isInstance)
+                .map(AbstractSliderButton.class::cast)
+                .findFirst()
+                .orElseThrow();
+        check(
+            "first pointer starts from another native focus target",
+            focus(screen, screen.undoButton));
+        check("native slider begins unfocused", !slider.isFocused());
+        next(2);
       }
       case 2 -> {
         if (!inputReady()) return false;

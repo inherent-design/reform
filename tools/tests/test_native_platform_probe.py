@@ -750,7 +750,7 @@ class OwnerGestureAdmissionTests(unittest.TestCase):
     @staticmethod
     def packet():
         facts = {key: True for key in (
-            "windowActiveAtInput", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
+            "windowActiveAtInput", "unfocusedPointerCapture", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
             "wheelOneEdit", "reflowRetained", "outsideOneEdit", "staleOwnerRefused", "editWithdrawalNoEntry",
             "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "closeNoEntry", "sourceUnchanged")}
         facts.update(ownerCalls=6, acceptedEdits=5, finalScopes=0, finalStates=0, finalStateBytes=0,

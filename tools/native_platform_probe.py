@@ -1524,7 +1524,7 @@ def owner_gestures_match(value):
         return False
     facts = value.get("facts")
     if not isinstance(facts, dict) or not all(facts.get(key) is True for key in (
-            "windowActiveAtInput", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
+            "windowActiveAtInput", "unfocusedPointerCapture", "pointerOneEdit", "undoRedoExact", "escapeNoEntry", "keyboardOneEdit",
             "wheelOneEdit", "reflowRetained", "outsideOneEdit", "staleOwnerRefused", "editWithdrawalNoEntry",
             "readWithdrawalNoEntry", "noRevival", "freshAfterGrant", "closeNoEntry", "sourceUnchanged")):
         return False

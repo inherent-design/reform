@@ -48,7 +48,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
   private Pane screen;
   private GraphicCamera drawn, original;
   private int stage, preparations, draws, baseline, inactiveWindowTicks;
-  private boolean finished;
+  private boolean finished, modifierExercised;
   private CompletableFuture<PixelSample> pendingPixels;
 
   private record PixelSample(String label, int coloredPixels, int regionPixels) {}
@@ -418,6 +418,7 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
             "wheel preserves vertical cursor anchor",
             view.camera().panY(),
             .5 + (original.panY() - .5) * ratio);
+        modifierExercised = true;
         Files.writeString(
             client.gameDirectory.toPath().resolve(".reform-viewport-shift"), "release");
         stage = 21;
@@ -584,8 +585,8 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
       result.addProperty("finalOutputBytes", host.retainedOutput().bytes());
       result.addProperty("finalOutputResources", host.retainedOutput().resources());
     }
-    result.addProperty("physicalModifierPan", "not exercised");
-    result.addProperty("inputSource", "native Screen callbacks; no OS input injection");
+    result.addProperty("physicalModifierPan", modifierExercised ? "observed" : "not exercised");
+    result.addProperty("inputSource", "native Screen callbacks with OS-held Shift readback");
     result.add("checks", checks.deepCopy());
     result.add("samples", samples.deepCopy());
     result.add("inputObservations", inputs.deepCopy());

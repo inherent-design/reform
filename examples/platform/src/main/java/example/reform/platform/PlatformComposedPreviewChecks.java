@@ -3,6 +3,7 @@ package example.reform.platform;
 import static example.reform.platform.PlatformWidgets.*;
 
 import com.google.gson.*;
+import com.mojang.blaze3d.platform.InputConstants;
 import design.inherent.reform.definition.*;
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.minecraft.client.ui.*;
@@ -647,7 +648,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 workflow.screen(),
                 dragged.getX() + dragged.getWidth() / 2.0,
                 dragged.getY() + dragged.getHeight() / 2.0,
-                0));
+                InputConstants.MOUSE_BUTTON_LEFT));
         observePointer("pointer-after-press");
         next(90);
       }
@@ -662,10 +663,11 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 workflow.screen(),
                 dragged.getX() + dragged.getWidth() / 2.0 + 20,
                 dragged.getY() + dragged.getHeight() / 2.0 + 10,
-                0,
+                InputConstants.MOUSE_BUTTON_LEFT,
                 20,
                 10));
-        NativeClientProbe.pointerUp(workflow.screen(), -200, -200, 0);
+        NativeClientProbe.pointerUp(
+            workflow.screen(), -200, -200, InputConstants.MOUSE_BUTTON_LEFT);
         check(
             "B drag changes the original shared camera",
             !beforeDrag.equals(composition.camera().orElseThrow()));

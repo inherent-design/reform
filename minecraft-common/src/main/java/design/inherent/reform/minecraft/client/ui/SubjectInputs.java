@@ -91,10 +91,11 @@ final class SubjectInputs<V> {
             List.of(subject, binding.value(), raw),
             in -> {
               var local = in.value(raw);
+              var acceptedText = format(in.value(binding.value()));
               var buffer =
-                  local.edited()
+                  local.edited() || local.buffer().text().equals(acceptedText)
                       ? local.buffer()
-                      : UiTextBuffer.atEnd(format(in.value(binding.value())));
+                      : UiTextBuffer.atEnd(acceptedText);
               return new UiTextBuffer.State<>(
                   new Stamp(
                       local.edited() ? local.basis() : basis.get(), raw.snapshot().revision()),
@@ -135,7 +136,11 @@ final class SubjectInputs<V> {
                     return refuse(
                         "subject.input_limit",
                         "Use one line within this control's text allowance.");
-                  raw.replace(new Raw(current.stamp().basis(), edit.buffer(), true, false));
+                  // Selection alone is not a pending value proposal. Retain its exact buffer,
+                  // but follow a later accepted subject rather than blocking an untouched input.
+                  var edited =
+                      !edit.buffer().text().equals(format(binding.value().snapshot().value()));
+                  raw.replace(new Raw(current.stamp().basis(), edit.buffer(), edited, false));
                   return new UiActionResult.Applied();
                 });
           }

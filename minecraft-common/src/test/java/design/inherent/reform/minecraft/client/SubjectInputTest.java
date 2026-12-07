@@ -17,6 +17,52 @@ class SubjectInputTest {
   }
 
   @Test
+  void selectionOnlyDoesNotBecomeAStaleContentProposal() {
+    try (var owner =
+            new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);
+        var root = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var type = ValueTypes.text(16);
+      var binding = new java.util.concurrent.atomic.AtomicReference<UiBinding<String>>();
+      var lens = new UiLens<String, String>(value -> value, (before, value) -> value);
+      var form =
+          SubjectForms.compose(
+              root,
+              DocumentId.parse("test:selection_only"),
+              type,
+              "old",
+              context -> {
+                binding.set(context.binding("other", type, lens));
+                return new SubjectForms.Text<>("text", text("Text"), text(""), type, lens)
+                    .build(context.scope(), context);
+              });
+      var parts =
+          ((ViewSpec.TextInput<?>) ((ViewSpec.Column) form.content()).children().getFirst())
+              .parts();
+      selectionOnly(form, parts, binding.get());
+    }
+  }
+
+  private static <S> void selectionOnly(
+      SubjectForms.Form<String> form, TextInputParts<S> parts, UiBinding<String> binding) {
+    var before = parts.value().snapshot().value();
+    assertInstanceOf(
+        UiActionResult.Applied.class,
+        parts
+            .changes()
+            .invoke(new UiTextBuffer.Change<>(before.stamp(), new UiTextBuffer("old", 1, 2))));
+    assertEquals(new UiTextBuffer("old", 1, 2), parts.value().snapshot().value().buffer());
+    assertInstanceOf(UiActionResult.Applied.class, binding.changes().invoke("new"));
+    assertTrue(parts.editing().snapshot().value().available());
+    assertEquals("new", parts.value().snapshot().value().buffer().text());
+    assertEquals("new", form.value().snapshot().value());
+    assertInstanceOf(
+        UiActionResult.Refused.class,
+        parts
+            .changes()
+            .invoke(new UiTextBuffer.Change<>(before.stamp(), UiTextBuffer.atEnd("late"))));
+  }
+
+  @Test
   void textKeepsInvalidRawSelectionUntilExplicitSubmitOrDiscard() {
     try (var owner =
             new OwnerContext(Runnable::run, Runnable::run, () -> {}, OwnerContext.Limits.STANDARD);

@@ -394,6 +394,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
             main.state() == PopupHandle.State.CLOSED
                 && main.closeReason().orElseThrow() == PopupCloseReason.CLOSE_ACTION
                 && subject.value().snapshot().value().equals("kept"));
+        check(
+            "dialog and nested retirement restore the unchanged root scope count",
+            rootScope.usage().scopes() == baselineScopes);
         NativeClientProbe.press(originalAction);
         NativeClientProbe.press(retiredAction);
         check("old callbacks remain revoked after parent resumes", effects == 0);
@@ -429,6 +432,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
           refused = true;
         }
         check("old anchor does not silently retarget a later node", refused);
+        // The root's visible branch itself changed from anchor+action to one text node.
+        // Compare later popup retirement with this actual surviving root, not the old branch.
+        baselineScopes = rootScope.usage().scopes();
         branch = rootScope.child();
         scoped =
             host.popups()

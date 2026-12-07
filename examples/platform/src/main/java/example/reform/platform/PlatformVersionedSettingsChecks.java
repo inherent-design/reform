@@ -565,7 +565,22 @@ final class PlatformVersionedSettingsChecks implements PlatformFormProbe.Scene {
   }
 
   public int tickBudget() {
-    return 3000;
+    return 600;
+  }
+
+  public String diagnostic() {
+    return "versioned stage="
+        + stage
+        + "; source="
+        + index
+        + "; init="
+        + source().settings().initialization().toCompletableFuture().isDone()
+        + "; lifecycle="
+        + source().settings().status().lifecycle()
+        + "; currentInit="
+        + sources.get(2).settings().initialization().toCompletableFuture().isDone()
+        + "; report="
+        + source().settings().status().report();
   }
 
   public void close() {

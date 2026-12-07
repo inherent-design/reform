@@ -461,6 +461,28 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       values.add(value);
     }
     row.add("controllers", values);
+    var sections = editor.form().getClass().getDeclaredField("composedSections");
+    sections.setAccessible(true);
+    var mounts = new JsonArray();
+    for (var section : ((Map<?, ?>) sections.get(editor.form())).values()) {
+      var treeField = section.getClass().getDeclaredField("tree");
+      treeField.setAccessible(true);
+      var tree = treeField.get(section);
+      var mount = new JsonObject();
+      for (var name : List.of("attached", "failure", "retirementFailure")) {
+        var member = tree.getClass().getDeclaredField(name);
+        member.setAccessible(true);
+        var actual = member.get(tree);
+        mount.addProperty(name, String.valueOf(actual));
+        if (actual instanceof Throwable cause) {
+          var trace = new java.io.StringWriter();
+          cause.printStackTrace(new java.io.PrintWriter(trace));
+          mount.addProperty(name + "Trace", trace.toString());
+        }
+      }
+      mounts.add(mount);
+    }
+    row.add("mounts", mounts);
     observations.add(row);
     driver.progress(row.toString());
   }

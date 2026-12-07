@@ -1545,6 +1545,32 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     return this;
   }
 
+  private java.util.function.Function<Screen, Screen> migrationRecovery;
+
+  void withMigrationRecovery(java.util.function.Function<Screen, Screen> factory) {
+    if (activated || requested || closed || migrationRecovery != null)
+      throw new IllegalStateException("Declare recovery once before opening the form");
+    migrationRecovery = Objects.requireNonNull(factory);
+  }
+
+  private void openMigrationRecovery() {
+    if (closed
+        || !isCurrent()
+        || !mayInspect()
+        || migrationRecovery == null
+        || saving
+        || loading
+        || pendingEdits > 0
+        || unsent()) return;
+    var next = Objects.requireNonNull(migrationRecovery.apply(ownerScreen()));
+    handoff = true;
+    try {
+      openScreen(next);
+    } finally {
+      handoff = false;
+    }
+  }
+
   void withPreview(PreviewEntry entry) {
     if (activated || requested || closed || preview != null)
       throw new IllegalStateException("Preview must be declared before form activation");
@@ -2612,6 +2638,18 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                 menuAction(() -> defaults, defaultsHelp()),
                 menuAction(() -> reload, Component.empty()),
                 menuAction(() -> importData, Component.empty()))));
+    if (migrationRecovery != null)
+      groups.add(
+          new DocumentActionsScreen.Group(
+              text("source_recovery", "Saved settings recovery"),
+              List.of(
+                  new DocumentActionsScreen.Action(
+                      text("migration_recovery", "Settings recovery…"),
+                      text(
+                          "migration_recovery_help",
+                          "Inspect saved versions and review an upgrade or restore. Opening this view does not change the source."),
+                      () -> !closed && mayInspect() && !saving && !loading && pendingEdits == 0,
+                      this::openMigrationRecovery))));
     var results = new ArrayList<DocumentActionsScreen.Action>();
     results.add(
         menuAction(
@@ -5416,6 +5454,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     titledReferences.clear();
     referenceTitles = Map.of();
     requestedFocus = null;
+    migrationRecovery = null;
     scopedSave = null;
     scopedSaveLabel = null;
     if (catalog != null) catalog.close();

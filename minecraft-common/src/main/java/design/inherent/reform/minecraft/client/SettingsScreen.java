@@ -191,6 +191,11 @@ public final class SettingsScreen<T> extends FormHostScreen implements SettingsF
     return this;
   }
 
+  SettingsScreen<T> withMigrationRecovery(java.util.function.Function<Screen, Screen> factory) {
+    view.withMigrationRecovery(factory);
+    return this;
+  }
+
   void withPreview(PreviewEntry entry) {
     view.withPreview(entry);
   }

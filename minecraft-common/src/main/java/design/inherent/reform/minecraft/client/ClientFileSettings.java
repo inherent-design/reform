@@ -570,40 +570,61 @@ public final class ClientFileSettings<T> {
         store.valueLimits(),
         store.draftLimits(),
         actions ->
-            options.open(
-                parent,
-                title,
-                startup.isPresent()
-                    ? text(
-                        "startup_context",
-                        "Startup choices · saved changes require restarting the game")
-                    : storageOnly()
-                        ? text("staged_context", "Saved settings · application is separate")
-                        : deferred.isPresent()
-                            ? text(
-                                "world_defaults_context",
-                                "New-world defaults · saving does not change an open recipe or a running world")
-                            : text(
-                                "client_context",
-                                "Client preferences · applies to this installation"),
-                definition,
-                actions,
-                startup.isPresent()
-                    ? new SettingsScreen.SubmissionLabels(
-                        text("save_startup", "Save for restart"),
-                        text("review_startup", "Save reviewed choices"),
-                        text("close_startup", "Save for restart and close"))
-                    : storageOnly()
+            installMigrationRecovery(
+                options.open(
+                    parent,
+                    title,
+                    startup.isPresent()
+                        ? text(
+                            "startup_context",
+                            "Startup choices · saved changes require restarting the game")
+                        : storageOnly()
+                            ? text("staged_context", "Saved settings · application is separate")
+                            : deferred.isPresent()
+                                ? text(
+                                    "world_defaults_context",
+                                    "New-world defaults · saving does not change an open recipe or a running world")
+                                : text(
+                                    "client_context",
+                                    "Client preferences · applies to this installation"),
+                    definition,
+                    actions,
+                    startup.isPresent()
                         ? new SettingsScreen.SubmissionLabels(
-                            text("save_staged", "Save settings"),
-                            text("review_staged", "Save reviewed changes"),
-                            text("close_staged", "Save settings and close"))
-                        : deferred.isPresent()
+                            text("save_startup", "Save for restart"),
+                            text("review_startup", "Save reviewed choices"),
+                            text("close_startup", "Save for restart and close"))
+                        : storageOnly()
                             ? new SettingsScreen.SubmissionLabels(
-                                text("save_defaults", "Save defaults"),
-                                text("review_defaults", "Save reviewed defaults"),
-                                text("close_defaults", "Save defaults and close"))
-                            : SettingsScreen.SubmissionLabels.standard(actions.commitKind())));
+                                text("save_staged", "Save settings"),
+                                text("review_staged", "Save reviewed changes"),
+                                text("close_staged", "Save settings and close"))
+                            : deferred.isPresent()
+                                ? new SettingsScreen.SubmissionLabels(
+                                    text("save_defaults", "Save defaults"),
+                                    text("review_defaults", "Save reviewed defaults"),
+                                    text("close_defaults", "Save defaults and close"))
+                                : SettingsScreen.SubmissionLabels.standard(actions.commitKind())),
+                title,
+                options.presentation()));
+  }
+
+  private SettingsScreen<T> installMigrationRecovery(
+      SettingsScreen<T> form, Component title, FormPresentation presentation) {
+    var ownerLabel = title.copy();
+    if (versioned.isPresent())
+      form.withMigrationRecovery(
+          parent ->
+              ClientStatusScreen.recovery(
+                  parent,
+                  text("migration_recovery_title", "Settings recovery")
+                      .copy()
+                      .append(": ")
+                      .append(ownerLabel),
+                  this::statusDisplay,
+                  new ClientMigrationControls<>(
+                      this::migrations, this::retryInitialization, presentation)));
+    return form;
   }
 
   /** Explicit source registration on this ready owner; caller supplies capture/reload policy. */

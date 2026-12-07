@@ -35,6 +35,7 @@ public final class ClientStatusScreen extends NativeFormScreen {
   private boolean closed;
   private final Optional<ClientMigrationControls<?>> migration;
   private Object migrationStamp;
+  private final boolean openWhenReady;
 
   public ClientStatusScreen(
       Screen parent,
@@ -75,7 +76,35 @@ public final class ClientStatusScreen extends NativeFormScreen {
       Runnable enter,
       Runnable retire,
       Optional<ClientMigrationControls<?>> migration) {
+    this(parent, title, state, editor, retry, enter, retire, migration, true);
+  }
+
+  static ClientStatusScreen recovery(
+      Screen parent, Component title, Supplier<State> state, ClientMigrationControls<?> controls) {
+    return new ClientStatusScreen(
+        parent,
+        title,
+        state,
+        () -> parent,
+        Optional.empty(),
+        () -> {},
+        () -> {},
+        Optional.of(controls),
+        false);
+  }
+
+  private ClientStatusScreen(
+      Screen parent,
+      Component title,
+      Supplier<State> state,
+      Supplier<Screen> editor,
+      Optional<Runnable> retry,
+      Runnable enter,
+      Runnable retire,
+      Optional<ClientMigrationControls<?>> migration,
+      boolean openWhenReady) {
     super(title, parent);
+    this.openWhenReady = openWhenReady;
     this.migration = Objects.requireNonNull(migration);
     this.parent = parent;
     this.state = Objects.requireNonNull(state);
@@ -157,14 +186,16 @@ public final class ClientStatusScreen extends NativeFormScreen {
   }
 
   private Component message(State current) {
-    return current.ready() ? text("opening_editor", "Opening editor…") : current.message();
+    return current.ready() && openWhenReady
+        ? text("opening_editor", "Opening editor…")
+        : current.message();
   }
 
   @Override
   public void tick() {
     if (closed || NativeScreens.current(minecraft) != this) return;
     var current = state.get();
-    if (current.ready()) NativeScreens.open(minecraft, editor.get());
+    if (current.ready() && openWhenReady) NativeScreens.open(minecraft, editor.get());
     else if (!current.equals(displayed)
         || !Objects.equals(
             migrationStamp, migration.map(ClientMigrationControls::stamp).orElse(null)))

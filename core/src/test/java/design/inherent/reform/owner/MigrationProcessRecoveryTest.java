@@ -102,16 +102,21 @@ class MigrationProcessRecoveryTest {
                       || (boundary.endsWith("move") || boundary.equals("after-move-kill"))
                   ? "java.nio.file.Files"
                   : boundary.endsWith("apply") ? CHILD + "$Effect" : FILES;
-      var exitRequest = requests.createMethodExitRequest();
-      exitRequest.addClassFilter(type);
-      exitRequest.setSuspendPolicy(EventRequest.SUSPEND_ALL);
-      exitRequest.enable();
-      if (boundary.startsWith("before-")) {
-        var enter = requests.createMethodEntryRequest();
-        enter.addClassFilter(type);
-        enter.setSuspendPolicy(EventRequest.SUSPEND_ALL);
-        enter.enable();
-      }
+      String method =
+          boundary.startsWith("forced-")
+              ? "force"
+              : boundary.startsWith("linked-")
+                  ? "createLink"
+                  : boundary.contains("move")
+                      ? "move"
+                      : boundary.endsWith("apply") ? "apply" : "writeNew";
+      var prepared = requests.createClassPrepareRequest();
+      prepared.addClassFilter(type);
+      prepared.setSuspendPolicy(EventRequest.SUSPEND_ALL);
+      prepared.enable();
+      var installed = new HashSet<ReferenceType>();
+      for (var loaded : vm.classesByName(type))
+        if (loaded.isPrepared()) breakAtMethod(vm, loaded, method, installed);
       vm.resume();
       long started = System.nanoTime();
       long deadline = started + Duration.ofSeconds(25).toNanos();
@@ -124,22 +129,27 @@ class MigrationProcessRecoveryTest {
         for (var event : events) {
           observedEvents++;
           lastEvent = event.toString();
-          if (event instanceof MethodExitEvent exit)
-            stop |=
-                matches(
-                    directory,
-                    boundary,
-                    exit.method().declaringType().name(),
-                    exit.method().name(),
-                    false);
-          if (event instanceof MethodEntryEvent enter)
-            stop |=
-                matches(
-                    directory,
-                    boundary,
-                    enter.method().declaringType().name(),
-                    enter.method().name(),
-                    true);
+          if (event instanceof ClassPrepareEvent ready)
+            breakAtMethod(vm, ready.referenceType(), method, installed);
+          if (event instanceof BreakpointEvent enter) {
+            if (boundary.startsWith("before-")) {
+              stop |= matches(directory, boundary, type, method, true);
+            } else {
+              // Global method events instrument unrelated work even with a class filter. Observe
+              // exits only while this exact target call is entered, on its actual calling thread.
+              var exit = requests.createMethodExitRequest();
+              exit.addClassFilter(type);
+              exit.addThreadFilter(enter.thread());
+              exit.putProperty("method", enter.location().method());
+              exit.setSuspendPolicy(EventRequest.SUSPEND_ALL);
+              exit.enable();
+            }
+          }
+          if (event instanceof MethodExitEvent exit
+              && exit.method().equals(exit.request().getProperty("method"))) {
+            requests.deleteEventRequest(exit.request());
+            stop |= matches(directory, boundary, type, method, false);
+          }
           if (event instanceof VMDeathEvent || event instanceof VMDisconnectEvent)
             fail(
                 "Child ended before "
@@ -200,6 +210,19 @@ class MigrationProcessRecoveryTest {
       } catch (VMDisconnectedException ended) {
         /* exact owned process retired */
       }
+    }
+  }
+
+  private static void breakAtMethod(
+      VirtualMachine vm, ReferenceType type, String name, Set<ReferenceType> installed) {
+    if (!installed.add(type)) return;
+    var methods = type.methodsByName(name);
+    assertFalse(methods.isEmpty(), type.name() + "." + name);
+    for (var method : methods) {
+      assertFalse(method.isNative() || method.isAbstract(), method.toString());
+      var breakpoint = vm.eventRequestManager().createBreakpointRequest(method.location());
+      breakpoint.setSuspendPolicy(EventRequest.SUSPEND_ALL);
+      breakpoint.enable();
     }
   }
 

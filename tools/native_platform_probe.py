@@ -1934,6 +1934,7 @@ def managed_hosts_match(value):
     if not isinstance(checks, list) or not all(isinstance(check, str) and check for check in checks):
         return False
     return (value.get("closed") is True and value.get("authors") == 1 and value.get("stage") == 10
+            and all(value.get(key) is True for key in ("wrongThreadRefused", "resourceReloaded", "budgetRefused", "customThemeRetained"))
             and value.get("shutdownOwnedHostClosed") is True
             and value.get("shutdownPresentationClosed") is True
             and value.get("shutdownAuthors") == 1 and value.get("shutdownRetirements") == 1

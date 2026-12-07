@@ -10,6 +10,7 @@ import design.inherent.reform.owner.PolicyRefusal;
 import design.inherent.reform.presentation.ui.*;
 import design.inherent.reform.value.*;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.*;
@@ -77,7 +78,16 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray();
   private ManagedScreen host, foreignHost, failedHost, enteredFailureHost;
   private ManagedScreen redirectingHost, nestedHost;
-  private ManagedScreen cleanupHost;
+  private ManagedScreen cleanupHost, budgetHost;
+  private CompletableFuture<Boolean> threadCheck;
+  private CompletableFuture<Void> resourceReload;
+  private boolean wrongThreadRefused, resourceReloaded, budgetRefused, customThemeRetained;
+  private int offThreadAuthors, budgetAuthors;
+  private final ClientTheme declaredTheme =
+      ClientTheme.standard()
+          .withStyle(
+              ClientTheme.TextRole.LABEL,
+              net.minecraft.network.chat.Style.EMPTY.withColor(0x80c0ff));
   private int cleanupAttempts;
   private SubjectForms.Form<String> form;
   private UiLocal<Integer> marker;
@@ -155,9 +165,38 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
     if (stage > 0 && stage < 90 && PlatformFrameObservations.sequence() - frame < 4) return false;
     switch (stage) {
       case 0 -> {
+        if (threadCheck == null) {
+          threadCheck =
+              CompletableFuture.supplyAsync(
+                  () -> {
+                    try {
+                      screens.create(
+                          parent,
+                          Component.literal("Wrong-thread admission"),
+                          scope -> {
+                            offThreadAuthors++;
+                            return Views.text(
+                                "body", Component.literal("Should not mount"), Component.empty());
+                          });
+                      return false;
+                    } catch (IllegalStateException refused) {
+                      return refused.getMessage().contains("native client thread");
+                    }
+                  },
+                  NativeClientProbe.ioPool());
+          return false;
+        }
+        if (!threadCheck.isDone()) return false;
+        wrongThreadRefused = threadCheck.join() && offThreadAuthors == 0;
+        check("wrong native thread refuses before managed authoring", wrongThreadRefused);
         originalWidth = client.getWindow().getWidth();
         originalHeight = client.getWindow().getHeight();
-        host = screens.create(parent, Component.literal("Managed component"), body());
+        host =
+            screens.create(
+                parent,
+                Component.literal("Managed component"),
+                body(),
+                ManagedScreenOptions.standard().withTheme(declaredTheme));
         check(
             "creation exposes one unopened native screen without authoring",
             host.state() == HostState.CREATED && host.isOpen() && authors == 0);
@@ -170,6 +209,8 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
             host.state() == HostState.ACTIVE
                 && NativeScreens.current(client) == host.screen()
                 && authors == 1);
+        customThemeRetained = ((NativeFormScreen) host.screen()).theme().equals(declaredTheme);
+        check("managed host uses its declared immutable theme", customThemeRetained);
         retainedInput = input(host.screen(), "Name");
         replace(host.screen(), retainedInput, "kept");
         key("enter");
@@ -221,6 +262,21 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
             authors == 1
                 && retainedInput.getCursorPosition() == 1
                 && retainedInput.getHighlighted().equals("ep"));
+        resourceReload = client.reloadResourcePacks();
+        next(50);
+      }
+      case 50 -> {
+        if (!resourceReload.isDone() || !NativeClientProbe.ready(client)) return false;
+        resourceReload.join();
+        resourceReloaded = true;
+        check(
+            "actual resource reload retains the managed subject, root and caret",
+            authors == 1
+                && form.value().snapshot().value().equals("kept")
+                && retainedInput == input(host.screen(), "Name")
+                && retainedInput.getCursorPosition() == 1
+                && retainedInput.getHighlighted().equals("ep")
+                && ((NativeFormScreen) host.screen()).theme().equals(declaredTheme));
         driver.capture("managed-host-retained.png", () -> next(6));
         stage = 99;
       }
@@ -393,6 +449,27 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
             "repeated close never erases a prior cleanup failure",
             !cleanupHost.lifecycleReport().valid());
         NativeScreens.open(client, parent);
+        budgetHost =
+            screens.create(
+                parent,
+                Component.literal("Budget refusal"),
+                scope -> {
+                  budgetAuthors++;
+                  return Views.text("body", Component.literal("Not admitted"), Component.empty());
+                },
+                ManagedScreenOptions.standard()
+                    .withLimits(new UiLimits(1, 32, 1024, 2048, 8192, 4096, 1_048_576)));
+        try {
+          budgetHost.open();
+        } catch (PolicyRefusal refused) {
+          budgetRefused =
+              refused.report().issues().stream()
+                  .anyMatch(issue -> issue.code().equals("ui.budget_exceeded"));
+        }
+        check(
+            "native scope budget refusal retires partial construction before body",
+            budgetRefused && budgetAuthors == 0 && !budgetHost.isOpen());
+        NativeScreens.open(client, parent);
         complete = true;
         return true;
       }
@@ -433,6 +510,10 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
     result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
     result.addProperty("stage", stage);
     result.addProperty("authors", authors);
+    result.addProperty("wrongThreadRefused", wrongThreadRefused);
+    result.addProperty("resourceReloaded", resourceReloaded);
+    result.addProperty("budgetRefused", budgetRefused);
+    result.addProperty("customThemeRetained", customThemeRetained);
     result.add("checks", checks.deepCopy());
     result.addProperty(
         "closed",
@@ -449,7 +530,9 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
             && nestedHost != null
             && !nestedHost.isOpen()
             && cleanupHost != null
-            && !cleanupHost.isOpen());
+            && !cleanupHost.isOpen()
+            && budgetHost != null
+            && !budgetHost.isOpen());
     result.addProperty(
         "scope",
         "Actual managed native lifetime/child/failure and original borrowed mount; no GPU drain, physical input, shutdown registry or all-target claim");
@@ -465,7 +548,8 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
           enteredFailureHost,
           redirectingHost,
           nestedHost,
-          cleanupHost
+          cleanupHost,
+          budgetHost
         }) if (item != null) item.close();
     NativeClientProbe.resize(client, originalWidth, originalHeight);
     NativeScreens.open(client, parent);

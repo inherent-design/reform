@@ -103,6 +103,9 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
       observed.addProperty("customAuthors", customAuthors);
       observed.addProperty("reading", caller.mount.readingContent().narrationMessage().getString());
       observed.addProperty("currentScreen", NativeScreens.current(client) == caller);
+      observed.addProperty(
+          "lastAction",
+          caller.mount.lastAction().map(value -> value.getClass().getSimpleName()).orElse("none"));
       facts.add("stage-" + stage, observed);
     }
   }
@@ -169,6 +172,9 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
                 .noneMatch(control -> control.getMessage().getString().startsWith("Save")));
         retiredNumber = input(caller, "Amount");
         replace(caller, retiredNumber, "1e-");
+        check(
+            "current raw input does not reject its own native buffer event",
+            caller.mount.lastAction().orElseThrow() instanceof UiActionResult.Applied);
         key("enter");
         next(2);
       }
@@ -295,6 +301,9 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
         check(
             "current reading has no stale invalid-input diagnostic",
             !caller.mount.readingContent().narrationMessage().getString().contains("incomplete"));
+        check(
+            "successful native edits leave no stale-event warning",
+            caller.mount.lastAction().filter(UiActionResult.Refused.class::isInstance).isEmpty());
         driver.capture("subject-catalogue-ready.png", () -> next(12));
         stage = 20;
       }

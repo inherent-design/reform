@@ -3683,7 +3683,7 @@ final class MountedUiTree implements AutoCloseable {
     private final TextInputParts<S> parts;
     private UiTextBuffer.State<S> projected, displayed;
     private NativeControlledTextInput widget;
-    private boolean mounted, notifying, awaiting;
+    private boolean mounted, notifying, dispatchingBuffer, awaiting;
 
     TextMount(Node node, TextInputParts<S> parts) {
       this.node = node;
@@ -3708,7 +3708,12 @@ final class MountedUiTree implements AutoCloseable {
     }
 
     void poll() {
-      if (!mounted || widget == null || !widget.active || notifying || awaiting) return;
+      if (!mounted
+          || widget == null
+          || !widget.active
+          || notifying
+          || dispatchingBuffer
+          || awaiting) return;
       var next = widget.buffer();
       if (!next.equals(displayed.buffer()))
         accept(new UiTextBuffer.Change<>(displayed.stamp(), next));
@@ -3771,11 +3776,20 @@ final class MountedUiTree implements AutoCloseable {
       mounted = true;
       widget.changed =
           next -> {
-            if (notifying || awaiting || next.equals(displayed.buffer())) return;
+            if (notifying || dispatchingBuffer || awaiting || next.equals(displayed.buffer()))
+              return;
             // Carry the actual displayed basis through refresh; never retarget an old event to the
             // current selection just because its text happens to be equal.
             var event = new UiTextBuffer.Change<>(displayed.stamp(), next);
-            dispatch(token, node, row.disclosure(), hostGuard, changed, () -> accept(event));
+            // Dispatch refreshes the tree before invoking the captured event. Polling this same
+            // native buffer during that refresh would publish it once, then reject the original
+            // event against its own newly advanced stamp. Other inputs still poll normally.
+            dispatchingBuffer = true;
+            try {
+              dispatch(token, node, row.disclosure(), hostGuard, changed, () -> accept(event));
+            } finally {
+              dispatchingBuffer = false;
+            }
           };
       widget.refused =
           refusal ->

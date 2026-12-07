@@ -3057,7 +3057,7 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
             for name in names:
                 (fixture / name).write_bytes(("capture retention fixture:" + name).encode())
             retained = retain_captures(fixture, reports, names, platform.COMPOSED_PREVIEW_CAPTURES, False)
-            self.assertEqual(len(retained), 7)
+            self.assertEqual(len(retained), 8)
             for row in retained:
                 self.assertEqual(row["sha256"], hashlib.sha256((reports / row["file"]).read_bytes()).hexdigest())
             with self.assertRaises(ValueError):
@@ -3074,10 +3074,17 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "resource READ withdrawal immediately withholds cached metadata and private description",
                   "same provider ID with changed resource bytes replaces applied A",
                   "old generation port refuses late frames",
+                  "original subject accepts the new complete value",
+                  "subject replacement refuses an obsolete grouped frame",
+                  "replacement subject keeps its source and original owner",
+                  "hidden composition retires graphics without starting more preparation",
+                  "reopened composition retains the subject camera editor and source",
+                  "translated scaled viewport retains native focus and original state",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
-        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation")]
+        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled")]
         return dict(status="PASS", stage=17, phases=40, checks=checks,
                     semanticDescriptions=True, privateMetadataWithdrawn=True,
+                    lifecycleVerified=True, localizedScaled=True,
                     observations=[{} for _ in names], captures=[dict(file="first-"+name, sha256="a"*64) for name in names],
                     captureFrames={name: dict(requestedAfterFrame=10, capturedAfterFrame=14) for name in names},
                     finalOwnership={role: dict(bytes=0, resources=0) for role in ("native", "input", "output")})
@@ -3096,7 +3103,7 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
             self.assertFalse(platform.composed_previews_match(changed), role)
         changed = self.packet(); changed["checks"] = None
         self.assertFalse(platform.composed_previews_match(changed))
-        for field in ("semanticDescriptions", "privateMetadataWithdrawn"):
+        for field in ("semanticDescriptions", "privateMetadataWithdrawn", "lifecycleVerified", "localizedScaled"):
             for invalid in (False, 1, "true", None):
                 changed = self.packet(); changed[field] = invalid
                 self.assertFalse(platform.composed_previews_match(changed), (field, invalid))

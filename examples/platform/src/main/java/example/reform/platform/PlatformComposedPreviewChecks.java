@@ -21,6 +21,7 @@ import java.util.concurrent.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -143,6 +144,15 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
   private GraphicFramePort replacedBaseline;
+  private UiBinding<Double> lid;
+  private GraphicFramePort replacedSubject;
+  private GraphicCamera hiddenCamera;
+  private int preparationsBeforeHide, preparationsBeforeScale;
+  private final int originalScale;
+  private final Language originalLanguage = Language.getInstance();
+  private boolean lifecycleVerified, localizedScaled;
+  private static final String LOCALIZED_TITLE =
+      "Localized applied preview from the currently loaded resource generation";
 
   private PlatformComposedPreviewChecks(
       ClientRegistration registration, PlatformFormProbe.Driver driver) {
@@ -151,6 +161,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     observing = this;
     originalWidth = client.getWindow().getWidth();
     originalHeight = client.getWindow().getHeight();
+    originalScale = client.options.guiScale().get();
   }
 
   private ReferenceStamp resources() {
@@ -281,9 +292,11 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             DocumentId.parse("fixture:composed_subject"),
             SUBJECT,
             .25,
-            ui ->
-                ui.number("lid", SUBJECT, new UiLens<>(value -> value, (before, value) -> value))
-                    .label(UiText.of(Component.literal("Lid"))));
+            ui -> {
+              var lens = new UiLens<Double, Double>(value -> value, (before, value) -> value);
+              lid = ui.context().binding("lid", SUBJECT, lens);
+              ui.number("lid", SUBJECT, lens).label(UiText.of(Component.literal("Lid")));
+            });
     composition =
         PreviewController.composition(
             root,
@@ -293,7 +306,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             List.of(
                 new PreviewBranch<>(
                     "a",
-                    Component.literal("Applied A"),
+                    Component.translatableWithFallback("fixture.composed.applied", "Applied A"),
                     PreviewSource.loaded(baseline()),
                     PreviewBranch.Role.BASELINE,
                     PreviewBranch.Entry.WHEN_READY_ONCE),
@@ -921,6 +934,125 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 19 -> {
         if (!painted()) return false;
+        replacedSubject = composition.framePorts().get("a");
+        scope.update(
+            () ->
+                check(
+                    "original subject accepts the new complete value",
+                    lid.changes().invoke(.5) instanceof UiActionResult.Applied));
+        check(
+            "subject replacement refuses an obsolete grouped frame",
+            composition
+                    .offerFrames(
+                        new PreviewFrameBatch(
+                            42,
+                            Map.of("a", new GraphicFrame(replacedSubject.stamp(), 42, mesh(0)))))
+                    .admission()
+                == GraphicFrameQueue.Admission.REFUSED);
+        next(20);
+      }
+      case 20 -> {
+        var current = composition.framePorts().get("a");
+        if (current == null
+            || current == replacedSubject
+            || !painted()
+            || !prepared.get("a").stamp().equals(current.stamp())) return false;
+        check(
+            "replacement subject keeps its source and original owner",
+            lid.value().snapshot().value().equals(.5)
+                && current.stamp().resources().equals(replacedSubject.stamp().resources())
+                && editor.actions() == originalActions
+                && sourceUnchanged());
+        hiddenCamera = composition.camera().orElseThrow();
+        preparationsBeforeHide = baselinePreparations;
+        scope.update(() -> previewVisible.replace(false));
+        next(21);
+      }
+      case 21 -> {
+        if (!painted()
+            || graphics.nativeOwnership().resources() != 0
+            || graphics.retainedInput().resources() != 0
+            || graphics.retainedOutput().resources() != 0) return false;
+        check(
+            "hidden composition retires graphics without starting more preparation",
+            baselinePreparations == preparationsBeforeHide
+                && lid.value().snapshot().value().equals(.5)
+                && replacedSubject
+                        .offer(new GraphicFrame(replacedSubject.stamp(), 102, mesh(0)))
+                        .admission()
+                    == GraphicFrameQueue.Admission.REFUSED);
+        scope.update(() -> previewVisible.replace(true));
+        next(22);
+      }
+      case 22 -> {
+        var current = composition.framePorts().get("a");
+        if (current == null || !painted() || !prepared.get("a").stamp().equals(current.stamp()))
+          return false;
+        check(
+            "reopened composition retains the subject camera editor and source",
+            baselinePreparations == preparationsBeforeHide + 1
+                && lid.value().snapshot().value().equals(.5)
+                && composition.camera().orElseThrow().equals(hiddenCamera)
+                && editor.actions() == originalActions
+                && sourceUnchanged());
+        lifecycleVerified = true;
+        preparationsBeforeScale = baselinePreparations;
+        Language.inject(
+            new Language() {
+              public String getOrDefault(String key, String fallback) {
+                return key.equals("fixture.composed.applied")
+                    ? LOCALIZED_TITLE
+                    : key.equals("reform.preview.applied_baseline")
+                        ? "Localized applied baseline"
+                        : originalLanguage.getOrDefault(key, fallback);
+              }
+
+              public boolean has(String key) {
+                return key.equals("fixture.composed.applied")
+                    || key.equals("reform.preview.applied_baseline")
+                    || originalLanguage.has(key);
+              }
+
+              public boolean isDefaultRightToLeft() {
+                return originalLanguage.isDefaultRightToLeft();
+              }
+
+              public net.minecraft.util.FormattedCharSequence getVisualOrder(
+                  net.minecraft.network.chat.FormattedText text) {
+                return originalLanguage.getVisualOrder(text);
+              }
+            });
+        client.options.guiScale().set(originalScale == 3 ? 2 : 3);
+        NativeClientProbe.reflow(client);
+        next(23);
+      }
+      case 23 -> {
+        if (!painted()) return false;
+        var current = viewport(LOCALIZED_TITLE);
+        check(
+            "translated scaled viewport retains native focus and original state",
+            narration(current).contains("Localized applied baseline")
+                && current.getWidth() > 0
+                && current.getX() >= 0
+                && current.getX() + current.getWidth() <= workflow.screen().width
+                && baselinePreparations == preparationsBeforeScale
+                && lid.value().snapshot().value().equals(.5)
+                && editor.actions() == originalActions
+                && sourceUnchanged());
+        localizedScaled = true;
+        observe("localized-scaled");
+        next(24);
+        driver.capture("composed-scaled.png", () -> {});
+      }
+      case 24 -> {
+        if (!painted()) return false;
+        Language.inject(originalLanguage);
+        client.options.guiScale().set(originalScale);
+        NativeClientProbe.reflow(client);
+        next(25);
+      }
+      case 25 -> {
+        if (!painted()) return false;
         var current = composition.framePorts().get("a");
         composition.close();
         NativeScreens.open(client, parent);
@@ -977,6 +1109,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     result.addProperty("candidatePreparations", candidatePreparations);
     result.addProperty("semanticDescriptions", semanticDescriptions);
     result.addProperty("privateMetadataWithdrawn", privateMetadataWithdrawn);
+    result.addProperty("lifecycleVerified", lifecycleVerified);
+    result.addProperty("localizedScaled", localizedScaled);
     if (graphics != null) {
       var ownership = new JsonObject();
       ownership.add("native", new Gson().toJsonTree(graphics.nativeOwnership()));
@@ -992,6 +1126,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   public void close() {
     holdUses = false;
     observing = null;
+    Language.inject(originalLanguage);
+    client.options.guiScale().set(originalScale);
     if (composition != null) composition.close();
     if (workflow != null && workflow.isOpen()) workflow.close();
     NativeScreens.open(client, parent);

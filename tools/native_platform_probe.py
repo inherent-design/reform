@@ -1990,13 +1990,15 @@ POPUP_CAPTURES = frozenset("platform-popup-" + name + ".png" for name in
 
 
 COMPOSED_PREVIEW_CAPTURES = frozenset("platform-composed-" + name + ".png" for name in
-    ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation"))
+    ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled"))
 
 
 def composed_previews_match(value):
     if not isinstance(value, dict) or value.get("status") != "PASS" or value.get("stage") != 17 or value.get("phases") != 40:
         return False
     if value.get("semanticDescriptions") is not True or value.get("privateMetadataWithdrawn") is not True:
+        return False
+    if value.get("lifecycleVerified") is not True or value.get("localizedScaled") is not True:
         return False
     required = {"invalid B cannot prevent initial applied A", "repaired B uses validated draft provenance",
                 "both native panes submit the same installed phase", "both native panes use the original shared camera",
@@ -2009,6 +2011,12 @@ def composed_previews_match(value):
                 "resource READ withdrawal immediately withholds cached metadata and private description",
                 "same provider ID with changed resource bytes replaces applied A",
                 "old generation port refuses late frames",
+                "original subject accepts the new complete value",
+                "subject replacement refuses an obsolete grouped frame",
+                "replacement subject keeps its source and original owner",
+                "hidden composition retires graphics without starting more preparation",
+                "reopened composition retains the subject camera editor and source",
+                "translated scaled viewport retains native focus and original state",
                 "previewing never writes settings"}
     checks = value.get("checks")
     rows = value.get("observations")

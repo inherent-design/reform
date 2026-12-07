@@ -117,6 +117,56 @@ class MountedFlowDisclosureTest {
   }
 
   @Test
+  void revokedSameKeyBranchRetiresItsExclusiveCapabilityBeforeReadmission() {
+    var source = new Source<>("exclusive_flag", ValueTypes.bool(), true);
+    var borrowed = new AtomicBoolean();
+    var built = new AtomicInteger();
+    var retired = new AtomicInteger();
+    try (var owner = owner();
+        var tree =
+            MountedUiTree.open(
+                ClientViewContext.borrow(owner),
+                UiLimits.STANDARD,
+                (scope, ignored) ->
+                    Views.column(
+                        "all",
+                        List.of(
+                            Views.show(
+                                "conditional",
+                                scope.observe(source.key, source),
+                                child -> {
+                                  if (!borrowed.compareAndSet(false, true))
+                                    throw new IllegalStateException(
+                                        "The capability is already attached");
+                                  built.incrementAndGet();
+                                  child.onRetire(
+                                      () -> {
+                                        borrowed.set(false);
+                                        retired.incrementAndGet();
+                                      });
+                                  return text("borrowed", "Private borrowed child");
+                                },
+                                child -> text("other", "Other branch")),
+                            text("public", "Public sibling"))),
+                "fixed")) {
+      tree.refresh(true);
+      assertEquals(1, built.get(), "An unchanged admission retains its existing attachment");
+      privateContentWithdraws(tree, source, "Private borrowed child");
+      assertTrue(borrowed.get(), "Withholding content alone does not prove actual retirement");
+      source.readmit();
+      tree.refresh(true);
+      assertTrue(tree.viewFailure().isEmpty(), () -> tree.viewFailure().toString());
+      assertEquals(2, built.get());
+      assertEquals(1, retired.get());
+      assertTrue(borrowed.get());
+      assertTrue(
+          tree.readingContent().narrationMessage().getString().contains("Private borrowed child"));
+    }
+    assertFalse(borrowed.get());
+    assertEquals(2, retired.get());
+  }
+
+  @Test
   void orderedSwitchDoesNotInspectAnUnvisitedDeniedTest() {
     var first = new Source<>("first_flag", ValueTypes.bool(), true);
     var later = new Source<>("unvisited_flag", ValueTypes.bool(), true);

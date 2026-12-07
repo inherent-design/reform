@@ -306,12 +306,19 @@ public final class SubjectForms {
 
   public static final class Form<S> {
     private final UiRead<S> value, display;
+    private final UiRead<SubjectPresentation> presentation;
     private final ViewSpec content;
     private final ValueType<S> type;
 
-    private Form(UiRead<S> value, UiRead<S> display, ViewSpec content, ValueType<S> type) {
+    private Form(
+        UiRead<S> value,
+        UiRead<S> display,
+        UiRead<SubjectPresentation> presentation,
+        ViewSpec content,
+        ValueType<S> type) {
       this.value = value;
       this.display = display;
+      this.presentation = presentation;
       this.content = content;
       this.type = type;
     }
@@ -322,6 +329,11 @@ public final class SubjectForms {
 
     public UiRead<S> displayValue() {
       return display;
+    }
+
+    /** Read-only gesture provenance; it grants no subject mutation or persistence authority. */
+    public UiRead<SubjectPresentation> presentation() {
+      return presentation;
     }
 
     public ValueType<S> type() {
@@ -385,7 +397,8 @@ public final class SubjectForms {
       var context = new SubjectContext<>(scope, id, type, initial);
       var content = Objects.requireNonNull(author.apply(context));
       context.seal();
-      return new Form<>(context.value(), context.displayValue(), content, type);
+      return new Form<>(
+          context.value(), context.displayValue(), context.presentation(), content, type);
     } catch (RuntimeException | Error failed) {
       try {
         scope.close();

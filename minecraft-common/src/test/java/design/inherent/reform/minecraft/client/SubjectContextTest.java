@@ -95,23 +95,39 @@ class SubjectContextTest {
         assertInstanceOf(UiActionResult.Applied.class, control.slide(capture, 0.371));
         assertEquals(new Subject(true, 0.2, true), form.value().snapshot().value());
         assertEquals(new Subject(true, 0.371, true), form.displayValue().snapshot().value());
+        var projected = form.presentation().snapshot().value();
+        assertTrue(projected.control().isPresent());
+        assertTrue(projected.promotion().isEmpty());
+        // Repeated equal pointer input does not manufacture another presentation epoch.
+        assertInstanceOf(UiActionResult.Applied.class, control.slide(capture, 0.371));
+        assertEquals(projected, form.presentation().snapshot().value());
         assertInstanceOf(UiActionResult.Applied.class, other.get().changes().invoke(true));
         assertEquals(new Subject(true, 0.371, true), form.displayValue().snapshot().value());
         assertInstanceOf(UiActionResult.Applied.class, control.commit(capture));
         assertEquals(new Subject(true, 0.371, true), form.value().snapshot().value());
         assertEquals(form.value().snapshot().value(), form.displayValue().snapshot().value());
+        var accepted = form.presentation().snapshot().value();
+        assertTrue(accepted.control().isEmpty());
+        assertTrue(
+            accepted.retains(projected), "Only the confirmed release promotes this proposal");
+        assertTrue(accepted.promotion().isPresent());
         assertInstanceOf(UiActionResult.Refused.class, control.commit(capture));
         var cancelled = control.begin().capture().orElseThrow();
         assertInstanceOf(UiActionResult.Applied.class, control.slide(cancelled, 0.8));
         assertEquals(0.8, form.displayValue().snapshot().value().lid());
+        var abandoned = form.presentation().snapshot().value();
+        assertFalse(abandoned.retains(projected));
         assertInstanceOf(UiActionResult.Applied.class, control.cancel(cancelled));
         assertEquals(0.371, form.displayValue().snapshot().value().lid());
+        assertFalse(form.presentation().snapshot().value().retains(abandoned));
+        assertTrue(form.presentation().snapshot().value().promotion().isEmpty());
         var stale = control.begin().capture().orElseThrow();
         assertInstanceOf(UiActionResult.Applied.class, control.slide(stale, 0.9));
         assertInstanceOf(UiActionResult.Applied.class, other.get().changes().invoke(false));
         assertEquals(new Subject(false, 0.371, true), form.displayValue().snapshot().value());
         assertInstanceOf(UiActionResult.Refused.class, control.commit(stale));
         assertEquals(new Subject(false, 0.371, true), form.value().snapshot().value());
+        assertFalse(form.presentation().snapshot().value().retains(projected));
       }
     }
   }

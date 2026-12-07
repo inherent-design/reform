@@ -20,12 +20,15 @@ public final class SubjectContext<S> {
   private final UiLocal<Optional<S>> projection;
   private final UiRead<S> displayedAccepted, display;
   private final UiRead<Stamp> acceptedStamp;
+  private final UiLocal<Long> presentationEpoch;
+  private final UiRead<SubjectPresentation> presentation;
+  private SubjectPresentation.Promotion promotion;
   private final Set<String> keys = new HashSet<>();
   private final Map<String, Part<?>> bindings = new HashMap<>();
   private int controls;
   private boolean sealed;
   private final UUID incarnation = UUID.randomUUID();
-  private Object activeGesture;
+  private Projected<?> activeGesture;
 
   private record Stamp(UUID incarnation, long revision) {}
 
@@ -59,6 +62,24 @@ public final class SubjectContext<S> {
                 ignored -> 64),
             List.of(accepted),
             ignored -> stamp());
+    presentationEpoch =
+        scope
+            .child()
+            .local(
+                new ViewStateKey<>(
+                    DocumentId.parse("reform:subject_epoch"),
+                    ValueTypes.longInteger(0, Long.MAX_VALUE)),
+                0L);
+    presentation =
+        scope.derive(
+            new UiReadKey<>(
+                DocumentId.parse("reform:subject_presentation"),
+                design.inherent.reform.value.SnapshotPolicy.immutable(),
+                design.inherent.reform.value.SnapshotContext.Limits.CONFIGURATION,
+                512,
+                ignored -> 256),
+            List.of(accepted, presentationEpoch),
+            ignored -> currentPresentation());
     display =
         scope.derive(
             new ViewStateKey<>(DocumentId.parse("reform:subject_display"), type),
@@ -79,6 +100,24 @@ public final class SubjectContext<S> {
   public UiRead<S> displayValue() {
     scope.requireCurrent();
     return display;
+  }
+
+  public UiRead<SubjectPresentation> presentation() {
+    scope.requireCurrent();
+    return presentation;
+  }
+
+  private SubjectPresentation currentPresentation() {
+    return new SubjectPresentation(
+        incarnation,
+        accepted.snapshot().revision(),
+        presentationEpoch.snapshot().value(),
+        activeGesture == null ? Optional.empty() : Optional.of(activeGesture.control),
+        Optional.ofNullable(promotion));
+  }
+
+  private void advancePresentation() {
+    presentationEpoch.replace(Math.incrementExact(presentationEpoch.snapshot().value()));
   }
 
   ValueType<S> type() {
@@ -338,8 +377,13 @@ public final class SubjectContext<S> {
 
   private void clearProjection(Object expected) {
     if (expected != null && activeGesture != expected) return;
+    boolean changed = activeGesture != null || promotion != null;
     activeGesture = null;
-    if (scope.isOpen()) projection.replace(Optional.empty());
+    promotion = null;
+    if (scope.isOpen()) {
+      projection.replace(Optional.empty());
+      if (changed) advancePresentation();
+    }
   }
 
   private final class Projected<V> implements UiValueGesture<V> {
@@ -347,6 +391,7 @@ public final class SubjectContext<S> {
     final UiRead<OwnedValue<Stamp, V>> source;
     final UiValueGesture<V> original;
     Stamp basis;
+    final UUID control = UUID.randomUUID();
 
     Projected(
         UiScope attachment,
@@ -426,7 +471,11 @@ public final class SubjectContext<S> {
                   return target.replace(
                       accepted.snapshot().value(), value.proposal().orElseThrow());
                 });
-        projection.replace(Optional.of(next));
+        var previous = projection.snapshot().value();
+        if (previous.isEmpty() || !type.equivalent(previous.orElseThrow(), next)) {
+          projection.replace(Optional.of(next));
+          advancePresentation();
+        }
         return new UiActionResult.Applied();
       } catch (PolicyRefusal refused) {
         return new UiActionResult.Refused(refused.report(), Optional.of(refused));
@@ -441,8 +490,25 @@ public final class SubjectContext<S> {
     public UiActionResult commit(Capture capture) {
       if (activeGesture != this)
         return refused("subject.stale", "This subject gesture is no longer current.", null);
+      var before = currentPresentation();
+      var proposed = projection.snapshot().value();
       try {
-        return original.commit(capture);
+        var result = original.commit(capture);
+        if (result instanceof UiActionResult.Applied
+            && proposed.isPresent()
+            && type.equivalent(accepted.snapshot().value(), proposed.orElseThrow())) {
+          // The original synchronous owner command has confirmed this exact submission.
+          // A later unrelated accepted edit clears this bounded receipt.
+          clearProjection(this);
+          promotion =
+              new SubjectPresentation.Promotion(
+                  before.acceptedRevision(),
+                  before.epoch(),
+                  control,
+                  accepted.snapshot().revision());
+          advancePresentation();
+        }
+        return result;
       } finally {
         clearProjection(this);
       }

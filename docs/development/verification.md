@@ -39,6 +39,12 @@ Actual NeoForge clients on both game families each pass an initial and fresh-pro
 
 The modifier driver uses an explicitly posted macOS modifier-change event and the game's actual key-state poll. An earlier AppleScript send returned success without establishing that state; its negative remains retained. Separate controller failures at the first/fresh process boundary also remain attributed to verification, without changing library bytes. This is native callback and held-modifier qualification, not a physical mouse or audible-narration claim. Fabric has affected compilation/headless coverage; the earlier baseline owns its broader native/OS matrix. The private calibration screen checks shared help content and tooltip absence; it does not establish optical placement of help inside every consumer's preview controller.
 
+### Modal host extension
+
+The host extension remains under qualification. The packaged NeoForge 1.21.1 first/fresh scene on private candidate `0.7.0-dev.33` passes 60 checks per JVM across managed and borrowed dialog/popover hosts, nested focus, local Escape, outside-event quarantine, native child return, stale callbacks, cached-anchor READ withdrawal, failed construction/cleanup, and original preferences field/draft/no-write behavior. Both exported game exits and the wrapper are zero; exact owned processes retire and matching desktop access releases before detailed readback. Four original captures were inspected. The valid field retained stale native error styling; this finding remains attributed to that candidate and drives its successor.
+
+Current source adds original-field acknowledgment feedback and excludes full-page-only child buttons from the compact scalar surface. Additional layer-bound, ancestor-retirement, GUI-scale, capture-release, and active-host-closure cases are being qualified. Complete four-target checks, both game-family native journeys, current capture inspection, and immutable artifact/source bindings remain required before the handoff. No public release, consumer adoption, physical pointer, or audible-output claim follows from this record.
+
 ## Current published coverage
 
 [Release 0.6.2](https://github.com/inherent-design/reform/releases/tag/v0.6.2) is publicly available on GitHub from tag source `876351dc0862d9e6770e762e901b1434cc7d757d`. Its runtime classes are byte-exact with public 0.6.1 on all four targets. Fabric and NeoForge 1.21.1 retain the square logo; NeoForge 26.3 adds the separate default-header banner. The API minimum remains 0.6.0.

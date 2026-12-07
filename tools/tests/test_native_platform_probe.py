@@ -3001,11 +3001,11 @@ class PopupHostQualificationTests(unittest.TestCase):
             'all independent retirement hooks run and cleanup failure stays inspectable',
             'partial construction leaves the original root usable and releases child scopes',
         ]
-        checks.extend(['final borrowed mount closure retires layers without closing its owner', 'READ withdrawal immediately hides popup traversal and narration', 'first Escape discards only the actual local text proposal', 'opening key repeats enter only one borrowed popup body', 'canonical popup edits the one original draft without persistence', 'auxiliary return restores the original settings owner and its edited draft'])
-        return dict(status='PASS', stage=42, rootAuthors=1, borrowedBodies=1, borrowedEffects=1, settingsAuthors=1, closeAliasReady=True, closeAliasInvoked=True, checks=checks,
+        checks.extend(['final borrowed mount closure retires layers without closing its owner', 'READ withdrawal immediately hides popup traversal and narration', 'first Escape discards only the actual local text proposal', 'opening key repeats enter only one borrowed popup body', 'canonical popup edits the one original draft without persistence', 'auxiliary return restores the original settings owner and its edited draft', 'accepted canonical input clears its stale native error feedback', 'popup state charges the original root budget and failed admission releases its child', 'eight layers share one root and the ninth refuses before construction', 'closing an ancestor retires every descendant and releases aggregate scopes', 'GUI scale retains the original buffer caret selection and reachable Close', 'release outside a captured inner drag is not an outside dismissal press', 'active host closure finally retires its layers and old native callbacks'])
+        return dict(status='PASS', stage=50, rootAuthors=1, borrowedBodies=1, borrowedEffects=1, settingsAuthors=1, closeAliasReady=True, closeAliasInvoked=True, checks=checks,
                     observations=[dict(phase=phase, subject='kept') for phase in
                                   ('wide', 'narrow', 'nested', 'anchored', 'closed')],
-                    captures=[{} for _ in range(7)])
+                    captures=[{} for _ in range(8)])
 
     def test_exit_or_pass_label_cannot_replace_modal_behavior_evidence(self):
         value = self.packet()

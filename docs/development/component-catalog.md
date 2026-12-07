@@ -20,6 +20,8 @@ The caller-owned screen can serve gameplay UI. Block/item registration, inventor
 
 `FormSpec` authors canonical fields for one exact `Schema`. `SubjectForms` supplies the same four value-control families over one complete local subject, with builder-only groups, rows, conditions, information, and actions. A custom slot or `compose` root borrows that same subject. [Subject controls](subject-controls.md) covers accepted versus projected values and the numeric gesture contract.
 
+[Dialogs and popovers](popup-hosts.md) add modal child presentations to an existing managed or cooperating borrowed host. Use catalogue components with the same bindings; canonical scalar fields borrow their retained editor through its auxiliary entry. Structural/adapted native editors retain their full-page route.
+
 ## Content and controls
 
 | Purpose                                  | Declaration                                                            | Binding and behavior                                                                                                                                          |

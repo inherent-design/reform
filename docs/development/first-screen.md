@@ -32,6 +32,10 @@ If your mod already owns its screen, use `ClientUiMount.builder(ClientViewContex
 
 The [caller-owned mount reference](components.md#caller-owned-native-screen) and independently compiled [platform examples](../../examples/platform/README.md) contain target-specific input/render wiring. A builder does not supply the outer screen's ownership, executor, or final-disposal policy.
 
+## Add a dialog or popover
+
+[Pages, dialogs, and popovers](popup-hosts.md) presents the same original subject in a compact modal layer. Use a stable measured anchor for controls attached to an entry. The parent remains visible and retains its owner; opening and dismissal perform no implicit save or application.
+
 ## Add richer controls
 
 [Subject controls](subject-controls.md) offers toggle, choice, text, and number controls over one complete subject, including conditional groups and custom slots. Use the catalogue for ordinary controls and `SubjectForms.compose` when you need a custom `ViewSpec`. A slider proposal is separate from accepted state: preview can consume the projected subject, release accepts once, and cancellation restores accepted display. It is not another settings draft.

@@ -378,12 +378,32 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     return control != null && control.token() == token && lease != null && lease.admits(token);
   }
 
+  private boolean hasBorrowedInput() {
+    return borrowedNativeFields.entrySet().stream()
+        .anyMatch(
+            entry -> {
+              var control = controls.get(entry.getKey());
+              return control != null && entry.getValue().admits(control.token());
+            });
+  }
+
   private List<AbstractWidget> fieldWidgets(FieldPath path, boolean nativeOnly) {
     var field = composedFields.get(path);
     if (closed || !bodyVisible || !visibleFields.contains(path) || field == null)
       throw new PolicyRefusal(
           "field.unavailable", "This field has no admitted current native surface.");
-    return nativeOnly ? field.nativeWidgets : field.widgets;
+    var widgets = nativeOnly ? field.nativeWidgets : field.widgets;
+    var lease = borrowedNativeFields.get(path);
+    // Information and availability open full-page navigation owned by the original form.
+    // A borrowed scalar supplies its inline description/feedback instead of dead child buttons.
+    return lease != null && lease.isOpen()
+        ? widgets.stream()
+            .filter(
+                widget ->
+                    widget != informationButtons.get(path)
+                        && widget != availabilityButtons.get(path))
+            .toList()
+        : widgets;
   }
 
   private final Map<FieldPath, ComposedField> composedFields = new LinkedHashMap<>();
@@ -4239,7 +4259,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                     if (edit instanceof DraftEdit.SelectDefaultedScalar
                         || layoutChanged(actions.view())) rebuildWidgets();
                     else feedback();
-                  }
+                  } else if (hasBorrowedInput()) feedback();
                 }));
     feedback();
     return admission;
@@ -4622,7 +4642,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   private boolean quantityCurrent(FieldPath path, Object token, Quantity quantity) {
     var actual = controls.get(path);
     return !closed
-        && isCurrent()
+        && fieldInputCurrent(path, token)
         && bodyVisible
         && visibleFields.contains(path)
         && actual != null
@@ -4758,7 +4778,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
                   if (failed != null) {
                     notice = failure(failed);
                   }
-                  if (isCurrent()) {
+                  if (isCurrent() || hasBorrowedInput()) {
                     feedback();
                   }
                 }));

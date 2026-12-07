@@ -12,6 +12,10 @@ Use `ClientReform.screens()` when re:form should own the screen's lifecycle. `cr
 
 `back()` closes and returns only while its own screen is current. `close()` disposes without navigating over another screen. CLOSED is final, while `lifecycleReport()` independently retains cleanup/transition failures. Independent cleanup hooks are attempted even when another fails. A suspended parent's close does not close its borrowed child, and the old child cannot revive it. Runtime shutdown retires owned presentations before final cleanup observation. A mounted root's closure does not by itself establish GPU drain or entered-work settlement.
 
+## Dialogs and popovers
+
+Use the original managed page controller or an explicitly cooperating borrowed mount for [dialogs and popovers](popup-hosts.md). These modal layers share the original kernel, finite limits, bindings, and native renderer. The host guide owns placement, input routing, dismissal, and complete native wiring.
+
 ## One declaration and two hosts
 
 `UiComponent<P>.build(scope, props)` runs once per admitted component identity. It returns an immutable `ViewSpec`, assembled with `Views`. Plain props are initialization constants or explicitly borrowed bindings; supply immutable values and preserve capability identity. There is no implicit tracking of arbitrary Java record fields or factory rerun on every frame. Changing data belongs in `UiRead`, `UiLocal`, or actual service-backed bindings. `UiText.from(read, projection)` declares the cached input for dynamic text, while `UiText.of(component)` defensively captures fixed native text.

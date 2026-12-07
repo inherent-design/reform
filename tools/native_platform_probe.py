@@ -2005,15 +2005,21 @@ def popup_hosts_match(value):
         'opening key repeats enter only one borrowed popup body',
         'canonical popup edits the one original draft without persistence',
         'auxiliary return restores the original settings owner and its edited draft',
+        'accepted canonical input clears its stale native error feedback',
+        'popup state charges the original root budget and failed admission releases its child', 'eight layers share one root and the ninth refuses before construction',
+        'closing an ancestor retires every descendant and releases aggregate scopes',
+        'GUI scale retains the original buffer caret selection and reachable Close',
+        'release outside a captured inner drag is not an outside dismissal press',
+        'active host closure finally retires its layers and old native callbacks',
     }
-    return (value.get("stage") == 42 and value.get("rootAuthors") == 1
+    return (value.get("stage") == 50 and value.get("rootAuthors") == 1
             and value.get("borrowedBodies") == 1 and value.get("borrowedEffects") == 1
             and value.get("settingsAuthors") == 1
             and value.get("closeAliasReady") is True and value.get("closeAliasInvoked") is True
             and isinstance(checks, list) and required <= set(checks)
             and [row.get("phase") for row in rows] == ["wide", "narrow", "nested", "anchored", "closed"]
             and all(row.get("subject") == "kept" for row in rows)
-            and len(value.get("captures", [])) == 7)
+            and len(value.get("captures", [])) == 8)
 
 
 def segmented_match(value):

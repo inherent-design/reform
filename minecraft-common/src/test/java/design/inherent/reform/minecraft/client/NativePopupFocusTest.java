@@ -75,6 +75,23 @@ class NativePopupFocusTest {
   }
 
   @Test
+  void traversalSkipsAnIneligibleTargetAndDoesNotLeaveTheModalTree() {
+    var disabled =
+        new Target() {
+          public ComponentPath nextFocusPath(FocusNavigationEvent event) {
+            return null;
+          }
+        };
+    var actual = new Target();
+    var modal = new Target(disabled, actual);
+    assertTrue(NativePopupFocus.tab(modal, true));
+    assertSame(actual, modal.getFocused());
+    assertTrue(NativePopupFocus.tab(modal, false));
+    assertSame(actual, modal.getFocused());
+    assertFalse(disabled.isFocused());
+  }
+
+  @Test
   void aCustomPathCannotInstallAnUnattachedOrRecreatedEqualRole() {
     var detached = new Target();
     var actual = new Target();

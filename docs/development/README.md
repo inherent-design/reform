@@ -20,6 +20,7 @@ re:form provides a neutral configuration and interaction core, native Minecraft 
 ## Native presentation and authoring
 
 - [Component and layout catalog](component-catalog.md): choose controls, primitives, hosts, and bindings.
+- [Pages, dialogs, and popovers](popup-hosts.md): compact modal hosts, stable anchors, original bindings, and borrowed native wiring.
 - [Components](components.md): declarations, hosts, feedback, failure handling, and retirement.
 - [Component layout](component-layout.md), [field components](field-components.md), and [component pickers](component-pickers.md): measured placement, original field inputs, and source-backed selection.
 - [Scoped state](scoped-state.md): lifetimes, local state, cached reads, disclosure, gestures, and controlled JSON input.

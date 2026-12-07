@@ -80,9 +80,19 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   private boolean closeAliasReady, closeAliasInvoked;
   private String canonicalInput;
   private boolean canonicalValid, canonicalCanSubmit, canonicalSourceUnchanged;
+  private ManagedScreen edgeHost;
+  private UiScope edgeScope;
+  private SubjectForms.Form<String> edgeSubject;
+  private final List<PopupHandle> budgetLayers = new ArrayList<>();
+  private int budgetBodies, edgeBaseline, originalScale;
+  private PopupHandle scaled;
+  private EditBox scaleInput;
+  private Button edgeRetired;
+  private String scaleSelection;
 
   private PlatformPopupChecks(ClientRegistration registration, PlatformFormProbe.Driver driver) {
     this.driver = driver;
+    originalScale = client.options.guiScale().get();
     screens = ClientReform.using(registration).screens();
     preferences = Objects.requireNonNull(registered, "Register preferences at mod startup");
     settingsPath =
@@ -896,6 +906,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
             draftDistance() == (distanceBefore == 31 ? 32 : 31)
                 && settingsEditor.dirty()
                 && sameSettingsSource());
+        check(
+            "accepted canonical input clears its stale native error feedback",
+            NativeClientProbe.tooltipAbsent(input(settingsHost.screen(), "Popup distance")));
         stage = 99;
         driver.capture("popup-canonical-field.png", () -> next(39));
       }
@@ -925,8 +938,179 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
             closeAliasReady && closeAliasInvoked);
         workflow.close();
         NativeScreens.open(client, parent);
+        edgeHost =
+            screens.create(
+                parent,
+                Component.literal("Host limits and scale"),
+                scope -> {
+                  edgeScope = scope;
+                  edgeSubject =
+                      SubjectForms.of(
+                          scope,
+                          DocumentId.parse("example:scaled_popup"),
+                          ValueTypes.text(64),
+                          "scale seed",
+                          ui ->
+                              ui.text(
+                                      "value",
+                                      ValueTypes.text(64),
+                                      new UiLens<>(value -> value, (before, value) -> value))
+                                  .label(text("Scaled input")));
+                  return Views.text(
+                      "purpose", text("Visible parent"), text("One bounded presentation root"));
+                });
+        edgeHost.open();
+        next(42);
+      }
+      case 42 -> {
+        var before = edgeScope.usage();
+        boolean budgetRefused = false;
+        try {
+          edgeHost
+              .popups()
+              .show(
+                  Component.literal("Excess state"),
+                  popup -> {
+                    popup
+                        .scope()
+                        .local("excess", ValueTypes.text(1_048_576), "x".repeat(1_048_576));
+                    throw new AssertionError("Over-budget state admitted");
+                  },
+                  PopupOptions.dialog());
+        } catch (PolicyRefusal expected) {
+          budgetRefused = true;
+        }
+        check(
+            "popup state charges the original root budget and failed admission releases its child",
+            budgetRefused
+                && edgeScope.usage().equals(before)
+                && !edgeHost.popups().hasModalLayer());
+        edgeBaseline = edgeScope.usage().scopes();
+        next(43);
+      }
+      case 43 -> {
+        if (!budgetLayers.isEmpty() && budgetLayers.getLast().state() != PopupHandle.State.ACTIVE)
+          return false;
+        if (budgetLayers.size() < 8) {
+          budgetLayers.add(
+              edgeHost
+                  .popups()
+                  .show(
+                      Component.literal("Layer " + (budgetLayers.size() + 1)),
+                      popup -> {
+                        budgetBodies++;
+                        return Views.text("text", text("Layer"), text("Bounded original root"));
+                      },
+                      PopupOptions.dialog()));
+          next(43);
+        } else {
+          var usage = edgeScope.usage();
+          boolean refused = false;
+          try {
+            edgeHost
+                .popups()
+                .show(
+                    Component.literal("Ninth layer"),
+                    popup -> {
+                      throw new AssertionError("Over-limit factory entered");
+                    },
+                    PopupOptions.dialog());
+          } catch (PolicyRefusal expected) {
+            refused = true;
+          }
+          check(
+              "eight layers share one root and the ninth refuses before construction",
+              refused
+                  && budgetBodies == 8
+                  && edgeScope.usage().equals(usage)
+                  && budgetLayers.getLast().state() == PopupHandle.State.ACTIVE);
+          budgetLayers.getFirst().close();
+          next(44);
+        }
+      }
+      case 44 -> {
+        check(
+            "closing an ancestor retires every descendant and releases aggregate scopes",
+            budgetLayers.stream().allMatch(layer -> layer.state() == PopupHandle.State.CLOSED)
+                && edgeScope.usage().scopes() == edgeBaseline);
+        scaled =
+            edgeHost
+                .popups()
+                .show(
+                    Component.literal("A long translated title wraps while Close stays reachable"),
+                    popup ->
+                        Views.column(
+                            "scale",
+                            edgeSubject.content(),
+                            Views.text(
+                                "help",
+                                text("Input and selection"),
+                                text(
+                                    "A larger GUI scale changes available space. The same value, raw input, caret, and selection remain owned by this subject."))),
+                    PopupOptions.dialog()
+                        .withPreferredSize(480, 360)
+                        .withDismissOnOutsideClick(true));
+        next(45);
+      }
+      case 45 -> {
+        scaleInput = input(edgeHost.screen(), "Scaled input");
+        replace(edgeHost.screen(), scaleInput, "scale retained");
+        scaleInput.setCursorPosition(1);
+        scaleInput.setHighlightPos(5);
+        scaleSelection = scaleInput.getHighlighted();
+        client.options.guiScale().set(3);
+        NativeClientProbe.resize(client, 960, 640);
+        NativeClientProbe.reflow(client);
+        next(46);
+      }
+      case 46 -> {
+        var actual = input(edgeHost.screen(), "Scaled input");
+        var close = button(edgeHost.screen(), "Close");
+        check(
+            "GUI scale retains the original buffer caret selection and reachable Close",
+            actual == scaleInput
+                && actual.getValue().equals("scale retained")
+                && actual.getCursorPosition() == 1
+                && actual.getHighlighted().equals(scaleSelection)
+                && close.getX() >= 0
+                && close.getY() >= 0
+                && close.getRight() <= edgeHost.screen().width
+                && close.getBottom() <= edgeHost.screen().height
+                && scaled.state() == PopupHandle.State.ACTIVE
+                && edgeSubject.value().snapshot().value().equals("scale seed"));
+        stage = 99;
+        driver.capture("popup-scaled.png", () -> next(47));
+      }
+      case 47 -> {
+        var actual = input(edgeHost.screen(), "Scaled input");
+        NativeClientProbe.pointerDown(edgeHost.screen(), actual.getX() + 8, actual.getY() + 8);
+        NativeClientProbe.drag(edgeHost.screen(), 1, 1, -8, -8);
+        NativeClientProbe.pointerUp(edgeHost.screen(), 1, 1);
+        next(48);
+      }
+      case 48 -> {
+        check(
+            "release outside a captured inner drag is not an outside dismissal press",
+            scaled.state() == PopupHandle.State.ACTIVE);
+        edgeRetired = button(edgeHost.screen(), "Close");
+        edgeHost.close();
+        NativeScreens.open(client, parent);
+        next(49);
+      }
+      case 49 -> {
+        NativeClientProbe.press(edgeRetired);
+        check(
+            "active host closure finally retires its layers and old native callbacks",
+            !edgeHost.isOpen()
+                && !edgeScope.isOpen()
+                && scaled.state() == PopupHandle.State.CLOSED
+                && scaled.closeReason().orElseThrow() == PopupCloseReason.HOST_CLOSED);
+        client.options.guiScale().set(originalScale);
+        NativeScreens.open(client, parent);
+        NativeClientProbe.resize(client, originalWidth, originalHeight);
+        NativeClientProbe.reflow(client);
         complete = true;
-        stage = 42;
+        stage = 50;
         return true;
       }
       default -> {}
@@ -986,6 +1170,11 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   }
 
   public void close() {
+    if (edgeHost != null) {
+      if (NativeScreens.current(client) == edgeHost.screen()) NativeScreens.open(client, parent);
+      if (edgeHost.isOpen()) edgeHost.close();
+    }
+    client.options.guiScale().set(originalScale);
     if (settingsHost != null && settingsHost.isOpen()) settingsHost.close();
     if (workflow != null && workflow.isOpen()) workflow.close();
     if (borrowed != null) {

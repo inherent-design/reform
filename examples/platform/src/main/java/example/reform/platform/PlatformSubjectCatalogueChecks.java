@@ -97,6 +97,8 @@ final class PlatformSubjectCatalogueChecks implements PlatformFormProbe.Scene {
       observed.add("inputs", inputs);
       observed.addProperty("authors", authors);
       observed.addProperty("customAuthors", customAuthors);
+      observed.addProperty("reading", caller.mount.readingContent().narrationMessage().getString());
+      observed.addProperty("currentScreen", NativeScreens.current(client) == caller);
       facts.add("stage-" + stage, observed);
     }
   }

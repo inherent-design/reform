@@ -158,7 +158,20 @@ final class PlatformWidgets {
       textEvents++;
       textNanos += elapsed;
       textMaximum = Math.max(textMaximum, elapsed);
-      if (!consumed) throw new AssertionError("Native text event was not consumed");
+      if (!consumed)
+        throw new AssertionError(
+            "Native text event was not consumed: label="
+                + input.getMessage().getString()
+                + ", focused="
+                + input.isFocused()
+                + ", active="
+                + input.active
+                + ", visible="
+                + input.visible
+                + ", currentScreen="
+                + (NativeScreens.current(Minecraft.getInstance()) == screen)
+                + ", value="
+                + input.getValue());
     }
   }
 

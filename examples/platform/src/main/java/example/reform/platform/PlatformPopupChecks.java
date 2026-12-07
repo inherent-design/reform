@@ -285,7 +285,7 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
         check(
             "background native tree is excluded from modal traversal",
             !rootMount().children().iterator().hasNext());
-        originalAction.onPress();
+        NativeClientProbe.press(originalAction);
         check("saved background callback cannot act while covered", effects == 0);
         retiredAction = button(screen(), "Change subject");
         replace(screen(), input(screen(), "Name"), "kept");
@@ -348,8 +348,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
             "nested popover covers only its live parent",
             main.state() == PopupHandle.State.COVERED
                 && nested.state() == PopupHandle.State.ACTIVE);
-        oldClose.onPress();
-        retiredAction.onPress();
+        NativeClientProbe.press(oldClose);
+        NativeClientProbe.press(retiredAction);
         check(
             "covered callbacks never revive authority",
             main.state() == PopupHandle.State.COVERED && effects == 0);
@@ -394,8 +394,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
             main.state() == PopupHandle.State.CLOSED
                 && main.closeReason().orElseThrow() == PopupCloseReason.CLOSE_ACTION
                 && subject.value().snapshot().value().equals("kept"));
-        originalAction.onPress();
-        retiredAction.onPress();
+        NativeClientProbe.press(originalAction);
+        NativeClientProbe.press(retiredAction);
         check("old callbacks remain revoked after parent resumes", effects == 0);
         click(screen(), button(screen(), "Background action"));
         check("fresh parent attachment uses the original command", effects == 1);

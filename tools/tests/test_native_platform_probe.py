@@ -2985,3 +2985,40 @@ class SegmentedQualificationTests(unittest.TestCase):
         for key, bad in (("authors",2), ("calls",10), ("closed",False), ("captures", []), ("observations", [])):
             changed = dict(value); changed[key] = bad
             self.assertFalse(platform.segmented_match(changed), key)
+
+
+class PopupHostQualificationTests(unittest.TestCase):
+    def packet(self):
+        checks = [
+            'saved background callback cannot act while covered',
+            'covered callbacks never revive authority',
+            'old callbacks remain revoked after parent resumes',
+            'refused Escape keeps the original layer and persistent local feedback',
+            'outside press dismisses only the nested popover',
+            'native child suspends the whole modal flow',
+            'old anchor does not silently retarget a later node',
+            'originating branch retirement disposes only its popup',
+            'all independent retirement hooks run and cleanup failure stays inspectable',
+            'partial construction leaves the original root usable and releases child scopes',
+        ]
+        return dict(status='PASS', stage=24, rootAuthors=1, checks=checks,
+                    observations=[dict(phase=phase, subject='kept') for phase in
+                                  ('wide', 'narrow', 'nested', 'anchored', 'closed')],
+                    captures=[{} for _ in range(5)])
+
+    def test_exit_or_pass_label_cannot_replace_modal_behavior_evidence(self):
+        value = self.packet()
+        self.assertTrue(platform.popup_hosts_match(value))
+        for key, bad in [('stage', 23), ('rootAuthors', 2), ('observations', []),
+                         ('checks', []), ('captures', []), ('status', 'RUNNING')]:
+            changed = dict(value); changed[key] = bad
+            self.assertFalse(platform.popup_hosts_match(changed), key)
+
+    def test_missing_failure_or_stale_callback_case_refuses(self):
+        value = self.packet()
+        for omitted in value['checks']:
+            changed = dict(value)
+            changed['checks'] = [name for name in value['checks'] if name != omitted]
+            self.assertFalse(platform.popup_hosts_match(changed), omitted)
+        value['observations'][1]['subject'] = 'reset'
+        self.assertFalse(platform.popup_hosts_match(value))

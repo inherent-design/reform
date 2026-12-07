@@ -315,6 +315,34 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     return NativeClientProbe.narration(widget::updateNarration);
   }
 
+  private void observePointer(String event) throws ReflectiveOperationException {
+    var row = new JsonObject();
+    row.addProperty("event", event);
+    var method = dragged.getClass().getMethod("hasPointerCapture");
+    method.setAccessible(true);
+    row.addProperty("nativeCapture", (Boolean) method.invoke(dragged));
+    row.addProperty("widgetFocused", dragged.isFocused());
+    row.addProperty("widgetStillMounted", widgets(workflow.screen()).contains(dragged));
+    var path = new JsonArray();
+    net.minecraft.client.gui.components.events.ContainerEventHandler container = workflow.screen();
+    for (int depth = 0; depth < 64; depth++) {
+      var child = container.getFocused();
+      if (child == null || !container.children().contains(child)) break;
+      path.add(
+          child.getClass().getSimpleName()
+              + ":"
+              + System.identityHashCode(child)
+              + (child == dragged ? ":B" : ""));
+      if (!(child
+          instanceof net.minecraft.client.gui.components.events.ContainerEventHandler nested))
+        break;
+      container = nested;
+    }
+    row.add("focusPath", path);
+    observations.add(row);
+    driver.progress(row.toString());
+  }
+
   private void observe(String event) {
     var row = new JsonObject();
     row.addProperty("event", event);
@@ -567,10 +595,12 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 dragged.getX() + dragged.getWidth() / 2.0,
                 dragged.getY() + dragged.getHeight() / 2.0,
                 0));
+        observePointer("pointer-after-press");
         next(90);
       }
       case 90 -> {
         if (!painted()) return false;
+        observePointer("pointer-after-updates");
         // The modern native host routes retained pointer capture independently of
         // Screen.isDragging.
         check(

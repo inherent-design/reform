@@ -29,6 +29,16 @@ One actual NeoForge 1.21.1 JVM passes 28 assertions for successive directional k
 
 This successor's native qualification is scoped to NeoForge 1.21.1. The other three targets have compilation and headless coverage. Language injection exercises the actual native text path; it is separate from resource-pack reload qualification. The broader native, hosted-OS, clean-reconstruction, and role matrix above remains attributed to its baseline snapshot. Generic responsive action-grid navigation is separate from this value-selecting row.
 
+### Preview navigation
+
+The scoped successor `0.7.0-dev.26`, production source `b35243ad`, leaves ordinary wheel input unhandled for its parent, requires actual held Shift for cursor-anchored wheel zoom, and removes the duplicate navigation tooltip. The shared help is a nine-line list. Existing orbit, pan, middle-drag zoom, keyboard alternatives, cancellation, capture, subject admission, and resource ownership remain.
+
+Full four-target check/build passes 1,196 core tests, 414 NeoForge 1.21.1 tests, and 400 on each other target, with zero failures and the same thirty existing skips. All four packaged native consumers compile, independent headless consumers pass, and 328 tooling checks pass. Configured scans cover five dependency inventories: zero blocking findings, thirty reviewed host advisories, and zero detected secrets.
+
+Actual NeoForge clients on both game families each pass an initial and fresh-process viewport journey: 102 assertions, eleven native input observations, three visible calibration captures, and all six final resource counters at zero per client. The game observes held Shift for left-drag pan and fractional wheel zoom, then observes its release and refuses ordinary wheel without changing the camera. Narrow reflow, keyboard, focus/capture, hide/reopen, stale subject, and final retirement controls pass. Twelve original calibration captures were inspected. Wrapper and exported game exits are zero, owned processes and fixtures retire, and desktop access is released before detailed readback.
+
+The modifier driver uses an explicitly posted macOS modifier-change event and the game's actual key-state poll. An earlier AppleScript send returned success without establishing that state; its negative remains retained. Separate controller failures at the first/fresh process boundary also remain attributed to verification, without changing library bytes. This is native callback and held-modifier qualification, not a physical mouse or audible-narration claim. Fabric has affected compilation/headless coverage; the earlier baseline owns its broader native/OS matrix. The private calibration screen checks shared help content and tooltip absence; it does not establish optical placement of help inside every consumer's preview controller.
+
 ## Current published coverage
 
 [Release 0.6.2](https://github.com/inherent-design/reform/releases/tag/v0.6.2) is publicly available on GitHub from tag source `876351dc0862d9e6770e762e901b1434cc7d757d`. Its runtime classes are byte-exact with public 0.6.1 on all four targets. Fabric and NeoForge 1.21.1 retain the square logo; NeoForge 26.3 adds the separate default-header banner. The API minimum remains 0.6.0.

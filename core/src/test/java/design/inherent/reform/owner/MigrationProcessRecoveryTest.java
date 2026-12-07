@@ -113,12 +113,17 @@ class MigrationProcessRecoveryTest {
         enter.enable();
       }
       vm.resume();
-      long deadline = System.nanoTime() + Duration.ofSeconds(25).toNanos();
+      long started = System.nanoTime();
+      long deadline = started + Duration.ofSeconds(25).toNanos();
+      long observedEvents = 0;
+      String lastEvent = "none";
       while (System.nanoTime() < deadline) {
         var events = vm.eventQueue().remove(1000);
         if (events == null) continue;
         boolean stop = false;
         for (var event : events) {
+          observedEvents++;
+          lastEvent = event.toString();
           if (event instanceof MethodExitEvent exit)
             stop |=
                 matches(
@@ -164,13 +169,27 @@ class MigrationProcessRecoveryTest {
                   + " exit="
                   + process.exitValue()
                   + " absent="
-                  + !process.isAlive());
+                  + !process.isAlive()
+                  + " elapsedMs="
+                  + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+                  + " events="
+                  + observedEvents);
           assertFalse(process.isAlive());
           return;
         }
         events.resume();
       }
-      fail("Boundary not reached: " + boundary);
+      fail(
+          "Boundary not reached: "
+              + boundary
+              + "; elapsedMs="
+              + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+              + "; events="
+              + observedEvents
+              + "; last="
+              + lastEvent
+              + "; alive="
+              + process.isAlive());
     } finally {
       if (process.isAlive()) {
         process.destroyForcibly();

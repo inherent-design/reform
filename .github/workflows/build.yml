@@ -47,6 +47,15 @@ jobs:
             args+=(-I tools/security.init.gradle securityDependencies --write-locks)
           fi
           ./gradlew "${args[@]}"
+      - name: Retain failed test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-diagnostics-${{ matrix.os }}
+          path: |
+            **/build/test-results/**/*.xml
+            core/build/reports/migration-process/**
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: build-${{ matrix.os }}

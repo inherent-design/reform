@@ -47,6 +47,7 @@ tasks.register('testMinecraft1_21_1Codecs') {
 
 // Child-JVM qualification uses the exact selected test runtime, not the Gradle worker bootstrap.
 tasks.withType(Test).configureEach {
+    testLogging { exceptionFormat = 'full' }
     doFirst {
         systemProperty "reform.test.classpath", classpath.asPath
         systemProperty "reform.test.evidence", layout.buildDirectory.dir("reports/migration-process/${name}").get().asFile.absolutePath

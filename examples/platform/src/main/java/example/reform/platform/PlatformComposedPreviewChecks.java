@@ -287,15 +287,24 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     graphics = workflow.graphics(LIMITS, 2);
     previewVisible = root.local("preview-visible", ValueTypes.bool(), false);
     subject =
-        SubjectForms.of(
+        SubjectForms.compose(
             root,
             DocumentId.parse("fixture:composed_subject"),
             SUBJECT,
             .25,
-            ui -> {
+            context -> {
               var lens = new UiLens<Double, Double>(value -> value, (before, value) -> value);
-              lid = ui.context().binding("lid", SUBJECT, lens);
-              ui.number("lid", SUBJECT, lens).label(UiText.of(Component.literal("Lid")));
+              var content =
+                  new SubjectForms.NumberControl<>(
+                          "lid",
+                          UiText.of(Component.literal("Lid")),
+                          UiText.of(Component.empty()),
+                          SUBJECT,
+                          lens,
+                          design.inherent.reform.minecraft.client.ui.NumberControlMode.INPUT)
+                      .build(context.scope(), context);
+              lid = context.binding("lid", SUBJECT, lens);
+              return content;
             });
     composition =
         PreviewController.composition(

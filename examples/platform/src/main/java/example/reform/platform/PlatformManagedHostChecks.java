@@ -33,6 +33,7 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
   private final PlatformFormProbe.Driver driver;
   private final JsonArray checks = new JsonArray();
   private ManagedScreen host, foreignHost, failedHost, enteredFailureHost;
+  private ManagedScreen redirectingHost, nestedHost;
   private SubjectForms.Form<String> form;
   private UiLocal<Integer> marker;
   private EditBox retainedInput;
@@ -290,6 +291,37 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
                 && enteredFailureHost.state() == HostState.CLOSED
                 && !enteredFailureHost.lifecycleReport().valid());
         NativeScreens.open(client, parent);
+        next(10);
+      }
+      case 10 -> {
+        redirectingHost =
+            screens.create(
+                parent,
+                Component.literal("Redirecting parent"),
+                scope -> Views.text("body", Component.literal("Parent"), Component.empty()));
+        nestedHost =
+            screens.create(
+                parent,
+                Component.literal("Nested native destination"),
+                scope -> Views.text("body", Component.literal("Destination"), Component.empty()));
+        redirectingHost.open();
+        var result =
+            redirectingHost.openChild(
+                parentScreen -> {
+                  var redirect = new Child(parentScreen, false);
+                  redirect.onInit = nestedHost::open;
+                  return redirect;
+                });
+        check(
+            "nested native navigation retires only the abandoned parent",
+            result instanceof UiActionResult.Refused
+                && redirectingHost.state() == HostState.CLOSED
+                && nestedHost.state() == HostState.ACTIVE
+                && NativeScreens.current(client) == nestedHost.screen());
+        PlatformWidgets.click(nestedHost.screen(), button(nestedHost.screen(), "Back"));
+        check(
+            "native Back closes the component and returns to its original parent",
+            nestedHost.state() == HostState.CLOSED && NativeScreens.current(client) == parent);
         complete = true;
         return true;
       }
@@ -302,6 +334,7 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
     private final Screen parentScreen;
     private final boolean fail;
     int removals;
+    Runnable onInit = () -> {};
 
     Child(Screen parentScreen, boolean fail) {
       super(Component.literal("Owned fixture child"), parentScreen);
@@ -316,6 +349,7 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
               .bounds(8, 8, 100, 20)
               .build());
       if (fail) throw new IllegalStateException("fixture after native screen assignment");
+      onInit.run();
     }
 
     public void removed() {
@@ -338,7 +372,11 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
             && failedHost != null
             && !failedHost.isOpen()
             && enteredFailureHost != null
-            && !enteredFailureHost.isOpen());
+            && !enteredFailureHost.isOpen()
+            && redirectingHost != null
+            && !redirectingHost.isOpen()
+            && nestedHost != null
+            && !nestedHost.isOpen());
     result.addProperty(
         "scope",
         "Actual managed native lifetime/child/failure and original borrowed mount; no GPU drain, physical input, shutdown registry or all-target claim");
@@ -346,8 +384,10 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
   }
 
   public void close() {
-    for (var item : new ManagedScreen[] {host, foreignHost, failedHost, enteredFailureHost})
-      if (item != null) item.close();
+    for (var item :
+        new ManagedScreen[] {
+          host, foreignHost, failedHost, enteredFailureHost, redirectingHost, nestedHost
+        }) if (item != null) item.close();
     NativeClientProbe.resize(client, originalWidth, originalHeight);
     NativeScreens.open(client, parent);
   }

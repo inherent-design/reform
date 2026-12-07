@@ -1903,13 +1903,16 @@ def managed_hosts_match(value):
     if not isinstance(value, dict) or value.get("status") != "PASS":
         return False
     checks = value.get("checks", [])
-    return (value.get("closed") is True and value.get("authors") == 1
-            and isinstance(checks, list) and len(set(checks)) >= 20
-            and all(isinstance(check, str) and check for check in checks)
+    if not isinstance(checks, list) or not all(isinstance(check, str) and check for check in checks):
+        return False
+    return (value.get("closed") is True and value.get("authors") == 1 and value.get("stage") == 10
+            and len(set(checks)) >= 20
             and len(value.get("captures", [])) == 1
             and "a closed parent cannot revive from its old child's return" in checks
             and "native failure after possible entry inspects the actual current child" in checks
-            and "close and Back never navigate over another current screen" in checks)
+            and "close and Back never navigate over another current screen" in checks
+            and "nested native navigation retires only the abandoned parent" in checks
+            and "native Back closes the component and returns to its original parent" in checks)
 
 
 def successful_boot(result, native, library, target, loader_version, client=False, required_scenarios=(), viewer_input=None):

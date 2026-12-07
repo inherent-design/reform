@@ -15,6 +15,26 @@ from tools import native_platform_probe as platform
 from tools.native_platform_probe import retain_captures, retain_native_report, successful_boot
 
 
+class ManagedHostsEvidenceTests(unittest.TestCase):
+    def packet(self):
+        required = ["a closed parent cannot revive from its old child's return",
+                    "native failure after possible entry inspects the actual current child",
+                    "close and Back never navigate over another current screen",
+                    "nested native navigation retires only the abandoned parent",
+                    "native Back closes the component and returns to its original parent"]
+        return dict(status="PASS", closed=True, authors=1, stage=10, captures=[{}],
+                    checks=required + ["observation " + str(i) for i in range(15)])
+
+    def test_native_lifetime_requires_retirement_and_actual_entry_controls(self):
+        self.assertTrue(platform.managed_hosts_match(self.packet()))
+        for key in ("closed", "authors", "captures", "checks", "stage"):
+            value = self.packet(); value.pop(key)
+            self.assertFalse(platform.managed_hosts_match(value), key)
+        for invalid in ([{}], [None], "PASS"):
+            value = self.packet(); value["checks"] = invalid
+            self.assertFalse(platform.managed_hosts_match(value))
+
+
 class VersionedSettingsEvidenceTests(unittest.TestCase):
     def packet(self):
         rows = []

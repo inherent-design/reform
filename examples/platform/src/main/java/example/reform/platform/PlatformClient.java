@@ -764,6 +764,11 @@ public final class PlatformClient {
             stage = 35;
             return;
           }
+          if ("managed-hosts".equals(isolatedScene)) {
+            pending = PlatformManagedHostChecks.run(clientRegistration).toCompletableFuture();
+            stage = 35;
+            return;
+          }
           if ("versioned-settings".equals(isolatedScene)) {
             pending = PlatformVersionedSettingsChecks.run(clientRegistration).toCompletableFuture();
             stage = 35;
@@ -1014,11 +1019,15 @@ public final class PlatformClient {
           report.add(
               "subject-catalogue".equals(isolatedScene)
                   ? "subjectCatalogue"
-                  : "versioned-settings".equals(isolatedScene)
-                      ? "versionedSettings"
-                      : "workflow-recovery".equals(isolatedScene)
-                          ? "workflowRecovery"
-                          : "setting-facts".equals(isolatedScene) ? "settingFacts" : "entrySlots",
+                  : "managed-hosts".equals(isolatedScene)
+                      ? "managedHosts"
+                      : "versioned-settings".equals(isolatedScene)
+                          ? "versionedSettings"
+                          : "workflow-recovery".equals(isolatedScene)
+                              ? "workflowRecovery"
+                              : "setting-facts".equals(isolatedScene)
+                                  ? "settingFacts"
+                                  : "entrySlots",
               (JsonObject) pending.join());
           beginShutdown();
         }

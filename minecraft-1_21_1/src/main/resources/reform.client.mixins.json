@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_${javaVersion}",
   "client": [
     "ChatInputMixin",
+    "ManagedScreenTransitionMixin",
     "ControlStyleMixin",
     "ScreenMountStateAccessor",
     "ControlCaptionMixin",

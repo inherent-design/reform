@@ -31,10 +31,12 @@ import net.minecraft.network.chat.Component;
 public final class ClientReform {
   private final ClientRegistration registration;
   private final ClientSources sources;
+  private final ManagedScreens screens;
 
   private ClientReform(ClientRegistration registration) {
     this.registration = Objects.requireNonNull(registration);
     sources = new ClientSources(registration);
+    screens = new ClientManagedScreens(registration);
   }
 
   public static ClientReform using(ClientRegistration registration) {
@@ -43,6 +45,10 @@ public final class ClientReform {
 
   public ClientSources sources() {
     return sources;
+  }
+
+  public ManagedScreens screens() {
+    return screens;
   }
 
   public <T> ClientPreferences<T> preferences(Schema<T> schema) {

@@ -32,6 +32,8 @@ Capacity bounds vertex count, triangle count, canonical geometry bytes, and actu
 
 Frames carry immutable meshes. The application owns time, units, playback, scrubbing, rig evaluation, and reduced-motion policy. Capture the intended phase before asynchronous sampling, so a late result cannot be relabeled as newer work. Sample admitted frozen inputs outside paint and narration; offer the result on the client thread. Never retain a completed `ClientGraphicWork` as a future executor. Subject changes retain their original proposal/cancellation and capture-currentness rules; a changing frame does not authorize a stale subject or settings capture.
 
+A caller-owned detached CPU clip can retain `work.ledger()` and an explicit allocation from that original aggregate. Reserve before copying, keep the charge while the payload or any sampler still retains it, and close the allocation only after actual CPU retirement. The ledger is accounting, not source admission or permission to start work after the operation ends. Admit new asynchronous work separately; do not retain the completed work object, refund a still-live clip, or create another host allowance.
+
 Mesh normalization still follows the declared geometry. If poses need a stable framing envelope, include the caller's admitted bounds in the prepared/sample geometry using the existing mesh contract. The library does not infer the largest possible pose. Texture-frame animation is a separate capability.
 
 ## Offer frames and shared phases

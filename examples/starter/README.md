@@ -23,7 +23,10 @@ Use `gradlew.bat` on Windows. The generated README supplies target-specific inst
 | [ExampleSchema](src/main/java/example/reform/ExampleSchema.java)        | Neutral values, domains, defaults, and schema                          |
 | [SettingsExample](src/main/java/example/reform/SettingsExample.java)    | One preferences owner, canonical fields, and menu/command registration |
 | [ScreenExample](src/main/java/example/reform/ScreenExample.java)        | Document-free toggle, changing text, child screen, and Back            |
-| [ExampleClient](src/main/java/example/reform/ExampleClient.java)        | Actual command entry and guarded next-tick screen opening              |
+| [ExampleClient](src/main/java/example/reform/ExampleClient.java)        | Combined demonstration registration                                    |
+| [ScreenClient](src/main/java/example/reform/ScreenClient.java)          | Independent screen/menu and subject entry                              |
+| [SettingsClient](src/main/java/example/reform/SettingsClient.java)      | Independent settings GUI and active-value entry                        |
+| [ExampleCommands](src/main/java/example/reform/ExampleCommands.java)    | Actual command-source checks and next-tick opening                     |
 | [NeoForge entry](src/neoforge/java/example/reform/ExampleMod.java)      | Real injected mod bus/container and physical-client admission          |
 | [Fabric entry](src/fabric/java/example/reform/FabricExampleClient.java) | Client initializer and actual owning container                         |
 

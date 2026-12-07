@@ -9,6 +9,7 @@ re:form provides a neutral configuration and interaction core, native Minecraft 
 ## Definitions and effects
 
 - [Settings-menu quickstart](getting-started.md): the minimal definition, client registration, menu, and recovery path.
+- [Author API catalogue](api-catalog.md): construction, ownership, thread, lifetime, effects, and qualification links.
 - [Core API](api.md): value types, codecs, domains, defaults, definitions, and decoding.
 - [Editing](editing.md): exact raw drafts, validation, stable rows, history, and submission.
 - [Storage](storage.md): explicit bindings, bounded files, JSON formats, and conflict detection.

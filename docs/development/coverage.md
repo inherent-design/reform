@@ -56,7 +56,7 @@ Unsupported custom values retain their data and expose an unavailable editor unt
 | Inspection and previews      | Bounded read-only captures, explicit preparation, retained native-use accounting, and retirement                                           |
 | Lane and transport controls  | Original IDs, stamped cached inputs, complete point commands, explicit window/target mapping, independent requested/processed observations |
 
-The [component catalog](component-catalog.md), [components](components.md), [composition](composition.md), and [scoped state](scoped-state.md) own authoring details. Native screens can serve in-game tasks. General HUD/world-space hosts, a visual UI designer, and code generation are not supplied.
+The [component catalog](component-catalog.md), [components](components.md), [composition](composition.md), and [scoped state](scoped-state.md) own authoring details. Native screens can serve in-game tasks. General HUD/world-space hosts and a visual UI designer are not supplied. The [starter generator](../../examples/starter/README.md) assembles maintained source examples; it is not a visual scene compiler.
 
 ## Retained neutral contracts
 

@@ -520,12 +520,61 @@ final class FormPanel extends ScrollFrame {
 
   private record ClipSpec(UiLayout.Insets insets) {}
 
+  private enum PopupAnchorSpec {
+    INSTANCE
+  }
+
   private record ClipLayout(
       Row marker,
       FormGeometry.Placement bounds,
       UiLayout.Insets insets,
       MeasuredSlice from,
-      MeasuredSlice to) {}
+      MeasuredSlice to,
+      int firstRow,
+      int lastRow) {}
+
+  private record PopupAnchorLayout(
+      Row marker,
+      FormGeometry.Placement bounds,
+      int firstRow,
+      int lastRow,
+      UiDisclosure admission) {}
+
+  private final List<PopupAnchorLayout> popupAnchors = new ArrayList<>();
+
+  void beginPopupAnchor(String id) {
+    beginMeasured(id, PopupAnchorSpec.INSTANCE);
+  }
+
+  /**
+   * Current committed geometry and clip only; no source reads, effects, or widget introspection.
+   */
+  java.util.Optional<PopupAnchor.Geometry> anchorGeometry(String id) {
+    for (var at : popupAnchors) {
+      if (!id.equals(at.marker().key()) || !at.admission().allowed()) continue;
+      var border = screenClip(at.bounds());
+      var visible =
+          FormGeometry.intersection(border, new FormGeometry.Placement(left, top, width, height));
+      var admissions = new ArrayList<UiDisclosure>();
+      admissions.add(at.admission());
+      for (var clip : clips) {
+        if (clip.firstRow() < at.firstRow() && clip.lastRow() > at.lastRow()) {
+          admissions.add(clip.marker().disclosure());
+          if (!clip.marker().disclosure().allowed()) return java.util.Optional.empty();
+          var cropped = FormGeometry.insetClip(clip.bounds(), clip.insets());
+          visible =
+              visible.flatMap(
+                  v -> cropped.flatMap(c -> FormGeometry.intersection(v, screenClip(c))));
+        }
+      }
+      if (visible.isEmpty()) return java.util.Optional.empty();
+      return java.util.Optional.of(
+          new PopupAnchor.Geometry(
+              new design.inherent.reform.presentation.PopupLayout.Anchor(border, visible),
+              UiDisclosure.all(admissions, disclosureLimit)));
+    }
+    return java.util.Optional.empty();
+  }
 
   private record ClipState(
       java.util.Optional<FormGeometry.Placement> bounds, UiDisclosure disclosure) {}
@@ -1302,6 +1351,7 @@ final class FormPanel extends ScrollFrame {
     outlines.clear();
     backgrounds.clear();
     clips.clear();
+    popupAnchors.clear();
     paintClips.clear();
     widgetClips.clear();
     measuredWidths.clear();
@@ -1524,6 +1574,21 @@ final class FormPanel extends ScrollFrame {
   private int measureContainerContent(
       int start, int end, int left, int top, int width, int depth, int availableHeight) {
     var spec = measuredGroups.get(rows.get(start));
+    if (spec == PopupAnchorSpec.INSTANCE) {
+      int from = measuredWidths.size();
+      int natural = measureSequence(start + 1, end, left, top, width, depth, availableHeight);
+      var child = measuredWidth(from, left);
+      var admissions = new ArrayList<UiDisclosure>();
+      for (int row = start; row < end; row++) admissions.add(rows.get(row).disclosure());
+      popupAnchors.add(
+          new PopupAnchorLayout(
+              rows.get(start),
+              new FormGeometry.Placement(child.x(), top, child.width(), natural),
+              start,
+              end,
+              UiDisclosure.all(admissions, disclosureLimit)));
+      return natural;
+    }
     if (spec instanceof ClipSpec crop) {
       var before = measuredSlice();
       int from = measuredWidths.size();
@@ -1535,7 +1600,9 @@ final class FormPanel extends ScrollFrame {
               new FormGeometry.Placement(child.x(), top, child.width(), natural),
               crop.insets(),
               before,
-              measuredSlice()));
+              measuredSlice(),
+              start,
+              end));
       return natural;
     }
     if (spec instanceof BackgroundSpec background) {
@@ -1682,6 +1749,7 @@ final class FormPanel extends ScrollFrame {
     outlines.subList(from.outlines(), outlines.size()).clear();
     backgrounds.subList(from.backgrounds(), backgrounds.size()).clear();
     clips.subList(from.clips(), clips.size()).clear();
+    popupAnchors.subList(from.popupAnchors(), popupAnchors.size()).clear();
     measuredWidths.subList(from.widths(), measuredWidths.size()).clear();
     measuredAnchors.subList(from.anchors(), measuredAnchors.size()).clear();
     layoutProblems.subList(from.problems(), layoutProblems.size()).clear();
@@ -1695,7 +1763,8 @@ final class FormPanel extends ScrollFrame {
       int problems,
       int backgrounds,
       int widths,
-      int clips) {}
+      int clips,
+      int popupAnchors) {}
 
   private MeasuredSlice measuredSlice() {
     return new MeasuredSlice(
@@ -1706,11 +1775,24 @@ final class FormPanel extends ScrollFrame {
         layoutProblems.size(),
         backgrounds.size(),
         measuredWidths.size(),
-        clips.size());
+        clips.size(),
+        popupAnchors.size());
   }
 
   // Translate the measured original children, including group decoration and native focus anchors.
   private void translateSlice(MeasuredSlice from, MeasuredSlice to, int dy) {
+    for (int i = from.popupAnchors(); i < to.popupAnchors(); i++) {
+      var at = popupAnchors.get(i);
+      var b = at.bounds();
+      popupAnchors.set(
+          i,
+          new PopupAnchorLayout(
+              at.marker(),
+              new FormGeometry.Placement(b.x(), Math.addExact(b.y(), dy), b.width(), b.height()),
+              at.firstRow(),
+              at.lastRow(),
+              at.admission()));
+    }
     for (int i = from.clips(); i < to.clips(); i++) {
       var at = clips.get(i);
       var b = at.bounds();
@@ -1721,7 +1803,9 @@ final class FormPanel extends ScrollFrame {
               new FormGeometry.Placement(b.x(), Math.addExact(b.y(), dy), b.width(), b.height()),
               at.insets(),
               at.from(),
-              at.to()));
+              at.to(),
+              at.firstRow(),
+              at.lastRow()));
     }
     for (int i = from.backgrounds(); i < to.backgrounds(); i++) {
       var at = backgrounds.get(i);

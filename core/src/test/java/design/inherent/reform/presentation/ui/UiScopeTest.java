@@ -15,6 +15,26 @@ import org.junit.jupiter.api.Test;
 
 class UiScopeTest {
   @Test
+  void containmentUsesExactRootAndAncestryWithoutClaimingChildLiveness() {
+    try (var owner = host();
+        var root = UiScope.borrow(owner, UiLimits.STANDARD);
+        var foreign = UiScope.borrow(owner, UiLimits.STANDARD)) {
+      var child = root.child();
+      var grandchild = child.child();
+      assertTrue(root.contains(root));
+      assertTrue(root.contains(grandchild));
+      assertTrue(child.contains(grandchild));
+      assertFalse(child.contains(root));
+      assertFalse(root.contains(foreign));
+      assertFalse(root.contains(null));
+      child.close();
+      assertTrue(root.contains(child), "Lineage does not certify a live child");
+      assertFalse(child.isOpen());
+      assertThrows(PolicyRefusal.class, () -> child.contains(grandchild));
+    }
+  }
+
+  @Test
   void literalLocalReusesExactTypeAndCellWithoutResetOrExtraAdmission() {
     try (var owner = host();
         var root = UiScope.borrow(owner, UiLimits.STANDARD)) {

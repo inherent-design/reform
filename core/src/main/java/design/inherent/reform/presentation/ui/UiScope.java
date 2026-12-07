@@ -531,6 +531,15 @@ public final class UiScope implements AutoCloseable {
     return kernel.limits;
   }
 
+  /**
+   * Structural containment in this exact presentation root. This does not establish the child's
+   * current lifetime, disclosure, native attachment, or command authority.
+   */
+  public boolean contains(UiScope candidate) {
+    requireCurrent();
+    return candidate != null && candidate.kernel == kernel && candidate.within(this);
+  }
+
   /** Opaque kernel-local identity, never an authored key, document ID or authorization token. */
   public long inspectionIdentity() {
     requireCurrent();

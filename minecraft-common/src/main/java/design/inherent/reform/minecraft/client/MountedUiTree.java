@@ -96,6 +96,7 @@ final class MountedUiTree implements AutoCloseable {
     LAYOUT_PADDING,
     LAYOUT_BACKGROUND,
     LAYOUT_CLIP,
+    LAYOUT_ANCHOR,
     LAYOUT_CELL,
     LAYOUT_END,
     OPEN,
@@ -809,6 +810,8 @@ final class MountedUiTree implements AutoCloseable {
               children.add(new Node(background.content(), scope, propDisclosure, themePath));
           case ViewSpec.Clip clip ->
               children.add(new Node(clip.content(), scope, propDisclosure, themePath));
+          case ViewSpec.Anchor anchor ->
+              children.add(new Node(anchor.content(), scope, propDisclosure, themePath));
           case ViewSpec.HeightFrame frame ->
               children.add(new Node(frame.content(), scope, propDisclosure, themePath));
           case ViewSpec.Actions actions -> construct(actions.children());
@@ -1943,6 +1946,7 @@ final class MountedUiTree implements AutoCloseable {
           || spec instanceof ViewSpec.Padding
           || spec instanceof ViewSpec.Background
           || spec instanceof ViewSpec.Clip
+          || spec instanceof ViewSpec.Anchor
           || spec instanceof ViewSpec.HeightFrame) into.add(decoration(Kind.LAYOUT_END));
       if (spec instanceof ViewSpec.Section) into.add(decoration(Kind.CLOSE));
     }
@@ -2198,6 +2202,13 @@ final class MountedUiTree implements AutoCloseable {
                             Component.empty(),
                             Component.empty(),
                             UiAvailability.READY);
+                    case ViewSpec.Anchor ignored ->
+                        new Row(
+                            this,
+                            Kind.LAYOUT_ANCHOR,
+                            Component.empty(),
+                            Component.empty(),
+                            UiAvailability.READY);
                     case ViewSpec.Section section ->
                         new Row(
                             this,
@@ -2299,6 +2310,44 @@ final class MountedUiTree implements AutoCloseable {
     } catch (RuntimeException | Error failed) {
       mounted.cleanup(mounted.root, failed);
       throw failed;
+    }
+  }
+
+  /** The layer borrows its original root kernel; closing it retires only this admitted child. */
+  static MountedUiTree child(
+      UiScope admitted, design.inherent.reform.minecraft.client.ui.UiBody body) {
+    var mounted = new MountedUiTree(admitted);
+    try {
+      mounted.tree = mounted.new Node(Objects.requireNonNull(body).build(admitted), admitted);
+      mounted.refreshCached(true);
+      return mounted;
+    } catch (RuntimeException | Error failed) {
+      mounted.cleanup(admitted, failed);
+      throw failed;
+    }
+  }
+
+  void bindAnchors(ClientUiMount mount, FormPanel panel) {
+    var anchors = new java.util.IdentityHashMap<PopupAnchor, Node>();
+    int hooks = 0;
+    for (var row : rows) {
+      if (!(row.node().spec instanceof ViewSpec.Anchor spec)
+          || row.kind() != Kind.LAYOUT_ANCHOR
+          || !row.disclosure().allowed()) continue;
+      if (anchors.put(spec.anchor(), row.node()) != null)
+        throw new PolicyRefusal(
+            "popup.anchor_reused", "Create a new anchor for each node lifetime.");
+      spec.anchor().validateBinding(row.node().id, row.node().scope, mount);
+      if (spec.anchor().needsBindingHook()) hooks++;
+    }
+    if ((long) root.usage().closeHooks() + hooks > root.limits().maximumCloseHooks())
+      throw new PolicyRefusal("ui.budget_exceeded", "Popup anchor lifetime admission is full.");
+    for (var row : rows) {
+      if (!(row.node().spec instanceof ViewSpec.Anchor spec)) continue;
+      if (row.kind() != Kind.LAYOUT_ANCHOR || !row.disclosure().allowed()) continue;
+      var node = row.node();
+      String id = node.id;
+      spec.anchor().bind(id, node.scope, mount, () -> panel.anchorGeometry(id), row.disclosure());
     }
   }
 
@@ -2725,12 +2774,24 @@ final class MountedUiTree implements AutoCloseable {
   }
 
   void prepareRefresh() {
+    prepareRefresh(true);
+  }
+
+  boolean needsLoadingPrepass() {
+    return attached && tree != null && tree.hasLoading();
+  }
+
+  void prepareSharedRefresh() {
+    prepareRefresh(false);
+  }
+
+  private void prepareRefresh(boolean loadingPrepass) {
     root.requireCurrent();
     if (attached && tree != null) {
       captureEnvironment();
       // Existing managed updates precede the ordinary observation sweep. A loading subtree must
       // first withdraw stale input/work interests against the current cached service observation.
-      if (tree.hasLoading()) root.refreshObservations();
+      if (loadingPrepass && tree.hasLoading()) root.refreshObservations();
       tree.beforeObserve();
     }
   }
@@ -3008,6 +3069,7 @@ final class MountedUiTree implements AutoCloseable {
           && row.kind() != Kind.LAYOUT_PADDING
           && row.kind() != Kind.LAYOUT_BACKGROUND
           && row.kind() != Kind.LAYOUT_CLIP
+          && row.kind() != Kind.LAYOUT_ANCHOR
           && row.kind() != Kind.LAYOUT_CELL
           && row.kind() != Kind.LAYOUT_END) continue;
       if (row.flow() != actions.node
@@ -3511,6 +3573,7 @@ final class MountedUiTree implements AutoCloseable {
                       row.node().id, ((ViewSpec.Background) row.node().spec).color());
               case LAYOUT_CLIP ->
                   panel.beginClip(row.node().id, ((ViewSpec.Clip) row.node().spec).insets());
+              case LAYOUT_ANCHOR -> panel.beginPopupAnchor(row.node().id);
               case LAYOUT_CELL -> panel.beginCell(row.node().id + ":layout-cell");
               case LAYOUT_END -> panel.endMeasured();
               case OPEN ->

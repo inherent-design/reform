@@ -15,6 +15,17 @@ import java.util.function.Function;
 public sealed interface ViewSpec {
   String key();
 
+  /** A measured logical anchor; it neither draws decoration nor creates an input target. */
+  record Anchor(
+      String key, design.inherent.reform.minecraft.client.PopupAnchor anchor, ViewSpec content)
+      implements ViewSpec {
+    public Anchor {
+      key = identity(key);
+      Objects.requireNonNull(anchor);
+      Objects.requireNonNull(content);
+    }
+  }
+
   enum ThemeMode {
     OVERRIDE,
     COMPONENT_DEFAULTS

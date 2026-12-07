@@ -27,6 +27,8 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
   private FormGeometry.Placement bounds;
   private ClientTheme theme;
   private boolean visible = true;
+  private boolean inputEnabled = true;
+  private long inputAdmission = 1;
   private boolean reflowRequested;
   private boolean retainingInputReflow;
   private final StatusAnnouncements announcements;
@@ -132,6 +134,80 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
     return tree.scope();
   }
 
+  static ClientUiMount child(
+      ClientUiMount parent,
+      UiScope admitted,
+      UiBody body,
+      FormGeometry.Placement bounds,
+      ClientTheme theme) {
+    parent.context.requireCurrent();
+    parent.context.checkNativeThread();
+    if (admitted == parent.scope() || !parent.scope().contains(admitted))
+      throw new IllegalArgumentException("A popup must borrow an owned child of this root");
+    var tree = MountedUiTree.child(admitted, body);
+    try {
+      var child = new ClientUiMount(parent.context, tree);
+      child.reflow(bounds, theme);
+      return child;
+    } catch (RuntimeException | Error failed) {
+      try {
+        tree.close();
+      } catch (RuntimeException | Error cleanup) {
+        if (cleanup != failed) failed.addSuppressed(cleanup);
+      }
+      throw failed;
+    }
+  }
+
+  ClientTheme mountedTheme() {
+    return theme;
+  }
+
+  FormGeometry.Placement mountedBounds() {
+    return bounds;
+  }
+
+  boolean locallyVisible() {
+    return visible && isOpen();
+  }
+
+  String focusBookmark() {
+    return panel == null ? null : panel.rememberedFocusKey();
+  }
+
+  void restoreInputFocus(String key) {
+    if (!visible || !inputEnabled || !isOpen() || panel == null) return;
+    panel.restoreFocus(key);
+    if (panel.getFocused() != null) setFocused(panel);
+  }
+
+  /** Keep the parent visible, but permanently revoke its earlier callback admission. */
+  void inputEnabled(boolean value) {
+    context.requireCurrent();
+    context.checkNativeThread();
+    if (inputEnabled == value) return;
+    if (!value) {
+      cancelCapturedInteraction();
+      setFocused(false);
+      announcements.clear();
+    }
+    inputAdmission = Math.incrementExact(inputAdmission);
+    inputEnabled = value;
+    if (value && visible && isOpen()) reflow(bounds, theme);
+  }
+
+  boolean needsLoadingPrepass() {
+    return tree.needsLoadingPrepass();
+  }
+
+  void prepareSharedRefresh() {
+    if (visible) tree.prepareSharedRefresh();
+  }
+
+  void updateSharedCached() {
+    update(false);
+  }
+
   /**
    * Explicit opt-in developer capture; no source refresh, UI construction or service invocation.
    */
@@ -233,7 +309,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
 
   /** Persistent authored text only; hidden and closed mounts disclose no cached content. */
   public UiReadingContent readingContent() {
-    if (!visible || !isOpen()) return UiReadingContent.EMPTY;
+    if (!visible || !inputEnabled || !isOpen()) return UiReadingContent.EMPTY;
     context.requireCurrent();
     return tree.readingContent();
   }
@@ -256,12 +332,17 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
 
   /** Explicit cached-observation/update boundary; never call this from paint or measurement. */
   public void update() {
+    update(true);
+  }
+
+  private void update(boolean observe) {
     context.requireCurrent();
     if (visible) {
-      boolean changed = tree.refresh(false);
+      boolean changed = observe ? tree.refresh(false) : tree.refreshCached(false);
       if (changed || reflowRequested) reflow(bounds, theme);
     }
     if (visible
+        && inputEnabled
         && isOpen()
         && announcementHost != null
         && NativeScreens.current(Minecraft.getInstance()) == announcementHost
@@ -318,12 +399,14 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
             bounds.height(),
             false,
             theme);
+    long capturedAdmission = inputAdmission;
     tree.append(
         next,
         theme,
         effect ->
             () -> {
-              if (visible && isOpen()) effect.run();
+              if (visible && inputEnabled && inputAdmission == capturedAdmission && isOpen())
+                effect.run();
             },
         // A native parent finishes focus and drag admission after the child callback returns.
         // Replacing that parent inside this effect loses its just-started pointer capture.
@@ -331,6 +414,7 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
         () -> setFocused(next));
     next.readingContent(tree::readingContent);
     next.finish(0);
+    tree.bindAnchors(this, next);
     // Old and new panels may refer to the same retained native control. Clear the old
     // container's focus before restoring that control, so it cannot clear the new focus.
     if (old != null) old.cancelPointerCapture();
@@ -351,12 +435,12 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
 
   @Override
   public List<? extends GuiEventListener> children() {
-    return visible && isOpen() && panel != null ? List.of(panel) : List.of();
+    return visible && inputEnabled && isOpen() && panel != null ? List.of(panel) : List.of();
   }
 
   @Override
   public boolean isMouseOver(double x, double y) {
-    return visible && isOpen() && panel != null && panel.isMouseOver(x, y);
+    return visible && inputEnabled && isOpen() && panel != null && panel.isMouseOver(x, y);
   }
 
   @Override
@@ -386,14 +470,14 @@ public final class ClientUiMount extends NativeViewport implements AutoCloseable
 
   @Override
   public NarrationPriority narrationPriority() {
-    return visible && isOpen() && panel != null
+    return visible && inputEnabled && isOpen() && panel != null
         ? panel.narrationPriority()
         : NarrationPriority.NONE;
   }
 
   @Override
   public void updateNarration(NarrationElementOutput output) {
-    if (visible && isOpen() && panel != null) panel.updateNarration(output);
+    if (visible && inputEnabled && isOpen() && panel != null) panel.updateNarration(output);
   }
 
   /** Package-owned cleanup observation remains readable after the borrowed owner closes. */

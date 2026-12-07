@@ -10,6 +10,8 @@ Use `SchemaHistory.current(currentSchema, historyId, declarationRevision)` and t
 
 `stepValues` is a convenience for complete values whose encoding has no presence-sensitive distinction to preserve. For defaulted overrides, optional/omitted values, inactive payloads, or repairable raw data, use the draft-aware `step` and retain the appropriate authored membership. Missing input must be interpreted by its historical schema, not decoded with current defaults. Every intermediate result and the final complete candidate are validated and snapshotted.
 
+For semantic changes, the complete [advanced evolution example](../../examples/headless/src/main/java/example/VersionedEvolution.java) explicitly renames a stored unit key, converts nominal ticks to seconds, maps enum identifiers, retains an unresolved reference ID and exact unrelated numeric spelling, and carries an inactive incomplete branch through a draft-aware step. A key rename, unit conversion, and enum mapping are separate author decisions; the library infers none of them.
+
 ## Bind the actual source
 
 `client.sources().versionedJson(history)` creates a new owned JSON-envelope source under the mod's configuration directory. `client.preferences(source, MigrationOptions.reviewed())` retains one original file owner, lane, initialization, editor, and publication path. The schema and the source must use the history's exact current schema. Choose [the appropriate role](client-files.md#choose-a-settings-role) for startup, staged, or future-world data.

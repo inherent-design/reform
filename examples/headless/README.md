@@ -34,6 +34,8 @@ All links point to complete sources in `src/main/java/example/`.
 
 [VersionedPreferences](src/main/java/example/VersionedPreferences.java) runs with the other headless checks. It declares two typed schemas, previews without effects, explicitly upgrades through one owner, reconciles read-only, restores exact historical bytes, honors that restore hold through a fresh automatic owner, explicitly upgrades again, and leaves fresh current-source bytes unchanged. It creates and removes only its own temporary fixture. [Versioned configuration](../../docs/development/versioned-configuration.md) owns the contract; real process-interruption proof remains in the separately attributed engine tests.
 
+[VersionedEvolution](src/main/java/example/VersionedEvolution.java) adds explicit stored-key and nominal-unit conversion, enum-ID mapping, retained unresolved reference IDs, exact unrelated number spelling, false values, and an inactive incomplete branch. These are pure declared transformations, not a file move, catalogue lookup, or implicit migration.
+
 ## Match the evidence to the claim
 
 The examples exercise packaged APIs and real local file controls. Imports and conflict resolution stage or resolve a draft without saving it. Gesture and time examples retain their original owner/domain boundaries; they are not application evaluators or transport adapters.

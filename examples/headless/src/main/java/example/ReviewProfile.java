@@ -178,8 +178,9 @@ public final class ReviewProfile {
     DependentEditing.verify();
     PropertiesEditing.verify();
     VersionedPreferences.verify();
+    VersionedEvolution.verify();
     System.out.println(
-        "Packaged public consumer passed: decode/draft/history/late-save/conflict/reload/real-file/async-owner/context-recipe/typed-maps/sets/field-defaults/optionals/variants/composition/units/ranges/dependencies/scalar-selection/manual-conflict-service/properties-startup/versioned-preview-upgrade-restore-hold; game classes absent");
+        "Packaged public consumer passed: decode/draft/history/late-save/conflict/reload/real-file/async-owner/context-recipe/typed-maps/sets/field-defaults/optionals/variants/composition/units/ranges/dependencies/scalar-selection/manual-conflict-service/properties-startup/versioned-preview-upgrade-restore-hold/semantic-evolution-inactive-draft; game classes absent");
   }
 
   private static void verifyStorage(Schema<Profile> definition, JsonLimits limits)

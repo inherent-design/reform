@@ -315,9 +315,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
 
   private String narration(AbstractWidget widget) {
     focus(host.screen(), widget);
-    var collector = new net.minecraft.client.gui.narration.ScreenNarrationCollector();
-    collector.update(widget::updateNarration);
-    return collector.collectNarrationText(false);
+    return NativeClientProbe.narration(widget::updateNarration);
   }
 
   private void observe(String event) {

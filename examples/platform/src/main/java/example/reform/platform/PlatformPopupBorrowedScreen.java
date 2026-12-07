@@ -87,8 +87,7 @@ final class PlatformPopupBorrowedScreen extends NativeFormScreen implements Auto
                     },
                     8,
                     8,
-                    140,
-                    20));
+                    140));
     addRenderableWidget(mount);
     // One render registration, last. Do not also call popups.render from a custom paint loop.
     addRenderableWidget(popups);

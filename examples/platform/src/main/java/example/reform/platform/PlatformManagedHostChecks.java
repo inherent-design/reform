@@ -34,6 +34,8 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
   private final JsonArray checks = new JsonArray();
   private ManagedScreen host, foreignHost, failedHost, enteredFailureHost;
   private ManagedScreen redirectingHost, nestedHost;
+  private ManagedScreen cleanupHost;
+  private int cleanupAttempts;
   private SubjectForms.Form<String> form;
   private UiLocal<Integer> marker;
   private EditBox retainedInput;
@@ -322,6 +324,32 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
         check(
             "native Back closes the component and returns to its original parent",
             nestedHost.state() == HostState.CLOSED && NativeScreens.current(client) == parent);
+        cleanupHost =
+            screens.create(
+                parent,
+                Component.literal("Cleanup failure control"),
+                scope -> {
+                  scope.onRetire(
+                      () -> {
+                        cleanupAttempts++;
+                        throw new IllegalStateException("fixture cleanup failure");
+                      });
+                  scope.onRetire(() -> cleanupAttempts++);
+                  return Views.text("body", Component.literal("Owned"), Component.empty());
+                });
+        cleanupHost.open();
+        cleanupHost.close();
+        check(
+            "independent cleanup hooks are all attempted and failure remains observable",
+            cleanupAttempts == 2
+                && cleanupHost.state() == HostState.CLOSED
+                && cleanupHost.lifecycleReport().issues().stream()
+                    .anyMatch(issue -> issue.code().equals("host.cleanup_failed")));
+        cleanupHost.close();
+        check(
+            "repeated close never erases a prior cleanup failure",
+            !cleanupHost.lifecycleReport().valid());
+        NativeScreens.open(client, parent);
         complete = true;
         return true;
       }
@@ -376,7 +404,9 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
             && redirectingHost != null
             && !redirectingHost.isOpen()
             && nestedHost != null
-            && !nestedHost.isOpen());
+            && !nestedHost.isOpen()
+            && cleanupHost != null
+            && !cleanupHost.isOpen());
     result.addProperty(
         "scope",
         "Actual managed native lifetime/child/failure and original borrowed mount; no GPU drain, physical input, shutdown registry or all-target claim");
@@ -386,7 +416,13 @@ final class PlatformManagedHostChecks implements PlatformFormProbe.Scene {
   public void close() {
     for (var item :
         new ManagedScreen[] {
-          host, foreignHost, failedHost, enteredFailureHost, redirectingHost, nestedHost
+          host,
+          foreignHost,
+          failedHost,
+          enteredFailureHost,
+          redirectingHost,
+          nestedHost,
+          cleanupHost
         }) if (item != null) item.close();
     NativeClientProbe.resize(client, originalWidth, originalHeight);
     NativeScreens.open(client, parent);

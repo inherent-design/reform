@@ -1,5 +1,6 @@
 package design.inherent.reform.minecraft.client;
 
+import design.inherent.reform.definition.FieldPath;
 import design.inherent.reform.minecraft.client.ui.*;
 import design.inherent.reform.minecraft.internal.ClientSettingsRuntime;
 import design.inherent.reform.minecraft.internal.ManagedHostTransitions;
@@ -59,7 +60,8 @@ final class ClientManagedScreens implements ManagedScreens {
     ClientRegistration.Subscription subscription;
     AutoCloseable transitionSubscription;
     Screen child;
-    Object lastAdmission, connection;
+    long lastAdmission;
+    Object connection;
     boolean connectionCaptured;
     volatile HostState state = HostState.CREATED;
     volatile ValidationReport report = ValidationReport.VALID;
@@ -236,18 +238,36 @@ final class ClientManagedScreens implements ManagedScreens {
       var actual = NativeScreens.current(client);
       if (connectionCaptured && client.getConnection() != connection
           || state == HostState.ACTIVE && actual != screen
-          || state == HostState.SUSPENDED && actual != child) close();
+          || state == HostState.SUSPENDED && actual != child) abandon();
     }
 
-    private void transitioned(Screen before, Screen actual, Object entry) {
+    private void abandon() {
+      if (isOpen()
+          && report.issues().stream().noneMatch(issue -> issue.code().equals("host.abandoned")))
+        report =
+            report.and(
+                new ValidationReport(
+                    List.of(
+                        new Issue(
+                            "host.abandoned",
+                            Issue.Severity.INFO,
+                            FieldPath.ROOT,
+                            List.of(),
+                            Map.of(),
+                            "The native flow changed; its owned presentation has closed.")),
+                    true));
+      close();
+    }
+
+    private void transitioned(Screen before, Screen actual, long entry) {
       if (!isOpen() || state == HostState.CREATED) return;
       if (actual == screen) {
         if (state == HostState.SUSPENDED && before == screen) {
           child = null;
           state = HostState.ACTIVE;
           if (mount != null) mount.visible(true);
-        } else if (lastAdmission != entry && before != screen) close();
-      } else if (state != HostState.SUSPENDED || actual != child) close();
+        } else if (lastAdmission < entry && before != screen) abandon();
+      } else if (state != HostState.SUSPENDED || actual != child) abandon();
     }
 
     private final class HostedScreen extends NativeFormScreen
@@ -271,12 +291,12 @@ final class ClientManagedScreens implements ManagedScreens {
           throw new PolicyRefusal(
               "host.not_current",
               "Only the actual current native screen can initialize this host.");
-        var entry = ManagedHostTransitions.currentEntry();
-        if (entry != null) requireNativeEntry(ManagedHostTransitions.currentBefore());
-        if (state == HostState.SUSPENDED && entry == null)
+        var entry = ManagedHostTransitions.currentSequence();
+        if (entry != 0) requireNativeEntry(ManagedHostTransitions.currentBefore());
+        if (state == HostState.SUSPENDED && entry == 0)
           throw new PolicyRefusal(
               "host.foreign_return", "Return through the declared native child.");
-        lastAdmission = entry;
+        if (entry != 0) lastAdmission = entry;
         state = HostState.ACTIVE;
         child = null;
         if (!connectionCaptured) {

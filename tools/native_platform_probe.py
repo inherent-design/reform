@@ -1912,7 +1912,9 @@ def managed_hosts_match(value):
             and "native failure after possible entry inspects the actual current child" in checks
             and "close and Back never navigate over another current screen" in checks
             and "nested native navigation retires only the abandoned parent" in checks
-            and "native Back closes the component and returns to its original parent" in checks)
+            and "native Back closes the component and returns to its original parent" in checks
+            and "independent cleanup hooks are all attempted and failure remains observable" in checks
+            and "repeated close never erases a prior cleanup failure" in checks)
 
 
 def successful_boot(result, native, library, target, loader_version, client=False, required_scenarios=(), viewer_input=None):

@@ -14,13 +14,14 @@ public final class ManagedHostTransitions {
   }
 
   public interface Observer {
-    void transitioned(Screen before, Screen actual, Object entry);
+    void transitioned(Screen before, Screen actual, long entry);
   }
 
-  private record Entry(Screen before, Entry parent) {}
+  private record Entry(Screen before, Entry parent, long sequence) {}
 
   private static final Map<Screen, Observer> hosts = new IdentityHashMap<>();
   private static Entry entered;
+  private static long sequence;
 
   public static AutoCloseable register(Screen screen, Observer observer) {
     ClientSettingsRuntime.requireClientThread();
@@ -33,8 +34,8 @@ public final class ManagedHostTransitions {
     };
   }
 
-  public static Object currentEntry() {
-    return entered;
+  public static long currentSequence() {
+    return entered == null ? 0 : entered.sequence();
   }
 
   public static Screen currentBefore() {
@@ -53,7 +54,8 @@ public final class ManagedHostTransitions {
     for (var at = entered; at != null; at = at.parent())
       if (++depth >= 32)
         throw new IllegalStateException("Native screen transition nesting exceeds its bound");
-    var entry = new Entry(before, entered);
+    var entry = new Entry(before, entered, Math.incrementExact(sequence));
+    sequence = entry.sequence();
     entered = entry;
     Throwable primary = null;
     try {
@@ -68,7 +70,7 @@ public final class ManagedHostTransitions {
       for (var item : new IdentityHashMap<>(hosts).entrySet()) {
         try {
           if (hosts.get(item.getKey()) == item.getValue())
-            item.getValue().transitioned(before, actual, entry);
+            item.getValue().transitioned(before, actual, entry.sequence());
         } catch (RuntimeException | Error failed) {
           if (cleanup == null) cleanup = failed;
           else if (cleanup != failed) cleanup.addSuppressed(failed);

@@ -21,7 +21,9 @@ class ManagedHostsEvidenceTests(unittest.TestCase):
                     "native failure after possible entry inspects the actual current child",
                     "close and Back never navigate over another current screen",
                     "nested native navigation retires only the abandoned parent",
-                    "native Back closes the component and returns to its original parent"]
+                    "native Back closes the component and returns to its original parent",
+                    "independent cleanup hooks are all attempted and failure remains observable",
+                    "repeated close never erases a prior cleanup failure"]
         return dict(status="PASS", closed=True, authors=1, stage=10, captures=[{}],
                     checks=required + ["observation " + str(i) for i in range(15)])
 

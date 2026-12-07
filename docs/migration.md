@@ -12,6 +12,14 @@ An integration using these APIs needs an API floor in the 0.7 family; public 0.6
 
 Stored-data changes require an explicit [schema history and recovery policy](development/versioned-configuration.md). Reading/opening does not upgrade files. Preserve actual authority, history, application timing, and serializer ownership during source migration.
 
+## Modal presentations
+
+Existing full-page creation and managed child/return entry points remain. Use `ClientPopupHost` for compact dialogs and anchored popovers in the same managed or cooperating borrowed native screen. Catalogue bodies retain their original subjects and commands; settings scalar controls use the retained editor's declared auxiliary entry. Structural/adapted native editors retain their full-page route. [The host guide](development/popup-hosts.md) owns the complete construction and native wiring.
+
+The first qualified host-extension coordinate is `0.7.0-dev.34`. Select that exact private candidate and reviewed qualifier exception when using these methods; earlier development builds and public 0.6 do not supply the complete contract. The intended stable API floor remains 0.7.0, with build pins and future stable runtime admission recorded separately. This private handoff is not a published release.
+
+Standard subject text now offers Discard only while its raw proposal is edited. A clean buffer leaves Escape to its host; custom controlled inputs retain their own declared key policy. Dismissal itself neither accepts a proposal nor saves, applies, or reverts a document. Check affected input, retained draft/history, anchor lifetime, and return behavior when adopting the new host.
+
 ## Setting facts and recovery
 
 Structured `ClientEntryFacts` and `FormEntryFacts` require an API floor of **0.6.0**. Public 0.5 artifacts do not supply these methods. Existing metadata records, their constructors and record patterns, and text-only declarations retain their shapes. Do not raise an application's floor solely to match its build pin when it uses no newer contract.

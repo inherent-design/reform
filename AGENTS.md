@@ -6,6 +6,8 @@ Build and document re:form as an independently usable native Minecraft configura
 
 Both author paths are first-class: schemas and one owner for settings, or local subjects and components without a document. `Schema` is the complete definition; `FieldRef` retains exact schema/type identity. `FormSpec` is immutable presentation, while `SettingsForm` is live editing. Prefer the four-family field/subject catalogue for common controls; custom `ViewSpec` composition borrows the same original state and commands. Managed screens own their host; `ClientUiMount.builder` borrows the caller's lifetime. Never add a second draft, writer, or renderer to simplify a tutorial.
 
+Full pages, compact dialogs, and anchored popovers share original bindings, the native renderer, and one root’s finite limits. Use the [popup host](docs/development/popup-hosts.md); a width-limited full-screen body is not an overlay. Cooperating borrowed hosts forward input before background dispatch and render layers last, while preserving the actual parent lifecycle.
+
 Generate independent starters from `examples/starter`, `gradle/minecraft-targets.json`, and the version catalog. Compile their real target entry points and check source-backed snippets. Keep setup and two learning paths ahead of advanced references. Schema evolution requires explicit history, policy, original-owner migration/recovery, and actual persistence/authority tests; a library version update alone changes no stored document.
 
 ## Scope and ownership

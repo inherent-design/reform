@@ -2010,9 +2010,20 @@ def composed_previews_match(value):
     if not all(isinstance(ownership.get(role), dict) and ownership[role].get("bytes") == 0
                and ownership[role].get("resources") == 0 for role in ("native", "input", "output")):
         return False
-    names = {"platform-composed-" + name for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")}
+    names = {"platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")}
     captures, frames = value.get("captures"), value.get("captureFrames")
-    if not isinstance(captures, list) or not names.issubset(set(captures)) or not isinstance(frames, dict):
+    if not isinstance(captures, list) or len(captures) != len(names) or not isinstance(frames, dict):
+        return False
+    retained = set()
+    for capture in captures:
+        if (not isinstance(capture, dict) or not isinstance(capture.get("file"), str)
+                or not capture["file"].startswith(("first-", "reopen-"))
+                or not isinstance(capture.get("sha256"), str)
+                or len(capture["sha256"]) != 64
+                or any(c not in "0123456789abcdef" for c in capture["sha256"])):
+            return False
+        retained.add(capture["file"].removeprefix("first-").removeprefix("reopen-"))
+    if retained != names:
         return False
     return all(isinstance(frames.get(name), dict)
                and type(frames[name].get("requestedAfterFrame")) is int
@@ -2828,6 +2839,11 @@ def run(project, java_home, timeout, version=None, tested_loader=False, client=F
             elif isolated_scene == "scoped-themes":
                 roles = SCOPED_THEME_CAPTURES
                 for key in ("semanticThemes", "sceneFailure"):
+                    if isinstance(native.get(key), dict):
+                        native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
+            elif isolated_scene == "composed-previews":
+                roles = {f"platform-composed-{name}.png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")}
+                for key in ("composedPreviews", "sceneFailure"):
                     if isinstance(native.get(key), dict):
                         native[key]["captures"] = retain_captures(fixture, reports, native[key].get("captures", []), roles, reopen)
             elif isolated_scene == "viewport-navigation":

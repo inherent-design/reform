@@ -3056,9 +3056,9 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "later invalid B leaves applied A usable", "actual native retirement releases all three ledgers",
                   "previewing never writes settings", "actual held native uses defer the complete phase",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
-        names = ["platform-composed-" + name for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")]
+        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal")]
         return dict(status="PASS", stage=17, phases=40, checks=checks,
-                    observations=[{} for _ in names], captures=names,
+                    observations=[{} for _ in names], captures=[dict(file="first-"+name, sha256="a"*64) for name in names],
                     captureFrames={name: dict(requestedAfterFrame=10, capturedAfterFrame=14) for name in names},
                     finalOwnership={role: dict(bytes=0, resources=0) for role in ("native", "input", "output")})
 
@@ -3076,6 +3076,12 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
             self.assertFalse(platform.composed_previews_match(changed), role)
         changed = self.packet(); changed["checks"] = None
         self.assertFalse(platform.composed_previews_match(changed))
-        for name in packet["captures"]:
+        for name in packet["captureFrames"]:
             changed = self.packet(); changed["captureFrames"][name]["capturedAfterFrame"] = 13
             self.assertFalse(platform.composed_previews_match(changed), name)
+
+    def test_requires_retained_capture_identities_not_only_requested_names(self):
+        packet = self.packet()
+        for bad in ("platform-composed-initial.png", {}, dict(file="first-platform-composed-initial.png", sha256="unknown")):
+            changed = self.packet(); changed["captures"][0] = bad
+            self.assertFalse(platform.composed_previews_match(changed))

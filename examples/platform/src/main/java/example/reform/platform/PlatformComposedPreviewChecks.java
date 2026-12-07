@@ -421,7 +421,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             composition.framePorts().get("a").stamp().kind() == GraphicSourceStamp.Kind.LOADED);
         observe("invalid-b-baseline");
         next(4);
-        driver.capture("composed-applied-only", () -> edit(9));
+        driver.capture("composed-applied-only.png", () -> edit(9));
       }
       case 4 -> {
         if (!operationDone()) return false;
@@ -449,7 +449,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 && narration(viewport("Candidate B")).contains("Preview-only candidate"));
         observe("different-inputs");
         next(6);
-        driver.capture("composed-initial", () -> {});
+        driver.capture("composed-initial.png", () -> {});
       }
       case 6 -> {
         if (!painted()) return false;
@@ -501,7 +501,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             Objects.equals(cameras.get("a"), cameras.get("b")));
         observe("motion-final");
         next(7);
-        driver.capture("composed-motion", () -> {});
+        driver.capture("composed-motion.png", () -> {});
       }
       case 7 -> {
         if (!painted()) return false;
@@ -551,7 +551,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             !before.equals(composition.camera().orElseThrow()));
         observe("scrub-and-camera");
         next(9);
-        driver.capture("composed-scrub", () -> {});
+        driver.capture("composed-scrub.png", () -> {});
       }
       case 9 -> {
         if (!painted()) return false;
@@ -618,7 +618,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 && twoReady());
         observe("narrow");
         next(11);
-        driver.capture("composed-narrow", () -> {});
+        driver.capture("composed-narrow.png", () -> {});
       }
       case 11 -> {
         if (!painted()) return false;
@@ -651,7 +651,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 == GraphicFrameQueue.Admission.REFUSED);
         observe("equal-hidden");
         next(14);
-        driver.capture("composed-equal", () -> {});
+        driver.capture("composed-equal.png", () -> {});
       }
       case 14 -> {
         if (!painted()) return false;

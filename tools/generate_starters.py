@@ -70,7 +70,7 @@ reform_version={version}
             build += f"    id '{plugin}' version '{loom}'\n"
         build += f'''}}
 group = 'example.reform'
-version = '1.0.0'
+version = '1.0.1'
 def reformVersion = providers.gradleProperty('reform_version').get()
 java {{ toolchain.languageVersion = JavaLanguageVersion.of({target['java']}) }}
 tasks.withType(JavaCompile).configureEach {{
@@ -128,7 +128,7 @@ loaderVersion="{target['fmlVersionRange']}"
 license="Apache-2.0"
 [[mods]]
 modId="reform_example"
-version="1.0.0"
+version="1.0.1"
 displayName="re:form author examples"
 description="Settings and standalone screen examples."
 [[dependencies.reform_example]]
@@ -167,7 +167,7 @@ loom {{ runs {{ client {{ client(); runDir 'run' }} }} }}
 '''
             meta = out / 'src/main/resources/fabric.mod.json'
             meta.write_text(json.dumps({
-                'schemaVersion': 1, 'id': 'reform_example', 'version': '1.0.0',
+                'schemaVersion': 1, 'id': 'reform_example', 'version': '1.0.1',
                 'name': 're:form author examples', 'description': 'Settings and standalone screen examples.',
                 'license': 'Apache-2.0', 'environment': 'client',
                 'entrypoints': {'main': ['example.reform.ExampleMod'], 'client': ['example.reform.FabricExampleClient']},

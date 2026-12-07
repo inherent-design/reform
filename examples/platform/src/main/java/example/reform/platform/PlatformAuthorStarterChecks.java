@@ -163,6 +163,10 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
         result.addProperty("actualCommands", true);
         parent = screen();
         check(
+            "managed parent has one native Back action",
+            widgets(parent).stream().filter(w -> w.getMessage().getString().equals("Back")).count()
+                == 1);
+        check(
             "actual chat command opens standalone host after chat closure",
             !toggle(parent, "Enable preview").selected());
         click(parent, toggle(parent, "Enable preview"));
@@ -178,6 +182,12 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
       case 4 -> {
         if (!title("Open details")) return false;
         check("declared actual child is a different native screen", screen() != parent);
+        check(
+            "managed child has one native Back action",
+            widgets(screen()).stream()
+                    .filter(w -> w.getMessage().getString().equals("Back"))
+                    .count()
+                == 1);
         click(screen(), button(screen(), "Back"));
         next(5);
       }

@@ -49,41 +49,19 @@ public final class ScreenExample {
                   command(
                       () ->
                           host[0].openChild(
-                              ignored -> {
-                                var child = new ManagedScreen[1];
-                                child[0] =
-                                    client
-                                        .screens()
-                                        .create(
-                                            host[0].screen(),
-                                            Component.translatable("example.screen.child"),
-                                            childScope ->
-                                                Views.column(
-                                                    "child",
-                                                    Views.text(
-                                                        "help",
-                                                        Component.translatable(
-                                                            "example.screen.child"),
-                                                        Component.translatable(
-                                                            "example.screen.child.help")),
-                                                    Views.action(
-                                                        "back",
-                                                        Component.translatable("gui.back"),
-                                                        command(
-                                                            () -> {
-                                                              child[0].back();
-                                                              return new UiActionResult.Applied();
-                                                            }))));
-                                return child[0].screen();
-                              }))),
-              Views.action(
-                  "back",
-                  Component.translatable("gui.back"),
-                  command(
-                      () -> {
-                        host[0].back();
-                        return new UiActionResult.Applied();
-                      })));
+                              ignored ->
+                                  client
+                                      .screens()
+                                      .create(
+                                          host[0].screen(),
+                                          Component.translatable("example.screen.child"),
+                                          childScope ->
+                                              Views.text(
+                                                  "help",
+                                                  Component.translatable("example.screen.child"),
+                                                  Component.translatable(
+                                                      "example.screen.child.help")))
+                                      .screen()))));
         };
     host[0] = client.screens().create(parent, Component.translatable("example.screen.title"), body);
     return host[0];

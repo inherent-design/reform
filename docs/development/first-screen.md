@@ -20,7 +20,7 @@ Use literal stable keys. `scope.local("key", type, initial)` reuses that exact k
 
 Create a host through `client.screens().create(parent, title, body)`. Creation supplies a native `screen()` but does not open or author it. `open()` admits the first actual initialization. A menu factory returns `screen()` for its caller to open; it must not also call `open()`.
 
-The example's **Open details** action calls `openChild` with a real native child. That declared handoff suspends the parent presentation. **Back** returns to the same parent, with its toggle and permitted focus state retained. Resizing and resource reload also retain the root. Foreign navigation finally retires the abandoned host; returning through an old child cannot revive it.
+The managed host supplies its own **Back** action; the body does not add a second one. The example's **Open details** action calls `openChild` with a real native child. That declared handoff suspends the parent presentation. **Back** returns to the same parent, with its toggle and permitted focus state retained. Resizing and resource reload also retain the root. Foreign navigation finally retires the abandoned host; returning through an old child cannot revive it.
 
 `back()` closes this host and navigates only while its own screen is still current. `close()` disposes without navigating over a foreign screen. `state()` distinguishes CREATED, ACTIVE, SUSPENDED, and CLOSED; `lifecycleReport()` retains transition and cleanup failures independently. Closing a suspended parent leaves its borrowed child current. A cleanup request is not proof that entered work or graphics consumption has drained.
 

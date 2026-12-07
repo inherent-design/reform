@@ -222,7 +222,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
         next(10);
       }
       case 10 -> {
-        var save = button(form, "Save");
+        var save = button(form, "Save and apply");
         if (save.active) click(form, save);
         next(11);
       }
@@ -260,7 +260,7 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
             "conditional remount retains edited caption and same editor",
             screen() == form && input(form, "Label").getValue().equals("Reviewed-" + distance));
         result.addProperty("conditionalRetained", true);
-        click(form, button(form, "Save"));
+        click(form, button(form, "Save and apply"));
         next(15);
       }
       case 15 -> {

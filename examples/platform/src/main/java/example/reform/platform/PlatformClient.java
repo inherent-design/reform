@@ -133,6 +133,7 @@ public final class PlatformClient {
         check("pre-client runtime callback gives a deliberate lifecycle refusal", refused);
       }
       settings = ClientFileSettings.clientJson(registration, PlatformData.definition("client"));
+      if ("segmented".equals(isolatedScene)) PlatformSegmentedChecks.register(registration);
       if ("recursive-mapped".equals(isolatedScene))
         PlatformRecursiveMappedChecks.register(registration);
       if ("structured-fields".equals(isolatedScene))

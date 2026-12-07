@@ -25,6 +25,13 @@ final class PlatformSegmentedChecks implements PlatformFormProbe.Scene {
         registration, "SEGMENTED", driver -> new PlatformSegmentedChecks(registration, driver));
   }
 
+  private static final Schema<PlatformData.Values> SCHEMA = PlatformData.definition("segmented");
+  private static ClientPreferences<PlatformData.Values> registered;
+
+  static void register(ClientRegistration registration) {
+    registered = ClientReform.using(registration).preferences(SCHEMA);
+  }
+
   private final Minecraft client = Minecraft.getInstance();
   private final Screen parent = NativeScreens.current(client);
   private final PlatformFormProbe.Driver driver;
@@ -45,8 +52,8 @@ final class PlatformSegmentedChecks implements PlatformFormProbe.Scene {
   private PlatformSegmentedChecks(
       ClientRegistration registration, PlatformFormProbe.Driver driver) {
     this.driver = driver;
-    var schema = PlatformData.definition("segmented");
-    preferences = ClientReform.using(registration).preferences(schema);
+    var schema = SCHEMA;
+    preferences = Objects.requireNonNull(registered, "Register preferences at mod startup");
     spec =
         FormSpec.forSchema(schema)
             .title(Component.literal("Retained heading"))
@@ -362,6 +369,7 @@ final class PlatformSegmentedChecks implements PlatformFormProbe.Scene {
         check(
             "managed Back closes the original presentation",
             !host.isOpen() && NativeScreens.current(client) == parent);
+        NativeClientProbe.resize(client, originalWidth, originalHeight);
         language("Localized");
         var screen = preferences.screen(parent, spec);
         if (!(screen instanceof SettingsScreen<?> form))

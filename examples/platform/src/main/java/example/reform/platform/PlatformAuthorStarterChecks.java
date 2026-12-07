@@ -145,6 +145,9 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
           if (!Files.isRegularFile(file)) return false;
           baseline = Files.readString(file);
           result.add("before", values().deepCopy());
+          result.addProperty("beforeText", baseline);
+          result.addProperty(
+              "beforeSha256", hash(baseline.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
           distance = values().get("distance").getAsInt() == 77 ? 78 : 77;
         }
         NativeWorldProbe.start();
@@ -275,6 +278,9 @@ final class PlatformAuthorStarterChecks implements PlatformFormProbe.Scene {
         if (((SettingsScreen<?>) form).editorView().dirty()) return false;
         saved = Files.readString(file);
         result.add("after", values().deepCopy());
+        result.addProperty("afterText", saved);
+        result.addProperty(
+            "afterSha256", hash(saved.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         result.addProperty("saved", true);
         check(
             "real save preserves the original complete three-field source",

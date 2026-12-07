@@ -114,6 +114,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     private final UiReadKey<PreviewCompositionState> key;
     private final UiRead<PreviewCompositionState> state;
     private UiObservation<PreviewCompositionState> cached;
+    private UiDisclosure compositionDisclosure = UiDisclosure.OPEN;
     private long revision = 1;
     private long admittedPhase = -1, installedPhase = -1;
     private Map<String, GraphicFramePort> pendingPhase = Map.of();
@@ -185,6 +186,8 @@ public final class PreviewController<T, S> implements AutoCloseable {
                         + value.branches().stream()
                             .mapToLong(b -> 512L + 2L * b.toString().length())
                             .sum());
+        compositionDisclosure =
+            scope.captureDisclosure(controllers.stream().map(PreviewController::state).toList());
         cached = new UiObservation.Available<>(key.capture(observe()), revision);
         state =
             scope.observe(
@@ -195,9 +198,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
                   }
 
                   public UiDisclosure disclosure() {
-                    return UiDisclosure.all(
-                        controllers.stream().map(c -> c.state().disclosure()).toList(),
-                        scope.disclosureLimit());
+                    return compositionDisclosure;
                   }
                 });
         for (int i = 0; i < controllers.size(); i++) {
@@ -263,6 +264,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
         compare();
         pumpPhase();
         settlePresentation();
+        // Source callbacks publish a captured lease; they must not recursively read other UiReads.
+        compositionDisclosure =
+            scope.captureDisclosure(controllers.stream().map(PreviewController::state).toList());
         var next = observe();
         if (!(cached instanceof UiObservation.Available<PreviewCompositionState>)
             || !next.equals(cached.value()))

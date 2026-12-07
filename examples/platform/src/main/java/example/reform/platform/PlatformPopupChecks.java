@@ -978,7 +978,9 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
                   },
                   PopupOptions.dialog());
         } catch (PolicyRefusal expected) {
-          budgetRefused = true;
+          budgetRefused =
+              expected.report().issues().stream()
+                  .anyMatch(issue -> issue.code().equals("ui.budget_exceeded"));
         }
         check(
             "popup state charges the original root budget and failed admission releases its child",

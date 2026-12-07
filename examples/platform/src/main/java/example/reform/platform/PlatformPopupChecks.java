@@ -311,8 +311,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
     if (stage > 0 && stage != 99 && PlatformFrameObservations.sequence() - frame < 4) return false;
     switch (stage) {
       case 0 -> {
-        originalWidth = client.getWindow().getWidth();
-        originalHeight = client.getWindow().getHeight();
+        originalWidth = client.getWindow().getScreenWidth();
+        originalHeight = client.getWindow().getScreenHeight();
         boolean before = false;
         try {
           host.popups();

@@ -45,7 +45,11 @@ public interface PopupBody {
     };
   }
 
-  /** Reuse one retained editor's original field, validation, history, and native input. */
+  /**
+   * Reuse one retained editor's original scalar field, validation, history, and native input.
+   * Enter through that editor's declared auxiliary screen. Structural and adapted native editors
+   * retain their full-page navigation and refuse this borrowing path before mounting.
+   */
   static <T, V> PopupBody field(ClientEditor<T> editor, FieldRef<T, V> field) {
     return field(editor, field, (scope, parts) -> parts.standard("field"));
   }
@@ -62,7 +66,7 @@ public interface PopupBody {
         });
   }
 
-  /** Authored order, with each original canonical control arranged once. No new editor opens. */
+  /** Authored order of original scalar controls. No new editor opens; field borrowing rules apply. */
   static <T> PopupBody fields(ClientEditor<T> editor, List<? extends FieldRef<T, ?>> fields) {
     Objects.requireNonNull(editor);
     var declared = List.copyOf(fields);

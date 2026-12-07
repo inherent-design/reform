@@ -325,20 +325,57 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       throw new IllegalArgumentException("Use a field from the actual editor schema");
     if (closed) throw new PolicyRefusal("editor.closed", "This editor is closed");
     return new ClientFieldParts<>(
-        scope,
-        bindField(scope, ref.path(), ref.type()),
-        design.inherent.reform.minecraft.client.ui.UiText.of(inputLabel(ref.path())),
-        design.inherent.reform.minecraft.client.ui.UiText.of(fieldHelp(ref.path())),
-        () -> fieldWidgets(ref.path(), false),
-        () -> fieldWidgets(ref.path(), true),
+            scope,
+            bindField(scope, ref.path(), ref.type()),
+            design.inherent.reform.minecraft.client.ui.UiText.of(inputLabel(ref.path())),
+            design.inherent.reform.minecraft.client.ui.UiText.of(fieldHelp(ref.path())),
+            () -> fieldWidgets(ref.path(), false),
+            () -> fieldWidgets(ref.path(), true),
+            () -> {
+              var control = controls.get(ref.path());
+              return control != null && control.widget() instanceof FormEditBox
+                  ? Optional.of(ClientTextInput.bind(scope, this, ref.path()))
+                  : Optional.empty();
+            },
+            key(ref.path()),
+            nativeAdapter(ref.path()))
+        .nativeBorrower(active -> borrowNativeField(scope, ref.path(), active));
+  }
+
+  private final Map<FieldPath, NativeFieldLease> borrowedNativeFields = new LinkedHashMap<>();
+
+  private void borrowNativeField(
+      design.inherent.reform.presentation.ui.UiScope scope,
+      FieldPath path,
+      java.util.function.BooleanSupplier active) {
+    scope.requireCurrent();
+    var control = controls.get(path);
+    if (closed || isCurrent() || control == null || !visibleFields.contains(path))
+      throw new PolicyRefusal(
+          "field.native_borrow_unavailable",
+          "Retain the original field through a declared auxiliary entry before borrowing it.");
+    if (!(control.shape() instanceof ValueShape.Scalar) || nativeAdapter(path) != null)
+      throw new PolicyRefusal(
+          "field.native_borrow_unsupported",
+          "Use the original full-page form for structural or adapted native editors.");
+    var prior = borrowedNativeFields.get(path);
+    if (prior != null && prior.isOpen())
+      throw new PolicyRefusal(
+          "field.native_already_borrowed", "Close the other presentation of this field first.");
+    var lease = new NativeFieldLease(scope, control.token(), active);
+    scope.onRetire(
         () -> {
-          var control = controls.get(ref.path());
-          return control != null && control.widget() instanceof FormEditBox
-              ? Optional.of(ClientTextInput.bind(scope, this, ref.path()))
-              : Optional.empty();
-        },
-        key(ref.path()),
-        nativeAdapter(ref.path()));
+          lease.revoke();
+          borrowedNativeFields.remove(path, lease);
+        });
+    borrowedNativeFields.put(path, lease);
+  }
+
+  private boolean fieldInputCurrent(FieldPath path, Object token) {
+    if (isCurrent()) return true;
+    var lease = borrowedNativeFields.get(path);
+    var control = controls.get(path);
+    return control != null && control.token() == token && lease != null && lease.admits(token);
   }
 
   private List<AbstractWidget> fieldWidgets(FieldPath path, boolean nativeOnly) {
@@ -4146,7 +4183,10 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private UiActionResult structural(FieldPath path, DraftEdit.Action edit) {
-    if (closed || !isCurrent() || !locallyAvailable(path)) return new UiActionResult.Applied();
+    var control = controls.get(path);
+    if (closed
+        || !fieldInputCurrent(path, control == null ? null : control.token())
+        || !locallyAvailable(path)) return new UiActionResult.Applied();
     var current = actions.view();
     if (pendingEdits > 0
         || saving
@@ -4156,7 +4196,14 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
         || current.snapshot().isEmpty()) return new UiActionResult.Applied();
     if (layoutChanged(current)) {
       notice = text("review_changed_form", "The form changed; review this control again.");
-      rebuildWidgets();
+      if (isCurrent()) rebuildWidgets();
+      else
+        return new UiActionResult.Refused(
+            new PolicyRefusal(
+                    "field.presentation_changed",
+                    "Return to the original form to review its changed structure.")
+                .report(),
+            Optional.empty());
       return new UiActionResult.Applied();
     }
     var before = Map.copyOf(versions);
@@ -4623,7 +4670,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
       FieldPath path, Object token, NumericInput.Change change, boolean stage) {
     var control = controls.get(path);
     if (closed
-        || !isCurrent()
+        || !fieldInputCurrent(path, token)
         || !visibleFields.contains(path)
         || control == null
         || control.token() != token
@@ -4659,7 +4706,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private UiActionResult edit(FieldPath path, Object token, String value) {
-    if (closed || !isCurrent() || !visibleFields.contains(path))
+    if (closed || !fieldInputCurrent(path, token) || !visibleFields.contains(path))
       return new UiActionResult.Applied();
     var current = controls.get(path);
     if (current == null || current.token() != token) return new UiActionResult.Applied();
@@ -5434,6 +5481,8 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
   }
 
   private void disposePresentation() {
+    borrowedNativeFields.values().forEach(NativeFieldLease::revoke);
+    borrowedNativeFields.clear();
     closeFieldComponents();
     fieldComponents = Map.of();
     sectionComponents = Map.of();

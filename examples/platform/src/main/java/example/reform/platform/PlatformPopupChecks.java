@@ -78,6 +78,8 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
   private int distanceBefore;
   private int settingsAuthors;
   private boolean closeAliasReady, closeAliasInvoked;
+  private String canonicalInput;
+  private boolean canonicalValid, canonicalCanSubmit, canonicalSourceUnchanged;
 
   private PlatformPopupChecks(ClientRegistration registration, PlatformFormProbe.Driver driver) {
     this.driver = driver;
@@ -870,6 +872,10 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
         next(37);
       }
       case 37 -> {
+        canonicalInput = input(settingsHost.screen(), "Popup distance").getValue();
+        canonicalValid = settingsEditor.view().validation().valid();
+        canonicalCanSubmit = settingsEditor.canSubmit();
+        canonicalSourceUnchanged = sameSettingsSource();
         check(
             "canonical popup field retains invalid raw input and blocks the original Save",
             input(settingsHost.screen(), "Popup distance").getValue().equals("1e-")
@@ -968,6 +974,10 @@ final class PlatformPopupChecks implements PlatformFormProbe.Scene {
     report.addProperty("borrowedBodies", borrowedBodies);
     report.addProperty("borrowedEffects", borrowedEffects);
     report.addProperty("settingsAuthors", settingsAuthors);
+    report.addProperty("canonicalInput", canonicalInput);
+    report.addProperty("canonicalValid", canonicalValid);
+    report.addProperty("canonicalCanSubmit", canonicalCanSubmit);
+    report.addProperty("canonicalSourceUnchanged", canonicalSourceUnchanged);
     report.addProperty("closeAliasReady", closeAliasReady);
     report.addProperty("closeAliasInvoked", closeAliasInvoked);
     report.add("checks", checks);

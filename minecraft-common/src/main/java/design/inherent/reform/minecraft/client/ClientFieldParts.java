@@ -88,6 +88,7 @@ public final class ClientFieldParts<V> {
   private Supplier<List<AbstractWidget>> controls;
   private Supplier<Optional<ClientTextInput>> input;
   private Supplier<List<AbstractWidget>> nativeControls;
+  private java.util.function.Consumer<java.util.function.BooleanSupplier> nativeBorrower;
 
   ClientFieldParts(
       UiScope owner,
@@ -147,6 +148,7 @@ public final class ClientFieldParts<V> {
           this.input = null;
           this.nativeControls = null;
           this.nativeAdapter = null;
+          this.nativeBorrower = null;
         });
   }
 
@@ -243,6 +245,22 @@ public final class ClientFieldParts<V> {
 
   boolean belongsTo(UiScope root) {
     return owner == root && owner.isOpen();
+  }
+
+  ClientFieldParts<V> nativeBorrower(
+      java.util.function.Consumer<java.util.function.BooleanSupplier> borrower) {
+    owner.requireCurrent();
+    nativeBorrower = Objects.requireNonNull(borrower);
+    return this;
+  }
+
+  void borrowNative(java.util.function.BooleanSupplier active) {
+    owner.requireCurrent();
+    if (nativeBorrower == null)
+      throw new design.inherent.reform.owner.PolicyRefusal(
+          "field.native_borrow_unavailable",
+          "Borrow the field through its retained client editor.");
+    nativeBorrower.accept(active);
   }
 
   String anchor() {

@@ -188,6 +188,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
               "Close the popup using this field before mounting it again.");
       }
       next.fields = Set.copyOf(identities);
+      for (var field : content.fields()) field.borrowNative(() -> isActiveMount(owned.mount));
       next.mount =
           ClientUiMount.child(
               root,
@@ -1016,7 +1017,9 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
           || !admission.allowed())
         return UiAvailability.blocked("popup.not_current", "This popup is not the active layer.");
       if (guardNeedsRetry) return UiAvailability.READY;
-      return scope.project(guardInputs, () -> options.dismissGuard().availability(request));
+      // Mounted commands already run in their declared projection. Nesting another projection
+      // here would attempt to enter a mutable phase while the row is being projected.
+      return options.dismissGuard().availability(request);
     }
 
     void updateGuard() {
@@ -1162,7 +1165,7 @@ public final class ClientPopupHost extends NativePopupViewport implements AutoCl
                   feedbackFailure = false;
                   guardNeedsRetry = false;
                   guardStamp = null;
-                  var ready = dismissalAvailability(request);
+                  var ready = scope.project(guardInputs, () -> dismissalAvailability(request));
                   if (!ready.available()) {
                     feedbackAdmission = captured;
                     feedbackPrivate = true;

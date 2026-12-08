@@ -176,19 +176,18 @@ public final class TimeLaneViews {
           case READY ->
               Component.translatableWithFallback(
                   "reform.ui.point_text_ready",
-                  "Text changes preview the selected point. Edit point requests one original edit; it does not save.");
+                  "Text previews the selected point. Edit point requests one change without saving.");
           case EDITING ->
               Component.translatableWithFallback(
                   "reform.ui.point_text_editing",
-                  "Text is local. Edit point checks both values and requests one original edit. It does not save.");
+                  "Text is a local preview. Edit point checks both values before requesting a change; it does not save.");
           case APPLIED ->
               Component.translatableWithFallback(
-                  "reform.ui.point_text_applied",
-                  "The edit was admitted. Waiting for the original owner's current value.");
+                  "reform.ui.point_text_applied", "Edit accepted. Waiting for the current point.");
           case PENDING ->
               Component.translatableWithFallback(
                   "reform.ui.point_text_pending",
-                  "The edit was requested. Check its original operation outcome; discarding text does not cancel it.");
+                  "Edit requested. Check its result; discarding this text does not cancel it.");
           case UNKNOWN ->
               Component.translatableWithFallback(
                   "reform.ui.point_text_unknown",

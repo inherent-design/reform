@@ -4,7 +4,7 @@ This repository documents and develops re:form: typed configuration, native comp
 
 ## Set up a checkout
 
-Use Git, JDK 25 to launch Gradle, an available JDK 21 toolchain for the 1.21.1 targets, and Python 3.11 or newer. The Gradle wrapper verifies its distribution checksum. `mise.toml` pins dprint, actionlint, Trivy, and git-cliff; `gradle/libs.versions.toml` and `gradle/minecraft-targets.json` own platform inputs.
+Use Git, JDK 25 to launch Gradle, an available JDK 21 toolchain for the 1.21.1 targets, and Python 3.13 or newer for the shared workflow tooling. The Gradle wrapper verifies its distribution checksum. `mise.toml` pins dprint, actionlint, Trivy, and git-cliff; `gradle/libs.versions.toml` and `gradle/minecraft-targets.json` own platform inputs.
 
 Fork the repository, create a focused branch from `main`, and install the pinned tools with `mise install`. The first build needs access to the declared dependency repositories. Use `--offline` only when those dependencies and toolchains are already available.
 

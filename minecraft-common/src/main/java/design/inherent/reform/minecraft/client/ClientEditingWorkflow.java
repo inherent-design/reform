@@ -1647,7 +1647,7 @@ public final class ClientEditingWorkflow implements AutoCloseable {
               .append(
                   Component.translatableWithFallback(
                       "reform.workflow.receipt",
-                      "Recorded receipt: %s",
+                      "Last result: %s",
                       CommitFeedback.summary(view.lastReceipt().orElseThrow())));
     return new DocumentState(
         entry.form.route(),

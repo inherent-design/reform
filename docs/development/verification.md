@@ -1,5 +1,13 @@
 # Verification
 
+## Release preparation
+
+The selected source provides the 0.7 API family and uses released shared-workflow tooling. Publication remains pending until the exact Main checks, draft inspection, and public downloads complete. The [current published packet](#current-published-coverage) remains a separate observed state.
+
+The final icon preparation candidate passes the required check/build: 2,883 Java tests, zero failures/errors, and thirty existing game-specific skips. Its eleven first runtime/source/remapping JARs are frozen. Against the prior graphics packet, only the inline fact widget and generated icon-stroke classes change in each combined runtime; button classes are exact. Client and server and Immediate artwork reproduce the author's selected workshop finals. Inline icons move up one logical pixel and reserve one additional pixel before text.
+
+Two actual NeoForge 1.21.1 setting-facts clients pass initial/fresh journeys with exported game and wrapper exits zero, original owner/save behavior, narrow/high-scale reflow, removed fixture, and no surviving owned process. Original wide and narrow images were inspected for icon placement and spacing. The high-scale image clips the fact row and therefore establishes no optical baseline claim there. Other loaders/backends retain compilation and earlier scoped native evidence; this visual correction is not a new four-target native matrix.
+
 ## Development branch qualification
 
 The development branch provides canonical schemas, role-specific settings handles, versioned recovery, a four-family control catalogue, and managed or borrowed hosts. It is not a published release. The published packet below does not provide these new APIs.

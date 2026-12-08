@@ -54,6 +54,18 @@ class GitCliffIntegration(unittest.TestCase):
         self.assertNotIn("1.0.0", notes)
         self.assertNotIn("prepare 1.1.0", notes)
 
+    def test_candidate_reservations_are_quiet_but_breaking_changes_remain(self):
+        self.commit("chore: reserve the next candidate")
+        self.commit("build: Reserve preview candidate")
+        self.commit("fix(icons): align inline glyphs")
+        self.commit("build: reserve incompatible artifact layout\n\n"
+                    "BREAKING CHANGE: consumers must update their artifact paths")
+        notes = self.cliff("--unreleased", "--strip", "all").stdout
+        self.assertNotIn("Reserve the next candidate", notes)
+        self.assertNotIn("Reserve preview candidate", notes)
+        self.assertIn("Align inline glyphs", notes)
+        self.assertIn("[breaking] Reserve incompatible artifact layout", notes)
+
     def test_prepend_preserves_published_history(self):
         original = (self.root / "CHANGELOG.md").read_text()
         self.commit("feat: expose an exact editor")

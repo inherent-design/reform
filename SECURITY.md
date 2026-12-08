@@ -1,12 +1,12 @@
 # Security reporting
 
-Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/mannie-exe/reform/security/advisories/new). Include the tested artifact, reproduction, affected authority/data boundary and expected behavior. Keep credentials, player data and exploit details out of public issues.
+Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/inherent-design/reform/security/advisories/new). Include the tested artifact, reproduction, affected authority/data boundary and expected behavior. Keep credentials, player data and exploit details out of public issues.
 
 Report the exact re:form artifact checksum and source revision. The target matrix covers Minecraft 1.21.1 on Java 21 and Minecraft 26.3 on Java 25, each on NeoForge and Fabric. Qualify a fix against the affected library APIs, input boundaries, and native versions.
 
 ## Automated checks and release policy
 
-`mise run check:security` resolves separate Gradle inventories for the neutral core and every checked native target, retains the full HIGH/CRITICAL Trivy report, reviews dependency ownership, and scans source for secrets. The same policy runs for CI changes, release tags, the weekly schedule and explicit dispatch.
+`mise run check:security` resolves separate Gradle inventories for the neutral core and every checked native target, retains the HIGH/CRITICAL Trivy report selected by `trivy.yaml`, reviews dependency ownership, and scans source for secrets. The shared security entry uses the same caller configuration for build checks, release preparation, weekly inventory-only checks, and explicit dispatch. Scanner severity belongs in `trivy.yaml`; filtered findings are not claimed reviewed.
 
 `security-policy.json` classifies exact reviewed Minecraft/loader package versions as provided-runtime advisories. Their findings remain in both the original scanner JSON and the ownership summary; they do not automatically block a re:form release. This is an accepted dependency-ownership boundary, not a claim that these vulnerabilities are unreachable or fixed. The library does not replace the host's dependencies.
 
@@ -14,7 +14,7 @@ Unclassified or re:form-owned HIGH/CRITICAL findings still block. Secrets and sc
 
 The GitHub security job retains the raw dependency report and classification summary, including on failure, and presents the dependency counts in its job summary. It does not upload raw secret matches as an artifact. `--exit-code 0` on the raw dependency scan permits collecting vulnerability findings; the subsequent ownership gate determines release failure. It does not waive scanner execution errors. Source secrets retain their own failure status. The local command stops at a failed check, so later checks are not implied to have run.
 
-Renovate proposes dependency and SHA-pinned action updates for manual review. Changes to DFU, Gson or the native toolchain require the affected checks described in [publishing](docs/publishing.md). Keep build pins and runtime compatibility ranges separate.
+Renovate uses the released shared preset: Monday before 9 a.m. in Los Angeles, at most three open PRs, and no automerge. Local rules retain game-owned pins and formatting groups. Configuration alone does not establish that the GitHub App has access or is running. Shared-tooling pins and generated wrappers must be upgraded together; Renovate does not change them independently. Changes to DFU, Gson or the native toolchain require the affected checks described in [publishing](docs/publishing.md). Keep build pins and runtime compatibility ranges separate.
 
 Follow [runtime admission](docs/development/runtime-admission.md) when widening an installed window. Admission permits an attempt; it neither classifies a newly encountered package/version under `security-policy.json` nor proves vulnerability remediation. Preserve mandatory integrity requirements and the distinction between a safe optional fallback and a failure that must stop before effects.
 

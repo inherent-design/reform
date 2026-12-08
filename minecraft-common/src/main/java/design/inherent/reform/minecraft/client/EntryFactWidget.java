@@ -44,12 +44,12 @@ final class EntryFactWidget extends NativeChoiceWidget {
   }
 
   int iconWidth() {
-    return icon == ClientEntryFacts.Icon.NONE || getWidth() < 14 ? 0 : 10;
+    return icon == ClientEntryFacts.Icon.NONE || getWidth() < 15 ? 0 : 11;
   }
 
   int preferredWidth() {
     return Minecraft.getInstance().font.width(getMessage())
-        + (icon == ClientEntryFacts.Icon.NONE ? 0 : 10)
+        + (icon == ClientEntryFacts.Icon.NONE ? 0 : 11)
         + 2;
   }
 
@@ -69,7 +69,7 @@ final class EntryFactWidget extends NativeChoiceWidget {
         theme.color(failure ? ClientTheme.TextRole.ERROR : ClientTheme.TextRole.INFORMATION);
     int x = getX() + 1;
     int y = getY() + 1;
-    if (iconWidth() > 0) drawIcon(canvas, x, y, color);
+    if (iconWidth() > 0) drawIcon(canvas, x, y - 1, color);
     var lines = client.font.split(getMessage(), Math.max(1, getWidth() - iconWidth() - 2));
     for (int i = 0; i < lines.size(); i++)
       canvas.drawArgb(

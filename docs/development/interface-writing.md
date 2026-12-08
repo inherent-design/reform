@@ -33,7 +33,7 @@ Describe what is known. Saved, applied, staged, partial, failed, and unknown are
 
 Prefer “Saved; changes are not confirmed as applied” to a generic failure that implies nothing was written. Prefer “The result is unknown. Review it before trying again” to an instruction to retry a possibly completed write. A cancellation request does not prove rollback or that active work has stopped.
 
-For a problem, name the affected action or value, explain the consequence, and provide an available recovery step. Avoid blame, alarm, apologies, and admonitions such as “do not repeat it blindly.” Do not suggest a button, restart, reload, or retry that the current context cannot provide safely.
+For a problem, lead with the failed action or affected value, explain the useful cause or consequence, and provide an available recovery step. Distinguish failure, a pre-entry refusal, and a held uncertain outcome. Do not describe every omitted or idle action as a warning. Avoid blame, alarm, apologies, and admonitions such as “do not repeat it blindly.” Do not suggest a button, restart, reload, or retry that the current context cannot provide safely.
 
 Keep missing, invalid, unavailable, stale, unknown, and deliberately disabled states distinct. Derive feedback and action eligibility from structured observations, not translated captions. The same caption can accompany changed Retry availability. A failed read must not be described as an empty value or repaired by silently loading defaults.
 
@@ -45,7 +45,7 @@ In routine feedback, use save, settings, changes, and result before persistence,
 
 ## Translation and accessibility
 
-Keep translation keys stable when their meaning is unchanged. Built-in translatable fallbacks must have the same meaning and argument contract as an overridden translation. Keep user-authored values and machine identifiers out of translated templates except as explicit arguments.
+Keep translation keys stable when their meaning is unchanged. Keep placeholders, argument order, codes, and structured fields stable; derive human and machine output from the same observation. Built-in translatable fallbacks must have the same meaning and argument contract as an overridden translation. Keep user-authored values and machine identifiers out of translated templates except as explicit arguments.
 
 Use native Components and narration paths. Retain errors and recovery information as text; color or a disabled button alone is insufficient. Avoid relying on a symbol without an accessible label. Preserve keyboard focus, retained input, and measured wrapping when wording or language changes.
 

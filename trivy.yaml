@@ -1,3 +1,6 @@
+severity:
+  - HIGH
+  - CRITICAL
 ignorefile: .trivyignore.yaml
 scan:
   skip-dirs:

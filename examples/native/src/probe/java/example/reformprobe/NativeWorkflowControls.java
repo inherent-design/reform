@@ -640,7 +640,7 @@ final class NativeWorkflowControls {
                 .orElseThrow()
                 .summary()
                 .getString()
-                .contains("Recorded receipt:"));
+                .contains("Last result:"));
         GLFW.glfwGetWindowSize(client.getWindow().getWindow(), windowWidth, windowHeight);
         guiScale = client.options.guiScale().get();
         client.options.guiScale().set(3);

@@ -1,27 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "github>inherent-design/mc-mod-workflows#v0.2.0"
   ],
-  "configMigration": true,
-  "schedule": [
-    "before 9am on monday"
-  ],
-  "timezone": "America/Los_Angeles",
-  "automerge": false,
-  "prConcurrentLimit": 5,
   "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/.github/workflows/.*\\.yml$/"
-      ],
-      "matchStrings": [
-        "version: (?<currentValue>v[0-9.]+) # renovate: depName=(?<depName>[^\\s]+)"
-      ],
-      "datasourceTemplate": "github-releases"
-    },
     {
       "customType": "regex",
       "managerFilePatterns": [
@@ -42,26 +24,6 @@
         "com.google.code.gson:gson"
       ],
       "enabled": false
-    },
-    {
-      "description": "Keep CI runtime majors as explicit compatibility targets",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchDatasources": [
-        "java-version"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "Review JUnit and its platform as one test boundary",
-      "matchPackageNames": [
-        "/^org\\.junit[.:]/"
-      ],
-      "groupName": "JUnit"
     },
     {
       "description": "Review shared Java formatting updates together",

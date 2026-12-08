@@ -6,7 +6,7 @@ The [bitmap catalog](../../minecraft-common/src/main/resources/assets/reform/ico
 
 ## Setting facts
 
-`ClientEntryFacts.Icon` retains its existing constants and semantics. The native fact widget draws the catalog's 8×8 strokes within its existing 10-pixel gutter. Very narrow rows can omit the glyph while retaining their text. Theme supporting-text color also colors these strokes; no font or texture lookup is required during drawing.
+`ClientEntryFacts.Icon` retains its existing constants and semantics. The native fact widget draws the catalog's 8×8 strokes within an 11-pixel gutter, with a three-pixel gap before the text. The icon starts one logical pixel above the text drawing origin to align with the font. Button icons retain their own centered placement. Very narrow rows can omit the glyph while retaining their text. Theme supporting-text color also colors these strokes; no font or texture lookup is required during drawing.
 
 Reload and Restart have separate designs. Reopen and Next join also have separate designs. Their visible application labels remain authoritative. Server and Dedicated server share a drawing, with “only” retained in the dedicated label. `NONE` draws nothing.
 

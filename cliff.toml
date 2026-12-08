@@ -29,6 +29,8 @@ split_commits = false
 protect_breaking_commits = true
 commit_parsers = [
     { message = '^Merge ', skip = true },
+    # Version-only candidate reservations are bookkeeping; breaking footers remain protected.
+    { message = '^(chore|build)(\([^)]*\))?: [Rr]eserve ', group = "Maintenance", skip = true },
     # Breaking commits bypass skip, but still require a group under strict matching.
     { message = '^chore\(release\):', group = "Maintenance", skip = true },
     { message = '^feat(\([^)]+\))?!?:', group = "Features" },

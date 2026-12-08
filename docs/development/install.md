@@ -2,7 +2,7 @@
 
 Use one combined artifact for your exact Minecraft and loader target. A mod author needs the target's runtime Java and build tooling; [contributor setup](../../CONTRIBUTING.md#set-up-a-checkout) is only for working on re:form itself.
 
-The canonical schema, host, and catalogue examples require the **0.7 API family**. Older public artifacts do not provide these methods. Until a matching release exists, use the exact reviewed development candidate and its explicitly selected Maven repository.
+The canonical schema, host, and catalogue examples require the **0.7 API family**. Select an available release containing those APIs; [verification](verification.md#current-published-coverage) records public availability. Unpublished trials require an exact reviewed candidate and an explicitly selected repository, as described below.
 
 Generate the source projects with Python 3.11 or newer. Launch their Gradle wrapper with JDK 25; the generated build selects Java 21 or 25 for its target. Install the selected toolchain or allow Gradle to provision it before building. These launcher and generator requirements are separate from the installed game's runtime Java.
 

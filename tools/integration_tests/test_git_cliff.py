@@ -102,6 +102,7 @@ class GitCliffIntegration(unittest.TestCase):
         notes = result.stdout
         self.assertIn("### Maintenance", notes)
         self.assertIn("[breaking] Change artifact layout", notes)
+        self.assertIn("consumers must use the new artifact layout", notes)
 
 
 if __name__ == "__main__":

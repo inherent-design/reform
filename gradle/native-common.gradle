@@ -110,14 +110,14 @@ publishing {
             from components.java
             pom {
                 name = 're:form'
-                description = 'Native configuration, components, and interaction services for Minecraft mods'
-                url = 'https://github.com/mannie-exe/reform'
+                description = 'A configuration and UI component library for Minecraft mods.'
+                url = 'https://github.com/inherent-design/reform'
                 licenses { license { name = 'Apache License, Version 2.0'; url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'; distribution = 'repo' } }
                 developers { developer { id = 'inherent-design'; name = 'inherent.design contributors'; organization = 'inherent.design' } }
                 scm {
-                    url = 'https://github.com/mannie-exe/reform'
-                    connection = 'scm:git:https://github.com/mannie-exe/reform.git'
-                    developerConnection = 'scm:git:ssh://git@github.com/mannie-exe/reform.git'
+                    url = 'https://github.com/inherent-design/reform'
+                    connection = 'scm:git:https://github.com/inherent-design/reform.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/inherent-design/reform.git'
                 }
             }
         }

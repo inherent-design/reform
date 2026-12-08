@@ -6,7 +6,7 @@ A configuration and UI component library for Minecraft mods.
 
 Build a settings menu with validation, Undo/Redo, review, and explicit saving, or build a standalone screen with local state and reusable components. re:form keeps the editable draft, saved data, and running values distinct, so a successful save does not imply that a runtime change has been applied.
 
-The library also provides strict value definitions and codecs, file and native settings bindings, responsive layouts, selectors, previews, and parameter/time controls. [API coverage](docs/development/coverage.md) lists their contracts and limits.
+The library also provides strict value definitions and codecs, explicit schema migration and recovery, file and native settings bindings, responsive layouts, dialogs/popovers, selectors, changing previews, and parameter/time controls. [API coverage](docs/development/coverage.md) lists their contracts and limits.
 
 ## Choose an integration
 

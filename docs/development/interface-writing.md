@@ -37,6 +37,12 @@ For a problem, lead with the failed action or affected value, explain the useful
 
 Keep missing, invalid, unavailable, stale, unknown, and deliberately disabled states distinct. Derive feedback and action eligibility from structured observations, not translated captions. The same caption can accompany changed Retry availability. A failed read must not be described as an empty value or repaired by silently loading defaults.
 
+## Preview feedback and facts
+
+Keep routine preparation and frame transitions quiet. The shared delayed loading mark has one stable accessible name; it does not narrate each animation phase. Report actual unavailable, refused, failed, cancelled, or empty results without describing them as loading. Proven equality quietly omits a redundant comparison pane. [Preview presentation](changing-previews.md) owns the timing, optional sections, and retained-control contract.
+
+Routine setting-fact tooltips use the complete labeled summary. Keep authored detail in Information and narration, and retain actionable status/error help. Optional headings, buttons, and help placement do not remove required diagnostics or original command guards. A smaller preview changes its offered area, not its subject, camera, or authority.
+
 ## Names and technical detail
 
 Use declared field labels and profile titles when available. Preserve resource IDs, serialized field names, paths, enum codes, and operation identities for diagnostics and accurate identification. Human labels do not replace those identities or grant authority.

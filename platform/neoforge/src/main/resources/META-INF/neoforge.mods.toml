@@ -1,7 +1,7 @@
 modLoader="javafml"
 loaderVersion="${fmlVersionRange}"
 license="Apache-2.0"
-issueTrackerURL="https://github.com/mannie-exe/reform/issues"
+issueTrackerURL="https://github.com/inherent-design/reform/issues"
 
 [[mods]]
 modId="reform"
@@ -9,8 +9,8 @@ version="${version}"
 displayName="re:form"
 ${menuLogo}
 authors="inherent.design contributors"
-displayURL="https://github.com/mannie-exe/reform"
-description='''Native configuration, components, and interaction services for Minecraft mods.'''
+displayURL="https://github.com/inherent-design/reform"
+description='''A configuration and UI component library for Minecraft mods.'''
 
 [[mixins]]
 config="reform.client.mixins.json"

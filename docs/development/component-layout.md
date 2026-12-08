@@ -2,6 +2,18 @@
 
 Use measured rows, frames, browsers, and grids to place existing mounted controls. Start with [component mounting](components.md); layout does not create a document, command, or scroll owner.
 
+## Start with the host and reading order
+
+The host supplies the usable body bounds, lifecycle, and native input/render wiring. Settings workflows, document-free managed screens, and caller-owned mounts use the same component layout. Their available body differs after screen chrome, navigation, and Information are measured. A dialog or popover supplies a smaller body through the [same host services](popup-hosts.md). See [screen construction](first-screen.md) to choose the owning or borrowed path.
+
+Declare one retained `ViewSpec` hierarchy in authored reading order. Schema/data paths, navigation destinations, and visual groups have separate identities; a box does not create another editor or Save scope. Window changes remeasure the mounted controls rather than rerunning their author or preparing graphics. Focus and capture remain with the same admitted control; removal or withdrawal still cancels its interaction.
+
+Choose a column for vertical order, a row for width-based adjacency, and a browser when adjacency must also fit the usable body height. Frames supply finite size offers and alignment. Explicit grids supply tracks and spans. Action rows wrap their own ordered controls. The sections below define each contract.
+
+Responsive thresholds follow minimum/preferred/maximum offers, grow/shrink weights, actual wrapped text, spacing, and the host's logical GUI size. They are not one global screen-width switch. For example, two shrinkable columns with minima of 180 and 220 plus an 8-unit gap need 408 usable width units to stay adjacent; a browser can still stack them when the measured adjacent height exceeds its body offer. This is an illustrative calculation, not a library breakpoint constant. Larger GUI scale and longer translations can change the result. Required content remains scrollable rather than being hidden or shrunk below its usable minimum.
+
+Grow/shrink weights distribute spare space within the declared bounds. They do not guarantee fixed percentages at every width. Choose related minimums and preferred widths alongside a weight preference, and retain authored-order fallback. Preview height, camera framing, and outer column width remain separate choices.
+
 ## Measured blocks and action rows
 
 In the shared layout, shared choice lists and query inputs use labelled blocks: label/help above the control, with the single primary control filling the offered content width. They use their own block layout rather than a generated setting row's side-by-side label/control tracks. The existing native control, source, selection, query buffer, caret, and focus identity are retained. A narrower offer changes geometry, not admitted results or the ID domain.

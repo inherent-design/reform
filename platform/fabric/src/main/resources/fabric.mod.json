@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "re:form",
   "icon": "assets/reform/logo.png",
-  "description": "Native configuration, components, and interaction services for Minecraft mods.",
+  "description": "A configuration and UI component library for Minecraft mods.",
   "authors": [
     "inherent.design contributors"
   ],
@@ -32,8 +32,8 @@
     "java": ">=${javaVersion}"
   },
   "contact": {
-    "homepage": "https://github.com/mannie-exe/reform",
-    "issues": "https://github.com/mannie-exe/reform/issues"
+    "homepage": "https://github.com/inherent-design/reform",
+    "issues": "https://github.com/inherent-design/reform/issues"
   },
   "breaks": {
     "jei": [

@@ -45,7 +45,7 @@ For an unpublished trial, `./gradlew :<target>:publishMavenJavaPublicationToStag
 
 ## CI and release procedure
 
-[mod-workflows.json](../mod-workflows.json) selects one released `mc-mod-workflows` commit. Generated build, release, security, and provider wrappers use that exact pin. The [shared adoption guide](https://github.com/inherent-design/mc-mod-workflows/blob/v0.2.0/docs/adoption.md) owns tooling upgrades; re:form retains its build, target, security, and native checks.
+[mod-workflows.json](../mod-workflows.json) selects one released `mc-mod-workflows` commit. Generated build, release, security, and provider wrappers use that exact pin. The [shared adoption guide](https://github.com/inherent-design/mc-mod-workflows/blob/v0.2.1/docs/adoption.md) owns tooling upgrades; re:form retains its build, target, security, and native checks.
 
 `python3 tools/workflows.py validate` resolves configuration without building. To upgrade, change the reviewed full SHA, run `python3 tools/workflows.py wrappers`, inspect the diff, and run `python3 tools/workflows.py wrappers --check` plus affected checks. The helper uses an explicitly supplied clean checkout or retrieves that exact public commit into its ignored cache. Keep local provider repositories out of release builds.
 

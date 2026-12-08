@@ -35,6 +35,7 @@ re:form provides a neutral configuration and interaction core, native Minecraft 
 - [Interface writing](interface-writing.md) and [numeric presentation](numbers.md): accessible labels, feedback, units, and exact numeric meaning.
 - [References](references.md), [dependencies](dependencies.md), [recipe links](recipe-links.md), and [search reporting](search-reporting.md): cached selection and source-backed lookup.
 - [Preview preparation](previews.md), [rendering adapters](preview-rendering.md), and [mounted preview controls](component-previews.md): captured inputs, graphics work, resources, and interface wiring.
+- [Compare sources and submit changing poses](changing-previews.md): independent branches, optional preview sections, grouped frame admission, and focused descriptions.
 
 The settings workspace owns its native shell and retained editing lifecycle. A caller-owned `ClientUiMount` instead borrows an explicitly supplied screen, thread, context, and lifetime. Neither path creates a second source, accepted-value cell, or application writer.
 
@@ -68,7 +69,3 @@ Run root verification and a native launch sequentially when both compile the sam
 
 - [Publishing](../publishing.md): checked artifacts, GitHub drafts, and release gates.
 - [Provider promotion](provider-promotion.md): plan, upload, reconcile, and verify unchanged release assets.
-
-## Composed previews
-
-[Compare sources and submit changing poses](changing-previews.md) covers source branches, grouped frame admission, and focused descriptions. The [design contract](../design/preview-composition.md) owns invariants and acceptance; [verification](verification.md#graphics-composition) distinguishes implementation checks from native qualification.

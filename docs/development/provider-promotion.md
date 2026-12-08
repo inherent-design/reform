@@ -4,6 +4,8 @@ Provider promotion copies inspected GitHub release files to the configured servi
 
 ## Configuration and access
 
+The shared configuration explicitly binds the catalog role `CURSEFORGE_API_TOKEN` to the organization secret `CURSEFORGE_API_KEY`. Generated wrappers carry that binding from `providers.secretNames`; no duplicate secret, implicit alias, or author-token substitution is required. Local CLI invocations use the canonical environment role.
+
 [release-providers.json](../../release-providers.json) owns destination project IDs, the environment policy, and explicit dependency identities. The release tag's target matrix and version catalog supply game, loader, Java, and filename selection. Current operational tools read those files as data from the tagged commit; they do not execute historical release code.
 
 Fabric API is required for Fabric targets. Mod Menu, JEI, and selected EMI integrations are optional relationships. Provider relationships cannot express every loader version predicate; the packaged metadata remains authoritative. A missing or rejected relationship stops publication. The uploader never removes it or widens target tags to make a request succeed.

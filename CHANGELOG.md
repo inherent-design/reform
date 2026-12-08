@@ -49,7 +49,7 @@
 - Integrate modal layers with the original native hosts
 - Admit original fields and lifecycle-aware popup commands
 - Compose bounded changing previews
-- **release:** [breaking] Finalize authoring, reviewed icons, and shared delivery Schema and FieldRef are the canonical definition path, and ClientUiMount.builder replaces positional host construction. Consumers must adopt the 0.7 authoring API. Java source migration does not change stored formats or grant application authority.
+- **release:** [breaking] Finalize authoring, reviewed icons, and shared delivery. Schema and FieldRef are the canonical definition path, and ClientUiMount.builder replaces positional host construction. Consumers must adopt the 0.7 authoring API. Java source migration does not change stored formats or grant application authority.
 
 ### Fixes
 
@@ -87,6 +87,7 @@
 - Keep matching preview branches quiet
 - **ci:** Invoke the native Gradle wrapper on Windows
 - **changelog:** Retain breaking migration explanations
+- **changelog:** Separate migration explanations from titles
 
 ### Refactoring
 

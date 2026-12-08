@@ -570,22 +570,42 @@ public final class PreviewController<T, S> implements AutoCloseable {
 
     /** Declare once before mounting; geometry reflow retains the original branch leaves. */
     public ViewSpec content(PreviewPresentation presentation) {
+      scope.requireCurrent();
       Objects.requireNonNull(presentation);
-      return Views.section(
-          "preview-composition",
-          UiText.of(title),
-          List.of(
-              subjects.content(),
-              panes("panes", presentation),
-              controllers.getFirst().cameraActions(),
-              Views.text(
-                  "navigation-help",
-                  UiText.of(Component.empty()),
-                  UiText.of(ClientGraphicHost.navigationHelp()))));
+      var content = new ArrayList<ViewSpec>();
+      if (presentation.sections().contains(PreviewPresentation.Section.SUBJECT_CONTROLS))
+        content.add(subjectControls());
+      content.add(panes("panes", presentation));
+      if (presentation.sections().contains(PreviewPresentation.Section.CAMERA_ACTIONS))
+        content.add(cameraControls());
+      if (presentation.sections().contains(PreviewPresentation.Section.NAVIGATION_HELP))
+        content.add(navigationHelp());
+      return presentation.sections().contains(PreviewPresentation.Section.TITLE)
+          ? Views.section("preview-composition", UiText.of(title), content)
+          : Views.column("preview-composition", content);
+    }
+
+    /** Original subject content; mount here or in the complete content, never both. */
+    public ViewSpec subjectControls() {
+      scope.requireCurrent();
+      return subjects.content();
+    }
+
+    /** Shared actions using the original baseline controller's guarded camera commands. */
+    public ViewSpec cameraControls() {
+      scope.requireCurrent();
+      return controllers.getFirst().cameraControls();
+    }
+
+    /** Shared keyboard and pointer guidance; viewport narration remains independent. */
+    public ViewSpec navigationHelp() {
+      scope.requireCurrent();
+      return controllers.getFirst().navigationHelp();
     }
 
     /** Pane-only embedding over the same original interests; do not mount a second copy. */
     public ViewSpec panes(String identity, PreviewPresentation presentation) {
+      scope.requireCurrent();
       Objects.requireNonNull(presentation);
       var panes = new ArrayList<ViewSpec>();
       for (int i = 0; i < branches.size(); i++) {
@@ -596,26 +616,19 @@ public final class PreviewController<T, S> implements AutoCloseable {
           viewport =
               Views.viewport(
                   "viewport-height", presentation.viewportHeight().orElseThrow(), viewport);
+        var content = new ArrayList<ViewSpec>();
+        content.add(
+            Views.text(
+                "status",
+                UiText.of(Component.empty()),
+                UiText.from(controller.state(), PreviewController::message)));
+        content.add(viewport);
+        if (presentation.sections().contains(PreviewPresentation.Section.PREPARATION_ACTIONS))
+          content.add(controller.preparationActions());
         var pane =
-            Views.section(
-                branch.key(),
-                UiText.of(branch.title()),
-                List.of(
-                    Views.text(
-                        "status",
-                        UiText.of(Component.empty()),
-                        UiText.from(controller.state(), PreviewController::message)),
-                    viewport,
-                    Views.actions(
-                        "preparation",
-                        List.of(
-                            Views.action(
-                                "prepare", text("Prepare preview"), text(""), controller.prepare()),
-                            Views.action(
-                                "cancel",
-                                text("Cancel preparation"),
-                                text(""),
-                                controller.cancel())))));
+            presentation.sections().contains(PreviewPresentation.Section.TITLE)
+                ? Views.section(branch.key(), UiText.of(branch.title()), content)
+                : Views.column(branch.key(), content);
         panes.add(
             branch.role() == PreviewBranch.Role.CANDIDATE
                 ? Views.show(
@@ -850,33 +863,58 @@ public final class PreviewController<T, S> implements AutoCloseable {
                           Component.translatableWithFallback(
                               "reform.ui.preview_image_policy",
                               "The preview may use a smaller draw area to stay within its image allowance.")))));
-    return Views.section(
-        "preview",
-        UiText.of(title),
-        List.of(
-            subjects.content(),
-            Views.text(
-                "preview-basis",
-                UiText.of(Component.empty()),
-                UiText.from(status, value -> Component.literal(value.basisLabel()))),
-            Views.text(
-                "preview-status",
-                UiText.of(Component.empty()),
-                UiText.from(status, PreviewController::message)),
-            viewport,
-            Views.actions(
-                "preparation",
-                List.of(
-                    Views.action("prepare", text("Prepare preview"), text(""), prepare()),
-                    Views.action("cancel", text("Cancel preparation"), text(""), cancel()))),
-            Views.text(
-                "navigation-help",
-                UiText.of(Component.empty()),
-                UiText.of(ClientGraphicHost.navigationHelp())),
-            cameraActions()));
+    var content = new ArrayList<ViewSpec>();
+    if (presentation.sections().contains(PreviewPresentation.Section.SUBJECT_CONTROLS))
+      content.add(subjectControls());
+    content.add(
+        Views.text(
+            "preview-basis",
+            UiText.of(Component.empty()),
+            UiText.from(status, value -> Component.literal(value.basisLabel()))));
+    content.add(
+        Views.text(
+            "preview-status",
+            UiText.of(Component.empty()),
+            UiText.from(status, PreviewController::message)));
+    content.add(viewport);
+    if (presentation.sections().contains(PreviewPresentation.Section.PREPARATION_ACTIONS))
+      content.add(preparationActions());
+    if (presentation.sections().contains(PreviewPresentation.Section.NAVIGATION_HELP))
+      content.add(navigationHelp());
+    if (presentation.sections().contains(PreviewPresentation.Section.CAMERA_ACTIONS))
+      content.add(cameraControls());
+    return presentation.sections().contains(PreviewPresentation.Section.TITLE)
+        ? Views.section("preview", UiText.of(title), content)
+        : Views.column("preview", content);
   }
 
-  private ViewSpec cameraActions() {
+  /** Original subject content; declare once in the mounted tree. */
+  public ViewSpec subjectControls() {
+    require();
+    return subjects.content();
+  }
+
+  /** Original guarded Prepare/Cancel commands, independent of their visual placement. */
+  private ViewSpec preparationActions() {
+    return Views.actions(
+        "preparation",
+        List.of(
+            Views.action("prepare", text("Prepare preview"), text(""), prepare()),
+            Views.action("cancel", text("Cancel preparation"), text(""), cancel())));
+  }
+
+  /** Shared guidance content; omitting it does not remove the viewport's keyboard behavior. */
+  public ViewSpec navigationHelp() {
+    require();
+    return Views.text(
+        "navigation-help",
+        UiText.of(Component.empty()),
+        UiText.of(ClientGraphicHost.navigationHelp()));
+  }
+
+  /** Original guarded camera commands; ready, source, and retirement checks remain in force. */
+  public ViewSpec cameraControls() {
+    require();
     return Views.actions(
         "camera",
         List.of(

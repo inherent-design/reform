@@ -33,6 +33,14 @@ The [first delivery](https://github.com/inherent-design/reform/actions/runs/4800
 
 ## Preview presentation candidate
 
+Development candidate `0.8.0-dev.5` extends the frozen dev.4 baseline with optional section selection and reusable original-owner subject, camera, and help content. Its required four-target check/build and independent packaged consumers pass. The fifteen presentation/loading/status/spinner tests execute per target. The configured security review has zero blocking findings, thirty reviewed host advisories, and zero secrets.
+
+The affected NeoForge 1.21.1 case inspects all thirty-two section declarations and mounts one custom arrangement with no optional pane headings or preparation buttons. Required invalid-candidate diagnostics and native role narration remain; original controls are placed once, with accessible external preparation actions. The shared camera refuses before preparation, changes the original camera when ready without new preparation, and refuses after retirement. Paired phase40/40, source/READ withdrawal, history, narrow/scaled reflow, hide/reopen, and all three final zero ledgers pass. All eleven original captures and actual runtime witnesses are retained; the paired and narrow originals were visually inspected. Other native targets and all thirty-two mounted combinations were not run for this delta. The wrapper exits normally and the exact owned JVM is independently absent; its child exit code is unexported.
+
+The spinner, fact glyphs, and fact-tooltip source remain unchanged from dev.4; their preceding native evidence is retained below rather than recast as dev.5 execution.
+
+### Preserved dev.4 baseline
+
 Development candidate `0.8.0-dev.4` adds the explicit immutable presentation declaration, automatic/stacked panes, delayed shared loading feedback, revised authored fact glyphs, and summary-only routine fact tooltips. It is not a public release. The original branch, source, subject, camera, frame, native-use, and budget contracts remain in force. [Migration](../migration.md#preview-presentation-api) owns the source changes.
 
 | Boundary                    | Observation                                                                                                                                                                                                                                                                                                                                    | Limit                                                                                                                                                                                                       |

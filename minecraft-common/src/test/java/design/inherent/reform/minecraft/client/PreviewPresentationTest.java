@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import design.inherent.reform.presentation.UiHostEnvironment;
 import design.inherent.reform.presentation.UiLayout;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PreviewPresentationTest {
@@ -14,6 +16,7 @@ class PreviewPresentationTest {
     assertEquals(PreviewPresentation.PaneLayout.AUTOMATIC, presentation.layout());
     assertTrue(presentation.viewportHeight().isEmpty());
     assertEquals(UiHostEnvironment.Motion.NORMAL, presentation.motion());
+    assertEquals(Set.of(PreviewPresentation.Section.values()), presentation.sections());
   }
 
   @Test
@@ -37,18 +40,47 @@ class PreviewPresentationTest {
   void missingDeclarationPartsRefuseInsteadOfSilentlyChoosingAnotherPolicy() {
     assertThrows(
         NullPointerException.class,
-        () -> new PreviewPresentation(null, Optional.empty(), UiHostEnvironment.Motion.NORMAL));
+        () ->
+            new PreviewPresentation(
+                null, Optional.empty(), UiHostEnvironment.Motion.NORMAL, Set.of()));
     assertThrows(
         NullPointerException.class,
         () ->
             new PreviewPresentation(
-                PreviewPresentation.PaneLayout.AUTOMATIC, null, UiHostEnvironment.Motion.NORMAL));
+                PreviewPresentation.PaneLayout.AUTOMATIC,
+                null,
+                UiHostEnvironment.Motion.NORMAL,
+                Set.of()));
     assertThrows(
         NullPointerException.class,
         () ->
             new PreviewPresentation(
-                PreviewPresentation.PaneLayout.AUTOMATIC, Optional.empty(), null));
+                PreviewPresentation.PaneLayout.AUTOMATIC, Optional.empty(), null, Set.of()));
     assertThrows(
         NullPointerException.class, () -> PreviewPresentation.standard().withViewportHeight(null));
+    assertThrows(
+        NullPointerException.class, () -> PreviewPresentation.standard().withSections(null));
+    assertThrows(
+        NullPointerException.class,
+        () -> PreviewPresentation.standard().withSections(java.util.Collections.singleton(null)));
+  }
+
+  @Test
+  void selectionIsDefensiveImmutableAndIndependentOfGeometryAndMotion() {
+    var selected = EnumSet.of(PreviewPresentation.Section.TITLE);
+    var original = PreviewPresentation.standard();
+    var custom = original.withSections(selected);
+    selected.clear();
+    assertEquals(Set.of(PreviewPresentation.Section.TITLE), custom.sections());
+    assertThrows(UnsupportedOperationException.class, () -> custom.sections().clear());
+    assertEquals(Set.of(PreviewPresentation.Section.values()), original.sections());
+    assertEquals(
+        custom.sections(),
+        custom
+            .withLayout(PreviewPresentation.PaneLayout.STACKED)
+            .withViewportHeight(UiLayout.Offer.fixed(120))
+            .withMotion(UiHostEnvironment.Motion.REDUCED)
+            .sections());
+    assertTrue(custom.withSections(Set.of()).sections().isEmpty());
   }
 }

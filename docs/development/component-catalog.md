@@ -80,4 +80,4 @@ The [headless](../../examples/headless/README.md) and [native](../../examples/pl
 
 ## Graphics composition
 
-[Independent preview branches and changing poses](changing-previews.md) extend the existing graphic capability. `composition.content(presentation)` includes subject, pane, camera, and help controls; `Views.preview(key, composition, presentation)` supplies only the responsive pane group. Both paths use the same actual host and single-attachment leaves. Qualification remains separate from the component declaration.
+[Independent preview branches and changing poses](changing-previews.md) extend the existing graphic capability. `composition.content(presentation)` includes its selected subject, pane, camera, and help controls; `Views.preview(key, composition, presentation)` supplies only the responsive pane group. Use `presentation.withSections(...)` to omit optional headings or actions; required diagnostics remain. The controller and composition also expose shared subject, camera, and help content for custom placement. Both paths use the same actual host and single-attachment leaves. Qualification remains separate from the component declaration.

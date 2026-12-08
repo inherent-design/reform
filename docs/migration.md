@@ -14,6 +14,8 @@ The 0.8 preview presentation API is a source break from 0.7. Replace no-argument
 
 This changes no stored schema, settings file, source owner, camera, frame port, or runtime application. Original 0.7 controllers and frame capabilities keep their admission and retirement semantics. Routine loading becomes quiet until the shared 800 ms threshold; meaningful diagnostics remain. [The guide](development/changing-previews.md) owns geometry, host motion, and lifecycle details. The selected development candidate's actual qualification is recorded separately; no public 0.8 release is implied.
 
+The direct `PreviewPresentation` constructor takes a fourth component, `Set<Section>`; use `standard()` and `withSections(...)` for ordinary authoring. Standard selects all five optional sections. `subjectControls()`, `cameraControls()`, and `navigationHelp()` expose original-owner content on controllers and compositions. Custom pane layouts can omit optional headings or preparation actions while retaining required status and viewport accessibility. This does not change stored settings or automatic-preparation rules.
+
 ## Canonical schema and host APIs
 
 The 0.7 API family is source-incompatible with the previous complete-definition and positional-mount APIs. `Schema<T>` replaces `DocumentDefinition<T>` as the actual complete definition; use `Schema.record` or `Schema.of`, and use `schema()` accessors. `FieldRef` binds a path/type to that exact schema. Existing stored IDs, codecs, defaults, paths, envelope versions, and omission/null meanings do not change merely because the Java API changes.

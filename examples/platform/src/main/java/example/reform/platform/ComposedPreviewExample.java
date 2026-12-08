@@ -2,10 +2,13 @@ package example.reform.platform;
 
 import design.inherent.reform.minecraft.client.*;
 import design.inherent.reform.minecraft.client.ui.SubjectForms;
+import design.inherent.reform.minecraft.client.ui.ViewSpec;
+import design.inherent.reform.minecraft.client.ui.Views;
 import design.inherent.reform.presentation.graphics.*;
 import design.inherent.reform.presentation.ui.UiScope;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -13,6 +16,18 @@ import net.minecraft.network.chat.Component;
  * sources.
  */
 public final class ComposedPreviewExample {
+  /** Share the original controls once, with required pane diagnostics and no pane title/buttons. */
+  public static ViewSpec customContent(
+      PreviewController.Composition<?> composition, PreviewPresentation presentation) {
+    return Views.column(
+        "comparison",
+        List.of(
+            composition.subjectControls(),
+            composition.panes("panes", presentation.withSections(Set.of())),
+            composition.cameraControls(),
+            composition.navigationHelp()));
+  }
+
   /** No settings document is opened or manufactured for this resource-only path. */
   public static <S> PreviewController.Composition<S> loaded(
       UiScope scope,

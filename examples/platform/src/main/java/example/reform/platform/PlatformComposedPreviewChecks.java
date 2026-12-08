@@ -132,6 +132,9 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private int loadingStage;
   private long loadingStarted, loadingCaptureAt;
   private final PreviewPresentation presentation;
+  private final boolean customSections;
+  private UiCommand<Void> sharedRotate, sharedReset;
+  private boolean sectionSelectionVerified;
   private final JsonArray loadingGeometry = new JsonArray();
   private final JsonArray loadingObservations = new JsonArray();
   private Path source;
@@ -171,6 +174,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         JsonParser.parseString(
                 Files.readString(client.gameDirectory.toPath().resolve("platform-input.json")))
             .getAsJsonObject();
+    customSections =
+        input.has("previewCustomSections") && input.get("previewCustomSections").getAsBoolean();
     boolean stacked =
         input.has("previewPresentationStacked")
             && input.get("previewPresentationStacked").getAsBoolean();
@@ -364,11 +369,108 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                     && a.stamp().get().resources().equals(b.stamp().get().resources())
                 ? PreviewCompositionState.Equality.EQUAL
                 : PreviewCompositionState.Equality.DIFFERENT);
+    var camera = (ViewSpec.Actions) composition.cameraControls();
+    sharedRotate = ((ViewSpec.Action) camera.children().getFirst()).command();
+    sharedReset = ((ViewSpec.Action) camera.children().getLast()).command();
+    if (customSections) {
+      var empty = presentation.withSections(Set.of());
+      var minimal = (ViewSpec.Column) composition.content(empty);
+      check("empty selection leaves only mandatory pane content", minimal.children().size() == 1);
+      var group = minimal.children().getFirst();
+      var panes =
+          group instanceof ViewSpec.Column column
+              ? column.children()
+              : ((ViewSpec.Browser) group).children();
+      var a = (ViewSpec.Column) panes.getFirst();
+      var b = (ViewSpec.Column) ((ViewSpec.Show) panes.getLast()).yes().build(root);
+      check(
+          "both titleless panes retain status and original viewport",
+          mandatoryPane(a) && mandatoryPane(b));
+      var baselineController =
+          ((ViewSpec.Preview) ((ViewSpec.Viewport) a.children().getLast()).content()).controller();
+      var single = (ViewSpec.Column) baselineController.content(empty);
+      check(
+          "standalone controller retains basis status and image allowance with no optional sections",
+          single.children().size() == 3
+              && single.children().getFirst() instanceof ViewSpec.Text basis
+              && basis.key().equals("preview-basis")
+              && single.children().get(1) instanceof ViewSpec.Text status
+              && status.key().equals("preview-status")
+              && single.children().getLast() instanceof ViewSpec.Column sized
+              && sized.children().size() == 2);
+      for (int mask = 0; mask < 32; mask++) {
+        var selected = EnumSet.noneOf(PreviewPresentation.Section.class);
+        for (var section : PreviewPresentation.Section.values())
+          if ((mask & (1 << section.ordinal())) != 0) selected.add(section);
+        var declaration = composition.content(presentation.withSections(selected));
+        var children =
+            declaration instanceof ViewSpec.Section section
+                ? section.children()
+                : ((ViewSpec.Column) declaration).children();
+        int expected = 1;
+        for (var section :
+            List.of(
+                PreviewPresentation.Section.SUBJECT_CONTROLS,
+                PreviewPresentation.Section.CAMERA_ACTIONS,
+                PreviewPresentation.Section.NAVIGATION_HELP))
+          if (selected.contains(section)) expected++;
+        check(
+            "section subset " + mask + " preserves selected shared content once",
+            children.size() == expected);
+        check(
+            "section subset " + mask + " controls only declared heading",
+            (declaration instanceof ViewSpec.Section)
+                == selected.contains(PreviewPresentation.Section.TITLE));
+      }
+      var standard = (ViewSpec.Section) composition.content(presentation);
+      check(
+          "standard retains subjects panes shared camera and help once",
+          standard.children().size() == 4);
+      check(
+          "building content never prepares or accepts a subject",
+          baselinePreparations == 0
+              && candidatePreparations == 0
+              && subject.value().snapshot().value().equals(.25));
+      check(
+          "shared camera refuses before a prepared preview",
+          sharedRotate.invoke(null) instanceof UiActionResult.Refused);
+      sectionSelectionVerified = true;
+    }
     return Views.show(
         "admitted-comparison",
         previewVisible,
-        branch -> composition.content(presentation),
+        branch ->
+            customSections
+                ? Views.column(
+                    "custom-preview",
+                    List.of(
+                        composition.subjectControls(),
+                        composition.panes("panes", presentation.withSections(Set.of())),
+                        composition.cameraControls(),
+                        composition.navigationHelp(),
+                        Views.actions(
+                            "external-preparation",
+                            List.of(
+                                Views.action(
+                                    "prepare-edited",
+                                    UiText.of(Component.literal("Prepare edited preview")),
+                                    UiText.of(Component.empty()),
+                                    composition.prepare("b")),
+                                Views.action(
+                                    "cancel-edited",
+                                    UiText.of(Component.literal("Cancel edited preparation")),
+                                    UiText.of(Component.empty()),
+                                    composition.cancel("b"))))))
+                : composition.content(presentation),
         branch -> Views.column("not-entered", List.of()));
+  }
+
+  private boolean mandatoryPane(ViewSpec.Column pane) {
+    return pane.children().size() == 2
+        && pane.children().getFirst() instanceof ViewSpec.Text text
+        && text.key().equals("status")
+        && pane.children().getLast() instanceof ViewSpec.Viewport frame
+        && frame.content() instanceof ViewSpec.Preview;
   }
 
   private void check(String name, boolean passed) {
@@ -738,6 +840,31 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 .report()
                 .valid()
             || !descriptionsSettled()) return false;
+        if (customSections) {
+          var before = composition.camera().orElseThrow();
+          int prepared = baselinePreparations;
+          check(
+              "public shared camera uses original guarded command",
+              sharedRotate.invoke(null) instanceof UiActionResult.Applied);
+          check(
+              "shared camera changes without preparation or another owner",
+              !before.equals(composition.camera().orElseThrow())
+                  && baselinePreparations == prepared);
+          check(
+              "shared camera reset retains original command",
+              sharedReset.invoke(null) instanceof UiActionResult.Applied);
+          check(
+              "required invalid candidate diagnostic survives empty section selection",
+              !composition
+                  .state()
+                  .snapshot()
+                  .value()
+                  .branches()
+                  .getLast()
+                  .preparation()
+                  .report()
+                  .valid());
+        }
         check(
             "resolution clears loading without a minimum visible hold",
             !(boolean) observed(viewport("Applied A"), "showingLoading")
@@ -1420,6 +1547,15 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         check(
             "resource READ withdrawal immediately withholds cached metadata and private description",
             privateMetadataWithdrawn);
+        if (customSections) {
+          boolean refused = false;
+          try {
+            sharedRotate.invoke(null);
+          } catch (PolicyRefusal | IllegalStateException retired) {
+            refused = true;
+          }
+          check("retired public camera command cannot revive closed preview", refused);
+        }
         complete = true;
         return true;
       }
@@ -1444,6 +1580,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   public JsonObject report() {
     var result = new JsonObject();
     result.addProperty("status", complete ? "PASS" : "RUNNING");
+    result.addProperty("customSections", customSections);
+    result.addProperty("sectionSelectionVerified", sectionSelectionVerified);
     result.addProperty("stage", stage);
     result.addProperty("phases", phase);
     result.addProperty("baselinePreparations", baselinePreparations);

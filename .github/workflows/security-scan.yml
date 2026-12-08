@@ -65,8 +65,6 @@ jobs:
           format: json
           output: build/security-dependencies.json
           trivy-config: trivy.yaml
-      - name: Review dependency ownership
-        run: python3 tools/review_security.py build/security-dependencies.json --summary "$GITHUB_STEP_SUMMARY"
       - name: Scan source for secrets
         if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -76,10 +74,13 @@ jobs:
           scan-ref: .
           scanners: secret
           severity: HIGH,CRITICAL
-          exit-code: '1'
+          exit-code: '0'
           format: json
-          output: build/security-secrets.json
+          output: build/security-secrets-raw.json
           trivy-config: trivy.yaml
+      - name: Review dependency ownership and safe secret findings
+        if: ${{ !cancelled() }}
+        run: python3 tools/workflows.py security --report build/security-dependencies.json --secrets build/security-secrets-raw.json --output build/security-review.json
       - name: Retain security findings and review
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -88,5 +89,5 @@ jobs:
           path: |
             build/security-dependencies.json
             build/security-review.json
-            build/security-secrets.json
+            build/secrets-summary.json
           if-no-files-found: error

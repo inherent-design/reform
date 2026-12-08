@@ -84,6 +84,8 @@ Keep runs, worlds, logs, downloads and generated artifacts disposable and ignore
 
 Keep verification probes, upstream binaries, and permission-pending inputs out of installable and source artifacts. Retain provenance and applicable notices for reused material; the library's license does not relicense foreign inputs.
 
+Build/release/provider automation is configured by `mod-workflows.json` and the inspected shared tooling pin. Regenerate thin wrappers with `python3 tools/workflows.py wrappers` after a selected pin upgrade, and qualify their actual effects. Product target/remapping checks, dependency policy, and native evidence stay here; do not reintroduce copied publisher implementations.
+
 Provider publishing must promote the inspected GitHub release bytes through [provider promotion](docs/development/provider-promotion.md). Reuse `release-providers.json` and the tagged target/version owners. Never rebuild for upload, drop rejected dependency metadata, reset durable submission receipts, or repeat an uncertain creation without reconciliation. Submit CurseForge Java tags unchanged, but exclude them from file read-back comparison because that API omits them. Verify authenticated metadata and actual file bytes independently of project privacy, moderation, and anonymous visibility; `verified` does not mean publicly discoverable. Preserve partial successes and distinguish acceptance, moderation, and verified public downloads.
 
 ## Documentation and commits

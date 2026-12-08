@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "repository": "inherent-design/reform",
+    "displayName": "re:form",
+    "modId": "reform",
+    "artifactPrefix": "reform"
+  },
+  "tooling": {
+    "repository": "inherent-design/mc-mod-workflows",
+    "sha": "ff12b7fb97a750b3ce9492a46224fc8ce1d0435e"
+  },
+  "version": {
+    "file": "gradle.properties",
+    "format": "properties",
+    "key": "mod_version"
+  },
+  "targets": {
+    "format": "minecraft-matrix-v1",
+    "matrix": "gradle/minecraft-targets.json",
+    "pins": "gradle/libs.versions.toml"
+  },
+  "checks": {
+    "runners": [
+      "ubuntu-24.04",
+      "windows-2025",
+      "macos-15-intel"
+    ],
+    "java": [
+      "21",
+      "25"
+    ],
+    "python": "3.13",
+    "node": null,
+    "mise": [
+      "dprint",
+      "actionlint",
+      "aqua:orhun/git-cliff"
+    ],
+    "steps": [
+      {
+        "id": "required",
+        "argv": [
+          "bash",
+          "./gradlew",
+          "--no-daemon",
+          "check",
+          "build"
+        ],
+        "runners": [
+          "ubuntu-24.04",
+          "windows-2025",
+          "macos-15-intel"
+        ]
+      },
+      {
+        "id": "dependency-inventory",
+        "argv": [
+          "bash",
+          "./gradlew",
+          "--no-daemon",
+          "-I",
+          "tools/security.init.gradle",
+          "securityDependencies",
+          "--write-locks"
+        ],
+        "runners": [
+          "ubuntu-24.04"
+        ]
+      },
+      {
+        "id": "docs",
+        "argv": [
+          "mise",
+          "run",
+          "check:docs"
+        ],
+        "runners": [
+          "ubuntu-24.04"
+        ]
+      },
+      {
+        "id": "workflow-syntax",
+        "argv": [
+          "mise",
+          "run",
+          "check:ci"
+        ],
+        "runners": [
+          "ubuntu-24.04"
+        ]
+      },
+      {
+        "id": "changelog",
+        "argv": [
+          "mise",
+          "run",
+          "check:changelog"
+        ],
+        "runners": [
+          "ubuntu-24.04"
+        ]
+      }
+    ],
+    "artifacts": {
+      "binary": "build/distributions/{prefix}-{version}-mc{game}-{loader}.jar",
+      "sources": "build/distributions/{prefix}-{version}-mc{game}-{loader}-sources.jar",
+      "pom": "build/distributions/{prefix}-{version}-mc{game}-{loader}.pom"
+    },
+    "retentionDays": 30,
+    "diagnostics": [
+      "*/build/test-results/**/*.xml",
+      "core/build/reports/migration-process/**/*"
+    ]
+  },
+  "security": {
+    "enabled": true,
+    "policy": "security-policy.json",
+    "scannerConfig": "trivy.yaml",
+    "inventoryRoot": "build/security",
+    "inventories": [
+      "core/gradle.lockfile",
+      "{key}/gradle.lockfile"
+    ]
+  },
+  "release": {
+    "branch": "main",
+    "workflow": "build.yml",
+    "mode": "draft",
+    "channel": "release",
+    "notesConfig": "cliff.toml"
+  },
+  "providers": {
+    "enabled": true,
+    "profile": "reform-v2",
+    "config": "release-providers.json",
+    "legacyTags": [
+      "v0.6.2"
+    ]
+  }
+}

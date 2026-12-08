@@ -24,22 +24,22 @@ Keep credentials in local secret injection or scoped Actions secrets. The projec
 From the repository root, select an existing published GitHub release. Replace the quoted tag below with its actual tag:
 
 ```sh
-python3 -m tools.publish_providers plan 'v0.6.0'
+python3 tools/workflows.py providers 'v0.6.2' --mode plan
 ```
 
-Planning checks the published release identity, original source version, complete target-derived asset set, and both checksum manifests. It downloads and verifies every binary, source JAR, POM, and source archive. It then writes `build/provider-promotion/<tag>/plan.json` and prints that plan as JSON. It changes no provider or publication-state branch. Retained files must still match their expected hashes; conflicting files are not overwritten.
+Planning checks the published release identity, original source version, complete target-derived asset set, and both checksum manifests. It downloads and verifies every binary, source JAR, POM, and source archive. It then writes `build/provider-promotion/<tag>/<attempt>/plan.json` and prints that plan as JSON. It changes no provider or publication-state branch. Retained files must still match their expected hashes; conflicting files are not overwritten.
 
 Use `preflight` instead of `plan` to check authenticated read access and resolve declared target/dependency metadata without creating uploads or state-branch records. It requires the provider credentials.
 
 Review the exact notes, channel, per-target relationships, and intended environment before selecting publication:
 
 ```sh
-python3 -m tools.publish_providers publish "$TAG"
+python3 tools/workflows.py providers "$TAG" --mode publish
 ```
 
-`TAG` must contain the reviewed tag. The **Promote release to providers** Actions workflow provides the same operation. Publishing a GitHub release starts it automatically; manual dispatch accepts an existing tag and defaults to planning. A GitHub release published using `GITHUB_TOKEN` may not generate another workflow run. The normal inspected draft-publication operation must use an authorized user/app token, or explicitly dispatch promotion. Verify the resulting run rather than inferring it from the release page.
+`TAG` must contain the reviewed tag. The **Deliver providers** Actions workflow provides the same operation. Publishing a GitHub release starts it automatically; manual dispatch accepts an existing tag and defaults to planning. A GitHub release published using `GITHUB_TOKEN` may not generate another workflow run. The normal inspected draft-publication operation must use an authorized user/app token, or explicitly dispatch promotion. Verify the resulting run rather than inferring it from the release page.
 
-The workflow runs the reviewed tools/configuration from one main commit, then reads product selection from the release's own source revision. It pins that operational commit across its plan and promotion jobs. Provider tokens are supplied only to the promotion step. Release notes and manual inputs enter commands as data, not shell source.
+The workflow checks out current caller configuration and the explicitly pinned shared tooling in separate directories. Its read-only plan job supplies no provider tokens; the selected delivery job recomputes and checks that exact plan digest before effects. Product selection comes from the release’s original source revision. Provider tokens are supplied only to the promotion step. Release notes and manual inputs enter commands as data, not shell source.
 
 ## Durable state and recovery
 
@@ -52,36 +52,30 @@ Before a non-idempotent upload, the publisher durably records `submitting`. A ti
 A matching provider entry is compared and reused. Conflicting contents or metadata stop that target. An unresolved `submitting`, `unknown`, or accepted-but-invisible attempt cannot create another entry merely because a listing is empty. Reconcile it:
 
 ```sh
-python3 -m tools.publish_providers reconcile "$TAG" --provider modrinth
-python3 -m tools.publish_providers verify "$TAG" --provider curseforge
+python3 tools/workflows.py providers "$TAG" --mode reconcile --provider modrinth
+python3 tools/workflows.py providers "$TAG" --mode verify --provider curseforge
 ```
 
 Use `--target` with the exact project from the target matrix to narrow an operation. A later `publish` resumes missing targets and reuses confirmed matches; it retains successes when another provider fails. Rejected metadata is reported unchanged. There is no automatic rollback or deletion across services.
 
 GitHub Actions serializes promotion runs for this repository and does not cancel an active upload. Compare-and-swap state also rejects overlapping submissions from cooperating terminal runs. Neither mechanism coordinates unrelated manual publishers or supplies a provider-side idempotency transaction. Avoid simultaneous manual uploads. Listing delays, credential changes, or unavailable moderation records can require operator/provider investigation; never erase the original receipt to bypass that uncertainty.
 
-## Qualified pre-entry recovery
+## Historical recovery
 
-A retained `submitting` marker normally remains uncertain until provider reconciliation finds its outcome. Do not reset it merely because no public file is visible.
+The original source-specific pre-entry recovery remains recorded with its exact source, failed-run proof, and preserved receipts in [verification](verification.md#provider-promotion-and-menu-logo-candidate). The shared tooling retains that narrow implementation and its negative controls; it does not expose a generic unknown-upload reset. Ordinary operators use reconciliation, preserving any uncertain marker or accepted ID.
 
-The original tuple/JSON-array read-back failure has one qualified exception. Its source raises the unique receipt refusal before entering the provider call. The local operator command below admits only that known source, a terminal first-attempt run, the original checksummed result artifact, identical release/intent, no accepted ID, and a single unchanged marker history:
-
-```sh
-python3 -m tools.publish_providers recover-pre-entry "$TAG" --provider curseforge --failed-run "$RUN_ID"
-```
-
-It requires GitHub Actions read access as well as receipt write access. It verifies every selected target before recording `not_entered`, retains the original receipt and proof, and performs no provider upload. Repeating the same proved recovery is a no-op. An accepted ID, later attempt, changed source/history, lost-response failure, or expired evidence refuses. This is not a generic unknown-upload reset. Publish can subsequently resume only those proved-unentered targets. [Verification](verification.md#provider-promotion-and-menu-logo-candidate) owns the observed failure and recovery scope.
+The explicitly admitted legacy release profile preserves the original planner and eight provider identities for the qualified historical tag. New-format releases require their common manifest. Missing new metadata cannot silently select a legacy plan. Public project IDs remain in [release-providers.json](../../release-providers.json).
 
 ## Results and public verification
 
-Each invocation writes `result.json` beside the plan and emits one JSON result on stdout. Diagnostics do not include credentials or raw provider error bodies. Actions retains the plan/results even after failure and includes a summary.
+Each invocation retains its plan and a versioned `provider-result.json`; delivery also retains per-target `details.json`. Command stdout contains JSON, and progress stays on stderr. Diagnostics do not include credentials or raw provider error bodies. Actions retains the plan/results even after failure.
 
 States distinguish held operations, accepted IDs, pending visibility, provider rejection or withdrawal, and verified public downloads. A rejected or withdrawn file retains its original ID and does not select another upload. CurseForge processing records can expose incomplete tags or hashes; retain their exact file/project identity and defer final comparison until approval or release. Provisional fields are not evidence of conflicting final metadata. Upload acceptance is not moderation approval. Verification compares metadata and downloads the actual provider file to check SHA-256 and SHA-512. Modrinth uses authenticated version metadata and verifies the returned file URL even when project privacy or moderation prevents anonymous API access. The result is `verified` with `anonymousVisible=false`; anonymous access produces `public` instead. Neither result implies search listing. CurseForge uses its official catalog for status/metadata and a checked download; catalog access itself uses the separate read key.
 
-A held target returns a nonzero exit. Publication can return success with explicit pending states, meaning submissions are accounted for but public availability is unconfirmed. `verify` succeeds when every selected target is `verified` or `public`. Pending files that cannot yet be verified remain incomplete; rejected, withdrawn, conflicting, or uncertain results fail. Inspect `result.json` and the original state receipt before retrying an uncertain effect.
+A held target returns a nonzero exit. Publication can return success with explicit pending states, meaning submissions are accounted for but public availability is unconfirmed. `verify` succeeds when every selected target is `verified` or `public`. Pending files that cannot yet be verified remain incomplete; rejected, withdrawn, conflicting, or uncertain results fail. Inspect `details.json`, `provider-result.json`, and the original state receipt before retrying an uncertain effect.
 
 CurseForge accepts Java version tags but omits them from file read-back. Continue resolving and submitting the exact declared Java IDs; retain them in the durable request receipt. Exclude Java tags from CurseForge read-back comparison and routine mismatch output, following the confirmed author-UI behavior. Game, loader, environment, dependencies, channel, notes, and content identity remain checked. This exception does not apply to Modrinth or allow changing rejected upload metadata. [Verification](verification.md#provider-promotion-and-menu-logo-candidate) retains the historical observation and its scope.
 
 ## Qualification
 
-Run `python3 -m unittest tools.tests.test_provider_promotion -v` for the transport, intent, race, partial-result, and recovery controls. Required repository checks also include these tests. They simulate faults and do not establish live provider permissions or moderation behavior. Record actual workflow runs, provider IDs, metadata, download hashes, and any remaining pending states with each release's verification evidence.
+Run `python3 -m unittest tools.tests.test_release -v` to exercise the configured shared pin’s contract and recovery suite, plus re:form’s target and wrapper bindings. Required repository checks also include these tests. They simulate faults and do not establish live provider permissions or moderation behavior. Record actual workflow runs, provider IDs, metadata, download hashes, and any remaining pending states with each release's verification evidence.

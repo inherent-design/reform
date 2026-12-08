@@ -1,17 +1,12 @@
 """Exercise pinned git-cliff against real disposable Git histories; no releases or network."""
 
-import importlib.util
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("tools.release", ROOT / "tools/release.py")
-RELEASE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(RELEASE)
 
 
 class GitCliffIntegration(unittest.TestCase):
@@ -19,8 +14,6 @@ class GitCliffIntegration(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="reform-cliff-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.addCleanup(patch.stopall)
-        patch.object(RELEASE, "ROOT", self.root).start()
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
@@ -53,7 +46,7 @@ class GitCliffIntegration(unittest.TestCase):
         self.commit("fix: preserve the original owner")
         self.commit("chore(release): prepare 1.1.0")
         self.git("tag", "v1.1.0")
-        notes = RELEASE.release_notes("v1.1.0").read_text()
+        notes = self.cliff("--current", "--strip", "all").stdout
         self.assertIn("## 1.1.0", notes)
         self.assertIn("Retain selected value", notes)
         self.assertIn("Preserve the original owner", notes)

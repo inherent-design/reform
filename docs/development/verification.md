@@ -16,7 +16,20 @@ Only four runtime classes per target differ from the qualified graphics candidat
 
 The [GitHub release workflow](https://github.com/inherent-design/reform/actions/runs/48005999224) stopped conservatively after five uploads when a receipt read-back differed. Fresh receipt/asset reconciliation admitted an ordinary second attempt, which retained those five IDs and completed the same draft. The inspected draft was then published; no receipt reset, asset replacement, or rebuild occurred. The cause of the transient read-back mismatch is unresolved.
 
-Provider delivery is separate from GitHub publication. The [first delivery](https://github.com/inherent-design/reform/actions/runs/48007958700) verified three Modrinth targets; NeoForge 1.21.1 retained an accepted ID after another receipt read-back refusal. [Verification-only reconciliation](https://github.com/inherent-design/reform/actions/runs/48009187826) then verified that same fourth ID without creating another version. All four Modrinth files verify through owner-visible metadata and exact downloads; anonymous project/version visibility is unavailable. All four CurseForge targets stopped before upload because the catalog credential was unavailable under the workflow's expected name. This credential setup remains pending. Acceptance, authenticated verification, moderation, and anonymous visibility remain distinct.
+Provider delivery is separate from GitHub publication. All four Modrinth files verify through owner-visible metadata and exact downloads; anonymous project/version visibility is unavailable. The corrected [CurseForge preflight](https://github.com/inherent-design/reform/actions/runs/48042245105) and [delivery](https://github.com/inherent-design/reform/actions/runs/48042510693) retain four accepted file IDs:
+
+| Target          | CurseForge file ID | Latest observation |
+| --------------- | ------------------ | ------------------ |
+| NeoForge 1.21.1 | `10133438`         | Processing         |
+| Fabric 1.21.1   | `10133441`         | Processing         |
+| NeoForge 26.3   | `10133443`         | Processing         |
+| Fabric 26.3     | `10133448`         | Processing         |
+
+The [verification-only follow-up](https://github.com/inherent-design/reform/actions/runs/48043030801) retains those same IDs and reports processing. Its nonzero exit means final metadata/download verification is incomplete. Acceptance, authenticated verification, moderation, and anonymous visibility remain distinct; do not upload replacements for these pending files.
+
+The operational correction selects [shared tooling 0.2.1](https://github.com/inherent-design/mc-mod-workflows/releases/tag/v0.2.1), exact source `7b2c5ef1aad695d3b81b7bb13a196ef157a274ef`. Local required checks and [three-host checks plus security](https://github.com/inherent-design/reform/actions/runs/48042246151) pass. All twelve distributions remain byte-exact with the published files. The corrected complete provider plan equals the original, including all eight identities, digests, metadata, and hashes. All twenty prior provider receipts and the prior release receipt retain their Git blob identities; only the four new CurseForge receipts were added. The public tag, assets, and Modrinth IDs are unchanged.
+
+The [first delivery](https://github.com/inherent-design/reform/actions/runs/48007958700) verified three Modrinth targets and retained an accepted NeoForge 1.21.1 ID after a receipt refusal. [Verification-only reconciliation](https://github.com/inherent-design/reform/actions/runs/48009187826) verified that fourth ID without another upload. CurseForge stopped before entry because extraction lost the existing catalog-secret binding. Explicit caller mapping now restores that binding; the correction also verifies receipts at GitHub’s acknowledged commit. The original failed read responses were not retained, so the demonstrated mutable-branch read vulnerability is not asserted as their historical cause.
 
 ## API-family qualification history
 

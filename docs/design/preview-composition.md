@@ -1,6 +1,6 @@
 # Preview composition and changing poses
 
-Status: implementation and qualification in progress on the development branch. The surface below has source implementations; [verification](../development/verification.md#graphics-composition) owns actual checked behavior and pending native gates. A design or compile is not a qualified candidate or release. [Current preparation](../development/previews.md), [rendering](../development/preview-rendering.md), and [mounted controls](../development/component-previews.md) retain their implemented contracts.
+Status: implemented on the development branch with scoped producer and original-consumer qualification. [Verification](../development/verification.md#graphics-composition) owns exact tested snapshots and limits. A development candidate is not a public release. [Current preparation](../development/previews.md), [rendering](../development/preview-rendering.md), and [mounted controls](../development/component-previews.md) retain their implemented contracts.
 
 The extension allows an applied baseline to remain visible while a candidate is invalid, animates prepared geometry without allocating a complete graphic for every pose, and exposes a small semantic description at viewport focus. It uses the existing host, renderer, source capture, subjects, camera, ledgers, and render-use lifetime. It supplies no animation evaluator, world simulation, visual interpretation, or second settings owner.
 

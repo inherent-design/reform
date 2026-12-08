@@ -3644,7 +3644,7 @@ final class MountedUiTree implements AutoCloseable {
                                   if (!row.availability().available()
                                       || !row.disclosure().allowed()
                                       || !panel.nativeCallbackAllowed(row.node().id)) return;
-                                  panel.restoreFocus(row.node().id + "/0");
+                                  panel.revealFocus(row.node().id + "/0");
                                   focusForAction.run();
                                   invoke(row.node());
                                   if (root.isOpen()) changed.run();

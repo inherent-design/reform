@@ -322,7 +322,7 @@ final class WorkspaceInformation {
     focusRequested = false;
     panel.jump("workspace:information");
     focusPanel.run();
-    panel.restoreFocus(panel.fieldFocus("workspace:information/actions", null));
+    panel.revealFocus(panel.fieldFocus("workspace:information/actions", null));
   }
 
   private void value(FormPanel panel, String key, String label, FieldInformation.Value value) {

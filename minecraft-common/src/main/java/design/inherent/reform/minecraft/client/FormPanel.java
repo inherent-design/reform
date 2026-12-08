@@ -1229,6 +1229,15 @@ final class FormPanel extends ScrollFrame {
   }
 
   void restoreFocus(String key) {
+    selectFocus(key, false);
+  }
+
+  /** Explicit focus navigation reveals its target; reflow restoration retains the bookmark. */
+  void revealFocus(String key) {
+    selectFocus(key, true);
+  }
+
+  private void selectFocus(String key, boolean reveal) {
     final String requestedKey = key;
     if (key != null
         && positions.stream()
@@ -1259,7 +1268,7 @@ final class FormPanel extends ScrollFrame {
                 rememberedFocus = restoredKey;
                 restorePending = !p.widget.active;
                 if (p.widget.active) {
-                  setFocused(p.widget);
+                  focus(p.widget, reveal);
                   p.widget.setFocused(true);
                 }
               });
@@ -1309,7 +1318,7 @@ final class FormPanel extends ScrollFrame {
                         && at.key != null)
             .findFirst();
     if (target.isEmpty()) return false;
-    restoreFocus(target.orElseThrow().key);
+    revealFocus(target.orElseThrow().key);
     return getFocused() == target.orElseThrow().widget;
   }
 
@@ -2490,13 +2499,17 @@ final class FormPanel extends ScrollFrame {
 
   @Override
   public void setFocused(GuiEventListener listener) {
+    focus(listener, true);
+  }
+
+  private void focus(GuiEventListener listener, boolean reveal) {
     if (listener instanceof AbstractWidget widget && !allowed(widget)) return;
     super.setFocused(listener);
     if (listener != null && getFocused() == listener) {
       rememberedFocus = focusKey();
       restorePending = false;
     }
-    if (listener instanceof AbstractWidget widget) {
+    if (reveal && listener instanceof AbstractWidget widget) {
       if (widget.getY() < top + border) scrollDistance -= top + border - widget.getY();
       else if (widget.getY() + widget.getHeight() > bottom - border)
         scrollDistance += widget.getY() + widget.getHeight() - bottom + border;

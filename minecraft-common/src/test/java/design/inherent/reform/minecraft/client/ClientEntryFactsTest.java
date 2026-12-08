@@ -43,6 +43,7 @@ class ClientEntryFactsTest {
         "Applies to: Client", client.caption(ClientEntryFacts.Mode.LABELED_FACTS).getString());
     assertEquals(ClientEntryFacts.Icon.CLIENT, client.icon());
     assertEquals("Applies to: Client\n" + help.getString(), client.explanation().getString());
+    assertEquals("Applies to: Client", client.tooltip().getString());
     var restart =
         ClientEntryFacts.application(
             ClientEntryFacts.Application.MINECRAFT_RESTART,
@@ -52,6 +53,27 @@ class ClientEntryFactsTest {
     assertEquals(
         "Takes effect: Restart Minecraft",
         restart.caption(ClientEntryFacts.Mode.LABELED_FACTS).getString());
+  }
+
+  @Test
+  void everyRoutineFactHasSummaryOnlyTooltipWithoutDiscardingOwnerHelp() {
+    var help = Component.literal("Supplemental owner details\nwith another paragraph.");
+    var declared = new ArrayList<ClientEntryFacts.Fact>();
+    for (var side : ClientEntryFacts.Applicability.values())
+      declared.add(ClientEntryFacts.applicability(side, help));
+    for (var timing : ClientEntryFacts.Application.values())
+      declared.add(ClientEntryFacts.application(timing, help));
+    declared.add(
+        new ClientEntryFacts.Fact(
+            ClientEntryMetadata.Kind.EDITING_CONTEXT, Component.literal("Future worlds"), help));
+    for (var fact : declared) {
+      assertFalse(fact.tooltip().getString().contains("\n"));
+      assertFalse(fact.tooltip().getString().contains("Supplemental"));
+      assertTrue(fact.explanation().getString().endsWith(help.getString()));
+      assertEquals(help.getString(), fact.help().getString());
+      var information = new ClientEntryFacts(List.of(fact)).informationFacts().getFirst();
+      assertTrue(information.value().getString().endsWith(help.getString()));
+    }
   }
 
   @Test

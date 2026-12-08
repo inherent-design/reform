@@ -28,7 +28,7 @@ final class EntryFactWidget extends NativeChoiceWidget {
     this.failure = false;
     this.theme = theme;
     setMessage(theme.text(ClientTheme.TextRole.INFORMATION, value.caption(mode)));
-    setTooltip(Tooltip.create(explanation));
+    setTooltip(Tooltip.create(value.tooltip()));
   }
 
   void status(Component subject, ClientEntryFacts.Status value, ClientTheme theme) {

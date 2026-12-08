@@ -1,6 +1,7 @@
 package design.inherent.reform.minecraft.client.ui;
 
 import design.inherent.reform.minecraft.client.PreviewController;
+import design.inherent.reform.minecraft.client.PreviewPresentation;
 import design.inherent.reform.presentation.UiLayout;
 import design.inherent.reform.presentation.ui.ReferencePicker;
 import design.inherent.reform.presentation.ui.UiScope;
@@ -37,7 +38,9 @@ public final class Browsers {
             Views.frame(
                 "preview",
                 new UiLayout.Frame(UiLayout.Offer.flexible(220, 280), 4, UiLayout.Alignment.START),
-                preview.content(new UiLayout.Offer(120, 220, 600, 1, 1)))));
+                preview.content(
+                    PreviewPresentation.standard()
+                        .withViewportHeight(new UiLayout.Offer(120, 220, 600, 1, 1))))));
   }
 
   private Browsers() {}

@@ -37,7 +37,7 @@ Use concrete outcomes such as “Saved Off; still running On. Restart Minecraft 
 
 The [pixel icon catalog](icons.md) keeps setting symbols within an 8×8 box and provides separately sized action/source artwork. Fact glyphs retain their existing gutter and never replace the application's actual item or fluid artwork.
 
-Hover and keyboard focus expose the same explanation used by narration and Information. Neither action selects or refreshes an Information subject. Explicit Information keeps its existing sidebar, compact-screen presentation, focus return, and retirement behavior. Routine facts do not create a second expanded inspector beneath the field.
+Routine fact tooltips contain only their labeled summary, such as “Applies to: Client” or “Takes effect: After reload,” in either label mode. Narration and Information retain the authored explanation. Status/error tooltips and actionable help retain their separate details. Neither action selects or refreshes an Information subject. Explicit Information keeps its existing sidebar, compact-screen presentation, focus return, and retirement behavior. Routine facts do not create a second expanded inspector beneath the field.
 
 Choose a mode under **Document actions… → Setting fact labels**. This is a physical-client library preference, separate from every application's configuration. Opening settings reads the bounded file on the existing worker pool and does not create it. An explicit selection saves `config/reform-client-presentation.txt` under the actual loader's configuration directory. The file records only its format and the fact-label mode.
 

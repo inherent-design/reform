@@ -691,7 +691,7 @@ final class MountedUiTree implements AutoCloseable {
           }
           case ViewSpec.Preview preview -> {
             add(declared, List.of(preview.controller().state()));
-            previewSlot = preview.controller().attach();
+            previewSlot = preview.controller().attach(preview.presentation());
           }
           case ViewSpec.Disclosure disclosure -> {
             disclosureCommand = UiBindings.toggle(disclosure.expanded());

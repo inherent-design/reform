@@ -347,7 +347,8 @@ public final class PlatformViewportChecks implements PlatformFormProbe.Scene {
                 OwnerContext.Limits.STANDARD);
         host = ClientViewContext.borrow(owner).openGraphics(LIMITS, 1, List.of());
         view = host.openLoaded(provider());
-        widget = view.widget(Component.literal("Navigation subject"));
+        widget =
+            view.widget(Component.literal("Navigation subject"), PreviewPresentation.standard());
         screen = new Pane();
         NativeScreens.open(client, screen);
         view.request(0);

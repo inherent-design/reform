@@ -125,7 +125,12 @@ public record ClientEntryFacts(List<Fact> facts, Optional<Status> status) {
       return mode == Mode.QUIET_LABELS ? text() : label().copy().append(": ").append(text());
     }
 
-    /** The same exact declared explanation serves hover, focus, narration and Information. */
+    /** A complete labeled summary for hover and focus, without supplemental owner help. */
+    public Component tooltip() {
+      return caption(Mode.LABELED_FACTS);
+    }
+
+    /** Detailed narration and Information retain the original declared owner help. */
     public Component explanation() {
       var result = caption(Mode.LABELED_FACTS).copy();
       if (!help.getString().isBlank()) result.append("\n").append(help());

@@ -14,7 +14,7 @@ def observed_cancellation():
                             queuedBefore="QUEUED", enteredBefore="PREPARING",
                             enteredAfter="CANCELLING", terminal="CANCELLED").items():
         samples[name]["phase"] = phase
-    samples["debounceBefore"].update(pending=True, rootNarration="Preview update pending…", issueCodes=[])
+    samples["debounceBefore"].update(pending=True, rootNarration="", issueCodes=[])
     samples["debounceAfter"].update(pending=False, quietMillis=250)
     samples["queuedBefore"].update(oldDone=False, queuedDone=False, inputBytes=590)
     samples["queuedAfter"].update(oldDone=False, queuedDone=True, queuedState="CANCELLED", inputBytes=590)
@@ -28,12 +28,12 @@ def observed_cancellation():
 
 def observed_feedback():
     value = observed_cancellation()
-    value["feedbackVersion"] = 2
+    value["feedbackVersion"] = 3
     value["cancellation"]["debounceAfter"]["phase"] = "CANCELLED"
     rows = {}
     for name in ("pending", "terminal", "standalone"):
         standalone = name == "standalone"
-        text = "Prepare a preview" if standalone else "No prepared preview."
+        text = "Prepare a preview" if standalone else "Actual cause"
         row = dict(frame=103, requestedAfterFrame=100, frameSequence=104,
                    paneTexts=[text], narration="Standalone preview " + text if standalone else "Actual cause")
         if standalone:
@@ -66,7 +66,7 @@ class NativePreviewCancellationTests(unittest.TestCase):
         value = observed_feedback()
         value["cancellation"]["debounceAfter"]["phase"] = "STALE"
         self.assertFalse(preview_feedback_match(value))
-        for name, field, wrong in (("pending", "paneTexts", ["Actual cause"]),
+        for name, field, wrong in (("pending", "paneTexts", ["No prepared preview."]),
                                     ("terminal", "paneTexts", []),
                                     ("terminal", "narration", "Cause hidden"),
                                     ("terminal", "rootNarration", "Actual cause"),

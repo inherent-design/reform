@@ -9,7 +9,6 @@ import design.inherent.reform.presentation.graphics.RenderLifetime;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -133,6 +132,8 @@ public final class ClientMeshGraphic implements ClientGraphicLease {
     if (frames != null) frames.pump();
   }
 
+  private java.util.Set<PreviewWidget> presentationWidgets;
+
   private ClientMeshGraphic(NativeMeshGraphic nativeGraphic, BooleanSupplier current) {
     this.nativeGraphic = nativeGraphic;
     this.current = current;
@@ -169,60 +170,82 @@ public final class ClientMeshGraphic implements ClientGraphicLease {
   /**
    * A decorative native viewport. Named orbit/zoom/pose actions remain separate shared controls.
    */
-  public AbstractWidget widget(Component description, Supplier<GraphicCamera> camera) {
+  public PreviewWidget widget(
+      Component description, Supplier<GraphicCamera> camera, PreviewPresentation presentation) {
     ClientSettingsRuntime.requireClientThread();
     Objects.requireNonNull(camera);
-    return new NativeGraphicWidget(description) {
-      @Override
-      protected void drawGraphic(FormCanvas canvas) {
-        DrawOutcome outcome = null;
-        try {
-          outcome =
-              ClientMeshGraphic.this.draw(
-                  canvas, getX(), getY(), getWidth(), getHeight(), camera.get());
-        } catch (RuntimeException failed) {
-          failure = failed;
-          problem =
-              failed instanceof PolicyRefusal refused
-                  ? refused.report()
-                  : new design.inherent.reform.validation.ValidationReport(
-                      java.util.List.of(
-                          design.inherent.reform.validation.Issue.error(
-                              "preview.prepare_failed",
-                              design.inherent.reform.definition.FieldPath.ROOT,
-                              "The native preview failed; prepare it again")),
-                      true);
-        }
-        Component feedback = null;
-        if (problem != null) feedback = Component.literal(problem.issues().getFirst().fallback());
-        else if (outcome == DrawOutcome.WAITING)
-          feedback =
-              Component.translatableWithFallback(
-                  "reform.preview.waiting", "Waiting for the renderer");
-        else if (outcome == DrawOutcome.EMPTY)
-          feedback =
-              Component.translatableWithFallback("reform.preview.empty", "No visible geometry");
-        if (feedback != null) {
-          canvas.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
-          try {
-            canvas.drawWordWrap(
-                net.minecraft.client.Minecraft.getInstance().font,
-                feedback,
-                getX() + 4,
-                getY() + 4,
-                Math.max(1, getWidth() - 8),
-                problem == null ? 0xffbbbbbb : 0xffff5555);
-          } finally {
-            canvas.disableScissor();
+    var widget =
+        new PreviewWidget(description, presentation, System::nanoTime) {
+          private DrawOutcome lastOutcome;
+
+          @Override
+          protected Component graphicNarration() {
+            var value = getMessage().copy();
+            if (problem != null && !problem.issues().isEmpty())
+              value.append("\n").append(problem.issues().getFirst().fallback());
+            var loading =
+                loadingNarration(
+                    problem == null
+                        && !nativeGraphic.state().closing()
+                        && lastOutcome == DrawOutcome.WAITING);
+            return loading.getString().isBlank() ? value : value.append("\n").append(loading);
           }
-        }
-      }
-    };
+
+          @Override
+          protected void drawGraphic(FormCanvas canvas) {
+            DrawOutcome outcome = null;
+            try {
+              outcome =
+                  ClientMeshGraphic.this.draw(
+                      canvas, getX(), getY(), getWidth(), getHeight(), camera.get());
+            } catch (RuntimeException failed) {
+              failure = failed;
+              problem =
+                  failed instanceof PolicyRefusal refused
+                      ? refused.report()
+                      : new design.inherent.reform.validation.ValidationReport(
+                          java.util.List.of(
+                              design.inherent.reform.validation.Issue.error(
+                                  "preview.prepare_failed",
+                                  design.inherent.reform.definition.FieldPath.ROOT,
+                                  "The native preview failed; prepare it again")),
+                          true);
+            }
+            lastOutcome = outcome;
+            boolean waiting = problem == null && outcome == DrawOutcome.WAITING;
+            loadingFeedback(canvas, !nativeGraphic.state().closing(), waiting);
+            Component feedback = null;
+            if (problem != null)
+              feedback = Component.literal(problem.issues().getFirst().fallback());
+            else if (outcome == DrawOutcome.EMPTY)
+              feedback =
+                  Component.translatableWithFallback("reform.preview.empty", "No visible geometry");
+            if (feedback != null) {
+              canvas.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
+              try {
+                canvas.drawWordWrap(
+                    net.minecraft.client.Minecraft.getInstance().font,
+                    feedback,
+                    getX() + 4,
+                    getY() + 4,
+                    Math.max(1, getWidth() - 8),
+                    problem == null ? 0xffbbbbbb : 0xffff5555);
+              } finally {
+                canvas.disableScissor();
+              }
+            }
+          }
+        };
+    if (presentationWidgets == null)
+      presentationWidgets = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    presentationWidgets.add(widget);
+    return widget;
   }
 
   @Override
   public void close() {
     ClientSettingsRuntime.requireClientThread();
+    if (presentationWidgets != null) presentationWidgets.forEach(PreviewWidget::suspendLoading);
     if (frames != null) frames.revoke();
     nativeGraphic.close();
   }

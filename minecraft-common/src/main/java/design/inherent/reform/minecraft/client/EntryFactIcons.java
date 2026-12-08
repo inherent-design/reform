@@ -78,25 +78,25 @@ final class EntryFactIcons {
     values.put(
         ClientEntryFacts.Icon.RELOAD,
         strokes(
-            "01101100",
-            "00100010",
-            "00000001",
-            "10000001",
-            "10000001",
-            "10000000",
-            "01000100",
-            "00110110"));
-    values.put(
-        ClientEntryFacts.Icon.REOPEN,
-        strokes(
             "01101000",
             "00100010",
-            "10000001",
-            "00000000",
             "00000001",
+            "10000001",
+            "10000001",
             "10000000",
             "01000100",
             "00010110"));
+    values.put(
+        ClientEntryFacts.Icon.REOPEN,
+        strokes(
+            "01100100",
+            "00100000",
+            "00000001",
+            "10000000",
+            "00000001",
+            "10000000",
+            "00000100",
+            "00100110"));
     values.put(
         ClientEntryFacts.Icon.JOIN,
         strokes(
@@ -123,13 +123,13 @@ final class EntryFactIcons {
         ClientEntryFacts.Icon.NEW_WORLDS,
         strokes(
             "11111111",
-            "11011101",
-            "10000101",
-            "10000001",
-            "10000000",
-            "10000010",
-            "10000111",
-            "11110010"));
+            "10110101",
+            "00100000",
+            "10000100",
+            "10000100",
+            "10011111",
+            "10000100",
+            "11000100"));
     values.put(
         ClientEntryFacts.Icon.UNKNOWN,
         strokes(

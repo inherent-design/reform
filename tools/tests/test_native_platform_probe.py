@@ -3057,7 +3057,7 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
             for name in names:
                 (fixture / name).write_bytes(("capture retention fixture:" + name).encode())
             retained = retain_captures(fixture, reports, names, platform.COMPOSED_PREVIEW_CAPTURES, False)
-            self.assertEqual(len(retained), 8)
+            self.assertEqual(len(retained), len(platform.COMPOSED_PREVIEW_CAPTURES))
             for row in retained:
                 self.assertEqual(row["sha256"], hashlib.sha256((reports / row["file"]).read_bytes()).hexdigest())
             with self.assertRaises(ValueError):
@@ -3089,8 +3089,9 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "original Revert restores its captured document without a write",
                   "Revert equality retires B and retains the same applied request",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
-        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled")]
+        names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled", "loading-initial", "loading-turn", "loading-revealed")]
         return dict(status="PASS", stage=17, phases=40, checks=checks,
+                    loadingObservations=["short-wait-quiet", "long-wait-visible", "same-episode-later", "reveal-fresh", "reveal-long-wait-visible", "resolved-immediately-quiet"], loadingReducedMotion=True,
                     semanticDescriptions=True, privateMetadataWithdrawn=True,
                     lifecycleVerified=True, localizedScaled=True, obsoleteBatchInvalidated=True, historyVerified=True,
                     observations=[{} for _ in names], captures=[dict(file="first-"+name, sha256="a"*64) for name in names],

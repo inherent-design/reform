@@ -470,7 +470,8 @@ final class PlatformSubjectProposalChecks implements PlatformFormProbe.Scene {
             form,
             Component.literal("Projected subject"),
             PreviewController.Automatic.SUBJECT_PROPOSALS);
-    return preview.content(new UiLayout.Offer(80, 160, 240, 1, 1));
+    return preview.content(
+        PreviewPresentation.standard().withViewportHeight(new UiLayout.Offer(80, 160, 240, 1, 1)));
   }
 
   private final class Caller extends NativeFormScreen {

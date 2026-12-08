@@ -607,8 +607,8 @@ def preview_cancellation_match(value):
     before, after = samples["queuedBefore"], samples["queuedAfter"]
     entered, draining = samples["enteredBefore"], samples["enteredAfter"]
     pending_reading, pending_issues = pending.get("rootNarration"), pending.get("issueCodes")
-    if (not isinstance(pending_reading, str) or "Preview update pending…" not in pending_reading
-            or "prepare it again" in pending_reading
+    if (not isinstance(pending_reading, str) or "Preview update pending…" in pending_reading
+            or "prepare it again" in pending_reading.lower()
             or not isinstance(pending_issues, list)
             or any(not isinstance(code, str) or not code or code == "preview.stale"
                    for code in pending_issues)):
@@ -987,7 +987,7 @@ def preview_keyboard_match(value):
 
 def preview_feedback_match(value):
     if (not isinstance(value, dict) or type(value.get("feedbackVersion")) is not int
-            or value["feedbackVersion"] != 2):
+            or value["feedbackVersion"] != 3):
         return False
     samples = value.get("feedback")
     if not isinstance(samples, dict) or set(samples) != {"pending", "terminal", "standalone"}:
@@ -1004,7 +1004,10 @@ def preview_feedback_match(value):
                 or frames[0] < frames[1] + 2 or not 0 <= frames[2] - frames[0] <= 2):
             return False
         texts = row.get("paneTexts")
-        expected = "Prepare a preview" if name == "standalone" else "No prepared preview."
+        issues = row.get("issues")
+        expected = "Prepare a preview" if name == "standalone" else (
+            issues[0].get("text") if isinstance(issues, list) and issues and isinstance(issues[0], dict)
+            else "No prepared preview.")
         if (not isinstance(texts, list) or not texts or len(texts) > 16
                 or any(text != expected for text in texts)
                 or not isinstance(row.get("narration"), str)):
@@ -1990,7 +1993,7 @@ POPUP_CAPTURES = frozenset("platform-popup-" + name + ".png" for name in
 
 
 COMPOSED_PREVIEW_CAPTURES = frozenset("platform-composed-" + name + ".png" for name in
-    ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled"))
+    ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled", "loading-initial", "loading-turn", "loading-revealed"))
 
 
 def composed_previews_match(value):
@@ -2029,6 +2032,8 @@ def composed_previews_match(value):
                 "previewing never writes settings"}
     checks = value.get("checks")
     rows = value.get("observations")
+    if value.get("loadingObservations") != ["short-wait-quiet", "long-wait-visible", "same-episode-later", "reveal-fresh", "reveal-long-wait-visible", "resolved-immediately-quiet"] or type(value.get("loadingReducedMotion")) is not bool:
+        return False
     if not isinstance(checks, list) or not all(isinstance(check, str) for check in checks):
         return False
     if not required.issubset(set(checks)) or not isinstance(rows, list) or len(rows) < 6:

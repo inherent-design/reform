@@ -69,10 +69,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       row.addProperty("active", nativeWidget.active);
       row.addProperty("visible", nativeWidget.visible);
       try {
-        var owner = widget.getClass().getSuperclass();
-        var field = owner.getDeclaredField("navigation");
-        field.setAccessible(true);
-        var input = field.get(widget);
+        var input = observed(widget, "navigation");
         var bounds = input.getClass().getDeclaredMethod("bounds");
         bounds.setAccessible(true);
         row.addProperty("rasterBounds", String.valueOf(bounds.invoke(input)));
@@ -131,6 +128,12 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private PreviewController.Composition<Double> composition;
   private CompletableFuture<NavigationAttempt.Result> navigation;
   private CompletableFuture<?> operation;
+  private final CompletableFuture<Void> initialPreparation = new CompletableFuture<>();
+  private int loadingStage;
+  private long loadingStarted, loadingCaptureAt;
+  private final PreviewPresentation presentation;
+  private final JsonArray loadingGeometry = new JsonArray();
+  private final JsonArray loadingObservations = new JsonArray();
   private Path source;
   private String originalSource;
   private Object originalActions;
@@ -143,6 +146,8 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private long semanticFrame;
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
+  private AbstractWidget keyboardViewport;
+  private GraphicCamera keyboardBefore;
   private GraphicFramePort replacedBaseline, historyBaseline, historyEditedPort;
   private UiBinding<Double> lid;
   private GraphicFramePort replacedSubject;
@@ -155,13 +160,32 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       "Localized applied preview from the currently loaded resource generation";
 
   private PlatformComposedPreviewChecks(
-      ClientRegistration registration, PlatformFormProbe.Driver driver) {
+      ClientRegistration registration, PlatformFormProbe.Driver driver) throws java.io.IOException {
     this.registration = registration;
     this.driver = driver;
     observing = this;
     originalWidth = client.getWindow().getWidth();
     originalHeight = client.getWindow().getHeight();
     originalScale = client.options.guiScale().get();
+    var input =
+        JsonParser.parseString(
+                Files.readString(client.gameDirectory.toPath().resolve("platform-input.json")))
+            .getAsJsonObject();
+    boolean stacked =
+        input.has("previewPresentationStacked")
+            && input.get("previewPresentationStacked").getAsBoolean();
+    boolean reduced =
+        !input.has("previewPresentationReducedMotion")
+            || input.get("previewPresentationReducedMotion").getAsBoolean();
+    presentation =
+        PreviewPresentation.standard()
+            .withViewportHeight(UiLayout.Offer.fixed(130))
+            .withLayout(
+                stacked
+                    ? PreviewPresentation.PaneLayout.STACKED
+                    : PreviewPresentation.PaneLayout.AUTOMATIC)
+            .withMotion(
+                reduced ? UiHostEnvironment.Motion.REDUCED : UiHostEnvironment.Motion.NORMAL);
   }
 
   private ReferenceStamp resources() {
@@ -203,8 +227,15 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 .active()
                 .value()
                 .orElseThrow(() -> new PolicyRefusal("fixture.unavailable", "No applied values"));
-        return work.onWorker(
-            () -> new GraphicScenePreparation.ChangingReady(data(request.stamp(), active, 0)));
+        return (baselinePreparations == 1
+                ? initialPreparation
+                : CompletableFuture.<Void>completedFuture(null))
+            .thenCompose(
+                ignored ->
+                    work.onWorker(
+                        () ->
+                            new GraphicScenePreparation.ChangingReady(
+                                data(request.stamp(), active, 0))));
       }
     };
   }
@@ -336,13 +367,104 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     return Views.show(
         "admitted-comparison",
         previewVisible,
-        branch -> composition.content(UiLayout.Offer.fixed(130)),
+        branch -> composition.content(presentation),
         branch -> Views.column("not-entered", List.of()));
   }
 
   private void check(String name, boolean passed) {
     if (!passed) throw new AssertionError(name);
     checks.add(name);
+  }
+
+  /** Real held preparation and painted widget; the clock and loading state are never replaced. */
+  private boolean loadingChecked() {
+    if (initialPreparation.isDone()) return true;
+    if (baselinePreparations == 0 || !painted()) return false;
+    var widget = (PreviewWidget) viewport("Applied A");
+    boolean showing = (boolean) observed(widget, "showingLoading");
+    long now = System.nanoTime();
+    if (loadingStarted == 0) loadingStarted = now;
+    long elapsed = now - loadingStarted;
+    switch (loadingStage) {
+      case 0 -> {
+        if (elapsed < 150_000_000L) return false;
+        check(
+            "short native preparation is quiet",
+            !showing && !narration(widget).contains("Loading preview"));
+        loadingObservations.add("short-wait-quiet");
+        loadingStage = 1;
+      }
+      case 1 -> {
+        if (elapsed < 1_000_000_000L) return false;
+        check(
+            "long native preparation has the shared accessible loading mark",
+            showing && narration(widget).contains("Loading preview"));
+        loadingObservations.add("long-wait-visible");
+        loadingStage = -1;
+        loadingBounds("initial", widget);
+        driver.capture(
+            "composed-loading-initial.png",
+            () -> {
+              loadingCaptureAt = System.nanoTime();
+              loadingStage = 11;
+            });
+      }
+      case 11 -> {
+        if (now - loadingCaptureAt < 1_600_000_000L) return false;
+        check("same unresolved native episode retains its mark", showing);
+        loadingBounds("turn", widget);
+        loadingStage = -1;
+        driver.capture(
+            "composed-loading-turn.png",
+            () -> {
+              loadingObservations.add("same-episode-later");
+              widget.setVisible(false);
+              check(
+                  "explicit native hide immediately clears feedback",
+                  !(boolean) observed(widget, "showingLoading"));
+              widget.setVisible(true);
+              loadingStarted = System.nanoTime();
+              loadingStage = 2;
+            });
+      }
+      case 2 -> {
+        if (elapsed < 150_000_000L) return false;
+        check(
+            "reveal starts a fresh native episode",
+            !showing && !narration(widget).contains("Loading preview"));
+        loadingObservations.add("reveal-fresh");
+        loadingStage = 3;
+      }
+      case 3 -> {
+        if (elapsed < 1_000_000_000L) return false;
+        check("revealed unresolved preparation reaches the threshold again", showing);
+        loadingBounds("revealed", widget);
+        loadingStage = -1;
+        driver.capture(
+            "composed-loading-revealed.png",
+            () -> {
+              loadingObservations.add("reveal-long-wait-visible");
+              initialPreparation.complete(null);
+              loadingStage = 4;
+            });
+      }
+      default -> {}
+    }
+    return false;
+  }
+
+  private void loadingBounds(String name, PreviewWidget widget) {
+    var row = new JsonObject();
+    row.addProperty("capture", name);
+    row.addProperty("x", widget.getX());
+    row.addProperty("y", widget.getY());
+    row.addProperty("width", widget.getWidth());
+    row.addProperty("height", widget.getHeight());
+    row.addProperty("scale", client.getWindow().getGuiScale());
+    row.addProperty("motion", presentation.motion().name());
+    row.addProperty("layout", presentation.layout().name());
+    row.addProperty("nanos", System.nanoTime());
+    loadingGeometry.add(row);
   }
 
   private void next(int value) {
@@ -602,6 +724,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         next(3);
       }
       case 3 -> {
+        if (!loadingChecked()) return false;
         if (!painted()
             || !composition.framePorts().keySet().equals(Set.of("a"))
             || draws.getOrDefault("a", 0) < 2
@@ -615,6 +738,11 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 .report()
                 .valid()
             || !descriptionsSettled()) return false;
+        check(
+            "resolution clears loading without a minimum visible hold",
+            !(boolean) observed(viewport("Applied A"), "showingLoading")
+                && !narration(viewport("Applied A")).contains("Loading preview"));
+        loadingObservations.add("resolved-immediately-quiet");
         check(
             "invalid B cannot prevent initial applied A",
             baselinePreparations == 1 && candidatePreparations == 0);
@@ -654,7 +782,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             "focused viewports name the two semantic roles",
             narration(viewport("Applied A")).contains("Applied baseline")
                 && narration(viewport("Candidate B")).contains("Preview-only candidate"));
-        description("Comparing a preview-only candidate.");
+        description("Applied baseline");
+        check(
+            "ordinary ready comparison is quiet",
+            !narration(viewport("Applied A")).contains("Comparing a preview-only candidate."));
         observe("different-inputs");
         next(6);
         driver.capture("composed-initial.png", () -> {});
@@ -747,11 +878,22 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                                 new GraphicFrame(b.stamp(), 99, mesh(0)))))
                     .admission()
                 == GraphicFrameQueue.Admission.REFUSED);
-        var view = viewport("Applied A");
-        var before = composition.camera().orElseThrow();
+        keyboardViewport = viewport("Applied A");
+        keyboardBefore = composition.camera().orElseThrow();
+        var keyObservation = new JsonObject();
+        keyObservation.addProperty("event", "keyboard-before-window-admission");
+        keyObservation.addProperty("windowActive", client.isWindowActive());
+        observations.add(keyObservation);
+        next(80);
+        driver.progress("keyboard-ready");
+      }
+      case 80 -> {
+        if (!client.isWindowActive() || !painted()) return false;
+        var view = keyboardViewport;
         check("native focus targets original viewport", focus(workflow.screen(), view));
         var keyObservation = new JsonObject();
         keyObservation.addProperty("event", "keyboard-target");
+        keyObservation.addProperty("windowActive", client.isWindowActive());
         keyObservation.addProperty("x", view.getX());
         keyObservation.addProperty("y", view.getY());
         keyObservation.addProperty("width", view.getWidth());
@@ -759,6 +901,13 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         keyObservation.addProperty("focused", view.isFocused());
         keyObservation.addProperty("active", view.active);
         keyObservation.addProperty("visible", view.visible);
+        var input = observed(view, "navigation");
+        var inputView = observed(input, "view");
+        for (var key : List.of("visible", "presentationAllowed", "ended", "state"))
+          keyObservation.addProperty("view_" + key, String.valueOf(observed(inputView, key)));
+        var source = inputView.getClass().getDeclaredMethod("navigationSource");
+        source.setAccessible(true);
+        keyObservation.addProperty("sourceAdmitted", source.invoke(inputView) != null);
         observations.add(keyObservation);
         check(
             "original viewport keyboard remains usable",
@@ -766,7 +915,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
         NativeClientProbe.key(workflow.screen(), "key.keyboard.right", false);
         check(
             "keyboard edits the shared view camera",
-            !before.equals(composition.camera().orElseThrow()));
+            !keyboardBefore.equals(composition.camera().orElseThrow()));
         observe("scrub-and-camera");
         next(9);
         driver.capture("composed-scrub.png", () -> {});
@@ -1312,6 +1461,11 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       ownership.add("input", new Gson().toJsonTree(graphics.retainedInput()));
       result.add("finalOwnership", ownership);
     }
+    result.add("loadingObservations", loadingObservations);
+    result.addProperty(
+        "loadingReducedMotion", presentation.motion() == UiHostEnvironment.Motion.REDUCED);
+    result.addProperty("paneLayout", presentation.layout().name());
+    result.add("loadingGeometry", loadingGeometry);
     result.add("checks", checks);
     result.add("observations", observations);
     return result;
@@ -1319,6 +1473,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
 
   public void close() {
     holdUses = false;
+    initialPreparation.cancel(false);
     observing = null;
     Language.inject(originalLanguage);
     client.options.guiScale().set(originalScale);

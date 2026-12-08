@@ -549,7 +549,7 @@ final class ReferenceTaskView<T, V> extends FormView implements AutoCloseable {
       preview =
           new Preview() {
             final List<ClientTaskGraphic.Choice<S>> choices = spec.choices();
-            final AbstractWidget widget = view.widget(spec.title());
+            final AbstractWidget widget = view.widget(spec.title(), PreviewPresentation.standard());
             String chosen = choices.getFirst().id();
             boolean facts;
 

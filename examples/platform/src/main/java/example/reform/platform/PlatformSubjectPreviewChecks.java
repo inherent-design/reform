@@ -214,7 +214,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private static final int CLIP_COLOR = 0xff3f554e;
 
   private ViewSpec clippedPreviewContent() {
-    var content = preview.content();
+    var content = preview.content(PreviewPresentation.standard());
     if (!(content instanceof ViewSpec.Section section)
         || section.children().stream().filter(ViewSpec.Preview.class::isInstance).count() != 1)
       throw new AssertionError("Expected one typed public preview leaf in the standard section");
@@ -1659,9 +1659,11 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             readOnlyMode || keyboardMode
                 ? PreviewController.Automatic.DISABLED
                 : PreviewController.Automatic.ACCEPTED_CHANGES);
-    if (keyboardMode) return preview.content(new UiLayout.Offer(48, 96, 160, 1, 1));
+    if (keyboardMode)
+      return preview.content(
+          PreviewPresentation.standard().withViewportHeight(new UiLayout.Offer(48, 96, 160, 1, 1)));
     if (clipMode) return clippedPreviewContent();
-    if (!basisMode && !inlineMode) return preview.content();
+    if (!basisMode && !inlineMode) return preview.content(PreviewPresentation.standard());
     sourceContext =
         new OwnerContext(
             client::execute,
@@ -1743,7 +1745,13 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                           "artwork",
                           left,
                           selectionView(scope, artworkPicker, ARTWORK_ROLE, "Artwork profiles"))),
-                  Views.cell(0, 1, 2, 1, Views.frame("preview", right, preview.content()))));
+                  Views.cell(
+                      0,
+                      1,
+                      2,
+                      1,
+                      Views.frame(
+                          "preview", right, preview.content(PreviewPresentation.standard())))));
         }
         return Browsers.withPreview(
             "browser-preview",
@@ -1767,7 +1775,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
           List.of(
               selectionView(scope, picker, MODELS_ROLE, "Model profiles"),
               selectionView(scope, artworkPicker, ARTWORK_ROLE, "Artwork profiles"),
-              preview.content()));
+              preview.content(PreviewPresentation.standard())));
     }
     picker =
         ReferencePicker.open(
@@ -2394,11 +2402,12 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
   private void checkComposedFeedback(String name) {
     var sample = feedbackSample(name);
     check("composed feedback has a fresh native pane draw: " + name, feedbackFrame >= frames + 2);
-    check(
-        "composed viewport leaves complete preparation status in its original text: " + name,
-        !feedbackTexts.isEmpty()
-            && feedbackTexts.stream().allMatch("No prepared preview."::equals));
     var report = preview.state().snapshot().value().report();
+    var expected =
+        report.issues().isEmpty() ? "No prepared preview." : report.issues().getFirst().fallback();
+    check(
+        "terminal viewport retains its actual immediate cause: " + name,
+        !feedbackTexts.isEmpty() && feedbackTexts.stream().allMatch(expected::equals));
     var reading = sample.get("rootNarration").getAsString();
     check(
         "composed task status acknowledges cancellation in native reading: " + name,
@@ -2467,7 +2476,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
             "pending automatic update does not ask for an unnecessary manual preparation",
             state.report().issues().stream()
                     .noneMatch(issue -> issue.code().equals("preview.stale"))
-                && sample.get("rootNarration").getAsString().contains("Preview update pending…")
+                && !sample.get("rootNarration").getAsString().contains("Preview update pending…")
                 && !sample.get("rootNarration").getAsString().contains("prepare it again"));
         press("Cancel preparation");
         cancellationQuietAt = System.nanoTime();
@@ -3495,10 +3504,10 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
                 && entries.isEmpty()
                 && preview.attempt().isEmpty());
         check(
-            "pending inspection has waiting feedback rather than unresolved refusal",
+            "pending inspection remains typed and does not announce routine waiting",
             state.phase() == PreviewController.Phase.WAITING_INSPECTION
                 && state.report().valid()
-                && reading.contains("Waiting for profile inspection")
+                && !reading.contains("Waiting for profile inspection")
                 && !reading.contains("Preview preparation refused")
                 && !reading.contains("Inspect a resolved profile before preparing it"));
         var actionHelp = waitingInspectionObservation.get("cameraActionHelp");
@@ -4174,7 +4183,7 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     }
     if (cancellationMode) {
       var result = new JsonObject();
-      result.addProperty("feedbackVersion", 2);
+      result.addProperty("feedbackVersion", 3);
       result.addProperty("status", complete ? "PASS" : "INCOMPLETE");
       result.addProperty("passed", complete);
       result.addProperty("stage", stage);
@@ -4363,7 +4372,9 @@ public final class PlatformSubjectPreviewChecks implements PlatformFormProbe.Sce
     }
 
     protected void init() {
-      if (widget == null) widget = idleFeedbackView.widget(text("Standalone preview"));
+      if (widget == null)
+        widget =
+            idleFeedbackView.widget(text("Standalone preview"), PreviewPresentation.standard());
       widget.setX(20);
       widget.setY(40);
       widget.setWidth(240);

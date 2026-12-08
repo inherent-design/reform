@@ -297,13 +297,16 @@ public final class Views {
 
   public static ViewSpec preview(
       String key,
-      design.inherent.reform.minecraft.client.PreviewController.Composition<?> composition) {
-    return java.util.Objects.requireNonNull(composition).panes(key);
+      design.inherent.reform.minecraft.client.PreviewController.Composition<?> composition,
+      design.inherent.reform.minecraft.client.PreviewPresentation presentation) {
+    return java.util.Objects.requireNonNull(composition).panes(key, presentation);
   }
 
   public static ViewSpec preview(
-      String key, design.inherent.reform.minecraft.client.PreviewController<?, ?> controller) {
-    return new ViewSpec.Preview(key, controller);
+      String key,
+      design.inherent.reform.minecraft.client.PreviewController<?, ?> controller,
+      design.inherent.reform.minecraft.client.PreviewPresentation presentation) {
+    return new ViewSpec.Preview(key, controller, presentation);
   }
 
   public static ViewSpec managed(String key, UiMountLifecycle lifecycle, ViewSpec content) {

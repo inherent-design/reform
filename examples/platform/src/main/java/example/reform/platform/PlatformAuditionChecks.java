@@ -545,7 +545,8 @@ final class PlatformAuditionChecks implements PlatformFormProbe.Scene {
           var expected = refused.report().issues().getFirst();
           var observed = view.snapshot().report();
           var preparation = (GraphicPreparation.Refused) view.preparation().orElseThrow();
-          var viewport = view.widget(Component.literal("Profile preview"));
+          var viewport =
+              view.widget(Component.literal("Profile preview"), PreviewPresentation.standard());
           String narration = NativeClientProbe.narration(viewport::updateNarration);
           withdrawalObservation.addProperty("expectedCode", expected.code());
           withdrawalObservation.addProperty("expectedMessage", expected.fallback());

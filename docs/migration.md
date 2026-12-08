@@ -2,6 +2,18 @@
 
 Use the matching source tag and artifact when updating. Keep the exact build pin separate from the installed runtime window, and qualify the APIs and behaviors your integration uses. [Runtime admission](development/runtime-admission.md) owns floors, stable families, qualifier guards, and private exceptions; [publishing](publishing.md#consumer-resolution) owns dependency resolution.
 
+## Preview presentation API
+
+The 0.8 preview presentation API is a source break from 0.7. Replace no-argument and positional-height preview helpers with one immutable `PreviewPresentation`, selected before mounting:
+
+- `controller.content(presentation)` and `composition.content(presentation)` assemble their original controls.
+- `Views.preview(key, controllerOrComposition, presentation)` mounts the original viewport or pane group.
+- `PreviewPresentation.standard().withViewportHeight(heightOffer)` replaces `content(heightOffer)`; `withLayout(PaneLayout.STACKED)` selects vertical panes.
+- A custom mounted host uses `controller.attach(presentation)` and the original Slot lifecycle. Managed leaves supply that declaration automatically.
+- `view.widget(title, presentation)` and `graphic.widget(title, camera, presentation)` return `PreviewWidget`. Direct hosts must forward hide/reveal through `setVisible`, rather than writing the raw native field.
+
+This changes no stored schema, settings file, source owner, camera, frame port, or runtime application. Original 0.7 controllers and frame capabilities keep their admission and retirement semantics. Routine loading becomes quiet until the shared 800 ms threshold; meaningful diagnostics remain. [The guide](development/changing-previews.md) owns geometry, host motion, and lifecycle details. The selected development candidate's actual qualification is recorded separately; no public 0.8 release is implied.
+
 ## Canonical schema and host APIs
 
 The 0.7 API family is source-incompatible with the previous complete-definition and positional-mount APIs. `Schema<T>` replaces `DocumentDefinition<T>` as the actual complete definition; use `Schema.record` or `Schema.of`, and use `schema()` accessors. `FieldRef` binds a path/type to that exact schema. Existing stored IDs, codecs, defaults, paths, envelope versions, and omission/null meanings do not change merely because the Java API changes.

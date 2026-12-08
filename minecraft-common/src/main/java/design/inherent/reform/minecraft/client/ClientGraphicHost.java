@@ -16,7 +16,6 @@ import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
 
 /** Explicitly owned preview admission and observation over actual OperationScope jobs. */
@@ -291,6 +290,8 @@ public final class ClientGraphicHost implements AutoCloseable {
     private final OperationDescriptor<S, Result> descriptor;
     private Request<T, S> latest;
     private PreparedGraphic nativeGraphic;
+    private final java.util.Set<PreviewWidget> presentationWidgets =
+        java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private long rasterPixels;
     private Result displayed;
     private CameraState cameraState = new CameraState();
@@ -511,6 +512,7 @@ public final class ClientGraphicHost implements AutoCloseable {
       if (ended) return;
       this.visible = visible;
       if (!visible) {
+        presentationWidgets.forEach(PreviewWidget::suspendLoading);
         invalidate();
         closeGraphic();
       }
@@ -679,16 +681,19 @@ public final class ClientGraphicHost implements AutoCloseable {
     }
 
     /** Shared read-only focusable viewport. Preparation and camera controls remain explicit. */
-    public AbstractWidget widget(Component description) {
-      return widget(description, true);
+    public PreviewWidget widget(Component description, PreviewPresentation presentation) {
+      return widget(description, presentation, true, () -> false);
     }
 
-    // Composed controllers already disclose the complete report above the viewport. Their empty
-    // pane needs a placeholder, while standalone callers retain the original detailed feedback.
-    AbstractWidget widget(Component description, boolean showPreparationStatus) {
+    // Scheduled input belongs to the original controller; this is presentation timing only.
+    PreviewWidget widget(
+        Component description,
+        PreviewPresentation presentation,
+        boolean showPreparationStatus,
+        java.util.function.BooleanSupplier scheduled) {
       ClientSettingsRuntime.requireClientThread();
       var widget =
-          new NativeGraphicWidget(description) {
+          new PreviewWidget(description, presentation, System::nanoTime) {
             private final Component unprepared =
                 Component.translatableWithFallback(
                     "reform.preview.unprepared", "No prepared preview.");
@@ -697,19 +702,37 @@ public final class ClientGraphicHost implements AutoCloseable {
             private double rasterScale;
             private long rasterAllowance = -1;
             private boolean rasterRendered;
+            private boolean rendererWaiting;
+
+            private boolean unresolved() {
+              return !ended
+                  && View.this.visible
+                  && visible
+                  && readable()
+                  && cleanupReport.issues().isEmpty()
+                  && report.issues().stream()
+                      .allMatch(issue -> issue.code().equals("preview.stale"))
+                  && switch (state) {
+                    case QUEUED, PREPARING -> true;
+                    case IDLE, STALE -> scheduled.getAsBoolean();
+                    case READY -> !presentationAllowed || rendererWaiting;
+                    default -> false;
+                  };
+            }
 
             @Override
             protected Component graphicNarration() {
-              var message =
-                  getMessage()
-                      .copy()
-                      .append("\n")
-                      .append(
-                          presentationAllowed
-                              ? statusNarration()
-                              : Component.translatableWithFallback(
-                                  "reform.preview.phase_waiting",
-                                  "Waiting for a shared preview phase."));
+              var message = getMessage().copy();
+              if (!report.issues().isEmpty() && !unresolved()
+                  || !cleanupReport.issues().isEmpty()
+                  || switch (state) {
+                    case IDLE -> !scheduled.getAsBoolean();
+                    case QUEUED, PREPARING, READY -> false;
+                    case STALE -> !unresolved();
+                    default -> true;
+                  }) message.append("\n").append(statusNarration());
+              var loading = loadingNarration(unresolved());
+              if (!loading.getString().isBlank()) message.append("\n").append(loading);
               if (readable()
                   && descriptionDisclosure.allowed()
                   && !semanticDescription.getString().isBlank())
@@ -736,13 +759,16 @@ public final class ClientGraphicHost implements AutoCloseable {
             @Override
             protected void drawGraphic(FormCanvas canvas) {
               observeClosedLease();
-              if (!presentationAllowed) {
-                feedback(canvas, "Waiting for a shared preview phase");
-                return;
-              }
               if (state == State.READY && latest != null && !latest.current()) {
                 invalidateCurrent();
                 closeGraphic();
+              }
+              if (!presentationAllowed) {
+                rendererWaiting = false;
+                boolean pending = unresolved();
+                loadingFeedback(canvas, !ended && View.this.visible, pending);
+                if (!pending) feedback(canvas, statusText());
+                return;
               }
               if (nativeGraphic != null
                   && state == State.READY
@@ -776,12 +802,10 @@ public final class ClientGraphicHost implements AutoCloseable {
                   }
                   var outcome = nativeGraphic.draw(canvas, x, y, width, height, cameraState.camera);
                   rasterRendered = outcome == ClientMeshGraphic.DrawOutcome.RENDERED;
-                  if (rasterRendered) return;
-                  feedback(
-                      canvas,
-                      outcome == ClientMeshGraphic.DrawOutcome.EMPTY
-                          ? "No visible geometry"
-                          : "Waiting for the renderer");
+                  rendererWaiting = outcome == ClientMeshGraphic.DrawOutcome.WAITING;
+                  loadingFeedback(canvas, !ended && View.this.visible, rendererWaiting);
+                  if (outcome == ClientMeshGraphic.DrawOutcome.EMPTY)
+                    feedback(canvas, "No visible geometry");
                   return;
                 } catch (RuntimeException failed) {
                   failure = failed;
@@ -798,8 +822,15 @@ public final class ClientGraphicHost implements AutoCloseable {
                   closeGraphic();
                 }
               }
-              if (showPreparationStatus) feedback(canvas, statusText());
-              else feedback(canvas, unprepared);
+              rendererWaiting = false;
+              boolean pending = unresolved();
+              loadingFeedback(canvas, !ended && View.this.visible, pending);
+              if (!pending) {
+                if (showPreparationStatus
+                    || !report.issues().isEmpty()
+                    || !cleanupReport.issues().isEmpty()) feedback(canvas, statusText());
+                else feedback(canvas, unprepared);
+              }
             }
 
             private String statusText() {
@@ -843,6 +874,7 @@ public final class ClientGraphicHost implements AutoCloseable {
                         rasterPixels)
                     .orElse(null);
               }));
+      presentationWidgets.add(widget);
       return widget;
     }
 
@@ -898,6 +930,7 @@ public final class ClientGraphicHost implements AutoCloseable {
       if (ended) return;
       cancelNavigation();
       ended = true;
+      presentationWidgets.forEach(PreviewWidget::suspendLoading);
       state = State.CLOSED;
       var waiting = pending.remove(id);
       if (waiting != null) waiting.superseded();

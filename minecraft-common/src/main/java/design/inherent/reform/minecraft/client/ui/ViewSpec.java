@@ -330,11 +330,14 @@ public sealed interface ViewSpec {
 
   /** Exact host-backed viewport capability, never an arbitrary caller widget or renderer. */
   record Preview(
-      String key, design.inherent.reform.minecraft.client.PreviewController<?, ?> controller)
+      String key,
+      design.inherent.reform.minecraft.client.PreviewController<?, ?> controller,
+      design.inherent.reform.minecraft.client.PreviewPresentation presentation)
       implements ViewSpec {
     public Preview {
       key = identity(key);
       Objects.requireNonNull(controller);
+      Objects.requireNonNull(presentation);
     }
   }
 

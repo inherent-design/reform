@@ -21,7 +21,7 @@ final class LoadedGraphicView<S> implements AutoCloseable {
   LoadedGraphicView(ClientViewContent.LoadedGraphic<S> spec, ClientGraphicHost host) {
     this.spec = spec;
     view = host.openLoaded(spec.provider());
-    widget = view.widget(spec.title());
+    widget = view.widget(spec.title(), PreviewPresentation.standard());
   }
 
   boolean matches(ClientViewContent.LoadedGraphic<?> other) {

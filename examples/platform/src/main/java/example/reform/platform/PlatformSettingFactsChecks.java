@@ -120,6 +120,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
   private final Screen parent = NativeScreens.current(client);
   private final JsonArray checks = new JsonArray();
   private final JsonArray footerObservations = new JsonArray();
+  private final JsonArray tooltipObservations = new JsonArray();
   private final RuntimeException failure =
       new IllegalStateException("controlled cached-facts failure");
   private ClientEditingWorkflow workflow;
@@ -158,6 +159,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
         };
     var application =
         switch (i) {
+          case 1 -> ClientEntryFacts.Application.MOD_RELOAD;
           case 2 -> ClientEntryFacts.Application.WORLD_REOPEN;
           case 3 -> ClientEntryFacts.Application.NEW_WORLDS_ONLY;
           case 7 -> ClientEntryFacts.Application.MIXED;
@@ -307,6 +309,42 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
         .raw();
   }
 
+  private void checkFactTooltips(String mode) throws ReflectiveOperationException {
+    var kinds = new HashSet<String>();
+    int routine = 0, statuses = 0;
+    for (var widget : factWidgets()) {
+      String detailed = ((Component) observed(widget, "explanation")).getString();
+      var holder = observed(widget, "tooltip");
+      var tooltip = holder.getClass().getMethod("get").invoke(holder);
+      check("fact native tooltip exists", tooltip != null);
+      String actual = ((Component) observed(tooltip, "message")).getString();
+      String first = detailed.split("\\n", 2)[0];
+      String kind =
+          List.of("Applies to: ", "Takes effect: ", "Editing: ").stream()
+              .filter(first::startsWith)
+              .findFirst()
+              .orElse(null);
+      if (kind != null) {
+        check(
+            "routine native tooltip contains only its complete labeled summary",
+            actual.equals(first) && !actual.contains("\n"));
+        kinds.add(kind);
+        routine++;
+      } else {
+        check("status native tooltip retains its actual details", actual.equals(detailed));
+        statuses++;
+      }
+    }
+    check(
+        "native tooltip checks cover all three fact kinds and separate status",
+        kinds.size() == 3 && routine == 17 && statuses == 4);
+    var row = new JsonObject();
+    row.addProperty("mode", mode);
+    row.addProperty("routine", routine);
+    row.addProperty("status", statuses);
+    tooltipObservations.add(row);
+  }
+
   public boolean tick() throws Exception {
     switch (stage) {
       case 0 -> {
@@ -389,6 +427,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
         check(
             "reading facts does not create a preference file",
             reopen || !Files.exists(preferencePath));
+        checkFactTooltips(reopen ? "restored-labeled" : "quiet");
         version = editor.view().snapshot().orElseThrow().version();
         var widget = fact(reopen ? "Applies to: Client" : "Client");
         check(
@@ -504,6 +543,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
       case 6 -> {
         if (factWidgets().stream()
             .noneMatch(w -> w.getMessage().getString().equals("Applies to: Client"))) return false;
+        checkFactTooltips("labeled");
         check(
             "mode changes preserve the original dirty draft and history",
             editor.dirty() && editor.view().snapshot().orElseThrow().version() == version);
@@ -614,6 +654,7 @@ final class PlatformSettingFactsChecks implements PlatformFormProbe.Scene {
     var report = new JsonObject();
     report.addProperty("status", complete ? "PASS" : "RUNNING");
     report.addProperty("stage", stage);
+    report.add("tooltipObservations", tooltipObservations);
     report.add("checks", checks);
     report.add("footerObservations", footerObservations);
     report.addProperty("providerCalls", calls);

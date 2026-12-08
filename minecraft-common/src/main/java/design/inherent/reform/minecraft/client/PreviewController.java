@@ -63,7 +63,12 @@ public final class PreviewController<T, S> implements AutoCloseable {
    */
   public final class Slot implements AutoCloseable {
     private boolean closed;
-    private AbstractWidget widget;
+    private PreviewWidget widget;
+    private final PreviewPresentation presentation;
+
+    private Slot(PreviewPresentation presentation) {
+      this.presentation = Objects.requireNonNull(presentation);
+    }
 
     public void update() {
       if (!closed) {
@@ -76,12 +81,15 @@ public final class PreviewController<T, S> implements AutoCloseable {
       require();
       if (closed) throw new PolicyRefusal("preview.closed", "This preview attachment has ended.");
       if (view == null) return Optional.empty();
-      if (widget == null) widget = view.widget(title, false);
+      if (widget == null)
+        widget =
+            view.widget(title, presentation, false, PreviewController.this::presentationPending);
       return Optional.of(widget);
     }
 
     public void suspend() {
       if (!closed) {
+        if (widget != null) widget.setVisible(false);
         hide();
         widget = null;
       }
@@ -302,21 +310,18 @@ public final class PreviewController<T, S> implements AutoCloseable {
       if (candidate.visibility() == PreviewCompositionState.Visibility.EQUAL_HIDDEN)
         return Component.empty();
       if (candidate.visibility() == PreviewCompositionState.Visibility.WAITING_PHASE)
-        return Component.translatableWithFallback(
-            "reform.preview.candidate_phase_waiting", "Candidate waiting for a shared phase.");
+        return Component.empty();
       return switch (candidate.preparation().phase()) {
-        case READY ->
-            Component.translatableWithFallback(
-                "reform.preview.comparing_candidate", "Comparing a preview-only candidate.");
+        case READY -> Component.empty();
         case UNAVAILABLE, REFUSED, FAILED ->
             Component.translatableWithFallback(
                 "reform.preview.candidate_unavailable", "Candidate preview unavailable.");
-        case DEBOUNCING, WAITING_INSPECTION, QUEUED, PREPARING ->
-            Component.translatableWithFallback(
-                "reform.preview.candidate_preparing", "Preparing candidate preview.");
+        case DEBOUNCING, WAITING_INSPECTION, QUEUED, PREPARING -> Component.empty();
         case STALE ->
-            Component.translatableWithFallback(
-                "reform.preview.candidate_stale", "Candidate preview is out of date.");
+            candidate.preparation().pending()
+                ? Component.empty()
+                : Component.translatableWithFallback(
+                    "reform.preview.candidate_stale", "Candidate preview is out of date.");
         case CLOSED ->
             Component.translatableWithFallback(
                 "reform.preview.candidate_closed", "Candidate preview has ended.");
@@ -563,21 +568,15 @@ public final class PreviewController<T, S> implements AutoCloseable {
           values, admittedPhase, installedPhase, !pendingPhase.isEmpty(), batchReport, closed);
     }
 
-    public ViewSpec content() {
-      return content(Optional.empty());
-    }
-
-    public ViewSpec content(design.inherent.reform.presentation.UiLayout.Offer height) {
-      return content(Optional.of(Objects.requireNonNull(height)));
-    }
-
-    private ViewSpec content(Optional<design.inherent.reform.presentation.UiLayout.Offer> height) {
+    /** Declare once before mounting; geometry reflow retains the original branch leaves. */
+    public ViewSpec content(PreviewPresentation presentation) {
+      Objects.requireNonNull(presentation);
       return Views.section(
           "preview-composition",
           UiText.of(title),
           List.of(
               subjects.content(),
-              panes("panes", height),
+              panes("panes", presentation),
               controllers.getFirst().cameraActions(),
               Views.text(
                   "navigation-help",
@@ -585,17 +584,18 @@ public final class PreviewController<T, S> implements AutoCloseable {
                   UiText.of(ClientGraphicHost.navigationHelp()))));
     }
 
-    /** One declaration per branch, mounted through the original single-attachment preview leaf. */
-    public ViewSpec panes(String identity) {
-      return panes(identity, Optional.empty());
-    }
-
-    private ViewSpec panes(
-        String identity, Optional<design.inherent.reform.presentation.UiLayout.Offer> height) {
+    /** Pane-only embedding over the same original interests; do not mount a second copy. */
+    public ViewSpec panes(String identity, PreviewPresentation presentation) {
+      Objects.requireNonNull(presentation);
       var panes = new ArrayList<ViewSpec>();
       for (int i = 0; i < branches.size(); i++) {
         var branch = branches.get(i);
         var controller = controllers.get(i);
+        ViewSpec viewport = Views.preview("viewport", controller, presentation);
+        if (presentation.viewportHeight().isPresent())
+          viewport =
+              Views.viewport(
+                  "viewport-height", presentation.viewportHeight().orElseThrow(), viewport);
         var pane =
             Views.section(
                 branch.key(),
@@ -605,6 +605,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
                         "status",
                         UiText.of(Component.empty()),
                         UiText.from(controller.state(), PreviewController::message)),
+                    viewport,
                     Views.actions(
                         "preparation",
                         List.of(
@@ -614,15 +615,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
                                 "cancel",
                                 text("Cancel preparation"),
                                 text(""),
-                                controller.cancel()))),
-                    height
-                        .<ViewSpec>map(
-                            offer ->
-                                Views.viewport(
-                                    "viewport-height",
-                                    offer,
-                                    Views.preview("viewport", controller)))
-                        .orElseGet(() -> Views.preview("viewport", controller))));
+                                controller.cancel())))));
         panes.add(
             branch.role() == PreviewBranch.Role.CANDIDATE
                 ? Views.show(
@@ -632,7 +625,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
                     ignored -> Views.column("equal", List.of()))
                 : pane);
       }
-      return Views.browser(identity, 8, 16, panes);
+      return presentation.layout() == PreviewPresentation.PaneLayout.STACKED
+          ? Views.column(identity, panes)
+          : Views.browser(identity, 8, 16, panes);
     }
 
     public void close() {
@@ -677,7 +672,6 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private final LongSupplier clock;
   private final UiReadKey<State> statusKey;
   private final UiRead<State> status;
-  private final ViewSpec content;
   private UiObservation<State> cached;
   private UiDisclosure statusDisclosure = UiDisclosure.OPEN;
   private ReferenceAudition<T> disclosedAudition;
@@ -829,25 +823,36 @@ public final class PreviewController<T, S> implements AutoCloseable {
                   return statusDisclosure;
                 }
               });
-      content = contentFor(java.util.Optional.empty());
     } catch (RuntimeException | Error failed) {
       scope.close();
       throw failed;
     }
   }
 
-  /** Same controller/slot and controls with an explicit finite viewport offer; mount only once. */
-  public ViewSpec content(design.inherent.reform.presentation.UiLayout.Offer viewportHeight) {
+  /** Same original controller, subject, and slot under the declared presentation. */
+  public ViewSpec content(PreviewPresentation presentation) {
     require();
-    return contentFor(java.util.Optional.of(Objects.requireNonNull(viewportHeight)));
-  }
-
-  private ViewSpec contentFor(
-      java.util.Optional<design.inherent.reform.presentation.UiLayout.Offer> viewportHeight) {
-    var viewport = Views.preview("viewport", this);
+    Objects.requireNonNull(presentation);
+    ViewSpec viewport = Views.preview("viewport", this, presentation);
+    if (presentation.viewportHeight().isPresent())
+      viewport =
+          Views.viewport("viewport-height", presentation.viewportHeight().orElseThrow(), viewport);
+    if (presentation.viewportHeight().isPresent())
+      viewport =
+          Views.column(
+              "sized-viewport",
+              List.of(
+                  viewport,
+                  Views.text(
+                      "image-policy",
+                      UiText.of(Component.empty()),
+                      UiText.of(
+                          Component.translatableWithFallback(
+                              "reform.ui.preview_image_policy",
+                              "The preview may use a smaller draw area to stay within its image allowance.")))));
     return Views.section(
         "preview",
-        UiText.of(this.title),
+        UiText.of(title),
         List.of(
             subjects.content(),
             Views.text(
@@ -858,26 +863,12 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 "preview-status",
                 UiText.of(Component.empty()),
                 UiText.from(status, PreviewController::message)),
+            viewport,
             Views.actions(
                 "preparation",
                 List.of(
                     Views.action("prepare", text("Prepare preview"), text(""), prepare()),
                     Views.action("cancel", text("Cancel preparation"), text(""), cancel()))),
-            viewportHeight
-                .<ViewSpec>map(
-                    height ->
-                        Views.column(
-                            "sized-viewport",
-                            List.of(
-                                Views.text(
-                                    "image-policy",
-                                    UiText.of(Component.empty()),
-                                    UiText.of(
-                                        Component.translatableWithFallback(
-                                            "reform.ui.preview_image_policy",
-                                            "The preview may use a smaller draw area to stay within its image allowance."))),
-                                Views.viewport("viewport-height", height, viewport))))
-                .orElse(viewport),
             Views.text(
                 "navigation-help",
                 UiText.of(Component.empty()),
@@ -904,10 +895,6 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 text("Reset view"),
                 text("Restore the camera supplied with this preview."),
                 camera(ClientGraphicHost.View::resetCamera))));
-  }
-
-  public ViewSpec content() {
-    return content;
   }
 
   /**
@@ -958,11 +945,11 @@ public final class PreviewController<T, S> implements AutoCloseable {
     return title.copy();
   }
 
-  public Slot attach() {
+  public Slot attach(PreviewPresentation presentation) {
     require();
     if (slot != null)
       throw new PolicyRefusal("preview.duplicate_attachment", "Mount this preview only once.");
-    return slot = new Slot();
+    return slot = new Slot(presentation);
   }
 
   /**
@@ -1600,7 +1587,17 @@ public final class PreviewController<T, S> implements AutoCloseable {
                 "reform.ui." + value.toLowerCase(Locale.ROOT).replace(' ', '_'), value));
   }
 
+  private boolean presentationPending() {
+    return !ended && (pending || waitingInspection);
+  }
+
   private static Component message(State state) {
+    if (state.report().issues().isEmpty()
+        && switch (state.phase()) {
+          case IDLE, READY, DEBOUNCING, WAITING_INSPECTION, QUEUED, PREPARING -> true;
+          case STALE -> state.pending();
+          default -> false;
+        }) return Component.empty();
     String caption =
         switch (state.phase()) {
           case HIDDEN -> "Preview is hidden.";

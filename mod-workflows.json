@@ -8,7 +8,7 @@
   },
   "tooling": {
     "repository": "inherent-design/mc-mod-workflows",
-    "sha": "fd01c65d77d4f6434dd0138da7096cbd43762198"
+    "sha": "8aade456a8bdf166550cb4344abb2b811e9f8f95"
   },
   "version": {
     "file": "gradle.properties",
@@ -135,7 +135,25 @@
     "inventories": [
       "core/gradle.lockfile",
       "{key}/gradle.lockfile"
-    ]
+    ],
+    "policyFormat": "provided-packages-v1",
+    "maintenance": {
+      "schedule": "0 8 * * 3",
+      "steps": [
+        {
+          "id": "dependency-inventory",
+          "argv": [
+            "bash",
+            "./gradlew",
+            "--no-daemon",
+            "-I",
+            "tools/security.init.gradle",
+            "securityDependencies",
+            "--write-locks"
+          ]
+        }
+      ]
+    }
   },
   "release": {
     "branch": "main",

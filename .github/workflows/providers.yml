@@ -15,7 +15,7 @@ on:
         default: plan
       provider:
         type: choice
-        options: [all, modrinth, curseforge]
+        options: ["all", "curseforge", "modrinth"]
         default: all
       target:
         description: Exact target key; empty selects all
@@ -28,9 +28,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deliver:
-    uses: inherent-design/mc-mod-workflows/.github/workflows/providers.yml@fd01c65d77d4f6434dd0138da7096cbd43762198
+    uses: inherent-design/mc-mod-workflows/.github/workflows/providers.yml@8aade456a8bdf166550cb4344abb2b811e9f8f95
     with:
-      tooling-sha: fd01c65d77d4f6434dd0138da7096cbd43762198
+      tooling-sha: 8aade456a8bdf166550cb4344abb2b811e9f8f95
       config: mod-workflows.json
       tag: ${{ inputs.tag || github.event.release.tag_name }}
       mode: ${{ inputs.mode || 'publish' }}

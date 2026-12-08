@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    uses: inherent-design/mc-mod-workflows/.github/workflows/release.yml@fd01c65d77d4f6434dd0138da7096cbd43762198
+    uses: inherent-design/mc-mod-workflows/.github/workflows/release.yml@8aade456a8bdf166550cb4344abb2b811e9f8f95
     with:
-      tooling-sha: fd01c65d77d4f6434dd0138da7096cbd43762198
+      tooling-sha: 8aade456a8bdf166550cb4344abb2b811e9f8f95
       config: mod-workflows.json
       tag: ${{ inputs.tag || github.ref_name }}

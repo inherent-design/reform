@@ -2009,6 +2009,7 @@ def composed_previews_match(value):
                 "actual held native uses defer the complete phase", "both native adapters retain real prior uses",
                 "rapid grouped poses coalesce without claiming rendered work",
                 "focused descriptions include invalid distinct and equal comparison states",
+                "equal candidate stays quiet while the original baseline role remains available",
                 "resource READ withdrawal immediately withholds cached metadata and private description",
                 "same provider ID with changed resource bytes replaces applied A",
                 "old generation port refuses late frames",

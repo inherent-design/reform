@@ -72,7 +72,7 @@ Closing/hiding or generation replacement revokes ports and drops never-submitted
 
 ## Focused semantic descriptions
 
-The description supplies a short role/source/status summary: applied baseline, selected preview-only candidate, equal/hidden, preparing, invalid, unavailable, or stale. Optional control state such as paused or lid position is supplied by existing focused controls. Reuse the same branch observations shown visually; the library does not infer colors, shapes, artistic differences, or every possible visual state.
+The description supplies a short role/source/status summary: applied baseline, selected preview-only candidate, preparing, invalid, unavailable, or stale. Proven equality hides the redundant pane without an explanatory placeholder or repeated comparison announcement; the visible baseline retains its role/status, and typed equality remains inspectable. Optional control state such as paused or lid position is supplied by existing focused controls. Reuse the same branch observations shown visually; the library does not infer colors, shapes, artistic differences, or every possible visual state.
 
 Compose this text with existing camera help and errors on the original mounted viewport. It must update from declared cached reads without reattaching a Slot, re-preparing resources, reading sources, editing, or saving. Keep data and disclosure bounded. Source/READ loss withdraws private captions and details immediately. Do not enlarge the visible heading as an accessibility workaround.
 

@@ -916,7 +916,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                     .offer(new GraphicFrame(oldPorts.get("b").stamp(), 100, mesh(0)))
                     .admission()
                 == GraphicFrameQueue.Admission.REFUSED);
-        description("The candidate uses the same prepared inputs as the applied baseline.");
+        description("Applied baseline");
+        check(
+            "equal candidate stays quiet while the original baseline role remains available",
+            !narration(viewport("Applied A")).contains("same prepared inputs"));
         observe("equal-hidden");
         historyBaseline = composition.framePorts().get("a");
         next(96);

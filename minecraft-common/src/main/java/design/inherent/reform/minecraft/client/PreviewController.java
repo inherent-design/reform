@@ -300,9 +300,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
             "reform.preview.baseline_only", "No candidate is declared.");
       var candidate = value.branches().getLast();
       if (candidate.visibility() == PreviewCompositionState.Visibility.EQUAL_HIDDEN)
-        return Component.translatableWithFallback(
-            "reform.preview.candidate_equal",
-            "The candidate uses the same prepared inputs as the applied baseline.");
+        return Component.empty();
       if (candidate.visibility() == PreviewCompositionState.Visibility.WAITING_PHASE)
         return Component.translatableWithFallback(
             "reform.preview.candidate_phase_waiting", "Candidate waiting for a shared phase.");
@@ -631,14 +629,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
                     branch.key() + "-visibility",
                     candidateShown,
                     ignored -> pane,
-                    ignored ->
-                        Views.text(
-                            "equal",
-                            UiText.of(Component.empty()),
-                            UiText.of(
-                                Component.translatableWithFallback(
-                                    "reform.preview.candidate_equal",
-                                    "The candidate uses the same prepared inputs as the applied baseline."))))
+                    ignored -> Views.column("equal", List.of()))
                 : pane);
       }
       return Views.browser(identity, 8, 16, panes);

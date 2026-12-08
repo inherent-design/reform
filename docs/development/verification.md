@@ -18,14 +18,14 @@ The [GitHub release workflow](https://github.com/inherent-design/reform/actions/
 
 Provider delivery is separate from GitHub publication. All four Modrinth files verify through owner-visible metadata and exact downloads; anonymous project/version visibility is unavailable. The corrected [CurseForge preflight](https://github.com/inherent-design/reform/actions/runs/48042245105) and [delivery](https://github.com/inherent-design/reform/actions/runs/48042510693) retain four accepted file IDs:
 
-| Target          | CurseForge file ID | Latest observation |
-| --------------- | ------------------ | ------------------ |
-| NeoForge 1.21.1 | `10133438`         | Processing         |
-| Fabric 1.21.1   | `10133441`         | Processing         |
-| NeoForge 26.3   | `10133443`         | Processing         |
-| Fabric 26.3     | `10133448`         | Processing         |
+| Target          | CurseForge file ID | Latest observation                |
+| --------------- | ------------------ | --------------------------------- |
+| NeoForge 1.21.1 | `10133438`         | Approved; exact download verified |
+| Fabric 1.21.1   | `10133441`         | Approved; exact download verified |
+| NeoForge 26.3   | `10133443`         | Approved; exact download verified |
+| Fabric 26.3     | `10133448`         | Approved; exact download verified |
 
-The [verification-only follow-up](https://github.com/inherent-design/reform/actions/runs/48043030801) retains those same IDs and reports processing. Its nonzero exit means final metadata/download verification is incomplete. Acceptance, authenticated verification, moderation, and anonymous visibility remain distinct; do not upload replacements for these pending files.
+The first verification-only follow-up retained those IDs while processing was incomplete. [Final verification](https://github.com/inherent-design/reform/actions/runs/48044310790) passes after approval, comparing metadata and exact downloads without replacement uploads. Independent anonymous downloads match each file’s original SHA-256 and SHA-512. This establishes file availability, not search listing. Acceptance, authenticated verification, moderation, and anonymous visibility remain distinct.
 
 The operational correction selects [shared tooling 0.2.1](https://github.com/inherent-design/mc-mod-workflows/releases/tag/v0.2.1), exact source `7b2c5ef1aad695d3b81b7bb13a196ef157a274ef`. Local required checks and [three-host checks plus security](https://github.com/inherent-design/reform/actions/runs/48042246151) pass. All twelve distributions remain byte-exact with the published files. The corrected complete provider plan equals the original, including all eight identities, digests, metadata, and hashes. All twenty prior provider receipts and the prior release receipt retain their Git blob identities; only the four new CurseForge receipts were added. The public tag, assets, and Modrinth IDs are unchanged.
 

@@ -48,7 +48,7 @@ Declarations register through the real mod container. Native opening and callbac
 
 [Coverage](coverage.md) indexes native config/key/server/world owners, editing/import/batch/conflict services, references, graphics, parameters, curves, and time/lane/transport bindings. Their linked source and topic contracts remain supported; they need not acquire another beginner facade.
 
-[Verification](verification.md#development-branch-qualification) owns exact declaration/engine, packaged-example, four-target native, file/fresh-reader, and remaining release-readiness results for these families. A source link, available method, or configured target alone is not runtime qualification. The immutable candidate handoff must bind the actual API/source/runtime identities and material limits.
+[Verification](verification.md#api-family-qualification-history) owns exact declaration/engine, packaged-example, four-target native, file/fresh-reader, and remaining release-readiness results for these families. A source link, available method, or configured target alone is not runtime qualification. The immutable candidate handoff must bind the actual API/source/runtime identities and material limits.
 
 ## Preview composition and changing frames
 

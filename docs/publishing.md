@@ -66,6 +66,8 @@ Main push checks run on Linux, Windows, and Intel macOS with declared Java toolc
 
 For staging without creating a draft, run `python3 tools/workflows.py release v<version> --stage-only` from a clean checkout with the matching tag and eligible Main checks. It retains a fresh attempt, generated/selected notes, selection record, staged files, and checksums under `build/`. Local or manual check results cannot impersonate an eligible Main run. Expired or changed evidence requires new eligible checks, not an unrecorded rebuild during promotion.
 
+For a byte-for-byte local comparison with the Linux-hosted source ZIP, run staging with `TZ=UTC` (for example, `TZ=UTC python3 tools/workflows.py release v<version> --stage-only`). Git's ZIP DOS timestamps depend on the process time zone; identical entry contents can otherwise produce different archive bytes. This applies to source-archive reproduction, not the already checked distribution JARs. Do not replace a published archive to match a locally generated copy.
+
 ### Recover a partial release
 
 The shared command selects unexpired artifact IDs and digests, rechecks the run attempt after download, compares runner outputs byte for byte, and rescans retained inventories and source before release effects. Missing, ambiguous, changed, or conflicting inputs refuse.

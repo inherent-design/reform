@@ -3083,11 +3083,15 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "two-branch replacement waits behind actual native uses",
                   "candidate removal invalidates the obsolete complete batch",
                   "remaining baseline admits a fresh independent phase",
+                  "original Undo restores the invalid candidate without changing applied A",
+                  "original Redo restores proven equality while A stays prepared",
+                  "original Revert restores its captured document without a write",
+                  "Revert equality retires B and retains the same applied request",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]
         names = ["platform-composed-" + name + ".png" for name in ("applied-only", "initial", "motion", "scrub", "narrow", "equal", "generation", "scaled")]
         return dict(status="PASS", stage=17, phases=40, checks=checks,
                     semanticDescriptions=True, privateMetadataWithdrawn=True,
-                    lifecycleVerified=True, localizedScaled=True, obsoleteBatchInvalidated=True,
+                    lifecycleVerified=True, localizedScaled=True, obsoleteBatchInvalidated=True, historyVerified=True,
                     observations=[{} for _ in names], captures=[dict(file="first-"+name, sha256="a"*64) for name in names],
                     captureFrames={name: dict(requestedAfterFrame=10, capturedAfterFrame=14) for name in names},
                     finalOwnership={role: dict(bytes=0, resources=0) for role in ("native", "input", "output")})
@@ -3106,7 +3110,7 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
             self.assertFalse(platform.composed_previews_match(changed), role)
         changed = self.packet(); changed["checks"] = None
         self.assertFalse(platform.composed_previews_match(changed))
-        for field in ("semanticDescriptions", "privateMetadataWithdrawn", "lifecycleVerified", "localizedScaled", "obsoleteBatchInvalidated"):
+        for field in ("semanticDescriptions", "privateMetadataWithdrawn", "lifecycleVerified", "localizedScaled", "obsoleteBatchInvalidated", "historyVerified"):
             for invalid in (False, 1, "true", None):
                 changed = self.packet(); changed[field] = invalid
                 self.assertFalse(platform.composed_previews_match(changed), (field, invalid))

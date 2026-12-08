@@ -1999,7 +1999,7 @@ def composed_previews_match(value):
     if value.get("semanticDescriptions") is not True or value.get("privateMetadataWithdrawn") is not True:
         return False
     if (value.get("lifecycleVerified") is not True or value.get("localizedScaled") is not True
-            or value.get("obsoleteBatchInvalidated") is not True):
+            or value.get("obsoleteBatchInvalidated") is not True or value.get("historyVerified") is not True):
         return False
     required = {"invalid B cannot prevent initial applied A", "repaired B uses validated draft provenance",
                 "both native panes submit the same installed phase", "both native panes use the original shared camera",
@@ -2021,6 +2021,10 @@ def composed_previews_match(value):
                 "two-branch replacement waits behind actual native uses",
                 "candidate removal invalidates the obsolete complete batch",
                 "remaining baseline admits a fresh independent phase",
+                "original Undo restores the invalid candidate without changing applied A",
+                "original Redo restores proven equality while A stays prepared",
+                "original Revert restores its captured document without a write",
+                "Revert equality retires B and retains the same applied request",
                 "previewing never writes settings"}
     checks = value.get("checks")
     rows = value.get("observations")

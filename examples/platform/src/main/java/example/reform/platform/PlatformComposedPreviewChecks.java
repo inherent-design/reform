@@ -143,14 +143,14 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private long semanticFrame;
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
-  private GraphicFramePort replacedBaseline;
+  private GraphicFramePort replacedBaseline, historyBaseline;
   private UiBinding<Double> lid;
   private GraphicFramePort replacedSubject;
   private GraphicCamera hiddenCamera;
   private int preparationsBeforeHide, preparationsBeforeScale;
   private final int originalScale;
   private final Language originalLanguage = Language.getInstance();
-  private boolean lifecycleVerified, localizedScaled, obsoleteBatchInvalidated;
+  private boolean lifecycleVerified, localizedScaled, obsoleteBatchInvalidated, historyVerified;
   private static final String LOCALIZED_TITLE =
       "Localized applied preview from the currently loaded resource generation";
 
@@ -918,8 +918,108 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 == GraphicFrameQueue.Admission.REFUSED);
         description("The candidate uses the same prepared inputs as the applied baseline.");
         observe("equal-hidden");
-        next(14);
+        historyBaseline = composition.framePorts().get("a");
+        next(96);
         driver.capture("composed-equal.png", () -> {});
+      }
+      case 96 -> {
+        if (!painted()) return false;
+        operation = editor.actions().undo(EntryPoint.GUI).completion().toCompletableFuture();
+        next(97);
+      }
+      case 97 -> {
+        if (!operationDone() || editor.busy() || !painted()) return false;
+        check(
+            "original Undo restores the invalid candidate without changing applied A",
+            editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty()
+                && composition.framePorts().get("a") == historyBaseline
+                && sourceUnchanged());
+        check(
+            "Undo candidate inspection uses the original explicit command",
+            !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
+        next(971);
+      }
+      case 971 -> {
+        if (!painted()
+            || !composition.framePorts().keySet().equals(Set.of("a"))
+            || composition
+                .state()
+                .snapshot()
+                .value()
+                .branches()
+                .getLast()
+                .preparation()
+                .report()
+                .issues()
+                .stream()
+                .noneMatch(issue -> issue.code().equals("preview.input_invalid"))) return false;
+        observe("undo-invalid-baseline-retained");
+        operation = editor.actions().redo(EntryPoint.GUI).completion().toCompletableFuture();
+        next(98);
+      }
+      case 98 -> {
+        if (!operationDone() || editor.busy() || !painted()) return false;
+        check(
+            "Redo candidate inspection uses the original explicit command",
+            !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
+        next(99);
+      }
+      case 99 -> {
+        if (!painted()
+            || composition.state().snapshot().value().branches().getLast().visibility()
+                != PreviewCompositionState.Visibility.EQUAL_HIDDEN) return false;
+        check(
+            "original Redo restores proven equality while A stays prepared",
+            composition.framePorts().get("a") == historyBaseline
+                && baselinePreparations == 1
+                && editor.actions() == originalActions
+                && sourceUnchanged());
+        observe("redo-equal-baseline-retained");
+        edit(9);
+        next(100);
+      }
+      case 100 -> {
+        if (!operationDone() || editor.busy() || !painted()) return false;
+        check(
+            "history replacement inspection uses the original explicit command",
+            !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
+        next(101);
+      }
+      case 101 -> {
+        if (!painted()
+            || !composition.framePorts().keySet().equals(Set.of("a", "b"))
+            || composition.state().snapshot().value().branches().getLast().preparation().phase()
+                != PreviewController.Phase.READY) return false;
+        check(
+            "replacement candidate before Revert retains original applied A",
+            composition.framePorts().get("a") == historyBaseline && sourceUnchanged());
+        operation = editor.actions().revert(EntryPoint.GUI).completion().toCompletableFuture();
+        next(102);
+      }
+      case 102 -> {
+        if (!operationDone() || editor.busy() || !painted()) return false;
+        check(
+            "original Revert restores its captured document without a write",
+            !editor.dirty() && sourceUnchanged());
+        check(
+            "Revert candidate inspection uses the original explicit command",
+            !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
+        next(103);
+      }
+      case 103 -> {
+        if (!painted()
+            || composition.state().snapshot().value().branches().getLast().visibility()
+                != PreviewCompositionState.Visibility.EQUAL_HIDDEN) return false;
+        check(
+            "Revert equality retires B and retains the same applied request",
+            composition.framePorts().keySet().equals(Set.of("a"))
+                && composition.framePorts().get("a") == historyBaseline
+                && baselinePreparations == 1
+                && editor.actions() == originalActions
+                && sourceUnchanged());
+        historyVerified = true;
+        observe("revert-equal-baseline-retained");
+        next(14);
       }
       case 14 -> {
         if (!painted()) return false;
@@ -1178,6 +1278,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     result.addProperty("lifecycleVerified", lifecycleVerified);
     result.addProperty("localizedScaled", localizedScaled);
     result.addProperty("obsoleteBatchInvalidated", obsoleteBatchInvalidated);
+    result.addProperty("historyVerified", historyVerified);
     if (graphics != null) {
       var ownership = new JsonObject();
       ownership.add("native", new Gson().toJsonTree(graphics.nativeOwnership()));

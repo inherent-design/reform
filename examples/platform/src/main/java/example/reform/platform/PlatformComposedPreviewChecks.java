@@ -143,7 +143,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private long semanticFrame;
   private GraphicCamera beforeDrag;
   private AbstractWidget dragged;
-  private GraphicFramePort replacedBaseline, historyBaseline;
+  private GraphicFramePort replacedBaseline, historyBaseline, historyEditedPort;
   private UiBinding<Double> lid;
   private GraphicFramePort replacedSubject;
   private GraphicCamera hiddenCamera;
@@ -924,75 +924,98 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
       }
       case 96 -> {
         if (!painted()) return false;
-        operation = editor.actions().undo(EntryPoint.GUI).completion().toCompletableFuture();
+        edit(9);
         next(97);
       }
       case 97 -> {
         if (!operationDone() || editor.busy() || !painted()) return false;
+        operation.join();
+        // Consecutive text edits to one field are one typing group. A real second field gives
+        // Undo/Redo an original document boundary, rather than an invented per-keystroke history.
+        operation =
+            editor
+                .actions()
+                .edit(EntryPoint.GUI, "label", "history")
+                .completion()
+                .toCompletableFuture();
+        next(971);
+      }
+      case 971 -> {
+        if (!operationDone() || editor.busy() || !painted()) return false;
+        operation.join();
+        var value =
+            editor.view().snapshot().orElseThrow().inspect().candidate().orElseThrow().value();
         check(
-            "original Undo restores the invalid candidate without changing applied A",
-            editor.view().snapshot().orElseThrow().inspect().candidate().isEmpty()
+            "second original field establishes a separate history boundary",
+            value.distance() == 9
+                && value.label().equals("history")
+                && composition.framePorts().get("a") == historyBaseline
+                && sourceUnchanged());
+        check(
+            "history candidate inspection uses the original explicit command",
+            !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
+        next(972);
+      }
+      case 972 -> {
+        if (!painted()
+            || !twoReady()
+            || composition.state().snapshot().value().branches().getLast().preparation().phase()
+                != PreviewController.Phase.READY) return false;
+        historyEditedPort = composition.framePorts().get("b");
+        operation = editor.actions().undo(EntryPoint.GUI).completion().toCompletableFuture();
+        next(98);
+      }
+      case 98 -> {
+        if (!operationDone() || editor.busy() || !painted()) return false;
+        operation.join();
+        var value =
+            editor.view().snapshot().orElseThrow().inspect().candidate().orElseThrow().value();
+        check(
+            "original Undo restores the previous field while A stays prepared",
+            value.distance() == 9
+                && value.label().equals("platform")
                 && composition.framePorts().get("a") == historyBaseline
                 && sourceUnchanged());
         check(
             "Undo candidate inspection uses the original explicit command",
             !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
-        next(971);
-      }
-      case 971 -> {
-        if (!painted()
-            || !composition.framePorts().keySet().equals(Set.of("a"))
-            || composition
-                .state()
-                .snapshot()
-                .value()
-                .branches()
-                .getLast()
-                .preparation()
-                .report()
-                .issues()
-                .stream()
-                .noneMatch(issue -> issue.code().equals("preview.input_invalid"))) return false;
-        observe("undo-invalid-baseline-retained");
-        operation = editor.actions().redo(EntryPoint.GUI).completion().toCompletableFuture();
-        next(98);
-      }
-      case 98 -> {
-        if (!operationDone() || editor.busy() || !painted()) return false;
-        check(
-            "Redo candidate inspection uses the original explicit command",
-            !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
         next(99);
       }
       case 99 -> {
         if (!painted()
-            || composition.state().snapshot().value().branches().getLast().visibility()
-                != PreviewCompositionState.Visibility.EQUAL_HIDDEN) return false;
+            || !twoReady()
+            || composition.state().snapshot().value().branches().getLast().preparation().phase()
+                != PreviewController.Phase.READY) return false;
         check(
-            "original Redo restores proven equality while A stays prepared",
-            composition.framePorts().get("a") == historyBaseline
-                && baselinePreparations == 1
-                && editor.actions() == originalActions
-                && sourceUnchanged());
-        observe("redo-equal-baseline-retained");
-        edit(9);
+            "Undo captures its own candidate rather than relabeling the old request",
+            composition.framePorts().get("b") != historyEditedPort
+                && composition.framePorts().get("a") == historyBaseline);
+        observe("undo-original-field-baseline-retained");
+        operation = editor.actions().redo(EntryPoint.GUI).completion().toCompletableFuture();
         next(100);
       }
       case 100 -> {
         if (!operationDone() || editor.busy() || !painted()) return false;
+        operation.join();
+        var value =
+            editor.view().snapshot().orElseThrow().inspect().candidate().orElseThrow().value();
         check(
-            "history replacement inspection uses the original explicit command",
+            "original Redo restores its field without replacing the baseline",
+            value.distance() == 9
+                && value.label().equals("history")
+                && composition.framePorts().get("a") == historyBaseline
+                && sourceUnchanged());
+        check(
+            "Redo candidate inspection uses the original explicit command",
             !(composition.prepare("b").invoke(null) instanceof UiActionResult.Refused));
         next(101);
       }
       case 101 -> {
         if (!painted()
-            || !composition.framePorts().keySet().equals(Set.of("a", "b"))
+            || !twoReady()
             || composition.state().snapshot().value().branches().getLast().preparation().phase()
                 != PreviewController.Phase.READY) return false;
-        check(
-            "replacement candidate before Revert retains original applied A",
-            composition.framePorts().get("a") == historyBaseline && sourceUnchanged());
+        observe("redo-original-field-baseline-retained");
         operation = editor.actions().revert(EntryPoint.GUI).completion().toCompletableFuture();
         next(102);
       }

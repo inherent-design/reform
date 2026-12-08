@@ -3083,8 +3083,8 @@ class ComposedPreviewEvidenceTests(unittest.TestCase):
                   "two-branch replacement waits behind actual native uses",
                   "candidate removal invalidates the obsolete complete batch",
                   "remaining baseline admits a fresh independent phase",
-                  "original Undo restores the invalid candidate without changing applied A",
-                  "original Redo restores proven equality while A stays prepared",
+                  "original Undo restores the previous field while A stays prepared",
+                  "original Redo restores its field without replacing the baseline",
                   "original Revert restores its captured document without a write",
                   "Revert equality retires B and retains the same applied request",
                   "both native adapters retain real prior uses", "rapid grouped poses coalesce without claiming rendered work"]

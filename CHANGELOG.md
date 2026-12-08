@@ -2,6 +2,213 @@
 
 <!-- git-cliff: end of header -->
 
+## 0.7.0
+
+### Maintenance
+
+- Start authoring API development
+
+### Features
+
+- Add typed schema construction and field references
+- Add draft-aware schema history and classification
+- Bind versioned sources and explicit text canonicalization
+- Retain coherent source and publication observations
+- Expose fixed settings roles over original owners
+- Seal exact migration output through the original encoder
+- Add bounded immutable recovery file storage
+- Define strict immutable recovery journal records
+- Retain recovery reservations and restore links
+- Verify bounded recovery journal chains
+- Prepare retained resume and historical restore writes
+- Run source evolution on the original owner lane
+- Retain restore holds across authorized initialization
+- Bind versioned client settings to their original owner
+- Mount source recovery in existing client workflows
+- Add guarded source migration commands and feedback
+- **migration:** Retain application guidance and qualify service policies
+- **forms:** Add immutable typed field declarations
+- **forms:** Lower typed forms through original native fields
+- **forms:** Compose section layouts and companion controls
+- **forms:** Bind conditions to original field observations
+- **editor:** Report actual draft acknowledgement in save results
+- **subjects:** Compose controls over one complete subject
+- **subjects:** Project stamped gestures without leaking local authority
+- **subjects:** Retain exact text and numeric input until submission
+- **subjects:** Add sealed catalogue authoring and scoped layout helpers
+- **forms:** Restrict section and group content with original field conditions
+- Add canonical borrowed mount builder and scoped conveniences
+- Own managed screen lifetimes over actual native transitions
+- Retain subject gesture preview provenance
+- Prepare current subject proposals through original preview lane
+- Add independent author starters and canonical developer guides
+- Generate independent settings and screen author paths
+- Add controlled segmented choices and retain section titles
+- Place dialogs and anchored popovers
+- Bind popup anchors to original component scopes
+- Integrate modal layers with the original native hosts
+- Admit original fields and lifecycle-aware popup commands
+- Compose bounded changing previews
+- **release:** [breaking] Finalize authoring, reviewed icons, and shared delivery
+
+### Fixes
+
+- **release:** Defer final metadata checks while files process
+- Retain physical source bounds for text adapters
+- Respect source directory admission for recovery storage
+- Keep incomplete source validation unavailable
+- Guard ordinary edits during source recovery
+- Retain recovery outcomes through resume and cancellation
+- Preserve recovery through process interruption
+- Retain requirements without application callbacks
+- **migration:** Retain history when the current source is unreadable
+- **subjects:** Identify missing choices without replacing their values
+- Keep subject text selection separate from pending content
+- Dispatch each native text buffer event once
+- Preserve newer nested native admissions and retain lifecycle failures
+- Finish a retiring mounted action without refreshing its closed root
+- Retire managed scopes before observing owner shutdown
+- Register complete authored menus through settings roles
+- **examples:** Rely on the managed host Back action
+- **recovery:** Expose ready source recovery review
+- **recovery:** Retain truthful restored source state
+- **docs:** Read source excerpts as UTF-8 on Windows
+- Require Shift for preview wheel zoom
+- Admit measured popup anchors into native layout
+- Retain modal anchor reasons and covered focus state
+- Leave Escape to the host when subject input is clean
+- Guard original field input in borrowed popup hosts
+- Retain canonical feedback across modal editing
+- Capture composition disclosure before publication
+- Guard comparison disclosure and focused state summaries
+- Distinguish resource replacement from inspection denial
+- Retire revoked branch before borrowing its replacement
+- Retain a new scalar capture through native focus handoff
+- Keep matching preview branches quiet
+- **ci:** Invoke the native Gradle wrapper on Windows
+
+### Refactoring
+
+- Make Schema the canonical definition
+
+### Documentation
+
+- **release:** Record verified 0.6.2 delivery
+- Attach recovery material contract to its entry
+- **examples:** Clarify independent starter requirements
+- Complete author API and qualification guide
+- **recovery:** Explain ready entry and retired editing
+- Align current qualification and migration guidance
+- Record segmented choice qualification
+- Record qualified preview navigation
+- Seal modal host construction and qualification guidance
+- Specify bounded preview composition
+- Clarify preview input and frame sequence ownership
+- Record current graphics qualification and remaining checks
+- Clarify detached preview data accounting
+- Record current composed preview qualification and limits
+- Record final preview reconstruction and scan scope
+- Retain captured frame identity in the sampling example
+- Distinguish offered phases from submitted poses
+- Record scoped graphics and consumer qualification
+
+### Build and CI
+
+- **workflows:** Adopt pinned checks and recoverable release promotion
+- **workflows:** Pin inspected shared CLI recovery
+- **workflows:** Adopt the portable tooling patch
+- **workflows:** Preserve caller-relative scanner policies
+- **ci:** Exercise shared maintenance before final release
+
+### Tests
+
+- Qualify versioned text through the original owner
+- **native:** Exercise composed subject catalogue through native inputs
+- **native:** Cover catalogue actions and pending numeric steps
+- **native:** Use the checked retired-button input seam
+- Retain native input refusal context
+- Retain painted catalogue evidence at its settled stage
+- Use exact PNG roles for catalogue captures
+- Exercise original versioned settings native recovery paths
+- Retain canonical form conditions and Undo through source upgrade
+- Wait for admitted form controls before ready capture
+- Require actual nested native handoff and final Back
+- Register original owner for projected preview scene
+- Verify actual native admission before proposal input
+- Inspect settled native preview activation result
+- Face the original single-sided subject mesh toward the camera
+- Retain a mounted managed parent until actual client shutdown
+- Qualify native host admission theme and real resource reload
+- **examples:** Await native reload before starter edits
+- **examples:** Use declared preferences commit action
+- **examples:** Activate actual native choice control
+- **examples:** Retain saved starter source observations
+- **examples:** Fix starter field and capture references
+- **migration:** Exercise authored semantic evolution
+- **recovery:** Require ready editor recovery access
+- Exercise native restore and fresh authority
+- Retain precise recovery timeout state
+- **recovery:** Distinguish host return from retired editing
+- Retain native exits for library-only servers
+- **docs:** Resolve temporary excerpt fixture roots
+- Retain hosted migration fault diagnostics
+- Preserve text newline semantics in snippet fixtures
+- Target migration fault observation at original calls
+- Target the recovery conflict breakpoint
+- Use the public conditional view factory
+- Register heading preferences before client startup
+- Enable the heading navigation catalog
+- Observe tooltips through each native version seam
+- Carry held Shift into native pointer events
+- Report observed viewport modifier input
+- Preserve native button events in the popup probe
+- Admit and retain the isolated popup journey
+- Compare retired layers with the surviving root composition
+- Exercise borrowed hosts and original editor fields in popups
+- Use the native theme button offer in the borrowed host
+- Admit cached popup geometry through the original scope
+- Wait for the caller geometry publication before opening
+- Retain the canonical owner validation semantics
+- Require lifecycle-ready popup body Close commands
+- Publish the actual effective clip for a cached anchor
+- Distinguish root budget refusal from value limits
+- Require actual capture before outside drag release
+- Allocate valid states until aggregate admission refuses
+- Restore actual window dimensions after popup reflow
+- Retain the complete bounded popup capture set
+- Use native narration version adapter
+- Retain native scene stage diagnostics
+- Inspect candidate preparation admission
+- Settle original form before auxiliary preview
+- Qualify comparison inside original settings form
+- Retain and verify composed preview captures
+- Observe retained drag through actual native dispatch
+- Inspect viewport capture and focus identities
+- Trace native viewport click dispatch
+- Discriminate native navigation admission
+- Use native mouse button identities across games
+- Expose cached preview admission and narration gaps
+- Settle comparison status and observe source readmission
+- Require native comparison disclosure evidence
+- Discriminate applied generation replacement
+- Inspect resource transition controller admission
+- Retain mount cause during generation withdrawal
+- Reproduce revoked branch attachment overlap
+- Capture changed resource generation after replacement
+- Share the exact composed capture retention set
+- Qualify subject lifetime and localized scaled previews
+- Borrow the original composed subject binding
+- Retain subject container and observe keyboard admission
+- Invalidate grouped demand when a candidate becomes unavailable
+- Observe pending frames before the next cached publication
+- Cover the first unfocused native scalar press
+- Retain independent previews through original history actions
+- Use original field boundaries for history qualification
+
+### Formatting
+
+- **native:** Format catalogue source preservation check
+
 ## 0.6.2
 
 ### Fixes

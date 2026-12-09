@@ -2,6 +2,29 @@
 
 <!-- git-cliff: end of header -->
 
+## 0.8.0
+
+### Features
+
+- **preview:** [breaking] Declare presentation and quiet loading feedback. Preview content, attachment, and native widget factories require an explicit PreviewPresentation.
+- **preview:** [breaking] Compose optional sections over original controls. The PreviewPresentation record constructor includes an immutable section set. Use standard() and withSections() for ordinary declarations.
+
+### Fixes
+
+- **ci:** Adopt the shared provider correction
+- **metadata:** Align project descriptions and author guidance
+- **ui:** Retain scroll while restoring focus during reflow
+
+### Documentation
+
+- Record public release qualification
+- Record corrected delivery and processing limits
+- Confirm approved provider files
+- Record exported preview qualification exit status
+- Clarify focus retention and pre-release qualification
+- Record original caller focus and input qualification
+
+
 ## 0.7.0
 
 ### Maintenance

@@ -28,7 +28,7 @@ import net.minecraft.network.chat.Component;
  * Original settings owner plus independent loaded/candidate sources and actual changing native
  * meshes.
  */
-final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
+public final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private static final Schema<PlatformData.Values> SCHEMA =
       PlatformData.definition("composed_previews");
   private static final ValueType<Double> SUBJECT = ValueTypes.decimal(0, 1);
@@ -55,6 +55,28 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
 
   static boolean holdRetirement() {
     return observing != null && observing.holdUses;
+  }
+
+  /** Verification-only, one-shot pre-admission fault; never modifies a guard or accepted input. */
+  public static void initialInputPreflight(Object controller) {
+    var scene = observing;
+    if (scene == null
+        || !scene.initialInputRefusal
+        || controller != scene.candidateController
+        || scene.initialInputInjected) return;
+    scene.initialInputInjected = true;
+    scene.blockedInitialInput = observed(controller, "input");
+    scene.blockedInitialView = observed(controller, "view");
+    scene.driver.progress("controlled initial pre-admission refusal injected");
+    throw new PolicyRefusal(
+        "preview.input_unaccepted", "Controlled initial input preflight refusal");
+  }
+
+  /** Normal return means the original request passed its own guards and admitted an attempt. */
+  public static void initialRequestAdmitted(Object controller) {
+    var scene = observing;
+    if (scene != null && scene.initialInputRefusal && controller == scene.candidateController)
+      scene.candidateAdmissions++;
   }
 
   static void pointerEntry(Object widget, boolean accepted) {
@@ -133,6 +155,11 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
   private long loadingStarted, loadingCaptureAt;
   private final PreviewPresentation presentation;
   private final boolean customSections;
+  private final boolean initialInputRefusal;
+  private PreviewController<PlatformData.Values, Double> candidateController;
+  private boolean initialInputInjected, initialDemandVerified;
+  private Object blockedInitialInput, blockedInitialView;
+  private int candidateAdmissions, initialAdmissions;
   private UiCommand<Void> sharedRotate, sharedReset;
   private boolean sectionSelectionVerified;
   private final JsonArray loadingGeometry = new JsonArray();
@@ -176,6 +203,9 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
             .getAsJsonObject();
     customSections =
         input.has("previewCustomSections") && input.get("previewCustomSections").getAsBoolean();
+    initialInputRefusal =
+        input.has("previewInitialInputRefusal")
+            && input.get("previewInitialInputRefusal").getAsBoolean();
     boolean stacked =
         input.has("previewPresentationStacked")
             && input.get("previewPresentationStacked").getAsBoolean();
@@ -358,7 +388,7 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 new PreviewBranch<>(
                     "b",
                     Component.literal("Candidate B"),
-                    PreviewSource.draft(editor, candidate()),
+                    PreviewSource.draft(editor, candidate(), value -> candidateController = value),
                     PreviewBranch.Role.CANDIDATE,
                     PreviewBranch.Entry.WHEN_READY_ONCE)));
     composition.equivalence(
@@ -840,6 +870,33 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
                 .report()
                 .valid()
             || !descriptionsSettled()) return false;
+        if (initialInputRefusal) {
+          var initial = new JsonObject();
+          initial.addProperty("event", "controlled-initial-demand");
+          initial.addProperty("injected", initialInputInjected);
+          initial.addProperty("admitted", candidateAdmissions);
+          initial.addProperty(
+              "sameView", blockedInitialView == observed(candidateController, "view"));
+          initial.addProperty(
+              "sameInput",
+              blockedInitialInput != null
+                  && blockedInitialInput.equals(observed(candidateController, "input")));
+          observations.add(initial);
+          driver.progress(initial.toString());
+          check("controlled initial preflight refusal actually occurred", initialInputInjected);
+          check(
+              "initial demand admits exactly one request after preflight refusal",
+              candidateAdmissions == 1);
+          check(
+              "initial recovery retains the same physical view",
+              blockedInitialView == observed(candidateController, "view"));
+          check(
+              "initial recovery requires no changed accepted input stamp",
+              blockedInitialInput != null
+                  && blockedInitialInput.equals(observed(candidateController, "input")));
+          initialAdmissions = candidateAdmissions;
+          initialDemandVerified = true;
+        }
         if (customSections) {
           var before = composition.camera().orElseThrow();
           int prepared = baselinePreparations;
@@ -1581,6 +1638,10 @@ final class PlatformComposedPreviewChecks implements PlatformFormProbe.Scene {
     var result = new JsonObject();
     result.addProperty("status", complete ? "PASS" : "RUNNING");
     result.addProperty("customSections", customSections);
+    result.addProperty("initialInputRefusalRequested", initialInputRefusal);
+    result.addProperty("initialInputRefusalInjected", initialInputInjected);
+    result.addProperty("initialDemandVerified", initialDemandVerified);
+    result.addProperty("initialAdmissions", initialAdmissions);
     result.addProperty("sectionSelectionVerified", sectionSelectionVerified);
     result.addProperty("stage", stage);
     result.addProperty("phases", phase);

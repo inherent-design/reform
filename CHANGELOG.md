@@ -14,6 +14,7 @@
 - **ci:** Adopt the shared provider correction
 - **metadata:** Align project descriptions and author guidance
 - **ui:** Retain scroll while restoring focus during reflow
+- **ui:** Reveal the target of explicit field navigation
 
 ### Documentation
 
@@ -23,6 +24,7 @@
 - Record exported preview qualification exit status
 - Clarify focus retention and pre-release qualification
 - Record original caller focus and input qualification
+- Distinguish retained and explicit focus qualification
 
 ## 0.7.0
 

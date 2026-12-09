@@ -2227,7 +2227,7 @@ final class SettingsView<T> extends FormView implements SettingsForm<T> {
     }
     if (focus == null) return false;
     setFocused(panel);
-    panel.restoreFocus(focus);
+    panel.revealFocus(focus);
     return true;
   }
 

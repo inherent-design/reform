@@ -10,7 +10,7 @@
 
 All sixteen release assets download anonymously with their inspected SHA-256/SHA-512 checksums; all archive CRCs pass. The source ZIP matches the tagged Git archive with UTC timestamps. Independent headless consumers resolve the exact public artifact-only URL on all four targets with dependency refresh and no staged-Maven fallback.
 
-[Provider delivery](https://github.com/inherent-design/reform/actions/runs/48206490122) records all four Modrinth versions with verified metadata/files; anonymous project/version visibility remains unavailable. All four CurseForge submissions are accepted and retain processing/moderation receipts. They were not yet downloadable at the workflow's readback. These states do not establish public provider discoverability, and pending submissions must not be uploaded again.
+[Provider delivery](https://github.com/inherent-design/reform/actions/runs/48206490122) records all four Modrinth versions with verified metadata/files; anonymous project/version visibility remains unavailable. All four CurseForge submissions initially retained processing/moderation receipts. [Verification after approval](https://github.com/inherent-design/reform/actions/runs/48207309346) confirms public status, metadata, and exact downloadable files for all four targets. A separate anonymous download reproduces the GitHub bytes. Modrinth's verified state does not establish anonymous discoverability; no pending submission was uploaded again.
 
 #### Focused pre-release corrections
 

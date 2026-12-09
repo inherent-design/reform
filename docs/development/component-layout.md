@@ -32,7 +32,7 @@ The API provides `Views.row(key, new UiLayout.Row(minimumGap, maximumGap), child
 
 The native panel measures the existing child tree at those allotted widths. A row or frame creates no second scroll owner, widget, input, source, or command. Nested groups wrap and draw at their actual scoped content width, and focus uses the original child. The native body consistently reserves its scrollbar gutter so content extent cannot toggle the offered width. Structural depth remains bounded.
 
-Rows allocate width; height frames, grids, browsers, and explicit viewports provide their separate constraints below. Reflow retains the original widgets, draft, and camera state.
+Rows allocate width; height frames, grids, browsers, and explicit viewports provide their separate constraints below. Reflow retains the original widgets, draft, and camera state. Retaining focus during reflow also preserves the scroll bookmark; it does not reveal an offscreen focused control again. Explicit navigation, such as focusing a field or following an action target, still reveals its target.
 
 ### Height-aware browser rows
 

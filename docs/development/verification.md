@@ -2,6 +2,8 @@
 
 ## Current published coverage
 
+The pre-release focus repair has six actual `FormPanel` regression tests in each of the four target classpaths. Two failed before the fix; all six now pass, preserving explicit navigation reveal and refusing hidden or missing focus targets. The repaired candidate also passes the existing NeoForge 1.21.1 composition, paired-frame, privacy, history, reflow, and retirement scene. Original-caller scroll and transient native-input findings remain separate qualification work until their affected checks finish.
+
 [Release 0.7.0](https://github.com/inherent-design/reform/releases/tag/v0.7.0), source `45cc9f570f50a6e0ce8dd97cc3adfc8438e36d20`, is public on GitHub. It provides the canonical schema, local-subject, control catalogue, popup-host, recovery, and original changing-preview APIs. The source-breaking development presentation update has [separate candidate coverage](#preview-presentation-candidate). [Migration](../migration.md) describes the API break from the preceding family.
 
 | Boundary                 | Observation                                                                                                                                                                                                                                                                                                                               | Limit                                                                                                                                                             |

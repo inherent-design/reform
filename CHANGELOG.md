@@ -24,7 +24,6 @@
 - Clarify focus retention and pre-release qualification
 - Record original caller focus and input qualification
 
-
 ## 0.7.0
 
 ### Maintenance

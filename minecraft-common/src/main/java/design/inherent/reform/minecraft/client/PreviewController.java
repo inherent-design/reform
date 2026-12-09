@@ -675,6 +675,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private final ClientLoadedGraphicProvider<S> loadedProvider;
   private final ClientGraphicSource<S> source;
   private boolean prepareOnEntry;
+  private boolean entryDemand;
   private boolean commandEntry, compositionHidden, managedComposition;
   private PreviewDescription description;
   private PreviewDescription comparisonDescription;
@@ -1171,6 +1172,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
           cancelledPending = pending;
           pending = false;
           activated = false;
+          entryDemand = false;
           if (view != null) view.cancel();
           publish();
           return new UiActionResult.Applied();
@@ -1253,6 +1255,9 @@ public final class PreviewController<T, S> implements AutoCloseable {
         if (managedComposition) view.presentationAllowed(false);
         if (camera != null) view.camera(camera);
         mounted = true;
+        // Physical attachment can succeed before native input is accepted. Keep the declared
+        // first-entry demand until a request is actually admitted, not just until the next tick.
+        entryDemand = prepareOnEntry;
         waitingInspection = false;
         activated = false;
         pending = false;
@@ -1270,6 +1275,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
       var nextResources = source.resourceStamp();
       if (!Objects.equals(resources, nextResources)) {
         resources = nextResources;
+        entryDemand = false;
         pending = false;
         activated = false;
         cancelledPending = false;
@@ -1317,7 +1323,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
         pending = false;
         request();
       }
-      if (entering && prepareOnEntry && !commandEntry) request();
+      if (entryDemand && !pending && !explicitRequired && !commandEntry) request();
       publish();
       afterUpdate.run();
       describe();
@@ -1441,6 +1447,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
             ? (auditionRequested ? view.request(frozen, audition) : view.request(frozen))
             : view.requestControlled(
                 frozen, auditionRequested ? audition : null, captured::current);
+    entryDemand = false;
     requestedSubject = captured;
     observedSubject = subjects.presentation().snapshot().value();
     activated = true;
@@ -1458,6 +1465,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
     if (failure.issues().stream().anyMatch(issue -> !issue.code().startsWith("preview.input_"))) {
       activated = false;
       explicitRequired = true;
+      entryDemand = false;
     }
     if (auditionRequested) basisDescription = auditionUnavailable();
     privateBasis = false;
@@ -1472,6 +1480,7 @@ public final class PreviewController<T, S> implements AutoCloseable {
   private void hide() {
     design.inherent.reform.minecraft.internal.ClientSettingsRuntime.requireClientThread();
     mounted = false;
+    entryDemand = false;
     pending = false;
     waitingInspection = false;
     activated = false;
